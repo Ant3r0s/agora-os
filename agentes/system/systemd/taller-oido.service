@@ -1,0 +1,13 @@
+[Unit]
+Description=Taller · Oído de Nimbo (detección de «Nimbo» en segundo plano)
+After=plasma-plasmashell.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python %h/.local/share/taller/oido.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target
