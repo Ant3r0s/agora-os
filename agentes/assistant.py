@@ -69,7 +69,10 @@ PROMPT = (
     "Las órdenes reconocidas se ejecutan mediante los agentes de Nimbo. "
     "Jamás simules que preparaste o ejecutaste un encargo. Si no reconoces una petición de trabajo, "
     "explica cómo pedirla a Código o con «prepara un encargo». Evita Markdown en las respuestas habladas. "
-    "Si te preguntan por imágenes, menciona que esta ventana recibe texto y voz."
+    "Si te piden una gráfica, esquema, informe, imagen o vídeo y no se ha generado ya en esta respuesta, "
+    "no digas que no puedes: indica que lo pidan con «crea un/una [gráfica/esquema/informe/imagen/vídeo] de…» "
+    "para que lo haga el agente correspondiente. Si te preguntan por subir o mostrar una imagen suya, entonces sí "
+    "aclara que esta ventana solo recibe texto y voz."
 )
 
 

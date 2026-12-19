@@ -9,6 +9,11 @@ from planificador import PLAN_PROMPT,commands_from_plan
 MODELS=[('OpenRouter','z-ai/glm-5.3:free'),('OpenRouter','google/gemma-4-31b-it:free'),('OpenRouter','openrouter/free'),('Groq','openai/gpt-oss-120b')]
 HOSTS={'OpenRouter':'https://openrouter.ai/api/v1/chat/completions','Groq':'https://api.groq.com/openai/v1/chat/completions'}
 KEYS={'OpenRouter':'https://openrouter.ai/settings/keys','Groq':'https://console.groq.com/keys'}
+SYSTEM=('Eres Nimbo, el asistente del Taller de David. Esta consulta llega aquí porque Nimbo ya comprobó '
+        'que no es una orden reconocida para sus agentes locales (gráficas, esquemas, informes, imágenes o '
+        'vídeos vectoriales, proyectos de código, publicaciones, etc.). Si el usuario pedía uno de esos '
+        'entregables, no digas que no puedes generarlo: dile que lo pida con «crea un/una [gráfica/esquema/'
+        'informe/imagen/vídeo] de…» para que lo recoja el agente correspondiente. Responde en español, breve y natural.')
 # Muchos modelos "gratis" de OpenRouter solo responden si aceptas compartir datos para entrenamiento
 # (ver openrouter.ai/settings/privacy); con esa opción desactivada, estos son los que de verdad funcionan.
 PREFERENCE={'codigo':['z-ai/glm-5.3:free','google/gemma-4-31b-it:free','openrouter/free'],
@@ -88,7 +93,8 @@ def wallet(provider,op,secret=None):
 def request(provider,model,body,key,planning=False,post=None,timeout=(8,115)):
     import requests
     if (provider,model) not in MODELS or not key or not 1<=len(body)<=8500:raise ValueError('Revisa el modelo, la clave y la longitud.')
-    data=dict(model=model,messages=[{'role':'user','content':body}],temperature=.2)
+    messages=[{'role':'user','content':body}] if planning else [{'role':'system','content':SYSTEM},{'role':'user','content':body}]
+    data=dict(model=model,messages=messages,temperature=.2)
     if provider=='OpenRouter':
         data.update(max_tokens=2100,provider={'data_collection':'deny','max_price':{'prompt':0,'completion':0,'request':0}})
     else:data.update(max_completion_tokens=2100,reasoning_effort='medium')
