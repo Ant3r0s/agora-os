@@ -1,0 +1,11 @@
+[Unit]
+Description=Detect changes to the Taller monitor arrangement
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=1s
+OnUnitInactiveSec=7s
+AccuracySec=1s
+
+[Install]
+WantedBy=graphical-session.target

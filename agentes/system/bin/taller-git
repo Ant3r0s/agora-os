@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=$(zenity --file-selection --directory --filename="$HOME/Documents/Codex/" --title='Repositorios Git · Elige un repositorio') || exit 0
+if ! repo=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null); then
+    notify-send -a 'Repositorios Git' 'La carpeta elegida no pertenece a un repositorio Git.'
+    exit 2
+fi
+exec alacritty --title 'Repositorios Git' --working-directory "$repo" -e lazygit

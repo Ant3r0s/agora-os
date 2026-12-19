@@ -1,0 +1,11 @@
+[Unit]
+Description=Taller · Avisar de cambios de conectividad
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=12s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+
+[Install]
+WantedBy=graphical-session.target

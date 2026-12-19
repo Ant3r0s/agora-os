@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -uo pipefail
+kdeconnectd >/dev/null 2>&1 &
+sleep 1
+if command -v kdeconnect-app >/dev/null 2>&1; then
+  kdeconnect-app >/dev/null 2>&1 &
+else
+  systemsettings kcm_kdeconnect >/dev/null 2>&1 &
+fi
+notify-send -i kdeconnect 'Enlace con el móvil' 'Abre KDE Connect en el móvil, selecciona este PC y acepta la solicitud.'

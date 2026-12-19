@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+state_dir="$HOME/.local/state/neon-ops"
+mkdir -p "$state_dir"
+exec 2>>"$state_dir/control-center.log"
+
+menu_pick() {
+  local title="$1" prompt="$2"
+  shift 2
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "$title" --icon taller-controles --menu "$prompt" "$@"
+  elif command -v zenity >/dev/null 2>&1; then
+    zenity --list --title="$title" --text="$prompt" --icon="$HOME/.local/share/icons/hicolor/scalable/apps/taller-controles.svg" \
+      --column=ID --column=Acción --hide-column=1 --width=620 --height=620 "$@"
+  else
+    notify-send -u critical 'Controles de Nimbo' 'No hay un proveedor de diálogos instalado.'
+    return 1
+  fi
+}
+
+run_term() {
+  alacritty --title "$1" -e bash -lc "$2; echo; read -r -p 'Pulsa Intro para cerrar... '" >/dev/null 2>&1 &
+}
+
+
+while choice=$(menu_pick 'Controles de Nimbo' 'Selecciona un módulo' \
+  health '🛡  Salud, seguridad y red' \
+  agents '◉  Centro de agentes' \
+  resources '📊 Monitor gráfico del sistema' \
+  btop '⚡ Btop: procesos y recursos' \
+  docker '⬡  Docker: estado, logs y control' \
+  gamemode '🎮 Modo juego + HUD' \
+  netmap '◉  Mapa visual de la red local' \
+  snapshots '↺  Centro de snapshots Btrfs' \
+  kdeconnect '⌁  KDE Connect: móvil y PC' \
+  network '⌁  Escaneo técnico de la red local' \
+  firewall '⛨  Estado completo del firewall' \
+  power '🔋 Perfil de energía' \
+  maintenance '🧰 Último mantenimiento automático' \
+  disks '💾 Discos y espacio disponible' \
+  settings '⚙  Ajustes del sistema'); do
+  case "$choice" in
+    health) "$HOME/.local/bin/taller-salud" >/dev/null 2>&1 & ;;
+    agents) "$HOME/.local/bin/taller-agentes" >/dev/null 2>&1 & ;;
+    resources) plasma-systemmonitor >/dev/null 2>&1 & ;;
+    btop) alacritty --title 'Nimbo · BTOP' -e btop >/dev/null 2>&1 & ;;
+    docker) "$HOME/.local/bin/taller-contenedores" >/dev/null 2>&1 & ;;
+    gamemode) "$HOME/.local/bin/taller-juegos" >/dev/null 2>&1 & ;;
+    netmap) "$HOME/.local/bin/taller-red" >/dev/null 2>&1 & ;;
+    snapshots) "$HOME/.local/bin/taller-copias" >/dev/null 2>&1 & ;;
+    kdeconnect) "$HOME/.local/bin/taller-enlace" >/dev/null 2>&1 & ;;
+    network)
+      run_term 'Nimbo · NETWORK SCAN' 'iface=$(ip route show default | awk '\''NR==1 {print $5}'\''); cidr=$(ip -4 route show dev "$iface" scope link | awk '\''NR==1 {print $1}'\''); echo "Escaneando ${cidr:-red local} por $iface"; nmap -sn "${cidr:-192.168.0.0/24}"'
+      ;;
+    firewall) run_term 'Nimbo · FIREWALL' 'cat /var/lib/neon-ops/ufw-status 2>/dev/null || sudo ufw status verbose; echo; echo "Puertos en escucha:"; ss -lntup' ;;
+    power)
+      profile=$(menu_pick 'Nimbo · Energía' 'Selecciona el perfil' power-saver 'Ahorro' balanced 'Equilibrado' performance 'Rendimiento') || continue
+      if powerprofilesctl set "$profile"; then notify-send -i battery 'Perfil de energía' "Perfil activado: $profile"; fi
+      ;;
+    maintenance) run_term 'Nimbo · MAINTENANCE' 'journalctl -u neon-maintenance.service -n 120 --no-pager; echo; test -r /var/lib/neon-ops/last-smart-health && cat /var/lib/neon-ops/last-smart-health' ;;
+    disks) run_term 'Nimbo · STORAGE' 'lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,MODEL; echo; df -hT; echo; sudo btrfs filesystem usage /' ;;
+    settings) systemsettings >/dev/null 2>&1 & ;;
+  esac
+done

@@ -1,0 +1,13 @@
+[Unit]
+Description=Taller · Mostrar las barras al tocar el borde en pantalla completa
+After=plasma-kwin_wayland.service
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/taller/register-dock-edge
+RemainAfterExit=true
+TimeoutStartSec=25s
+
+[Install]
+WantedBy=graphical-session.target

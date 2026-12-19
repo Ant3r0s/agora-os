@@ -1,0 +1,12 @@
+[Unit]
+Description=Nimbo · mascota del escritorio
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+[Service]
+Type=simple
+ExecStart=/usr/bin/python %h/.local/share/taller/mascota.py
+Restart=on-failure
+RestartSec=3
+Environment=GDK_BACKEND=wayland
+[Install]
+WantedBy=graphical-session.target

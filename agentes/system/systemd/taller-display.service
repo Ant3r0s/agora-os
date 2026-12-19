@@ -1,0 +1,10 @@
+[Unit]
+Description=Adaptar el Taller a las pantallas conectadas
+After=plasma-plasmashell.service
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/systemctl --user is-active --quiet plasma-plasmashell.service
+ExecStart=%h/.local/share/taller/taller-display
+TimeoutStartSec=5s

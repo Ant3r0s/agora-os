@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+data="$HOME/.local/share/taller"
+mode_file="${XDG_RUNTIME_DIR:?}/taller-display-mode"
+plasma=(/usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript)
+
+run_phase() {
+    "${plasma[@]}" "$(< "$data/$1")"
+}
+
+widget_phase() {
+    "${plasma[@]}" "const widgetPhase = '$1'; $(< "$data/layout-taller-widgets.js")"
+}
+
+# El servicio aparece activo antes de publicar /PlasmaShell. Reintentar solo lecturas.
+for attempt in 1 2 3; do
+    if status=$(widget_phase status 2>&1) && [[ "$status" == *"|"* ]]; then break; fi
+    if (( attempt == 3 )); then
+        if [[ "$status" == *"Cannot find"* || "$status" == *"ServiceUnknown"* || "$status" == *"NoReply"* ]]; then
+            echo "Plasma arrancando. Vuelvo a comprobar en el siguiente ciclo."
+            exit 0
+        fi
+        printf '%s\n' "$status" >&2
+        exit 1
+    fi
+    sleep 0.35
+done
+IFS='|' read -r mode placement <<< "$status"
+case "$mode" in
+    "HDMI + portátil"|"solo portátil") ;;
+    *) printf '%s\n' "$mode" >&2; exit 1 ;;
+esac
+
+# Durante la reconfiguración KWin y Plasma pueden publicar pantallas distintas.
+# Esperar dos lecturas coincidentes antes de editar el escritorio.
+previous=
+if [[ -f "$mode_file" ]]; then previous=$(<"$mode_file"); fi
+if [[ "$previous" != "$mode" ]]; then
+    sleep 0.6
+    stable=$(run_phase layout-mode.js)
+    [[ "$stable" == "$mode" ]] || exit 0
+    # Cada fase es una llamada D-Bus independiente: mezclar las mutaciones de
+    # paneles distintos en una sola evaluación síncrona hacía crashear
+    # plasmashell (KConfigGroup::readEntry sobre un applet a medio
+    # destruir). Separarlas deja que el event loop respire entre fases.
+    run_phase layout-cleanup.js >/dev/null
+    run_phase layout-laptop.js >/dev/null
+    run_phase layout-laptop-extra.js >/dev/null
+    run_phase layout-laptop-metrics.js >/dev/null
+    run_phase layout-external.js >/dev/null
+    run_phase layout-desktops.js >/dev/null
+    "$data/lock-nimbo" "$mode"
+    /usr/bin/python "$data/workspace.py" reapply
+    "$HOME/.local/bin/taller-agentes" --align-registry || true
+    printf '%s\n' "$mode" > "$mode_file"
+    printf '%s\n' "$mode"
+fi
+
+if [[ "$placement" == "recolocar" ]]; then
+    widget_phase retirar-vivo >/dev/null
+    widget_phase retirar-cuaderno >/dev/null
+    widget_phase retirar-mesa >/dev/null
+    widget_phase retirar-orbita >/dev/null
+fi

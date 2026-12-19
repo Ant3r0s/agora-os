@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+terminal() { alacritty --title "$1" -e bash -lc "$2; echo; read -r -p 'Pulsa Intro para cerrar…'" >/dev/null 2>&1 & }
+
+while choice=$(zenity --list --title='Nimbo · SNAPSHOT CENTER' \
+  --text='Protección Btrfs/Snapper. Las restauraciones se realizan desde Btrfs Assistant con confirmación.' \
+  --column=ID --column=Acción --hide-column=1 --width=680 --height=500 \
+  assistant '🛡 Abrir Btrfs Assistant' \
+  list '📋 Ver snapshots recientes' \
+  create '＋ Crear snapshot manual etiquetado' \
+  status '⌁ Estado de Snapper y temporizadores' \
+  disk '💾 Uso de Btrfs' \
+  restore '↺ Preparar restauración segura'); do
+  case "$choice" in
+    assistant) btrfs-assistant >/dev/null 2>&1 & ;;
+    list) terminal 'Nimbo · SNAPSHOTS' "sudo snapper -c root list | tail -n 35" ;;
+    create)
+      label=$(zenity --entry --title='Crear snapshot' --text='Descripción del snapshot:' --entry-text="Copia manual $(date '+%Y-%m-%d %H:%M')") || continue
+      [[ -z "$label" ]] && continue
+      pkexec snapper -c root create --description "$label" --cleanup-algorithm number && notify-send -i drive-harddisk 'Copias del sistema' 'Snapshot creado correctamente.'
+      ;;
+    status) terminal 'Nimbo · SNAPPER STATUS' "sudo snapper list-configs; echo; systemctl list-timers --all | grep -E 'snapper|btrfs' || true" ;;
+    disk) terminal 'Nimbo · BTRFS' "sudo btrfs filesystem usage /" ;;
+    restore)
+      zenity --question --title='Restauración segura' --text='Se abrirá Btrfs Assistant. Revisa fecha y cambios del snapshot antes de restaurar. ¿Continuar?' --ok-label='Abrir Btrfs Assistant' --cancel-label='Cancelar' && btrfs-assistant >/dev/null 2>&1 &
+      ;;
+  esac
+done

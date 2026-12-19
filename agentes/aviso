@@ -1,0 +1,6 @@
+#!/bin/bash
+cd "$HOME/.local/share/taller" || exit 1
+gaps=$(timeout 3 python -c 'from bridge import run; import json;print(json.dumps(run("const g={}; for(const w of workspace.windowList().filter(w=>w.dock)){const s=w.output.geometry;const r=w.frameGeometry;if(r.width>r.height && r.height<90)g[w.output.name]=Math.floor(s.x+s.width-r.x-r.width);}return g;")))' 2>/dev/null) || gaps='{}'
+if [[ $XDG_SESSION_TYPE == wayland && $XDG_CURRENT_DESKTOP == *KDE* ]] &&
+   QT_WAYLAND_SHELL_INTEGRATION=layer-shell timeout 7 qml6 "$HOME/.local/share/taller/aviso.qml" -- "$gaps" "$1"; then exit 0; fi
+notify-send -a Nimbo -t 4500 -i dialog-information 'Vigía' "$1"
