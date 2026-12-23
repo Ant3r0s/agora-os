@@ -87,6 +87,26 @@ def last_due(row, now=None):
     return None
 
 
+def next_up(now=None):
+    """La próxima que toca, en una línea para Centro."""
+    now, best = dt.datetime.fromtimestamp(now or time.time()), None
+    for row in rows():
+        if not row.get('activa'):
+            continue
+        if row.get('fecha'):
+            moments = [dt.datetime.fromisoformat(row['fecha'])]
+        else:
+            moments = [dt.datetime.combine(now.date() + dt.timedelta(days=d), dt.time.fromisoformat(row['hora'])) for d in range(8)]
+            moments = [m for m in moments if m.weekday() in row['dias']]
+        moment = next((m for m in moments if m > now), None)
+        if moment and (best is None or moment < best[0]):
+            best = moment, row
+    if not best:
+        return ''
+    days = (best[0].date() - now.date()).days
+    return ('Hoy' if days == 0 else 'Mañana' if days == 1 else DAYS[best[0].weekday()].capitalize() if days < 7 else best[0].strftime('%d/%m')) + best[0].strftime(' %H:%M · ') + best[1]['texto']
+
+
 def take(now=None):
     """Las que toca lanzar ahora, ya marcadas para que nadie las repita."""
     now, found = now or time.time(), []

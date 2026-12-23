@@ -57,6 +57,14 @@ def levels():
     return {key: level(key, uses)[0] for key in TEAM}
 
 
+def favourites(count=5):
+    """Los especialistas que más usa; al principio, una selección útil."""
+    from nimbo_equipo import TEAM
+    uses = _uses()
+    ranked = sorted((k for k in uses if k in TEAM and uses[k]), key=lambda k: -uses[k])
+    return list(dict.fromkeys(ranked + ['research', 'forge', 'system', 'files', 'web']))[:count]
+
+
 def folder(key):
     from nimbo_equipo import TEAM
     if key not in TEAM and key != 'centro':
