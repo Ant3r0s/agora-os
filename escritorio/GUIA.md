@@ -175,6 +175,33 @@ Nada de esto gasta tokens.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_cosas.py`
 
+## Herramientas (Taller → Herramientas)
+
+Nada de esto gasta tokens ni sale del PC.
+
+- **¿Por qué va lento? y caja negra.** Cada 10 s apunta RAM, procesador, calor y si KWin contesta en `~/.local/state/nimbo/caja.jsonl` (unos 3 MB, menos de un día). Si KWin se ahoga tres veces seguidas aparta a los habitantes y los devuelve a los tres minutos de ir bien. «Cerrar» nunca toca lo que sostiene el escritorio.
+- **Copiado.** Apagado de fábrica. Texto copiado, 30 días, sin cifrar, en `portapapeles.db`. Descarta lo que parece secreto, sin garantías.
+- **Máquina del tiempo.** Instantáneas de `/home` (si las activas), Git y las copias de antes de un cambio de la IA. Deja la versión antigua al lado.
+- **Proyectos.** Aplicaciones de Espacios, carpetas y enlaces. No lee las pestañas del navegador. `~/.config/nimbo/proyectos.json`.
+- **Concentración.** Activa el No molestar de KDE mientras dura.
+- **Horas.** Hojas en `Documents/Taller/Horas`.
+- **Convertir.** Necesita `ffmpeg` para vídeo y audio. Nunca pisa nada.
+- **Qué ocupa sitio.** Grandes y repetidos exactos. A la papelera.
+- **Batería.** Avisa al pasar de 85 % enchufado y al bajar de 20 %.
+- **Modo juego.** Con un juego abierto se apartan habitantes, memoria visual y gestos, y se pide rendimiento; al cerrar vuelve todo. Con Steam, Lutris y parecidos no se activa. De los `.exe` guarda 15 copias de la partida en `~/.local/share/nimbo-juegos/copias`; se vuelve a una desde «⋯».
+
+Pruebas: `python ~/.local/share/taller/pruebas/test_herramientas.py`
+
+## Más vida
+
+- **Liga (Juegos).** Gol, 1; chilena, 2. Campeón cada semana. `~/.local/state/nimbo/liga.json`.
+- **Jugar tú.** Desde Liga o con clic derecho en un habitante. Teclado o mando. Mientras juegas, el teclado es suyo: Escape, tocarlo o 40 s quieto lo devuelven.
+- **Casita.** Crece con peces, carreras y goles. Se quita con clic derecho en un habitante.
+- **Telediario (Juegos).** Solo cuando lo pones. Usa la voz local.
+- **Campanadas.** El 31 de diciembre a las 23:58, sobre las ventanas. Lleva la hora del PC: la tele puede ir unos segundos por detrás. `fiesta.py --ensayo`.
+- **Lo que sale solo.** Torre humana, ovni (como mucho cada dos horas), fantasma de 0:00 a 6:00 y Papá Noel el 24 y el 25. El oráculo está en el clic derecho.
+- **Logros (Juegos).** Dieciocho, secretos.
+
 ## Mapa de conocimiento (Memoria)
 
 Une notas, proyectos, temas, conversaciones, archivos cambiados, trabajos, reuniones, webs y sucesos. Se hace en este PC y no gasta tokens; se guarda en `~/.local/state/nimbo/mapa.db`.

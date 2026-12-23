@@ -369,14 +369,20 @@ class Workshop(QWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
-        line, self.tabs = QHBoxLayout(), {}
+        import herramientas_vista as mas
+        line, self.tabs, self.group = QHBoxLayout(), {}, {}
+        self.swap = button('Herramientas →', self.turn_over)
+        line.addWidget(self.swap)
         self.stack = QStackedWidget()
         for key, title, view in (('duelo', 'Duelo Codex y Claude', Duel(self)), ('actas', 'Reuniones', Meetings(self)), ('museo', 'Museo', Museum(self)),
-                                 ('seguir', 'Seguir', Resume(self)), ('gastos', 'Gastos', Expenses(self)), ('vigia', 'Vigía de webs', Watch(self)), ('descargas', 'Descargas', Tidy(self)), ('actualizar', 'Actualizar', Update(self))):
+                                 ('seguir', 'Seguir', Resume(self)), ('gastos', 'Gastos', Expenses(self)), ('vigia', 'Vigía de webs', Watch(self)), ('descargas', 'Descargas', Tidy(self)), ('actualizar', 'Actualizar', Update(self)),
+                                 ('lento', '¿Por qué va lento?', mas.Slow(self)), ('copiado', 'Copiado', mas.Copied(self)), ('tiempo', 'Máquina del tiempo', mas.Past(self)), ('proyectos', 'Proyectos', mas.Projects(self)), ('foco', 'Concentración', mas.Focus(self)),
+                                 ('horas', 'Horas', mas.Hours(self)), ('convertir', 'Convertir', mas.Convert(self)), ('pesos', 'Qué ocupa sitio', mas.Heavy(self))):
             b = button(title, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)
             self.tabs[key] = (b, view)
+            self.group[key] = isinstance(view, mas.TOOLS)
             self.stack.addWidget(view)
         line.addStretch()
         box.addLayout(line)
@@ -386,9 +392,16 @@ class Workshop(QWidget):
         self.clock.timeout.connect(self.sync)
         self.show_tab('duelo')
 
+    def turn_over(self):
+        """Dos juegos de pestañas: todas juntas no caben."""
+        now = next(k for k, (b, _) in self.tabs.items() if b.isChecked())
+        self.show_tab('duelo' if self.group[now] else 'lento')
+
     def show_tab(self, key):
+        self.swap.setText('← Taller' if self.group[key] else 'Herramientas →')
         for k, (b, view) in self.tabs.items():
             b.setChecked(k == key)
+            b.setVisible(self.group[k] == self.group[key])
             if k == key:
                 self.stack.setCurrentWidget(view)
         self.sync()

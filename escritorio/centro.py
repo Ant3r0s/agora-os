@@ -1033,6 +1033,7 @@ class Hub:
     from nimbo_radio import Radio
     self._radio=Radio()
    self._radio.hear(self.state.get('media'),self.state.get('weather'),len([j for j in (self.state.get('encargos') or [])+(self.state.get('conversaciones') or []) if j.get('status')=='ejecutando']))
+  self.new_things()
   if self.counter%30==11:
    import nimbo_vigia
    self.submit('vigia',nimbo_vigia.round_)
@@ -1042,6 +1043,74 @@ class Hub:
   if self.counter%60==20:
    import nimbo_seguir
    nimbo_seguir.remember(list(self.native.clients.values()))
+ def new_things(self):
+  '''Caja negra, modo juego, portapapeles, concentración, batería, logros y Nochevieja. Todo en segundo plano y sin motor.'''
+  if self.counter%10==4:
+   if not hasattr(self,'_box'):
+    from nimbo_caja import Recorder
+    self._box=Recorder()
+   def told(what):
+    if what=='aparta':self.tell('KWin iba ahogado','He apartado a los habitantes un rato para que respire.')
+   self.submit('caja',self._box.turn,told)
+  if self.counter%5==0 or self.counter==2:
+   import nimbo_partida
+   playing=bool(nimbo_partida.state())
+   if playing!=getattr(self,'gaming',False):self.gaming=playing;self.routines.sync_visuals()
+   if playing and 'modo-juego' not in self.jobs:
+    apps=[m.get('app','') for m in self.native.clients.values()]
+    def over(row):
+     if row:self.tell('Fin de la partida',f"{row['nombre']}: {row['minutos']} min."+(' Partida copiada.' if row.get('copia') else '')+(' No pude copiarla: '+row['problema'] if row.get('problema') else ''))
+    self.submit('modo-juego',lambda:nimbo_partida.turn(apps),over)
+  if self.counter==3:self.listen_clipboard()
+  if self.counter%2==0:self.focus_turn()
+  if self.counter%60==33:
+   import nimbo_lento
+   if not hasattr(self,'_care'):self._care=nimbo_lento.Care()
+   said=self._care.turn(nimbo_lento.battery())
+   if said:self.tell('Batería',said)
+  if self.counter%60==41:
+   import nimbo_logros,nimbo_liga
+   def fresh(rows):
+    for key in rows[:3]:self.tell('Logro: '+nimbo_logros.ALL[key][1],nimbo_logros.ALL[key][0]+'  '+nimbo_logros.ALL[key][2])
+   self.submit('logros',lambda:(nimbo_liga.crown(),nimbo_logros.check())[1],fresh)
+  if self.counter%5==1:
+   now=time.localtime()
+   if (now.tm_mon,now.tm_mday,now.tm_hour)==(12,31,23) and now.tm_min>=58 and not self.locked:self.party()
+ def tell(self,title,body):
+  self.submit('aviso-'+title[:20],lambda:subprocess.run(['notify-send','-a','Nimbo','-i','nimbo',title,body[:220]],timeout=5,check=False),lambda _:None)
+ def party(self,rehearsal=False):
+  old=getattr(self,'_party',None)
+  if old is not None and old.poll() is None:return
+  if self.routines.active=='presentacion' and not rehearsal:return
+  self._party=subprocess.Popen(['/usr/bin/python',str(Path.home()/'.local/share/taller/fiesta.py'),*(['--ensayo'] if rehearsal else [])],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ def listen_clipboard(self):
+  '''Klipper avisa cuando copias algo. Solo se le pregunta el texto si lo tienes encendido.'''
+  from oyente import Clipboard
+  self._clip=Clipboard(self)
+ def focus_turn(self):
+  import nimbo_foco
+  now=nimbo_foco.state()['fase'];old=getattr(self,'_focus','')
+  if now==old:return
+  self._focus=now;self.hush(now=='foco')
+  if old=='foco' and now in ('pausa','') and nimbo_foco.PATH.exists():
+   count=nimbo_foco.done();self.tell('¡Descanso!',f'Rato número {count} de hoy. Levántate un poco.' if now=='pausa' else f'Rato número {count} de hoy, hecho.')
+   for w in self.windows:
+    if hasattr(w,'city'):w.city.celebrate()
+  elif old=='pausa' and not now:self.tell('Se acabó el descanso','Cuando quieras, otro.')
+  if not now:nimbo_foco.stop()
+ def hush(self,on):
+  '''No molestar de KDE mientras dura. Si Centro se cierra, KDE lo quita solo.'''
+  where=('org.freedesktop.Notifications','/org/freedesktop/Notifications','org.freedesktop.Notifications')
+  try:
+   if on and not getattr(self,'_hush',None):
+    from PyQt6.QtDBus import QDBusInterface
+    face=QDBusInterface(*where,self.bus);reply=face.call('Inhibit','nimbo-centro','Concentración',{})
+    self._hush=(reply.arguments() or [None])[0] if not reply.errorName() else None
+   elif not on and getattr(self,'_hush',None) is not None:
+    from PyQt6.QtDBus import QDBusArgument
+    from PyQt6.QtCore import QMetaType
+    self.routines.rpc(*where,'UnInhibit',[QDBusArgument(int(self._hush),QMetaType.Type.UInt.value)]);self._hush=None
+  except Exception as error:print('Nimbo: no molestar',str(error)[:120],flush=True);self._hush=None
  def copy_text(self):
   import nimbo_texto
   def work():

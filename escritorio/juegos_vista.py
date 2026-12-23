@@ -3,6 +3,7 @@ import math
 import random
 import subprocess
 import time
+import zipfile
 from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
@@ -11,6 +12,10 @@ from PyQt6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInpu
 
 import nimbo_anual as anual
 import nimbo_biblioteca as juegoteca
+import nimbo_liga as liga
+import nimbo_logros as logros
+import nimbo_partida as partida
+import nimbo_telediario as telediario
 import nimbo_extras
 import nimbo_juegos as juegos
 from conversacion import button
@@ -371,8 +376,31 @@ class Library(QWidget):
         menu = QMenu(self)
         menu.addAction('Quitarle internet' if row.get('red') else 'Darle internet', lambda: self.net(row))
         menu.addAction('Cambiar nombre…', lambda: self.rename(row))
+        old = menu.addMenu('Volver a una partida anterior')
+        copies = partida.history(row['id'])
+        for file, at, size in copies:
+            old.addAction(time.strftime('%d/%m a las %H:%M', time.localtime(at)) + f' · {size:.1f} MB'.replace('.', ','), lambda f=file: self.back(row, f))
+        if not copies:
+            old.addAction('Aún no hay copias: se hacen al cerrar el juego').setEnabled(False)
+        menu.addAction('Guardar una copia ahora', lambda: self.save_now(row))
         menu.addAction('Quitar de la lista', lambda: (juegoteca.remove(row['id']), self.sync()))
         menu.exec(self.cursor().pos())
+
+    def back(self, row, file):
+        if QMessageBox.question(self, 'Volver a una partida anterior', f"{row['nombre']} volverá a como estaba el {time.strftime('%d/%m a las %H:%M', time.localtime(file.stat().st_mtime))}. Antes guardo la partida de ahora.",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes:
+            self.work(row, lambda: partida.restore(row['id'], file), lambda n: f'Partida recuperada: {n} archivos.')
+
+    def save_now(self, row):
+        self.work(row, lambda: partida.save(row['id'], time.time() - 30 * 86400), lambda f: 'Copia guardada.' if f else 'No ha cambiado nada desde la última copia.')
+
+    def work(self, row, job, say):
+        def safe():
+            try:
+                return say(job())
+            except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+                return str(error)[:200]
+        self.hub.submit('partida-' + row['id'], safe, lambda told: self.page.screen.toast(row['nombre'], told))
 
     def net(self, row):
         if not row.get('red') and QMessageBox.question(self, 'Darle internet', f"{row['nombre']} podrá conectarse. Hazlo solo si te fías de dónde sacaste el programa.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
@@ -400,6 +428,169 @@ class Library(QWidget):
         self.sync()
 
 
+class League(QWidget):
+    """Clasificación, copas y casita. Y jugar tú."""
+
+    def __init__(self, page):
+        super().__init__()
+        from utilidades_vista import table
+        self.page, self.seen = page, None
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        line = QHBoxLayout()
+        line.addWidget(text('Cuentan los partidos que juegan solos y los tuyos. Un gol vale uno; una chilena, dos. Cada semana hay campeón.', 'muted'), 1)
+        self.span = button('Ver desde siempre', self.turn)
+        line.addWidget(self.span)
+        line.addWidget(button('Jugar yo', self.play, 'Coges a uno con el teclado o un mando y juegas a tres goles', True))
+        box.addLayout(line)
+        self.always = False
+        self.list = table('', 'Jugador', 'Puntos', 'Partidos', 'Ganados', 'Empatados', 'Perdidos', 'Goles', 'En contra', 'Chilenas')
+        box.addWidget(self.list, 3)
+        row = QHBoxLayout()
+        self.cards = []
+        for name in ('Últimos partidos', 'Copas', 'Su casa'):
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QVBoxLayout(card)
+            lay.addWidget(title(name, 16))
+            body = text('')
+            body.setAlignment(Qt.AlignmentFlag.AlignTop)
+            lay.addWidget(body, 1)
+            self.cards.append(body)
+            row.addWidget(card, 1)
+        box.addLayout(row, 2)
+
+    def turn(self):
+        self.always = not self.always
+        self.span.setText('Ver esta semana' if self.always else 'Ver desde siempre')
+        self.seen = None
+        self.sync()
+
+    def sync(self):
+        from utilidades_vista import fill
+        liga.crown()
+        data = liga.state()
+        home = liga.house()
+        mark = (len(data['partidos']), data['partidos'][-1:], data['campeones'], home, self.always)
+        if repr(mark) == self.seen:
+            return
+        self.seen = repr(mark)
+        rows = liga.table(None if self.always else liga.week(), data)
+        fill(self.list, [(('🥇', '🥈', '🥉')[i] if i < 3 else i + 1, r['nombre'], r['puntos'], r['pj'], r['pg'], r['pe'], r['pp'], r['goles'], r['contra'], r['chilenas']) for i, r in enumerate(rows)])
+        self.cards[0].setText('\n'.join(time.strftime('%d/%m %H:%M  ', time.localtime(m['at'])) + ' – '.join(f'{k} {v}' if i == 0 else f'{v} {k}' for i, (k, v) in enumerate(m['goles'].items())) for m in reversed(data['partidos'][-6:])) or 'Todavía no han jugado. Enciende los habitantes y espera un poco.')
+        cups = {}
+        for who in data['campeones'].values():
+            cups[who] = cups.get(who, 0) + 1
+        self.cards[1].setText('\n'.join(f'🏆 × {n}   {who}' for who, n in sorted(cups.items(), key=lambda c: -c[1])) or 'La primera copa se da al acabar esta semana.')
+        self.cards[2].setText(f'{home[1]}.\n\nHan juntado {home[2]} entre peces, carreras y goles.' + (f'\nLes faltan {home[3]} para ampliarla.' if home[3] else '\nYa no se puede ampliar más.'))
+
+    def play(self):
+        import nimbo_extras
+        if not nimbo_extras.on('habitantes'):
+            return self.page.screen.toast('Liga', 'Enciende antes los habitantes en Extras.')
+        logros.files._atomic(juegos.R / 'nimbo-orden-habitantes.json', {'que': 'jugar', 'at': time.time()})
+        self.page.screen.toast('Liga', '← → correr · ↑ saltar · Espacio chutar · Esc para dejarlo.')
+        return None
+
+
+class News(QWidget):
+    def __init__(self, page):
+        super().__init__()
+        self.page, self.lines, self.stop = page, [], False
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(text('Un minuto con lo que ha pasado hoy en tu PC y en la ciudad. Si los habitantes están encendidos, uno lo presenta en directo. No gasta tokens.', 'muted'))
+        card = QFrame()
+        card.setObjectName('card')
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(26, 20, 26, 20)
+        lay.addWidget(title('Telediario de Nimbo', 22))
+        self.body = text('')
+        self.body.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.body.setStyleSheet('font-size:16px;color:#23455f;')
+        lay.addWidget(self.body, 1)
+        box.addWidget(card, 1)
+        line = QHBoxLayout()
+        line.addWidget(button('Ensayar las campanadas', self.rehearse, 'El 31 de diciembre salen solas. Aquí las ves ahora: dura minuto y medio'))
+        line.addStretch()
+        self.go = button('Ponerlo', self.air, primary=True)
+        line.addWidget(self.go)
+        box.addLayout(line)
+
+    def showEvent(self, _):
+        if 'telediario' not in self.page.hub.jobs:
+            self.write()
+
+    def write(self):
+        self.lines = telediario.news(self.page.hub.state.get('weather'))
+        self.body.setText('\n\n'.join(self.lines))
+
+    def sync(self):
+        self.go.setText('Cortar' if 'telediario' in self.page.hub.jobs else 'Ponerlo')
+
+    def air(self):
+        if 'telediario' in self.page.hub.jobs:
+            self.stop = True
+            return
+        self.write()
+        self.stop = False
+        import nimbo_radio
+
+        def work():
+            try:
+                telediario.air(self.lines, nimbo_radio.speak, lambda: self.stop)
+                return ''
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                return str(error)[:160]
+        self.page.hub.submit('telediario', work, lambda bad: bad and self.page.screen.toast('Telediario', 'No pude ponerle voz: ' + bad))
+        self.sync()
+
+    def rehearse(self):
+        self.page.hub.party(True)
+
+
+class Trophies(QWidget):
+    def __init__(self, page):
+        super().__init__()
+        self.page, self.seen = page, None
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        self.head = text('', 'muted')
+        box.addWidget(self.head)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(10)
+        box.addLayout(self.grid, 1)
+
+    def sync(self):
+        got = logros.read()
+        if got == self.seen:
+            return
+        self.seen = got
+        self.head.setText(f'{len(got)} de {len(logros.ALL)}. Los que faltan son secretos; solo dejan una pista.')
+        while self.grid.count():
+            old = self.grid.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for i, (key, (icon, name, about, hint)) in enumerate(logros.ALL.items()):
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QHBoxLayout(card)
+            lay.setContentsMargins(12, 6, 12, 6)
+            pic = QLabel(icon if key in got else '？')
+            pic.setStyleSheet('font-size:26px;' + ('' if key in got else 'color:#9db4c6;'))
+            lay.addWidget(pic)
+            words = QVBoxLayout()
+            words.setSpacing(0)
+            words.addStretch()
+            words.addWidget(title(name if key in got else '???', 14))
+            words.addWidget(text(about + time.strftime(' · %d/%m', time.localtime(got[key])) if key in got else hint, 'muted'))
+            words.addStretch()
+            lay.addLayout(words, 1)
+            self.grid.addWidget(card, i // 3, i % 3)
+        for c in range(3):
+            self.grid.setColumnStretch(c, 1)
+
+
 class Arcade(QWidget):
     def __init__(self, screen):
         super().__init__()
@@ -408,7 +599,7 @@ class Arcade(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Nimbo', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('mios', 'Mis juegos', Library(self))):
+        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Nimbo', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('liga', 'Liga', League(self)), ('noticias', 'Telediario', News(self)), ('logros', 'Logros', Trophies(self)), ('mios', 'Mis juegos', Library(self))):
             b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)
@@ -449,6 +640,7 @@ class Arcade(QWidget):
 
     def play(self, key):
         if key.startswith('app:'):
+            self.hub.submit('modo-juego', lambda: partida.begin(key, key[4:].removesuffix('.desktop')), lambda _: None)
             return self.hub.bridge.LaunchOn(self.screen.output_name, key[4:])
         row = next((r for r in juegoteca.load()['exes'] if 'exe:' + r['id'] == key), None)
         if not row:
@@ -461,7 +653,9 @@ class Arcade(QWidget):
 
         def work():
             try:
-                return juegoteca.prepare(row), ''
+                argv = juegoteca.prepare(row)
+                partida.begin(key, row['nombre'])
+                return argv, ''
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 return None, str(error)[:200]
 

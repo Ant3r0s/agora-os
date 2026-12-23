@@ -39,7 +39,7 @@ class Routines:
  @property
  def active(self):return self.state.get('active')
  @property
- def saving(self):return self.active=='ahorro'
+ def saving(self):return self.active=='ahorro' or getattr(self.hub,'gaming',False)
  def write(self):permisos._atomic(self.path,self.state)
  def rpc(self,service,path,interface,method,args):
   msg=QDBusMessage.createMethodCall(service,path,interface,method);msg.setArguments(args);reply=self.hub.bus.call(msg,timeout=3000)
