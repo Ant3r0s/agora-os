@@ -381,9 +381,10 @@ class Screen(QWidget):
   v.addWidget(self.cpu_plot);self.uptime=lbl('','muted');v.addWidget(self.uptime)
   frame,v=card('Tu PC','ACCESOS');left.addWidget(frame)
   tiles=QGridLayout();tiles.setSpacing(5 if self.compact else 8);v.addLayout(tiles)
-  shortcuts=[('Aplicaciones','apps',lambda:self.page('apps')),('Archivos','files',lambda:self.command_app(['dolphin','--new-window',str(Path.home())],'org.kde.dolphin')),('Ajustes','settings',lambda:self.page('system')),('Espacios','window',lambda:self.page('workspace')),('Terminal','control',lambda:self.command_app(['konsole'],'org.kde.konsole')),('Encargos','agents',lambda:self.page('advanced')),('Telegram','net',self.open_telegram),('Sesión','exit',self.session_menu)]
+  from iconos import Shortcut,Sky,Working
+  shortcuts=[('Aplicaciones','apps',lambda:self.page('apps')),('Archivos','files',lambda:self.command_app(['dolphin','--new-window',str(Path.home())],'org.kde.dolphin')),('Ajustes','settings',lambda:self.page('system')),('Espacios','spaces',lambda:self.page('workspace')),('Terminal','terminal',lambda:self.command_app(['konsole'],'org.kde.konsole')),('Encargos','jobs',lambda:self.page('advanced')),('Telegram','chat',self.open_telegram),('Sesión','exit',self.session_menu)]
   for i,(title,icon,action) in enumerate(shortcuts):
-   button=btn(title,action);button.setIcon(tema.icon(icon,32));button.setIconSize(QSize(18,18));button.setMinimumHeight(30 if self.compact else 44);tiles.addWidget(button,i//2,i%2)
+   tiles.addWidget(Shortcut(title,icon,action,self.compact),i//2,i%2)
   v.addWidget(btn('⌕ Buscar en todo el PC',lambda:self.page('palette')))
   frame,v=card('Tu día','CUENTAS Y AGENDA');left.addWidget(frame,1)
   tabs=QTabWidget();v.addWidget(tabs,1);accounts=QWidget();av=QVBoxLayout(accounts);av.setContentsMargins(0,6,0,0);av.setSpacing(4);tabs.addTab(accounts,'Conexiones');self.connections=QVBoxLayout();self.connections.setSpacing(4);av.addLayout(self.connections)
@@ -418,12 +419,10 @@ class Screen(QWidget):
   actions=hrow(cv)
   for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Parte del día',self.day_brief),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
   self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
-  frame,v=card('Trabajo en curso','AGENTES');right.addWidget(frame);self.agent_labels={}
-  for key,name in [('forge','CÓDIGO'),('web','NAVEGANTE'),('files','ARCHIVO'),('system','VIGÍA'),('docker','OPERADOR'),('research','LECTOR')]:
-   r=hrow(v);r.addWidget(lbl('⬡  '+name));w=lbl('En espera','muted');r.addWidget(w,alignment=Qt.AlignmentFlag.AlignRight);self.agent_labels[key]=w
+  frame,v=card('Trabajo en curso','LA CIUDAD, AHORA');right.addWidget(frame);self.working=Working(self.compact);self.working.chosen.connect(self.open_work);v.addWidget(self.working)
   v.addWidget(btn('Ver actividad y permisos',lambda:self.page('agents')))
   frame,v=card('Motor','CODEX O CLAUDE');right.addWidget(frame);self.model_info=lbl(brain(self.hub)+' · bajo demanda','muted',True);v.addWidget(self.model_info);self.cloud_info=lbl('OpenRouter · consultando estado','muted',True);v.addWidget(self.cloud_info);v.addWidget(btn('Motor y proveedores',lambda:self.page('models')))
-  frame,v=card('Red y tiempo','MADRID');right.addWidget(frame);self.weather=lbl('Cargando tiempo…','metric');v.addWidget(self.weather);self.weather_note=lbl('','muted',True);v.addWidget(self.weather_note);self.network=lbl('Midiendo conexión…','muted',True);v.addWidget(self.network);self.net_plot=Plot('#7acbff');
+  frame,v=card('Red y tiempo','MADRID');right.addWidget(frame);self.sky=Sky(self.compact);v.addWidget(self.sky);self.weather_note=lbl('','muted',True);v.addWidget(self.weather_note);self.network=lbl('Midiendo conexión…','muted',True);v.addWidget(self.network);self.net_plot=Plot('#7acbff');
   if self.compact:self.net_plot.setMinimumHeight(15);self.net_plot.setMaximumHeight(15)
   v.addWidget(self.net_plot)
   frame,v=card('Control rápido');right.addWidget(frame);v.addWidget(btn('⚙ Control del PC',lambda:self.page('system')));self.routine_button=btn('Rutinas y permisos',lambda:self.page('routines'));v.addWidget(self.routine_button);r=hrow(v);r.addWidget(btn('Hablar',self.talk,True));r.addWidget(btn('Silencio',self.stop_voice));r=hrow(v);r.addWidget(btn('Bloquear',lambda:datos.command(['loginctl','lock-session'])));self.emergency=btn('■ PARADA DE IA',self.emergency_stop);self.emergency.setObjectName('danger');r.addWidget(self.emergency)
@@ -431,6 +430,17 @@ class Screen(QWidget):
   if self.role=='satellite':
    grid.setColumnMinimumWidth(0,210);grid.setColumnMinimumWidth(2,250)
   return body
+ def open_work(self,row):
+  '''Cada fila lleva a donde está pasando.'''
+  if row.get('ask'):return self.hub.open_ask(self)
+  if row.get('mine'):return self.page('mine')
+  if row.get('agent'):return self.enter_building(row['role'],{'conv':row['conv'],'id':row['agent']})
+  if row.get('conv'):return self.enter_building(row['slot']) if row['slot'] in __import__('nimbo_equipo').TEAM else self.page('chat') if row['slot']=='centro' else self.page('agents')
+  if row.get('job') or row.get('city') or row['role']=='hq':return self.page('agents')
+  self.enter_building(row['role'])
+ def update_work(self,data):
+  from iconos import working
+  self.working.set_rows(working(data.get('conversaciones') or [],data.get('encargos') or [],data.get('preguntas') or []),data.get('proxima',''),data.get('favoritos') or ['research','forge','system','files','web'])
  def update_quotas(self,data):
   self.engines.show_data(data);self.login.setVisible((data.get('claude_limits') or {}).get('logged') is False and brain(self.hub)=='Claude')
  def claude_login(self):
@@ -818,10 +828,7 @@ class Screen(QWidget):
      import re
      numbers=re.findall(r'CONFIRMACIÓN #(\d+)', ' '.join(labels.values()))
      if numbers and str(self.task_number.value()) not in numbers:self.task_number.setValue(int(numbers[0]))
-   for key,w in self.agent_labels.items():
-    n=agents.get(key,0);team=[a['name'] for j in everyone if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values() if a.get('role')==key and a.get('state') not in ('hecho','fallido')]
-    if team:w.setText(', '.join(team)+' en ello');css(w,'color:#2f87a9');continue
-    w.setText(agents.get('_labels',{}).get(key,'Encargos · '+str(n)) if n else 'En espera');css(w,'color:#2f87a9' if n else 'color:#66849a')
+   self.update_work(data)
    last=agents.get('_last','')
    if last and last!=self.last_agents:
     self.last_agents=last;self.latest.setText(last[:200]);self.last_logs.append(last)
@@ -850,8 +857,8 @@ class Screen(QWidget):
    self.net_plot.add(min(100,net['wan'] or 100))
   w=data.get('weather')
   if w:
-   self.weather.setText(f'Madrid  {w["temp"]:.0f}°');self.weather_note.setText(w['label']+f'  ·  {w["lo"]:.0f}° / {w["hi"]:.0f}°\nHumedad {w["humidity"]}%  ·  Viento {w["wind"]} km/h')
-   if self.compact:self.weather_note.setText(w['label']+f'  ·  {w["lo"]:.0f}° / {w["hi"]:.0f}°')
+   self.sky.saving=self.hub.routines.saving;self.sky.set_data(w);self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}° · Humedad {w["humidity"]}%')
+   if self.compact:self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}°')
   failed=data.get('failed',{})
   n=len(failed.get('user',[]))+len(failed.get('system',[]));self.health.setText(str(n)+' servicios fallidos' if failed else 'Consultando salud del sistema…')
   self.model_info.setText({'Codex':'Codex · cuenta ChatGPT','Claude':'Claude · tu cuenta de Claude'}.get(brain(self.hub),'OpenRouter · modelos gratuitos')+'\nBajo demanda · sin LLM local residente')
@@ -944,6 +951,9 @@ class Hub:
   for sesion in self.sesiones.values():sesion.look()
   if self.counter%2==1:self.refresh_jobs()
   if self.counter%60==45:self.check_health()
+  if self.counter%15==1:
+   import nimbo_programadas,nimbo_habilidades
+   self.state['proxima']=nimbo_programadas.next_up();self.state['favoritos']=nimbo_habilidades.favourites()
   from nimbo_cuotas import read as read_codex_limits
   cached=read_codex_limits()
   if cached:self.state['codex_limits']=cached
