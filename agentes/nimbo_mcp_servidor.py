@@ -70,7 +70,7 @@ def seg_estado(_):
 
 
 def seg_auditar(args):
-    return segm.audit(args['tipo'], args['objetivo'])
+    return segm.audit(args['tipo'], args['objetivo'], args.get('rango', ''))
 
 
 def seg_lab(args):
@@ -105,8 +105,8 @@ TOOLS = {
                      lambda a: centro('Open', a['pagina']) or 'Abierta'),
     'nimbo_motor': ('Cambia el motor de Nimbo.', {'motor': {'type': 'string', 'enum': ['codex', 'claude']}}, ['motor'], motor),
     'nimbo_seguridad': ('Modo Legacy: estado del campo de tiro de auditoría (laboratorios, herramientas, motor) y la regla de alcance. Míralo antes de proponer ningún ataque.', {}, [], seg_estado),
-    'nimbo_auditar': ('Lanza una auditoría con el candado de alcance puesto. Solo funciona sobre objetivos permitidos (tu máquina, tu LAN, tus laboratorios, o sitios que autorizan pruebas como scanme.nmap.org). Devuelve resumen y salida.',
-                      {'tipo': {'type': 'string', 'enum': list(segm.AUDITS)}, 'objetivo': text}, ['tipo', 'objetivo'], seg_auditar),
+    'nimbo_auditar': ('Lanza una auditoría con el candado de alcance puesto. Solo funciona sobre objetivos permitidos (tu máquina, tu LAN, tus laboratorios, o sitios que autorizan pruebas como scanme.nmap.org). Algunos tipos (puertos_udp, os, agresivo) piden privilegios y se abren en una terminal del usuario en vez de devolver la salida aquí. Devuelve resumen y salida.',
+                      {'tipo': {'type': 'string', 'enum': list(segm.AUDITS)}, 'objetivo': text, 'rango': text}, ['tipo', 'objetivo'], seg_auditar),
     'nimbo_laboratorio': ('Monta y maneja laboratorios vulnerables en el propio PC (Docker/Podman, atados a 127.0.0.1). op=listar para ver estado y cómo prepararlo; arrancar/parar necesitan lab.',
                           {'op': {'type': 'string', 'enum': ['listar', 'arrancar', 'parar']}, 'lab': {'type': 'string', 'enum': list(segm.LABS)}}, ['op'], seg_lab),
     'nimbo_preparar_ataque': ('Devuelve una orden lista para lanzar un ataque/escaneo con una herramienta contra un objetivo, SOLO si pasa el candado de alcance. Si no, explica por qué. Tú ejecutas la orden en tu terminal.',

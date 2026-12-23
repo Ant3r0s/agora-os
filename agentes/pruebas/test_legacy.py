@@ -104,6 +104,88 @@ class Auditoria(unittest.TestCase):
         self.assertIn('✗ falta content-security-policy', rep['salida'])
 
 
+class PuertosAmpliados(unittest.TestCase):
+    def test_mas_tipos(self):
+        for k in ('puertos', 'puertos_todos', 'puertos_rango', 'puertos_udp', 'servicios', 'os', 'agresivo', 'vuln', 'web', 'cabeceras', 'tls'):
+            self.assertIn(k, S.AUDITS)
+        self.assertIn('-p-', S.audit_cmd('puertos_todos', 'localhost'))
+        self.assertIn('1-500', S.audit_cmd('puertos_rango', 'localhost', '1-500'))
+        self.assertEqual(S.audit_cmd('puertos_rango', 'localhost')[-2], '1-1024')    # rango por defecto
+
+    def test_root_se_abre_en_terminal(self):
+        for k in ('puertos_udp', 'os', 'agresivo'):
+            self.assertIn(k, S.NEEDS_ROOT)
+            rep = S.audit(k, '127.0.0.1')
+            self.assertTrue(rep['ok'] and rep['root'])
+            self.assertEqual(rep['argv'][0], 'konsole')
+        normal = S.audit('puertos', 'https://google.com')
+        self.assertFalse(normal.get('root'))
+
+    def test_resumenes_nuevos(self):
+        self.assertIn('Parece ser', S._summary('os', 'Running: Linux 5.X\n', ''))
+        self.assertIn('posibles', S._summary('vuln', 'VULNERABLE:\nState: VULNERABLE\n', ''))
+
+
+class Instalacion(unittest.TestCase):
+    def test_sin_ayudante_usa_pacman(self):
+        S.shutil.which = lambda e: None
+        cmd = S.install_argv('nmap')
+        self.assertEqual(cmd, ['sudo', 'pacman', '-S', '--needed', '--noconfirm', 'nmap'])
+
+    def test_con_ayudante_aur(self):
+        S.shutil.which = lambda e: '/usr/bin/yay' if e == 'yay' else None
+        cmd = S.install_argv('wpscan')
+        self.assertEqual(cmd, ['yay', '-S', '--needed', '--noconfirm', 'wpscan'])
+        S.shutil.which = lambda e: None
+
+
+class EntrarSalirLegacy(unittest.TestCase):
+    def test_apaga_y_enciende_habitantes(self):
+        visto = []
+        S._run = lambda *a, **k: (visto.append(a), types.SimpleNamespace(returncode=0, stdout='', stderr=''))[1]
+        S.enter_legacy()
+        self.assertIn('stop', visto[-1][0])
+        self.assertIn('nimbo-habitantes', visto[-1][0])
+        import nimbo_extras
+        nimbo_extras.on = lambda name: True
+        visto.clear()
+        S.leave_legacy()
+        self.assertIn('start', visto[-1][0])
+
+
+class Sandbox(unittest.TestCase):
+    def test_estilos_y_lista(self):
+        import nimbo_simulacro as SIM
+        for exe in SIM.SANDBOX_TOOLS:
+            self.assertIn(exe, SIM.STYLE)
+        self.assertEqual(SIM.STYLE['nmap'], 'radar')
+        self.assertEqual(SIM.STYLE['gobuster'], 'arana')
+        self.assertEqual(SIM.STYLE['hydra'], 'ejercito')
+
+    def test_eventos(self):
+        import nimbo_simulacro as SIM
+        self.assertEqual(SIM.events('nmap', 'Discovered open port 80/tcp on 1.2.3.4')['kind'], 'hit')
+        self.assertEqual(SIM.events('gobuster', '/admin (Status: 200)')['kind'], 'hit')
+        self.assertEqual(SIM.events('nikto', '+ Server leaks inodes')['kind'], 'hit')
+        self.assertEqual(SIM.events('hydra', '[80][http-get-form] login: admin   password: dvwa')['kind'], 'success')
+        self.assertIsNone(SIM.events('nmap', '   '))
+
+    def test_plan_respeta_candado(self):
+        import nimbo_simulacro as SIM
+        S.have = lambda e: True
+        plan = SIM.plan('nmap', 'https://google.com')
+        self.assertFalse(plan['ok'])
+        self.assertIn('🔒', plan['motivo'])
+        ok = SIM.plan('nmap', 'scanme.nmap.org')
+        self.assertTrue(ok['ok'])
+        self.assertEqual(ok['style'], 'radar')
+
+    def test_raw_rechaza_sudo_y_gui(self):
+        S.have = lambda e: True
+        self.assertFalse(S.raw('masscan', '127.0.0.1')['ok'])                       # necesita sudo
+        self.assertFalse(S.raw('wireshark', '')['ok'])                              # gui
+
+
 class Lecturas(unittest.TestCase):
     def test_parseo(self):
         S._run = lambda *a, **k: types.SimpleNamespace(returncode=0, stdout='tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))\ntcp LISTEN 0 10 127.0.0.1:631 0.0.0.0:* users:(("cupsd",pid=2,fd=4))', stderr='')

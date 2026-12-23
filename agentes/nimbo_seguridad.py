@@ -434,22 +434,55 @@ def installed_count():
     return sum(have(e) for items in TOOLS.values() for e, *_ in items)
 
 
+def aur_helper():
+    for h in ('yay', 'paru'):
+        if shutil.which(h):
+            return h
+    return ''
+
+
+def install_argv(pkg):
+    """La orden real de instalación: con ayudante de AUR si lo tienes, si no pacman + sudo."""
+    helper = aur_helper()
+    return [helper, '-S', '--needed', '--noconfirm', pkg] if helper else ['sudo', 'pacman', '-S', '--needed', '--noconfirm', pkg]
+
+
 # ================= auditorías orquestadas (con candado) =================
 AUDITS = {
-    'puertos': ('Puertos abiertos', 'Mira rápido qué puertos están abiertos.'),
+    'puertos': ('Puertos rápidos', 'Los cien puertos TCP más habituales. Lo más rápido.'),
+    'puertos_todos': ('Puertos · todos (TCP)', 'Los 65535 puertos TCP, uno a uno. Tarda más pero no se deja nada.'),
+    'puertos_rango': ('Puertos · rango', 'Tú eliges el rango o la lista de puertos (abajo).'),
+    'puertos_udp': ('Puertos UDP', 'Los puertos UDP más habituales. Necesita privilegios: se abre en terminal.'),
     'servicios': ('Servicios y versiones', 'Identifica qué programa y versión escucha en cada puerto.'),
+    'os': ('Sistema operativo', 'Intenta averiguar el sistema operativo del objetivo. Necesita privilegios: se abre en terminal.'),
+    'agresivo': ('Todo a la vez (agresivo)', 'Versión, sistema operativo, scripts básicos y ruta. Necesita privilegios: se abre en terminal.'),
+    'vuln': ('Vulnerabilidades conocidas', 'Lanza los scripts de nmap que buscan fallos conocidos.'),
     'web': ('Revisión web', 'Busca configuraciones y archivos peligrosos en una web.'),
     'cabeceras': ('Cabeceras de seguridad', 'Comprueba las cabeceras HTTP de defensa de una web.'),
     'tls': ('Cifrado TLS', 'Revisa qué cifrados admite el HTTPS.'),
 }
+NEEDS_ROOT = {'puertos_udp', 'os', 'agresivo'}
+SCAN_KINDS = {'puertos', 'puertos_todos', 'puertos_rango', 'puertos_udp', 'servicios', 'os', 'agresivo', 'vuln', 'tls'}
 
 
-def audit_cmd(kind, target):
+def audit_cmd(kind, target, rango=''):
     host = host_of(target)
     if kind == 'puertos':
         return ['nmap', '-T4', '-F', host]
+    if kind == 'puertos_todos':
+        return ['nmap', '-T4', '-p-', host]
+    if kind == 'puertos_rango':
+        return ['nmap', '-T4', '-p', rango or '1-1024', host]
+    if kind == 'puertos_udp':
+        return ['sudo', 'nmap', '-sU', '-T4', '--top-ports', '30', host]
     if kind == 'servicios':
         return ['nmap', '-sV', '-T4', '--version-light', host]
+    if kind == 'os':
+        return ['sudo', 'nmap', '-O', '-T4', host]
+    if kind == 'agresivo':
+        return ['sudo', 'nmap', '-A', '-T4', host]
+    if kind == 'vuln':
+        return ['nmap', '-T4', '--script', 'vuln', host]
     if kind == 'web':
         return ['nikto', '-host', target if '://' in target else 'http://' + host] if have('nikto') else ['whatweb', '-a', '3', target]
     if kind == 'tls':
@@ -457,25 +490,29 @@ def audit_cmd(kind, target):
     return []
 
 
-def audit(kind, target, timeout=120):
+def audit(kind, target, rango='', timeout=240):
     """Lanza una auditoría sobre un objetivo permitido. Esto es lo que Codex y Claude orquestan.
 
-    Devuelve {'ok', 'resumen', 'orden', 'salida', 'objetivo', 'tipo'}.
+    Devuelve {'ok', 'resumen', 'orden', 'salida', 'objetivo', 'tipo'}. Si hace falta privilegios ('root':True),
+    la UI debe abrirla en terminal en vez de capturar la salida aquí.
     """
     if kind not in AUDITS:
-        return {'ok': False, 'resumen': 'No sé hacer esa auditoría.', 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind}
-    ok, why = allowed(target, 'scan' if kind in ('puertos', 'servicios', 'tls') else 'web')
+        return {'ok': False, 'resumen': 'No sé hacer esa auditoría.', 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind, 'root': False}
+    ok, why = allowed(target, 'scan' if kind in SCAN_KINDS else 'web')
     if not ok:
-        return {'ok': False, 'resumen': '🔒 Fuera de alcance: ' + why, 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind}
+        return {'ok': False, 'resumen': '🔒 Fuera de alcance: ' + why, 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind, 'root': False}
     if kind == 'cabeceras':
-        return _headers(target, why)
-    cmd = audit_cmd(kind, target)
+        return {**_headers(target, why), 'root': False}
+    if kind in NEEDS_ROOT:
+        cmd = audit_cmd(kind, target, rango)
+        return {'ok': True, 'resumen': 'Necesita tu contraseña: se abre en una terminal.', 'orden': ' '.join(cmd), 'salida': '', 'objetivo': target, 'tipo': kind, 'root': True, 'argv': terminal_argv(cmd)}
+    cmd = audit_cmd(kind, target, rango)
     if not cmd or not have(cmd[0]):
-        return {'ok': False, 'resumen': f'Falta {cmd[0] if cmd else "la herramienta"}. Instálala para esta auditoría.', 'orden': ' '.join(cmd), 'salida': '', 'objetivo': target, 'tipo': kind}
+        return {'ok': False, 'resumen': f'Falta {cmd[0] if cmd else "la herramienta"}. Instálala para esta auditoría.', 'orden': ' '.join(cmd), 'salida': '', 'objetivo': target, 'tipo': kind, 'root': False}
     done = _run(cmd, timeout=timeout)
     STATE.mkdir(parents=True, exist_ok=True)
     text = (done.stdout + done.stderr).strip()
-    return {'ok': done.returncode == 0 or bool(done.stdout), 'resumen': _summary(kind, text, why), 'orden': ' '.join(cmd), 'salida': text[:8000], 'objetivo': target, 'tipo': kind}
+    return {'ok': done.returncode == 0 or bool(done.stdout), 'resumen': _summary(kind, text, why), 'orden': ' '.join(cmd), 'salida': text[:8000], 'objetivo': target, 'tipo': kind, 'root': False}
 
 
 def _headers(target, why):
@@ -502,12 +539,22 @@ def _headers(target, why):
 
 
 def _summary(kind, text, why):
-    if kind in ('puertos', 'servicios'):
+    if kind in ('puertos', 'puertos_todos', 'puertos_rango', 'puertos_udp', 'servicios'):
         ports = re.findall(r'^(\d+)/(tcp|udp)\s+open\s+(\S+)(?:[ \t]+(.*))?$', text, re.M)
         if not ports:
             return 'No veo puertos abiertos (o el objetivo no respondió). ' + why
         shown = ', '.join(f'{p}/{proto} {svc}' + (f' ({ver.strip()})' if ver and kind == "servicios" else '') for p, proto, svc, ver in ports[:12])
         return f'{len(ports)} puertos abiertos: {shown}.'
+    if kind == 'os':
+        m = re.search(r'Running: (.+)', text) or re.search(r'OS details: (.+)', text) or re.search(r'Aggressive OS guesses: (.+)', text)
+        return ('Parece ser: ' + m.group(1)[:120] + '.') if m else 'No he podido adivinar el sistema operativo (puede necesitar más puertos abiertos).'
+    if kind == 'agresivo':
+        ports = re.findall(r'^(\d+)/(tcp|udp)\s+open\s+(\S+)', text, re.M)
+        osm = re.search(r'Running: (.+)', text)
+        return f'{len(ports)} puertos abiertos.' + (f' Sistema: {osm.group(1)[:100]}.' if osm else '')
+    if kind == 'vuln':
+        hits = len(re.findall(r'VULNERABLE', text))
+        return (f'⚠ {hits} posibles vulnerabilidades encontradas por los scripts.' if hits else 'Los scripts de vulnerabilidades no han marcado nada como VULNERABLE.')
     if kind == 'tls':
         weak = re.findall(r'(SSLv3|TLSv1\.0|RC4|NULL|EXPORT|DES|MD5)', text)
         grade = re.search(r'least strength: (\w)', text)
@@ -610,6 +657,38 @@ def prepare(exe, target):
         if not ok:
             return {'ok': False, 'motivo': '🔒 ' + why, 'orden': ' '.join(cmd), 'argv': None, 'gui': gui}
     return {'ok': True, 'motivo': 'Listo. Revisa la orden antes de darle a Enter.', 'orden': ' '.join(cmd), 'argv': None if gui else terminal_argv(cmd), 'gui': gui}
+
+
+# ================= entrar/salir de Modo Legacy =================
+def enter_legacy():
+    """Al entrar: los habitantes (mascotas) se apartan, para centrarse en ciberseguridad."""
+    _run(['systemctl', '--user', 'stop', 'nimbo-habitantes'], timeout=10)
+
+
+def leave_legacy():
+    """Al salir: si las mascotas estaban encendidas por el usuario, vuelven."""
+    import nimbo_extras
+    if nimbo_extras.on('habitantes'):
+        _run(['systemctl', '--user', 'start', 'nimbo-habitantes'], timeout=10)
+
+
+def raw(exe, target):
+    """Como prepare(), pero sin envolver en terminal: la orden tal cual, para ejecutarla y ver en vivo lo que hace.
+
+    {'ok', 'motivo', 'argv'}. Nunca incluye herramientas gráficas ni que necesiten sudo (esas se quedan para terminal).
+    """
+    if exe in GUI_TOOLS:
+        return {'ok': False, 'motivo': 'Esa herramienta tiene ventana propia: ábrela con «Abrir» en Herramientas.', 'argv': []}
+    if not have(exe):
+        return {'ok': False, 'motivo': f'{exe} no está instalado. Instálalo en Herramientas.', 'argv': []}
+    cmd = starter(exe, target)
+    if cmd and cmd[0] == 'sudo':
+        return {'ok': False, 'motivo': 'Esa herramienta necesita privilegios: lánzala desde Herramientas (se abre en terminal).', 'argv': []}
+    if target:
+        ok, why = allowed(target, 'exploit' if exe in ('sqlmap', 'hydra', 'msfconsole', 'metasploit') else 'scan')
+        if not ok:
+            return {'ok': False, 'motivo': '🔒 ' + why, 'argv': []}
+    return {'ok': True, 'motivo': 'Lanzando…', 'argv': cmd}
 
 
 def for_agents():
