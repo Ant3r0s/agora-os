@@ -641,7 +641,12 @@ class Legacy(QWidget):
                 col.addWidget(label)
                 col.addWidget(text(it['para'] + (f"  ·  practica: {it['practica']}" if it['practica'] != '—' else ''), 'muted'))
                 lay.addLayout(col, 1)
-                action = button('Abrir', lambda i=it: self.launch_tool(i)) if it['instalado'] else button('Instalar', lambda i=it: self.install_tool(i), primary=True)
+                if it['exe'] in seg.WEB_TOOLS:
+                    action = button('Abrir web', lambda i=it: self.hub.bridge.OpenWeb(seg.WEB_TOOLS[i['exe']]))
+                elif it['instalado']:
+                    action = button('Abrir', lambda i=it: self.launch_tool(i))
+                else:
+                    action = button('Instalar', lambda i=it: self.install_tool(i), primary=True)
                 lay.addWidget(action)
                 self.tools_body.addWidget(card)
                 self.tool_rows[it['exe']] = (card, label, action, it)
@@ -661,6 +666,49 @@ class Legacy(QWidget):
             lay.addLayout(col, 1)
             lay.addWidget(button('Descargar' if not it['instalado'] else 'Volver a bajar', lambda i=it: self.download_list(i)))
             self.tools_body.addWidget(card)
+        # ---- BlackArch: el «Kali» de Arch ----
+        self.tools_body.addWidget(text('BLACKARCH · EL «KALI» DE ARCH', 'eyebrow'))
+        if seg.blackarch_ready():
+            self.tools_body.addWidget(text('Repo instalado: 2800+ herramientas a tu alcance con pacman. Puedes instalar categorías enteras — ojo, cada una baja MUCHO (cientos de paquetes):', 'muted'))
+            for grp, name, about in seg.BLACKARCH_GROUPS:
+                card = QFrame()
+                card.setObjectName('card')
+                lay = QHBoxLayout(card)
+                lay.setContentsMargins(12, 7, 12, 7)
+                col = QVBoxLayout()
+                col.setSpacing(1)
+                col.addWidget(head(name, 13, '#c0ccd8'))
+                col.addWidget(text(about, 'muted'))
+                lay.addLayout(col, 1)
+                lay.addWidget(button('Instalar categoría', lambda g=grp, n=name: self.install_group(g, n)))
+                self.tools_body.addWidget(card)
+        else:
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QHBoxLayout(card)
+            lay.setContentsMargins(12, 9, 12, 9)
+            col = QVBoxLayout()
+            col.setSpacing(1)
+            col.addWidget(head('Ponte al nivel de Kali/Parrot', 14, RED))
+            t = text('Añade el repositorio BlackArch y tendrás 2800+ herramientas directas con pacman — las mismas que Kali. Se instala con su verificación de seguridad (comparas el SHA1 antes de ejecutar nada).', 'muted')
+            t.setWordWrap(True)
+            col.addWidget(t)
+            lay.addLayout(col, 1)
+            lay.addWidget(button('Instalar BlackArch', self.install_blackarch, primary=True))
+            self.tools_body.addWidget(card)
+
+    def install_blackarch(self):
+        self.konsole(seg.terminal_argv(seg.blackarch_setup_argv()))
+        self.toast('Añadiendo BlackArch… verifica el SHA1 en la terminal antes de seguir.')
+
+    def install_group(self, grp, name):
+        ask = QMessageBox.question(self, 'Instalar categoría entera',
+                                   f'La categoría «{name}» de BlackArch son cientos de herramientas y puede ocupar varios GB.\n\n¿Seguro que quieres instalarla entera? (Para unas pocas, mejor instálalas sueltas arriba.)',
+                                   QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ask != QMessageBox.StandardButton.Yes:
+            return
+        self.konsole(seg.terminal_argv(seg.blackarch_group_argv(grp)))
+        self.toast('Instalando la categoría ' + name + '… esto tarda.')
 
     def download_list(self, it):
         self.konsole(seg.terminal_argv(dicc.download_argv(it['id'])))
@@ -668,7 +716,7 @@ class Legacy(QWidget):
 
     def sync_tools(self):
         rack = seg.tool_rack()
-        state = tuple(it['instalado'] for items in rack.values() for it in items) + tuple(dicc.have(l) for l in dicc.LISTAS)
+        state = tuple(it['instalado'] for items in rack.values() for it in items) + tuple(dicc.have(l) for l in dicc.LISTAS) + (seg.blackarch_ready(),)
         if state != self.seen.get('toolsrack'):
             self.seen['toolsrack'] = state
             self._build_tools(rack)
@@ -686,8 +734,13 @@ class Legacy(QWidget):
         self.toast('Abierto en Konsole. Revisa la orden antes de darle a Enter.')
 
     def install_tool(self, it):
-        self.konsole(seg.terminal_argv(seg.install_argv(it['paquete'])))
-        self.toast('Instalando ' + it['nombre'] + '… teclea tu contraseña en la terminal que se ha abierto.')
+        if it['exe'] in seg.WEB_TOOLS:
+            self.hub.bridge.OpenWeb(seg.WEB_TOOLS[it['exe']])
+            return
+        argv = seg.install_one_argv(it['exe'], it['paquete'])
+        self.konsole(seg.terminal_argv(argv))
+        via = 'con pipx' if it['exe'] in seg.PIPX_TOOLS else ''
+        self.toast('Instalando ' + it['nombre'] + ' ' + via + '… teclea tu contraseña si te la pide.')
 
     # ---------- Auditar ----------
     def make_audit(self):
