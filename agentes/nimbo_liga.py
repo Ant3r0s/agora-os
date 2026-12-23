@@ -99,12 +99,13 @@ def show_house(value):
 
 
 def house_pos():
-    """Fracción (x, y) del monitor donde va la casita. Por defecto: centrada, abajo."""
+    """Fracción (x, y) del monitor donde va la casita, siempre dentro de la pantalla. Por defecto: centrada, abajo."""
     row = state()
-    return max(0.0, min(1.0, row['casa_fx'])), max(0.0, min(1.3, row['casa_fy']))
+    return max(0.0, min(1.0, row['casa_fx'])), max(0.0, min(1.0, row['casa_fy']))
 
 
 def move_house(fx, fy):
+    # fy máximo 1.0 (borde inferior): nunca por debajo de la pantalla, para que no se pierda
     with book() as b:
         b['casa_fx'] = round(max(0.0, min(1.0, fx)), 4)
-        b['casa_fy'] = round(max(0.0, min(1.3, fy)), 4)
+        b['casa_fy'] = round(max(0.0, min(1.0, fy)), 4)

@@ -11,14 +11,19 @@ import nimbo_seguridad as seg
 
 # estilo de animación por herramienta
 STYLE = {
-    'nmap': 'radar', 'dnsrecon': 'radar', 'whois': 'radar',
-    'gobuster': 'arana', 'ffuf': 'arana', 'whatweb': 'arana',
-    'nikto': 'rayosx', 'sqlmap': 'rayosx', 'wpscan': 'rayosx',
-    'hydra': 'ejercito',
+    'nmap': 'radar', 'dnsrecon': 'radar', 'whois': 'radar', 'rustscan': 'radar',
+    'gobuster': 'arana', 'ffuf': 'arana', 'whatweb': 'arana', 'feroxbuster': 'arana',
+    'nikto': 'rayosx', 'sqlmap': 'rayosx', 'wpscan': 'rayosx', 'commix': 'rayosx',
+    'hydra': 'ejercito', 'medusa': 'ejercito',
+    'torsocks': 'cebolla', 'proxychains': 'cebolla', 'tor': 'cebolla',
 }
 
 # las que tiene sentido lanzar en vivo (lo demás sigue estando en Herramientas y Auditar)
-SANDBOX_TOOLS = ('nmap', 'gobuster', 'ffuf', 'whatweb', 'nikto', 'sqlmap', 'wpscan', 'dnsrecon', 'whois', 'hydra')
+SANDBOX_TOOLS = ('nmap', 'rustscan', 'gobuster', 'ffuf', 'feroxbuster', 'whatweb', 'nikto', 'sqlmap', 'wpscan',
+                 'dnsrecon', 'whois', 'hydra', 'medusa', 'torsocks', 'proxychains')
+
+# para la demo de anonimato: comprobar tu propia salida por Tor (no es un ataque, es ver tu IP anónima)
+TOR_CHECK = 'https://check.torproject.org/api/ip'
 
 # lista mínima para la demo de fuerza bruta contra TU PROPIO laboratorio DVWA (nunca contra otra cosa)
 _WORDLIST = ('password', '123456', 'admin', 'letmein', 'qwerty', 'dvwa', 'test', 'root', 'changeme', '12345678')
@@ -57,6 +62,14 @@ def plan(exe, target):
     style = STYLE.get(exe, 'pulso')
     if exe not in SANDBOX_TOOLS:
         return {'ok': False, 'motivo': 'Esa herramienta no tiene demo visual todavía. Lánzala desde Herramientas.', 'argv': [], 'style': style}
+    if exe in ('torsocks', 'proxychains'):
+        # demo de anonimato: NO es un ataque, es comprobar tu propia salida por Tor. No pasa por el candado de objetivo.
+        if not seg.have(exe):
+            return {'ok': False, 'motivo': f'{exe} no está instalado. Instala Tor y {exe} en Herramientas.', 'argv': [], 'style': style}
+        if not seg.have('tor'):
+            return {'ok': False, 'motivo': 'Necesitas Tor en marcha. Instálalo en Herramientas y arráncalo (systemctl start tor, o abre el Navegador Tor).', 'argv': [], 'style': style}
+        cmd = ['torsocks', 'curl', '-s', TOR_CHECK] if exe == 'torsocks' else ['proxychains', '-q', 'curl', '-s', TOR_CHECK]
+        return {'ok': True, 'motivo': 'Comprobando tu salida por la red Tor (3 saltos cifrados)…', 'argv': cmd, 'style': style}
     if exe == 'hydra':
         ok, why = seg.allowed(target, 'exploit')
         if not ok:
@@ -74,11 +87,15 @@ def plan(exe, target):
 def explica(exe, hits, muestra=''):
     """Una frase que explica qué acaba de pasar, para que el aprendizaje se quede. muestra: un hallazgo de ejemplo."""
     ej = (' Por ejemplo: ' + muestra[:80]) if muestra else ''
-    if exe == 'nmap':
+    if exe in ('torsocks', 'proxychains'):
         if hits:
-            return f'Nmap llamó a la puerta de cada puerto. {hits} respondieron: hay un programa escuchando ahí.{ej} Un puerto abierto es una posible vía de entrada.'
-        return 'Nmap no encontró puertos abiertos: o el objetivo no respondió, o tiene todo cerrado (buena señal defensiva).'
-    if exe in ('gobuster', 'ffuf'):
+            return f'Tu tráfico salió por la red Tor: dio tres saltos cifrados por repetidores de voluntarios y apareció en internet con otra IP.{ej} Así nadie en medio sabe que eras tú ni a dónde ibas. Es la misma idea con la que funciona la web .onion.'
+        return 'No se confirmó la salida por Tor. Asegúrate de que Tor está en marcha (systemctl start tor, o abre el Navegador Tor) y reintenta — si no, tu IP real quedaría a la vista.'
+    if exe in ('nmap', 'rustscan'):
+        if hits:
+            return f'Llamó a la puerta de cada puerto. {hits} respondieron: hay un programa escuchando ahí.{ej} Un puerto abierto es una posible vía de entrada.'
+        return 'No encontró puertos abiertos: o el objetivo no respondió, o tiene todo cerrado (buena señal defensiva).'
+    if exe in ('gobuster', 'ffuf', 'feroxbuster'):
         if hits:
             return f'Probó muchos nombres de ruta de un diccionario. {hits} existían de verdad.{ej} Son páginas o ficheros que no estaban enlazados a la vista: material que el dueño quizá no quería público.'
         return 'Ninguna ruta del diccionario existía. Prueba con un diccionario más grande (hay más en Diccionarios).'
@@ -88,20 +105,20 @@ def explica(exe, hits, muestra=''):
         if hits:
             return f'Nikto comparó el servidor contra su base de configuraciones peligrosas conocidas y marcó {hits}.{ej} Cada una es algo que revisar o cerrar.'
         return 'Nikto no marcó nada llamativo. Un servidor bien configurado da pocos resultados.'
-    if exe == 'sqlmap':
+    if exe in ('sqlmap', 'commix'):
         if hits:
-            return f'sqlmap metió comillas y lógica en los parámetros y la base de datos reaccionó distinto: eso delata una inyección SQL.{ej} Desde aquí se puede leer la base de datos entera.'
-        return 'sqlmap no vio inyección en esos parámetros. En DVWA, baja el nivel de seguridad a "low" y reintenta.'
+            return f'Metió comillas y lógica en los parámetros y el servidor reaccionó distinto: eso delata una inyección.{ej} Desde aquí se puede leer la base de datos o ejecutar comandos.'
+        return 'No vio inyección en esos parámetros. En DVWA, baja el nivel de seguridad a "low" y reintenta.'
     if exe == 'wpscan':
         return f'WPScan comparó el WordPress contra su base de versiones y plugins vulnerables.{ej}'
     if exe == 'dnsrecon':
         return f'dnsrecon preguntó al DNS por todos los registros del dominio.{ej} El DNS cuenta mucho: servidores de correo, subdominios, servicios…'
     if exe == 'whois':
         return 'whois preguntó al registro quién tiene el dominio y desde cuándo. Es información pública, el primer paso de cualquier reconocimiento.'
-    if exe == 'hydra':
+    if exe in ('hydra', 'medusa'):
         if hits:
-            return f'Hydra probó usuario y contraseña una tras otra contra el formulario, muy rápido, hasta que una funcionó.{ej} Por eso las contraseñas flojas caen en segundos: se prueban miles.'
-        return 'Hydra agotó el diccionario sin acertar. Con una lista de contraseñas más grande (mira Diccionarios) tendría más opciones.'
+            return f'Probó usuario y contraseña una tras otra contra el servicio, muy rápido, hasta que una funcionó.{ej} Por eso las contraseñas flojas caen en segundos: se prueban miles.'
+        return 'Agotó el diccionario sin acertar. Con una lista de contraseñas más grande (mira Diccionarios) tendría más opciones.'
     return f'Terminado con {hits} hallazgos.'
 
 
@@ -113,14 +130,24 @@ def events(exe, line):
     line = line.strip()
     if not line:
         return None
-    if exe == 'nmap':
-        m = re.search(r'Discovered open port (\d+)/(tcp|udp)', line)
+    if exe in ('nmap', 'rustscan'):
+        m = re.search(r'Discovered open port (\d+)/(tcp|udp)', line) or re.search(r'Open \S+:(\d+)', line) or re.search(r'^(\d+)/(tcp|udp)\s+open', line)
         if m:
-            return {'kind': 'hit', 'label': f'{m.group(1)}/{m.group(2)}'}
+            return {'kind': 'hit', 'label': m.group(1) + ('/' + m.group(2) if m.lastindex and m.lastindex > 1 else '')}
         if 'Nmap done' in line:
             return {'kind': 'done', 'label': line}
         return {'kind': 'tick', 'label': ''}
-    if exe in ('gobuster', 'ffuf'):
+    if exe in ('torsocks', 'proxychains'):
+        if '"IsTor":true' in line.replace(' ', '') or '"istor":true' in line.lower().replace(' ', ''):
+            ip = re.search(r'"IP":"([^"]+)"', line)
+            return {'kind': 'success', 'label': 'Anónimo ✓ ' + (ip.group(1) if ip else '')}
+        if '"IsTor":false' in line.replace(' ', ''):
+            return {'kind': 'fail', 'label': 'NO vas por Tor — tu IP real queda expuesta'}
+        m = re.search(r'\|S-chain\|.*?(\d+\.\d+\.\d+\.\d+):(\d+)', line) or re.search(r'(\d+\.\d+\.\d+\.\d+):(\d+)', line)
+        if m:
+            return {'kind': 'hit', 'label': 'salto ' + m.group(1)}
+        return {'kind': 'tick', 'label': ''}
+    if exe in ('gobuster', 'ffuf', 'feroxbuster'):
         m = re.search(r'(/\S*)\s*\(Status:\s*(\d+)', line) or re.search(r'^(/\S+)', line)
         if m and (len(m.groups()) < 2 or m.group(2) not in ('404',)):
             return {'kind': 'hit', 'label': m.group(1)}
@@ -131,11 +158,11 @@ def events(exe, line):
         if line.startswith('+ '):
             return {'kind': 'hit', 'label': line[2:70]}
         return {'kind': 'tick', 'label': ''}
-    if exe == 'sqlmap':
+    if exe in ('sqlmap', 'commix'):
         low = line.lower()
-        if 'is vulnerable' in low or 'parameter:' in low or 'might be injectable' in low:
+        if 'is vulnerable' in low or 'parameter:' in low or 'might be injectable' in low or 'injectable' in low:
             return {'kind': 'hit', 'label': line[:70]}
-        if 'testing' in low:
+        if 'testing' in low or 'trying' in low:
             return {'kind': 'attempt', 'label': ''}
         return {'kind': 'tick', 'label': ''}
     if exe == 'wpscan':
@@ -148,13 +175,13 @@ def events(exe, line):
         return {'kind': 'tick', 'label': ''}
     if exe == 'whois':
         return {'kind': 'hit', 'label': line[:70]}
-    if exe == 'hydra':
+    if exe in ('hydra', 'medusa'):
         low = line.lower()
-        if 'login:' in low and 'password:' in low:
+        if ('login:' in low and 'password:' in low) or ('success' in low and 'user:' in low):
             return {'kind': 'success', 'label': line[:80]}
-        if 'attempt' in low or '[attempt]' in low or 'head : attempt' in low:
+        if 'attempt' in low or '[attempt]' in low or 'head : attempt' in low or 'trying' in low:
             return {'kind': 'attempt', 'label': ''}
-        if '1 of 1 target' in low and 'finished' in low:
+        if ('1 of 1 target' in low and 'finished' in low) or 'all done' in low:
             return {'kind': 'done', 'label': line}
         return {'kind': 'tick', 'label': ''}
     return {'kind': 'tick', 'label': ''}

@@ -62,6 +62,19 @@ def download_argv(lid):
     return ['bash', '-lc', f'mkdir -p {HOME} && curl -fL --progress-bar -o {dest} {it["url"]} && echo && echo "Guardado en {dest}"']
 
 
+def download_all_argv():
+    """Una sola orden para bajar de golpe todas las listas que falten. [] si no falta ninguna."""
+    faltan = [lid for lid in LISTAS if not have(lid)]
+    if not faltan:
+        return []
+    partes = [f'mkdir -p {HOME}']
+    for lid in faltan:
+        it = LISTAS[lid]
+        partes.append(f'echo "· {it["nombre"]}" && curl -fL --progress-bar -o {local(it["destino"])} {it["url"]}')
+    partes.append('echo && echo "Listo: diccionarios en ' + str(HOME) + '"')
+    return ['bash', '-lc', ' && '.join(partes)]
+
+
 def count():
     return sum(have(lid) for lid in LISTAS)
 

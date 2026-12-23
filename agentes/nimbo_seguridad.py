@@ -66,15 +66,19 @@ LABS = {
 TOOLS = {
     'Reconocimiento': [
         ('nmap', 'Nmap', 'nmap', 'Descubre hosts, puertos y servicios de una red.', 'scanme.nmap.org o tu propia LAN'),
+        ('rustscan', 'RustScan', 'rustscan', 'Escáner de puertos modernísimo y rapidísimo; luego pasa a nmap.', 'tu propia LAN'),
         ('whatweb', 'WhatWeb', 'whatweb', 'Identifica qué tecnologías usa una web.', 'tus laboratorios'),
         ('dnsrecon', 'DNSRecon', 'dnsrecon', 'Enumera registros DNS de un dominio.', 'tu propio dominio'),
         ('whois', 'whois', 'whois', 'Consulta a quién pertenece un dominio o IP.', 'cualquier dominio público'),
         ('masscan', 'masscan', 'masscan', 'Escáner de puertos muy rápido para redes grandes.', 'tu propia LAN'),
+        ('arp-scan', 'arp-scan', 'arp-scan', 'Descubre todos los equipos de tu LAN por ARP, muy rápido.', 'tu propia LAN'),
     ],
     'OSINT (fuentes abiertas)': [
         ('theHarvester', 'theHarvester', 'theharvester', 'Recoge correos, subdominios y nombres públicos de un dominio, sin tocarlo.', 'tu propio dominio'),
         ('sherlock', 'Sherlock', 'sherlock', 'Busca un nombre de usuario en cientos de redes sociales.', 'tu propio alias'),
         ('amass', 'Amass', 'amass', 'Mapea toda la superficie de un dominio (subdominios, DNS).', 'tu propio dominio'),
+        ('spiderfoot', 'SpiderFoot', 'spiderfoot', 'Automatiza el OSINT: junta decenas de fuentes en un panel.', 'tu propio dominio'),
+        ('recon-ng', 'Recon-ng', 'recon-ng', 'Marco de reconocimiento con módulos, estilo Metasploit pero para OSINT.', 'tu propio dominio'),
     ],
     'Web': [
         ('nikto', 'Nikto', 'nikto', 'Busca configuraciones y archivos peligrosos en un servidor web.', 'tus laboratorios'),
@@ -82,21 +86,34 @@ TOOLS = {
         ('sqlmap', 'sqlmap', 'sqlmap', 'Automatiza la detección y explotación de inyección SQL.', 'DVWA o testphp.vulnweb.com'),
         ('wpscan', 'WPScan', 'wpscan', 'Audita instalaciones de WordPress.', 'un WordPress tuyo'),
         ('gobuster', 'Gobuster', 'gobuster', 'Descubre rutas y subdominios ocultos por fuerza bruta de diccionario.', 'tus laboratorios'),
+        ('feroxbuster', 'feroxbuster', 'feroxbuster', 'Descubridor de rutas recursivo y rapidísimo, en Rust.', 'tus laboratorios'),
         ('ffuf', 'ffuf', 'ffuf', 'Fuzzing web muy rápido: rutas, parámetros, subdominios.', 'tus laboratorios'),
+        ('commix', 'Commix', 'commix', 'Automatiza la inyección de comandos del sistema en webs.', 'tus laboratorios'),
     ],
     'Contraseñas': [
         ('hydra', 'Hydra', 'hydra', 'Prueba credenciales contra servicios de red (SSH, FTP, formularios…).', 'DVWA'),
+        ('medusa', 'Medusa', 'medusa', 'Otro probador de credenciales por red, paralelo y rápido.', 'DVWA'),
         ('john', 'John the Ripper', 'john', 'Rompe hashes de contraseñas que ya tengas.', 'hashes de prueba propios'),
         ('hashcat', 'hashcat', 'hashcat', 'Rompe hashes aprovechando la GPU.', 'hashes de prueba propios'),
+        ('crunch', 'crunch', 'crunch', 'Genera diccionarios a medida (patrones, longitudes…).', '—'),
     ],
     'Redes': [
         ('wireshark', 'Wireshark', 'wireshark-qt', 'Captura y analiza el tráfico de tu red.', 'tu propia red'),
         ('tcpdump', 'tcpdump', 'tcpdump', 'Captura de paquetes desde la terminal.', 'tu propia red'),
         ('bettercap', 'bettercap', 'bettercap', 'Navaja suiza para redes: sniffing, MITM… solo en tu red.', 'tu propia LAN'),
+        ('ncat', 'Netcat (ncat)', 'nmap', 'La navaja de red: conecta, escucha, mueve datos entre puertos.', 'tu propia máquina'),
     ],
     'Explotación': [
         ('msfconsole', 'Metasploit', 'metasploit', 'Marco de explotación. Aquí, para lanzar módulos contra tus laboratorios.', 'tus laboratorios o VulnHub'),
         ('searchsploit', 'SearchSploit', 'exploitdb', 'Busca exploits conocidos en la base Exploit-DB, sin conexión.', '—'),
+    ],
+    'Anonimato · Tor · Deep Web': [
+        ('tor', 'Tor', 'tor', 'La red Tor: enruta tu tráfico por tres saltos cifrados para anonimizarlo. Base de todo lo demás.', 'tu propia navegación'),
+        ('torsocks', 'torsocks', 'torsocks', 'Mete cualquier comando dentro de Tor: «torsocks curl …» sale por la red Tor.', 'comprobar tu IP anónima'),
+        ('proxychains', 'proxychains-ng', 'proxychains-ng', 'Encadena proxies (incluido Tor) para cualquier herramienta: «proxychains nmap …».', 'tus propias pruebas'),
+        ('nyx', 'Nyx', 'nyx', 'Monitor de tu repetidor/relé Tor en la terminal: ancho de banda, circuitos, conexiones.', 'tu propio Tor'),
+        ('onionshare', 'OnionShare', 'onionshare', 'Comparte ficheros o monta una web anónima y temporal en .onion, sin servidores.', 'compartir algo tuyo'),
+        ('torbrowser-launcher', 'Tor Browser', 'torbrowser-launcher', 'El navegador para entrar a la web .onion con seguridad. Lo baja y lo verifica.', 'la red .onion'),
     ],
     'Pistas y notas': [
         ('cyberchef', 'CyberChef', 'cyberchef', 'Codifica, descodifica y transforma datos (base64, cifrados…).', '—'),
@@ -452,6 +469,25 @@ def install_argv(pkg):
     return [helper, '-S', '--needed', '--noconfirm', pkg] if helper else ['sudo', 'pacman', '-S', '--needed', '--noconfirm', pkg]
 
 
+def missing_packages():
+    """Paquetes de las herramientas que aún no tienes (sin repetir)."""
+    pkgs = []
+    for items in TOOLS.values():
+        for e, n, pkg, *_ in items:
+            if not have(e) and pkg not in pkgs:
+                pkgs.append(pkg)
+    return pkgs
+
+
+def install_all_argv():
+    """Una sola orden para instalar de golpe todo lo que falte. [] si no falta nada."""
+    pkgs = missing_packages()
+    if not pkgs:
+        return []
+    helper = aur_helper()
+    return [helper, '-S', '--needed', '--noconfirm', *pkgs] if helper else ['sudo', 'pacman', '-S', '--needed', '--noconfirm', *pkgs]
+
+
 # ================= auditorías orquestadas (con candado) =================
 AUDITS = {
     'puertos': ('Puertos rápidos', 'Los cien puertos TCP más habituales. Lo más rápido.'),
@@ -711,6 +747,18 @@ def starter(exe, target):
         'theHarvester': ['theHarvester', '-d', host or 'example.com', '-b', 'duckduckgo'],
         'sherlock': ['sherlock', '--timeout', '10', host or 'usuario'],
         'amass': ['amass', 'enum', '-passive', '-d', host or 'example.com'],
+        'rustscan': ['rustscan', '-a', host or '127.0.0.1'],
+        'feroxbuster': ['feroxbuster', '-u', url or 'http://127.0.0.1:3000', '-w', _wordlist('rutas web')],
+        'commix': ['commix', '--url', (url or 'http://127.0.0.1:8080') + '/vulnerabilities/exec/', '--batch'],
+        'medusa': ['medusa', '-h', host or '127.0.0.1', '-u', 'admin', '-P', _wordlist('contraseñas'), '-M', 'ssh'],
+        'crunch': ['crunch', '4', '6', 'abcdef0123456789'],
+        'ncat': ['ncat', '-h'],
+        'arp-scan': ['sudo', 'arp-scan', '--localnet'],
+        'recon-ng': ['recon-ng'],
+        'tor': ['tor', '--version'],
+        'torsocks': ['torsocks', 'curl', '-s', 'https://check.torproject.org/api/ip'],
+        'proxychains': ['proxychains', '-q', 'curl', '-s', 'https://check.torproject.org/api/ip'],
+        'nyx': ['nyx'],
         'hydra': ['hydra', '-h'],
         'dnsrecon': ['dnsrecon', '-d', host or 'example.com'],
         'whois': ['whois', host or 'example.com'],
@@ -722,7 +770,7 @@ def starter(exe, target):
     return table.get(exe, [exe])
 
 
-GUI_TOOLS = {'zaproxy', 'wireshark', 'msfconsole', 'bettercap', 'cyberchef'}
+GUI_TOOLS = {'zaproxy', 'wireshark', 'msfconsole', 'bettercap', 'cyberchef', 'torbrowser-launcher', 'onionshare', 'spiderfoot'}
 
 
 def terminal_argv(cmd, keep=True):

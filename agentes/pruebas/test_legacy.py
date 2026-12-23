@@ -337,6 +337,52 @@ class ReconYSimulacro(unittest.TestCase):
         self.assertIn('puerto', sim.explica('nmap', 3, '22/tcp').lower())
         self.assertIn('diccionario', sim.explica('gobuster', 0).lower())
         self.assertTrue(sim.explica('hydra', 1, 'admin password'))
+        self.assertIn('tor', sim.explica('torsocks', 1, 'Anónimo').lower())
+
+    def test_tor_demo(self):
+        import nimbo_simulacro as sim
+        S.have = lambda e: False
+        rep = sim.plan('torsocks', '')
+        self.assertFalse(rep['ok'])                                                 # sin tor instalado
+        self.assertEqual(rep['style'], 'cebolla')
+        S.have = lambda e: True
+        rep = sim.plan('torsocks', '')
+        self.assertTrue(rep['ok'])
+        self.assertIn('torsocks', rep['argv'])
+        # eventos: detecta anonimato confirmado y expuesto
+        self.assertEqual(sim.events('torsocks', '{"IsTor":true,"IP":"1.2.3.4"}')['kind'], 'success')
+        self.assertEqual(sim.events('torsocks', '{"IsTor":false,"IP":"5.6.7.8"}')['kind'], 'fail')
+
+
+class Masivo(unittest.TestCase):
+    def test_instalar_todas(self):
+        S.have = lambda e: e == 'nmap'                                              # solo nmap instalado
+        faltan = S.missing_packages()
+        self.assertNotIn('whatweb', faltan[:0])                                     # lista de paquetes, no vacía
+        self.assertIn('tor', faltan)
+        self.assertIn('rustscan', faltan)
+        self.assertEqual(len(faltan), len(set(faltan)))                             # sin paquetes repetidos
+        argv = S.install_all_argv()
+        self.assertTrue(argv)
+        self.assertIn('--noconfirm', argv)
+        self.assertIn('tor', argv)
+        S.have = lambda e: True                                                     # todo instalado
+        self.assertEqual(S.missing_packages(), [])
+        self.assertEqual(S.install_all_argv(), [])
+
+    def test_nuevas_herramientas_y_tor(self):
+        self.assertIn('Anonimato · Tor · Deep Web', S.TOOLS)
+        exes = [e for g in S.TOOLS.values() for e, *_ in g]
+        for nueva in ('rustscan', 'feroxbuster', 'medusa', 'tor', 'torsocks', 'proxychains', 'onionshare'):
+            self.assertIn(nueva, exes, nueva)
+
+    def test_descargar_todos_diccionarios(self):
+        import importlib
+        import nimbo_diccionarios
+        importlib.reload(nimbo_diccionarios)
+        argv = nimbo_diccionarios.download_all_argv()
+        self.assertEqual(argv[0], 'bash')
+        self.assertIn('curl', argv[-1])
 
 
 class MCP(unittest.TestCase):

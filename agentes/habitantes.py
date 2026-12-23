@@ -423,41 +423,18 @@ class Thing:
     def __init__(self, town, prop, monitor):
         self.town, self.prop, self.size, self.g, self.at = town, prop, Prop.WIDTH[prop.kind], monitor.get_geometry(), None
         self.home = prop.area
-        self.dragging = None
         self.w = surface(monitor, 'nimbo-habitante-cosa', self.size, self.size)
         self.w.connect('draw', self.paint)
         if prop.kind == 'balon':
             self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self.w.connect('button-press-event', self.kick)
-        elif prop.kind == 'casa':
-            self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
-            self.w.connect('button-press-event', self.grab)
-            self.w.connect('button-release-event', self.drop)
-            self.w.connect('motion-notify-event', self.drag)
         self.place()
         self.w.show_all()
-        if prop.kind not in ('balon', 'casa'):
+        if prop.kind != 'balon':
             self.w.input_shape_combine_region(cairo.Region())
 
     def kick(self, _, event):
         self.prop.vx, self.prop.vy, self.prop.life = (self.size / 2 - event.x) * 34, -520, max(self.prop.life, 12)
-        return True
-
-    def grab(self, _, event):
-        self.dragging = (event.x, event.y)
-        return True
-
-    def drag(self, _, event):
-        if self.dragging:
-            self.prop.x += event.x - self.dragging[0]
-            self.prop.y += event.y - self.dragging[1]
-            self.place()
-        return True
-
-    def drop(self, _, event):
-        if self.dragging:
-            self.dragging = None
-            liga.move_house((self.prop.x - self.g.x) / self.g.width, (self.prop.y - self.g.y) / self.g.height)
         return True
 
     def place(self):
@@ -1141,15 +1118,27 @@ class Town:
             who.say(who.rng.choice(self.JOKES), 3)
             who.throw(0, -430)
 
+    SPOTS = [('Abajo a la izquierda', .12, 1.0), ('Abajo en el centro', .42, 1.0), ('Abajo a la derecha', .85, 1.0),
+             ('Arriba a la izquierda', .12, .18), ('Arriba a la derecha', .85, .18), ('En el centro', .5, .55)]
+
     def menu(self, skin, event):
         menu = Gtk.Menu()
         for title, action in (('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('Quitar la casita' if liga.state()['casa'] else 'Poner la casita', lambda: (liga.show_house(not liga.state()['casa']), self.settle_home())),
-                              ('Centrar la casita', lambda: (liga.move_house(.42, 1.0), self.recenter_home())),
                               ('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
                               ('Todos a casa', self.home)):
             item = Gtk.MenuItem(label=title)
             item.connect('activate', lambda _i, a=action: a())
             menu.append(item)
+        # submenú para colocar la casita en un sitio fijo (sin arrastrar: en Wayland se perdía)
+        if liga.state()['casa']:
+            mover = Gtk.MenuItem(label='Mover la casita a…')
+            sub = Gtk.Menu()
+            for title, fx, fy in self.SPOTS:
+                it = Gtk.MenuItem(label=title)
+                it.connect('activate', lambda _i, x=fx, y=fy: (liga.move_house(x, y), self.recenter_home()))
+                sub.append(it)
+            mover.set_submenu(sub)
+            menu.append(mover)
         menu.show_all()
         self.open_menu = menu
         menu.popup_at_pointer(event)

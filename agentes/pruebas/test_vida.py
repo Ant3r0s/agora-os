@@ -246,8 +246,8 @@ class Liga(unittest.TestCase):
         self.assertEqual(liga.house_pos(), (.42, 1.0))                         # por defecto, donde siempre
         liga.move_house(.9, .3)
         self.assertEqual(liga.house_pos(), (.9, .3))
-        liga.move_house(-1, 5)                                                 # se guarda siempre dentro de rango
-        self.assertEqual(liga.house_pos(), (0.0, 1.3))
+        liga.move_house(-1, 5)                                                 # se guarda siempre dentro de pantalla
+        self.assertEqual(liga.house_pos(), (0.0, 1.0))
         logros.mark('ovni')
         self.assertEqual(sorted(logros.check()), ['copa', 'ovni'])
         self.assertEqual(logros.check(), [])
