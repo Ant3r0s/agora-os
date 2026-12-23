@@ -527,8 +527,17 @@ class Town:
         self.bus.register_object('/Habitantes', info.interfaces[0], self.windows, None, None)
         self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RequestName', GLib.Variant('(su)', ('org.nimbo.Habitantes', 4)), None, 0, 1500)
         Gio.bus_watch_name_on_connection(self.bus, 'org.kde.KWin', Gio.BusNameWatcherFlags.NONE, self.register, None)
-        self.display.connect('monitor-removed', lambda *_: self.reset())
-        self.display.connect('monitor-added', lambda *_: self.reset())
+        self.locked, self.wake = False, 0.0
+        for bus, name, path, iface, signal in ((Gio.BusType.SESSION, 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver', 'ActiveChanged'),
+                                               (Gio.BusType.SYSTEM, 'org.freedesktop.login1', '/org/freedesktop/login1', 'org.freedesktop.login1.Manager', 'PrepareForSleep')):
+            try:
+                link = Gio.bus_get_sync(bus, None)
+                link.signal_subscribe(name, iface, signal, path, None, Gio.DBusSignalFlags.NONE, self.curtain)
+                self.links = [*getattr(self, 'links', []), link]
+            except GLib.Error:
+                pass
+        self.display.connect('monitor-removed', self.shaken)
+        self.display.connect('monitor-added', self.shaken)
         self.look()
         GLib.timeout_add(1500, self.look)
         self.pace(66)
@@ -553,6 +562,17 @@ class Town:
             except ValueError:
                 pass
         call.return_value(None)
+
+    def shaken(self, *_):
+        """Se ha encendido o apagado una pantalla (la tele por HDMI lo hace al dormirse)."""
+        self.wake = time.monotonic() + 4
+        self.reset()
+
+    def curtain(self, *args):
+        """Sesión bloqueada o PC dormido: todos dentro, sin una sola superficie. Al volver, espera a que las pantallas se asienten."""
+        self.locked = bool(args[5].unpack()[0])
+        self.wake = time.monotonic() + 6
+        self.reset()
 
     def monitors(self):
         return [self.display.get_monitor(i) for i in range(self.display.get_n_monitors())]
@@ -735,6 +755,8 @@ class Town:
                           'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working}
 
     def should_hide(self):
+        if self.locked or time.monotonic() < self.wake:
+            return True
         if len(self.taken) == len(self.monitors()):
             return True
         try:
