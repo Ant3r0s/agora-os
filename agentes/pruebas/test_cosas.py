@@ -204,5 +204,34 @@ class Resto(unittest.TestCase):
         self.assertNotIn('Encargos', out)
 
 
+class Biblioteca(unittest.TestCase):
+    def test_anadir_y_burbuja(self):
+        import nimbo_biblioteca as b
+        folder = TMP / 'Descargas/The.Best.Game.Rebirth.v1.9.7.15-x/The.Best.Game.Rebirth.v1.9.7.15-x'
+        folder.mkdir(parents=True)
+        exe = folder / 'best-ng.exe'
+        exe.write_bytes(b'MZ')
+        (TMP / 'Descargas/suelto.exe').write_bytes(b'MZ')
+        for bad in (TMP / 'Descargas/suelto.exe', folder / 'no.exe', '/etc/fstab'):
+            with self.assertRaises(ValueError):
+                b.add(bad)
+        row = b.add(exe)
+        self.assertEqual(row['nombre'], 'The Best Game Rebirth')
+        self.assertEqual(b.add(exe)['id'], row['id'])
+        self.assertEqual(b.load()['fijos'], ['exe:' + row['id']])
+        argv = b.command(row, {'WAYLAND_DISPLAY': 'wayland-0', 'XAUTHORITY': str(TMP / 'xauth_x')})
+        self.assertIn('--unshare-net', argv)
+        self.assertEqual(argv[-2:], ['wine', str(exe)])
+        shared = [argv[i + 1] for i, a in enumerate(argv) if a == '--bind']
+        self.assertEqual(shared, [str(folder), str(b.prefix(row['id']))])          # solo su carpeta y sus partidas
+        self.assertLess(argv.index('/home'), argv.index(str(folder)))
+        b.change(row['id'], red=True, ruta='/etc')
+        self.assertEqual((b.load()['exes'][0]['red'], b.load()['exes'][0]['ruta']), (True, str(exe)))
+        self.assertNotIn('--unshare-net', b.command(b.load()['exes'][0]))
+        b.remove(row['id'])
+        self.assertTrue(exe.exists())
+        self.assertEqual(b.load(), {'exes': [], 'fijos': []})
+
+
 if __name__ == '__main__':
     unittest.main()
