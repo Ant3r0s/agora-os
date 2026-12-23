@@ -6,6 +6,7 @@ function send() {
     let nimboOpen = false;
     for (const w of workspace.windowList()) {
         if(String(w.desktopFileName)==='nimbo-centro')continue;
+        if (w.skipTaskbar && w.skipPager && w.skipSwitcher) continue;
         if (!w.minimized && !w.hidden && NIMBO_APPS.has(String(w.desktopFileName||"").toLowerCase())) nimboOpen = true;
         if ((!w.normalWindow && !w.dialog && !w.fullScreen) || w.minimized || w.hidden || !w.output) continue;
         if (!w.onAllDesktops && !w.desktops.includes(workspace.currentDesktopForScreen(w.output))) continue;
