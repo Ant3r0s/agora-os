@@ -167,6 +167,8 @@ def parse_chain(text, context=""):
 
 
 def execute(job):
+    from nimbo_permisos import require_job
+    require_job(job)
     agent, action, args, _, _ = job
     desktop = desktop_do(action,args)
     if desktop is not None: return desktop

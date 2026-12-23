@@ -234,6 +234,7 @@ def desktop(show):
             state[agent] = count
             state.setdefault("_labels", {})[agent] = card.text()
         state["_last"] = trail[-1][:550] if trail else ""
+        state["_trail"] = list(trail)[-35:]
         state["_mascota"] = {"agent": last_agent, "state": last_state}
         if state != published:
             temporary = STATUS.with_suffix(".tmp")
@@ -241,9 +242,28 @@ def desktop(show):
             temporary.replace(STATUS)
             published = state
 
+    def queue_hermes(spec, model=None):
+        nonlocal next_id
+        from nimbo_routing import valid, selected
+        if len(actions)+len(approvals)>=20:return "La cola está llena."
+        if not isinstance(spec,dict) or not isinstance(spec.get('goal'),str) or not 3<=len(spec['goal'])<=6000:raise ValueError("Describe un encargo válido")
+        if spec.get('mode','proyecto') not in ('proyecto','pantalla'):raise ValueError("Elige Proyecto o Pantalla")
+        next_id+=1;spec={**spec,'task':next_id};owner='web' if spec.get('mode')=='pantalla' else 'forge'
+        launch_job(next_id,(owner,'nimbo_hermes',(spec,model if model and valid(model) else selected()),False,()))
+        return f"{AGENTS[owner][0]} recibió la tarea {next_id}. Codex + Hermes; sigue los pasos en Actividad."
+
     def launch_job(number, job):
+        from nimbo_permisos import require_job
+        require_job(job)
         agent, action, args, _, _ = job
-        if action=="investigacion":
+        if action=='nimbo_hermes':
+            from nimbo_largo import run as run_hermes
+            spec,route=args
+            def progress(line):
+                phase='audit' if line.startswith('LUPA') else 'files' if line.startswith('ARCHIVO') else 'web' if line.startswith('NAVEGANTE') else 'research' if line.startswith('LECTOR') else agent
+                chain_messages.put((number,phase,line))
+            future=model_pool.submit(run_hermes,spec,route,progress)
+        elif action=="investigacion":
             from contraste import create
             future=model_pool.submit(create,args[0],lambda msg:chain_messages.put((number,agent,msg)))
         elif action=="nube_consulta":
@@ -264,23 +284,31 @@ def desktop(show):
             future=model_pool.submit(crear,args[0],lambda msg: chain_messages.put((number,agent,msg)))
         elif action == "taller_studio":
             from assistant import Engine, Signals, preferred_model
+            from nimbo_routing import make_engine
 
             def work():
                 request, model = args
-                engine = Engine(Signals())
+                engine = make_engine(Signals(), model)
                 try:
-                    return build_studio(engine, preferred_model(model), request,
-                                        lambda message: chain_messages.put((number, agent, message)))
+                    selected=model if isinstance(model,str) and model.startswith("cloud:") else preferred_model(model)
+                    def progress(message):
+                        phase=("research" if message.startswith("Consultando") else
+                               "audit" if message.startswith(("Verificando","Reparación")) else
+                               "files" if message.startswith("Guardando") else
+                               "web" if message.startswith("Abriendo") else "forge")
+                        chain_messages.put((number,phase,message))
+                    return build_studio(engine, selected, request, progress)
                 finally:
                     engine.terminate(engine.server)
 
             future = model_pool.submit(work)
         elif action == "taller_multi_project":
             from assistant import Engine, Signals
+            from nimbo_routing import make_engine
 
             def work():
                 name, goal, size, files = args
-                engine = Engine(Signals())
+                engine = make_engine(Signals(), size)
                 try:
                     return save_and_test(
                         name, files, lambda original, diagnostic: generate(engine, size, goal, original, diagnostic),
@@ -374,13 +402,14 @@ def desktop(show):
         owner = "forge" if project else "system"
         def work():
             from assistant import Engine, Signals, preferred_model
-            engine = Engine(Signals())
+            from nimbo_routing import make_engine
+            engine = make_engine(Signals(), model)
             try:
                 if is_multi(project):
                     path = project_path(project.name)
                     if path.exists() or path.is_symlink():
                         raise ValueError(f"Ya existe {path.name}. Elige otro nombre.")
-                    size = preferred_model(model)
+                    size = model if isinstance(model,str) and model.startswith("cloud:") else preferred_model(model)
                     files = generate(engine, size, project.goal)
                     job = ("forge", "taller_multi_project", (path.name, project.goal, size, files), True, ())
                     preview = "\n\n".join(f"{filename}\n{source}" for filename, source in files.items())
@@ -405,6 +434,9 @@ def desktop(show):
         text = re.sub(r"^(?:oye[, ]+)?nimbo[, ]+", "", text.strip(), flags=re.I)
         text = command_text(text).removeprefix("/ciudad ").strip()
         plain = fold(text)
+        from nimbo_largo import request_from_text
+        advanced=request_from_text(text)
+        if advanced:return queue_hermes(advanced,model)
         def extra(kind,payload):
             nonlocal next_id
             if len(actions)+len(approvals)>=20:return "La cola está llena."
@@ -449,6 +481,10 @@ def desktop(show):
             jobs = approvals.pop(number, None)
             if jobs is None:
                 active = actions.get(number)
+                if decision[1].startswith('cancel') and active and active[1]=='nimbo_hermes':
+                    from nimbo_largo import list_jobs, cancel
+                    running=next((job for job in list_jobs() if job.get('task')==number and job['status'] in ('preparando','ejecutando')),None)
+                    if running:cancel(running['id']);return f"Parada solicitada para la tarea {number}."
                 if decision[1].startswith("cancel") and active and active[2].cancel():
                     event(active[0], f"#{number} · cancelada antes de ejecutar")
                     return f"Tarea {number} cancelada."
@@ -653,7 +689,9 @@ def desktop(show):
                         conn.write(json.dumps(status, ensure_ascii=False).encode() + b"\n")
                         conn.disconnectFromServer()
                         return
-                    if "project" in request:
+                    if 'integration' in request:
+                        result=queue_hermes(request['integration'],request.get('model'))
+                    elif "project" in request:
                         result = new_chain(project_jobs(request["project"]), force_review=True)
                     elif "plan" in request:
                         result = new_chain(plan_jobs(request["plan"]), force_review=True)

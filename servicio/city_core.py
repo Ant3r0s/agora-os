@@ -183,8 +183,12 @@ def execute(job):
                 "youtube_home": "https://www.youtube.com/",
                 "newspaper": "https://www.20minutos.es/",
                 "search": "https://duckduckgo.com/?" + urlencode({"q": args[0] if args else ""})}
-        command = ["/usr/bin/google-chrome-stable"]
-        if action in urls:
+        import sys
+        sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+        from enlace import send
+        opened=send('OpenWeb',urls.get(action,'https://www.google.com/'))
+        command = ['/usr/bin/true'] if opened else ["/usr/bin/google-chrome-stable"]
+        if action in urls and not opened:
             command.append(urls[action])
         browser = subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
