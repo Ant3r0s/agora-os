@@ -327,6 +327,73 @@ class Dance(Scene):
             self.end()
 
 
+class Race(Scene):
+    """El Gran Premio: del borde izquierdo al derecho por el suelo de la pantalla. Todos con las mismas opciones."""
+    kind, limit = 'carrera', 60
+
+    def __init__(self, life, cast, area, done):
+        super().__init__(life, cast)
+        self.area, self.done, self.podium, self.phase, self.beat = area, done, [], 'llegan', 0.0
+        self.floor = (area[0], area[0] + area[2], area[1] + area[3], -1)
+        self.run = {w: 0.0 for w in cast}
+        self.slip = {w: 0.0 for w in cast}
+
+    def play(self, dt):
+        gate = {w: self.area[0] + 50 + i * 34 for i, w in enumerate(self.cast)}
+        long = self.area[2] - 100 - 34 * len(self.cast)
+        if self.phase == 'llegan':
+            for w in self.cast:
+                if w.on_ground and abs(w.y - self.floor[2]) > 4:
+                    w.fly(gate[w], self.floor)
+                elif w.on_ground:
+                    w.target, w.speed, w.pose = gate[w], 2.2, 'espera'
+            if all(w.on_ground and abs(w.y - self.floor[2]) < 4 and abs(w.x - gate[w]) < 6 for w in self.cast):
+                self.phase, self.beat, self.turn = 'cuenta', 0, 3
+        elif self.phase == 'cuenta':
+            for w in self.cast:
+                w.flip = False
+            if self.beat <= 0:
+                if self.turn:
+                    self.cast[len(self.cast) // 2].say(f'{self.turn}…', .8)
+                    self.turn, self.beat = self.turn - 1, .9
+                else:
+                    self.cast[len(self.cast) // 2].say('¡YA!', 1)
+                    self.phase = 'corren'
+        elif self.phase == 'corren':
+            for w in self.cast:
+                if w in self.podium or not w.on_ground:
+                    continue
+                self.slip[w] -= dt
+                if self.slip[w] <= 0:
+                    self.slip[w], w.speed = self.life.rng.uniform(.5, 1.1), self.life.rng.uniform(2.0, 4.4)
+                    roll = self.life.rng.random()
+                    if roll < .07:
+                        w.speed, w.pose, w.target, self.slip[w] = 0, 'mareado', None, .8
+                        if self.life.rng.random() < .5:
+                            w.say(self.life.rng.choice(('¡Ay!', '¿Quién ha puesto eso ahí?')), .9)
+                        continue
+                    if roll > .95:
+                        w.speed = 5.4
+                        w.say('¡Turbo!', .8)
+                if w.speed:
+                    w.target = gate[w] + long
+                self.run[w] = (w.x - gate[w]) / long
+                if self.run[w] >= .993:
+                    self.podium.append(w)
+                    w.target, w.pose = None, 'rie' if len(self.podium) == 1 else 'espera'
+                    if len(self.podium) == 1:
+                        w.say('¡CAMPEÓN!', 4)
+            if len(self.podium) == len(self.cast):
+                self.phase, self.beat = 'podio', 3.5
+        elif self.beat <= 0:
+            self.end()
+
+    def end(self):
+        if not self.over:
+            self.done([w.name for w in self.podium] if len(self.podium) == len(self.cast) else [])
+        super().end()
+
+
 class Life:
     """Quién se junta con quién, y cuándo. mood: musica, lluvia, nieve, noche, navidad, trabajo."""
 

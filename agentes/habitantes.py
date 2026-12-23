@@ -22,10 +22,11 @@ gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
 import nimbo_agente  # noqa: E402
+import nimbo_juegos as juegos  # noqa: E402
 import nimbo_routing  # noqa: E402
 from globo import clear, move_to, surface  # noqa: E402
 from habitantes_mundo import FOOT, SIZE, Dweller, cast, ledges  # noqa: E402
-from habitantes_vida import ALONE, Life, Prop  # noqa: E402
+from habitantes_vida import ALONE, Life, Prop, Race  # noqa: E402
 
 HERE = Path(__file__).parent
 BUBBLE = 250
@@ -574,7 +575,7 @@ class Town:
                 self.reset()
                 return True
             self.finished(talks + jobs)
-            wanted = cast(talks, jobs, engine)
+            wanted = self.travellers(cast(talks, jobs, engine))
             for ident, info in wanted.items():
                 skin = self.skins.get(ident)
                 if skin and skin.who.kind != info['kind']:
@@ -587,11 +588,60 @@ class Town:
                     skin.told = skin.who.name + ': ' + info['text']
                     skin.who.say(skin.told[:120], 5)
             for ident, skin in self.skins.items():
-                if ident not in wanted and not ident.startswith('informe-'):
+                if ident not in wanted and not ident.startswith('informe-') and not getattr(skin, 'beam', 0):
                     skin.who.leaving = True
+            self.race(engine)
         except Exception as error:
             print('habitantes:', type(error).__name__, str(error)[:160], flush=True)
         return True
+
+    # ----- móvil y carreras -----
+    def travellers(self, wanted):
+        """Quita de aquí a quien está en el móvil y decide si alguien se escapa."""
+        gone = juegos.away()
+        if gone and not juegos.phone_here(75):         # el móvil se fue: vuelve a casa
+            juegos.come_back()
+            gone = {}
+        if gone:
+            self.gone = gone
+            return {k: v for k, v in wanted.items() if k != gone['id']}
+        if getattr(self, 'gone', None):
+            who, self.gone = self.gone, None
+            if who['id'] in wanted:
+                skin = self.skins.get(who['id']) or self.spawn(who['id'], wanted[who['id']])
+                skin.who.leaving = False
+                skin.who.say(self.life.rng.choice(('¡Qué pequeño es aquello!', '¡He vuelto! ¿Me has echado de menos?', 'Allí no hay ni ventanas.')), 4)
+        elif juegos.phone_here() and self.life.rng.random() < .006:
+            free = [s for i, s in self.skins.items() if i.startswith('vecino') and s.who.scene is None and i in wanted]
+            if free:
+                self.send_off(self.life.rng.choice(free))
+        return wanted
+
+    def send_off(self, skin):
+        if juegos.escape(skin.who.id, skin.who.name, skin.who.kind, skin.who.color):
+            if skin.who.scene:
+                skin.who.scene.end()
+            skin.who.say('¡Me voy al móvil!', 3)
+            skin.who.state, skin.beam = 'agarrado', time.monotonic() + 1.2        # coge impulso y sale por arriba
+        else:
+            skin.who.say('No veo ningún móvil cerca.', 3)
+
+    def race(self, engine):
+        row = juegos.read(juegos.RACE)
+        if row.get('estado') == 'corriendo' and not any(s.kind == 'carrera' for s in self.life.scenes):
+            return juegos.finish([])                    # se cortó a medias: se devuelve la apuesta
+        if row.get('estado') != 'pedida' or time.time() - row.get('at', 0) > 60:
+            return None
+        cast_ = [s.who for name in row['corren'] for s in self.skins.values() if s.who.name == name]
+        if len(cast_) != len(row['corren']) or len({w.area for w in cast_}) != 1 or any(w.leaving or w.goal is not None for w in cast_):
+            return None
+        for w in cast_:
+            if w.scene:
+                w.scene.end()
+            w.state, w.left = ('quieto', 1) if w.on_ground else (w.state, w.left)
+        juegos.files._atomic(juegos.RACE, {**row, 'estado': 'corriendo', 'at': time.time()})
+        self.life.start(Race(self.life, cast_, cast_[0].area, juegos.finish))
+        return None
 
     def feel(self, working):
         """El ambiente: tiempo, hora, fiestas y si suena música. Centro deja el tiempo en un fichero."""
@@ -639,7 +689,7 @@ class Town:
 
     def spawn(self, ident, info):
         monitors = self.monitors()
-        monitor = monitors[len(self.skins) % len(monitors)]
+        monitor = monitors[0 if ident.startswith('vecino') else len(self.skins) % len(monitors)]      # los vecinos, juntos: si no, no se encuentran
         g = monitor.get_geometry()
         skin = self.skins[ident] = Skin(self, Dweller(ident, info['kind'], (g.x, g.y, g.width, g.height), color=info['color'], name=info['name']), monitor)
         return skin
@@ -661,6 +711,17 @@ class Town:
             skin.who.step(dt, places(self.area(skin)), self.area(skin))
             if skin.who.state in ALONE and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
                 skin.who.say(self.life.rng.choice(ALONE[skin.who.state]), 2.6)
+            if skin.who.state == 'pesca' and skin.who.scene is None and self.life.rng.random() < dt * .045:
+                kind = juegos.fish(skin.who.name)
+                skin.who.say(juegos.FISH[kind][1] + ' ' + juegos.FISH[kind][3], 3.5)
+            if skin.who.crashed:
+                skin.who.crashed = False
+                juegos.count('caidas', skin.who.name or 'Un especialista')
+        for skin in self.skins.values():
+            if getattr(skin, 'beam', 0) and now > skin.beam:
+                skin.who.state, skin.who.support = 'agarrado', None
+                skin.who.y -= 800 * dt
+                skin.who.gone = skin.who.y < skin.g.y + 10
         self.life.step(dt, [s.who for s in self.skins.values()], places)
         self.props()
         busy = any(p.moving for p in self.life.props)
@@ -708,7 +769,7 @@ class Town:
 
     def menu(self, skin, event):
         menu = Gtk.Menu()
-        for title, action in (('Abrir Nimbo', lambda: self.poke_home()), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
+        for title, action in (('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
                               ('Todos a casa', self.home)):
             item = Gtk.MenuItem(label=title)
             item.connect('activate', lambda _i, a=action: a())

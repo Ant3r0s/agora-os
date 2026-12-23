@@ -36,7 +36,7 @@ class Dweller:
     def say(self, text, seconds=6):
         self.message, self.talk = text, seconds
 
-    talk = 0.0
+    talk, crashed = 0.0, False
 
     def choose(self):
         roll = self.rng.random()
@@ -117,6 +117,7 @@ class Dweller:
                 hard = self.vy > 780
                 self.y, self.vy, self.vx, self.support = hit[2], 0, 0, hit
                 self.state, self.left = ('mareado', 3.2) if hard and self.scene is None else ('quieto', .6)
+                self.crashed = self.crashed or hard
             return
         place = self.stand_on(places)
         if place is None:

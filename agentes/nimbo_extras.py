@@ -6,7 +6,7 @@ from pathlib import Path
 import nimbo_permisos as files
 
 PATH = Path.home() / '.config/nimbo/extras.json'
-DEFAULTS = {'habitantes': False, 'recuerdos': False, 'movil': False, 'baile': True, 'gestos': False, 'cerca': False}
+DEFAULTS = {'habitantes': False, 'recuerdos': False, 'movil': False, 'baile': True, 'gestos': False, 'cerca': False, 'radio': False}
 UNITS = {'habitantes': 'nimbo-habitantes', 'recuerdos': 'nimbo-recuerdos', 'gestos': 'nimbo-gestos', 'cerca': 'nimbo-cerca'}
 
 
