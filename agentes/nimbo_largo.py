@@ -33,11 +33,11 @@ def pending(job):
  '''Petición de permiso sin contestar de un encargo en marcha, o None.'''
  ask=job.get('ask') or {}
  return ask if ask and job.get('status') in ('preparando','ejecutando') else None
-def reply(job_id,ok):
- '''Contesta a la petición de permiso abierta. La respuesta solo vale para esa acción.'''
+def reply(job_id,ok,expected=None):
+ '''Contesta a la petición de permiso abierta. Con expected, un botón antiguo nunca contesta a otra pregunta.'''
  if not re.fullmatch('[a-f0-9]{16}',job_id):raise ValueError('Encargo no válido')
  ask=pending(json.loads((STATE/(job_id+'.json')).read_text()))
- if not ask:raise ValueError('Ese encargo no está esperando permiso')
+ if not ask or (expected is not None and int(ask['id'])!=expected):raise ValueError('Esa petición ya no está esperando respuesta')
  policy._atomic(R/('nimbo-encargo-'+job_id)/('permiso-'+str(int(ask['id']))+'.json'),{'ok':ok is True})
  return 'Permitido.' if ok else 'De acuerdo, no se hará.'
 def reply_task(number,ok):

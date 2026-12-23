@@ -54,7 +54,7 @@ def send_agent(request):
 def allowed(message,config):
  return bool(config.get('enabled') is True and not any(message.get(key) for key in ('forward_origin','forward_from','forward_from_chat')) and message.get('chat',{}).get('type')=='private' and message.get('from',{}).get('id')==config.get('user_id') and message.get('chat',{}).get('id')==config.get('chat_id'))
 
-HELP='Nimbo desde Telegram\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/motor codex · /motor claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
+HELP='Nimbo desde Telegram\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/motor codex · /motor claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
 
 def quota():
  import nimbo_cuotas,nimbo_cuotas_claude,nimbo_consumo
@@ -80,8 +80,8 @@ def dispatch(text,config):
   import nimbo_routing
   wanted=text[6:].strip().casefold()
   if wanted in ('codex','claude'):
-   done=subprocess.run(['qdbus6','org.nimbo.Centro','/Centro','org.nimbo.Centro.Brain',wanted],capture_output=True,timeout=5)
-   if done.returncode:nimbo_routing.select(wanted)
+   from nimbo_telegram_panel import set_engine
+   set_engine(wanted)
    return 'Ahora pienso con '+nimbo_routing.label(wanted)+'.',None
   return 'Ahora mismo pienso con '+nimbo_routing.label(nimbo_routing.selected())+'. Cámbialo con /motor codex o /motor claude.',None
  if text=='/cuota':return quota(),None
@@ -111,46 +111,180 @@ def dispatch(text,config):
  match=re.search(r'(?:tarea|Tarea)\s+(\d+)',message)
  return message,int(match[1]) if match else None
 
-CHATS=set();ASKED={}
+CHATS=set();NOTICED=set();SPECIALIST={}
+def upload(token,method,config,field,path,caption=''):
+ """Envío de un archivo por multipart, solo al chat autorizado."""
+ mark='nimbo'+secrets.token_hex(12);name=re.sub(r'[^\w. -]','_',Path(path).name)
+ parts=b''.join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k,v in (('chat_id',config['chat_id']),('caption',caption[:900])))
+ body=parts+f'--{mark}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()+Path(path).read_bytes()+f'\r\n--{mark}--\r\n'.encode()
+ request=urllib.request.Request('https://api.telegram.org/bot'+token+'/'+method,data=body,headers={'Content-Type':'multipart/form-data; boundary='+mark})
+ try:
+  with urllib.request.urlopen(request,timeout=120) as response:ok=json.load(response).get('ok')
+ except Exception:ok=False          # el error original incluye la dirección con el token: no se propaga
+ if not ok:raise RuntimeError('Telegram no aceptó el archivo') from None
+
+def download(token,file_id,suffix):
+ info=api(token,'getFile',{'file_id':file_id})
+ if int(info.get('file_size') or 0)>19_000_000:raise RuntimeError('El archivo es demasiado grande')
+ target=R/('nimbo-telegram-'+secrets.token_hex(8)+suffix)
+ try:
+  with urllib.request.urlopen('https://api.telegram.org/file/bot'+token+'/'+info['file_path'],timeout=60) as response:data=response.read(20_000_001)
+ except Exception:raise RuntimeError('No pude descargar el archivo de Telegram') from None
+ target.write_bytes(data);target.chmod(0o600);return target
+
+class Bot:
+ def __init__(self,token):
+  import concurrent.futures
+  self.token=token;self.pending={};self.pool=concurrent.futures.ThreadPoolExecutor(2);self.work=[]
+ def send(self,config,text,rows=()):
+  # Solo a la cuenta autorizada localmente, nunca al remitente de una petición desconocida.
+  import nimbo_telegram_panel as ui
+  text=(text or '…')[:7500];cuts=range(0,len(text),3800)
+  for start in cuts:
+   data={'chat_id':config['chat_id'],'text':text[start:start+3800]}
+   if rows and start==cuts[-1]:data['reply_markup']=ui.keyboard(rows)
+   api(self.token,'sendMessage',data)
+ def show(self,config,card,edit=None):
+  import nimbo_telegram_panel as ui
+  if edit and not card.files and len(card.text)<=3800:
+   try:api(self.token,'editMessageText',{'chat_id':config['chat_id'],'message_id':edit,'text':card.text,'reply_markup':ui.keyboard(card.rows)});return
+   except RuntimeError as error:
+    if 'HTTP 400' in str(error):return     # el contenido no ha cambiado
+    raise
+  if card.files:
+   for path in card.files:
+    shot=path.name.startswith('nimbo-telegram-')
+    try:upload(self.token,'sendDocument',config,'document',path,card.text if shot else '')
+    finally:
+     if shot:path.unlink(missing_ok=True)
+   if not shot:self.send(config,card.text)
+   return
+  self.send(config,card.text,card.rows)
+ def later(self,config,fn):
+  """Lo lento va aparte: el bot sigue atendiendo botones mientras tanto."""
+  self.work.append((config,self.pool.submit(fn)))
+ def text(self,config,text):
+  import nimbo_telegram_panel as ui
+  first=text.split(' ',1)[0].split('@')[0].casefold()
+  if first=='/motor' and not text[6:].strip():return self.show(config,ui.engine())
+  if first in ui.SHORTCUTS:SPECIALIST.clear();return self.button(config,ui.SHORTCUTS[first])
+  if SPECIALIST.get('until',0)>time.time() and not text.startswith('/'):
+   key=SPECIALIST['key'];SPECIALIST.clear()
+   from nimbo_equipo import TEAM
+   text='/hermes '+('Crea un especialista a medida para esto: ' if key=='nuevo' else 'Con ayuda de '+TEAM[key].title+': ')+text
+  answer,task=dispatch(text,config)
+  if answer:self.send(config,answer)
+  if task:self.pending[task]=time.time()
+ def button(self,config,data,edit=None,callback=None):
+  import nimbo_telegram_panel as ui
+  def toast(text,alert=False):
+   if callback:
+    try:api(self.token,'answerCallbackQuery',{'callback_query_id':callback,'text':text[:190],'show_alert':alert})
+    except RuntimeError:pass
+   elif text:self.send(config,text)
+  if data=='shot' or data.startswith('f:'):
+   toast('Un momento…')
+   return self.later(config,lambda:ui.press(data)[1])
+  try:note,card=ui.press(data)
+  except Exception as error:return toast(str(error) if isinstance(error,(RuntimeError,ValueError)) else 'No se pudo completar',True)
+  toast(note)
+  if data.startswith('e:'):SPECIALIST.update(key=data[2:],until=time.time()+600)
+  elif data.startswith('v:'):SPECIALIST.clear()
+  if data.startswith('p:') and edit:api(self.token,'editMessageText',{'chat_id':config['chat_id'],'message_id':edit,'text':('✅ ' if data.endswith(':1') else '✋ ')+note})
+  elif card:self.show(config,card,edit)
+ def media(self,config,message):
+  """Notas de voz y fotos."""
+  import nimbo_telegram_panel as ui
+  voice=message.get('voice') or message.get('audio')
+  if voice:
+   if int(voice.get('duration') or 0)>180:return self.send(config,'La nota es muy larga; máximo 3 minutos.')
+   self.send(config,'🎙 Te escucho…')
+   def listen():
+    file=download(self.token,voice['file_id'],'.ogg')
+    try:return ('voz',ui.transcribe(file))
+    finally:file.unlink(missing_ok=True)
+   return self.later(config,listen)
+  if message.get('photo'):
+   caption=(message.get('caption') or 'Dime qué ves en esta imagen.')[:2000]
+   def look():
+    file=download(self.token,message['photo'][-1]['file_id'],'.jpg')
+    try:result=send_agent({'chat':caption,'image':str(file),'history':TALK[-8:]})
+    except Exception:file.unlink(missing_ok=True);raise
+    return ('foto',caption,result)
+   return self.later(config,look)
+  self.send(config,'Entiendo texto, notas de voz y fotos. Escribe /panel para ver los botones.')
+ def update(self,update,config,pair):
+  query=update.get('callback_query')
+  if query:
+   # Misma regla que los mensajes: tu cuenta, en tu chat privado.
+   message=query.get('message') or {}
+   if allowed({'chat':message.get('chat') or {},'from':query.get('from') or {}},config):self.button(config,str(query.get('data',''))[:64],message.get('message_id'),query['id'])
+   return
+  message=update.get('message') or {};text=message.get('text','')
+  if not allowed(message,config):
+   # Un código solo descubre la cuenta; no concede control hasta la aprobación en Nimbo.
+   if message.get('chat',{}).get('type')=='private' and pair.get('code') and time.time()<pair.get('expires',0) and secrets.compare_digest(text.strip().encode(),('/vincular '+pair['code']).encode()):
+    pair['candidate']={'user_id':message['from']['id'],'chat_id':message['chat']['id'],'username':message['from'].get('username',''),'name':message['from'].get('first_name','')};files._atomic(PAIR,pair)
+   return
+  if text:self.text(config,text.strip())
+  else:self.media(config,message)
+ def finish_work(self):
+  for item in [w for w in self.work if w[1].done()]:
+   self.work.remove(item);config,job=item
+   try:
+    result=job.result()
+    if isinstance(result,tuple) and result[0]=='voz':self.send(config,'🎙 «'+result[1]+'»');self.text(config,result[1])
+    elif isinstance(result,tuple) and result[0]=='foto':
+     match=re.match(r'Tarea (\d+)',result[2].get('message',''))
+     if match:TALK.append({'role':'user','content':'[foto] '+result[1]});CHATS.add(int(match[1]));self.pending[int(match[1])]=time.time()
+     else:self.send(config,result[2].get('message') or 'No pude mirar la foto.')
+    elif result:self.show(config,result)
+   except Exception as error:self.send(config,str(error)[:300] if isinstance(error,(RuntimeError,ValueError)) else 'No se pudo completar.')
+ def permissions(self,config):
+  """Cualquier encargo que espere permiso avisa aquí, también los lanzados desde el PC."""
+  import nimbo_telegram_panel as ui
+  from nimbo_largo import list_jobs,pending
+  for job in list_jobs():
+   ask=pending(job);key=(job['id'],ask['id']) if ask else None
+   if key and key not in NOTICED:NOTICED.add(key);self.show(config,ui.permission(job,ask))
+ def results(self,config):
+  import nimbo_telegram_panel as ui
+  from nimbo_largo import list_jobs
+  for task,started in list(self.pending.items()):
+   try:result=send_agent({'task':task})
+   except Exception:continue
+   if result.get('done'):
+    self.pending.pop(task,None);reply=result.get('message') or 'Terminada'
+    if task in CHATS:CHATS.discard(task);TALK.append({'role':'assistant','content':reply});del TALK[:-12];self.send(config,reply);continue
+    job=next((j for j in list_jobs() if j.get('task')==task and j.get('at',0)>=started-5),None)
+    if job:self.show(config,ui.job_card(job['id']))
+    else:self.send(config,'Tarea '+str(task)+'\n'+reply)
+   elif time.time()-started>2400:self.pending.pop(task,None)
+
 def serve():
+ import nimbo_telegram_panel as ui
  token=wallet('lookup')
  if not token:raise RuntimeError('Falta configurar el bot en Centro → Encargos avanzados → Telegram')
- offset=int(load(OFFSET).get('offset',0));pending={};welcome=False;failures=0
- def send(config,text):
-  # Solo a la cuenta autorizada localmente, nunca al remitente de una petición desconocida.
-  for start in range(0,min(len(text),7500),3800):api(token,'sendMessage',{'chat_id':config['chat_id'],'text':text[start:start+3800]})
+ offset=int(load(OFFSET).get('offset',0));bot=Bot(token);welcome=False;failures=0
+ for old in R.glob('nimbo-telegram-*'):
+  if old.suffix in ('.ogg','.wav','.jpg','.png'):old.unlink(missing_ok=True)
  while True:
-  config=load(CONFIG);pair=load(PAIR)
-  if not config.get('enabled') and time.time()>pair.get('expires',0):return
+  config=load(CONFIG);pair=load(PAIR);active=config.get('enabled') is True
+  if not active and time.time()>pair.get('expires',0):return
   try:
-   if config.get('enabled') and not welcome:send(config,'Nimbo conectado a este PC. '+HELP);welcome=True
-   updates=api(token,'getUpdates',{'offset':offset,'timeout':10,'allowed_updates':['message']},timeout=18);failures=0
+   if active and not welcome:
+    api(token,'setMyCommands',{'commands':[{'command':c,'description':d} for c,d in ui.COMMANDS]});bot.show(config,ui.panel());welcome=True
+   wait=1 if bot.work else 3 if bot.pending else 8
+   updates=api(token,'getUpdates',{'offset':offset,'timeout':wait,'allowed_updates':['message','callback_query']},timeout=wait+10);failures=0
    for update in updates:
-    offset=max(offset,int(update['update_id'])+1);files._atomic(OFFSET,{'offset':offset});message=update.get('message',{});text=message.get('text','')
-    if not allowed(message,config):
-     # Un código solo descubre la cuenta; no concede control hasta la aprobación en Nimbo.
-     if message.get('chat',{}).get('type')=='private' and pair.get('code') and time.time()<pair.get('expires',0) and secrets.compare_digest(text.strip(),'/vincular '+pair['code']):
-      pair['candidate']={'user_id':message['from']['id'],'chat_id':message['chat']['id'],'username':message['from'].get('username',''),'name':message['from'].get('first_name','')};files._atomic(PAIR,pair)
-     continue
-    if not text:send(config,'De momento este puente acepta texto. Escribe /ayuda para ver las opciones.');continue
-    try:
-     answer,task=dispatch(text,config)
-     if answer:send(config,answer)
-     if task:pending[task]=time.time()
-    except Exception:send(config,'No se pudo completar esa orden. Revisa Actividad de Nimbo o prueba /ayuda.')
-   for task,started in list(pending.items()):
-    try:
-     result=send_agent({'task':task})
-     if result.get('ask') and ASKED.get(task)!=result['ask']:
-      ASKED[task]=result['ask'];send(config,result['ask']+'\n\n/si '+str(task)+' para permitirlo · /no '+str(task)+' para que no lo haga. Sin respuesta en 4 minutos, no se hace.')
-     if result.get('done'):
-      reply=result.get('message') or 'Terminada'
-      if task in CHATS:CHATS.discard(task);TALK.append({'role':'assistant','content':reply})
-      else:reply='Tarea '+str(task)+'\n'+reply
-      send(config,reply);pending.pop(task,None);ASKED.pop(task,None)
-     elif time.time()-started>2400:pending.pop(task,None)
-    except Exception:pass
-   files._atomic(STATUS,{'state':'conectado' if config.get('enabled') else 'emparejando','at':time.time(),'pending':list(pending)})
+    offset=max(offset,int(update['update_id'])+1);files._atomic(OFFSET,{'offset':offset})
+    try:bot.update(update,config,pair)
+    except Exception as error:
+     if active:bot.send(config,str(error)[:300] if isinstance(error,ValueError) else 'No se pudo completar esa orden. Prueba /panel.')
+   if active:bot.finish_work();bot.permissions(config);bot.results(config)
+   files._atomic(STATUS,{'state':'conectado' if active else 'emparejando','at':time.time(),'pending':list(bot.pending)})
   except Exception:
    failures+=1;files._atomic(STATUS,{'state':'sin conexión; reintentando','at':time.time()});time.sleep(min(30,failures*3))
-if __name__=='__main__':serve()
+if __name__=='__main__':
+ # El panel importa este módulo por su nombre: una sola copia en memoria.
+ import nimbo_telegram;nimbo_telegram.serve()
