@@ -181,7 +181,29 @@ class Bot(unittest.TestCase):
         self.assertEqual(self.agent[-1]['chat'], 'hola')
         self.tap('e:diseno')
         self.say('una portada')
+        self.assertEqual((self.agent[-1]['chat'], self.agent[-1]['slot']), ('una portada', 'diseno'))
+        self.say('más grande')                                # sigue dentro de su edificio
+        self.assertEqual(self.agent[-1]['slot'], 'diseno')
+        self.tap('v:panel')
+        self.say('hola')
+        self.assertEqual(self.agent[-1]['slot'], 'telegram')
+        rutas.select('cloud:auto')                            # sin sesión completa, como siempre
+        self.tap('e:diseno')
+        self.say('una portada')
         self.assertEqual(self.agent[-1]['text'], 'encargo largo: Con ayuda de DISEÑO: una portada')
+
+    def test_pregunta_de_una_conversacion(self):
+        import threading
+        import nimbo_agente as agente
+        got = []
+        worker = threading.Thread(target=lambda: got.append(agente.ask('Ejecutar rm x', 'rm x', [['si', 'Permitir'], ['no', 'No']], 'centro', 'c', wait=8)))
+        worker.start()
+        time.sleep(.4)
+        self.bot.permissions(CONFIG)
+        self.assertIn('rm x', self.texts()[-1])
+        self.tap('w:' + agente.questions()[0]['id'] + ':no')
+        worker.join()
+        self.assertEqual(got, ['no'])
 
     def test_resultado_de_encargo_con_archivos(self):
         self.say('/hermes una web')

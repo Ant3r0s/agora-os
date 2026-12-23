@@ -26,6 +26,15 @@ TOOLS=re.compile(r"(?is)(?:\b(?:dime|mira|lee|lista|ens[eé][ñn]ame|mu[eé]stra
 def needs_tools(text):
  '''Peticiones que necesitan ver o tocar algo real del PC, aunque no empiecen por un verbo de acción.'''
  return bool(TOOLS.search(text) or re.match(r'(?is)^(?:por favor[, ]+)?(?:quiero que|necesito que|podr[ií]as|crea|haz|abre|busca|organiza|programa|monta|modifica|controla|maneja|dise[ñn]a|prepara|investiga|cambia|contin[uú]a|dale|adelante)\b',text))
+QUICK=re.compile(r"(?is)^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:confirm[ao]|autoriz[ao]|cancel[ao]|memoria|activa (?:la )?memoria|desactiva (?:la )?memoria|qu[eé] recuerdas|recuerda que|olvida|mis rutinas|parte de nimbo|estado (?:del wifi|de agentes)|hermes|encargo (?:largo|avanzado)|controla (?:la )?pantalla|calendario editorial|[uú]ltimos proyectos|volumen|silencia|pausa|bloquea|(?:sube|baja) (?:el |la )?(?:volumen|brillo|m[uú]sica)|(?:abre|pon)\s+[^,.;\n]{2,40}$)")
+def quick(text):
+ '''Órdenes exactas que Nimbo resuelve al momento, sin gastar motor. Lo demás es para la conversación.'''
+ return len(text)<=160 or bool(re.match(r'(?is)^(?:hermes|encargo (?:largo|avanzado)|controla (?:la )?pantalla)\b',text)) if QUICK.match(text.strip()) else False
+def full_session(route):
+ '''Codex y Claude trabajan con sesión completa si los permisos de Nimbo lo permiten.'''
+ if not (route=='codex' or str(route).startswith('claude')):return False
+ from nimbo_agente import available
+ return available()
 def offer_job(engine,client,messages,route):
  '''Ofrece al modelo la única herramienta de la conversación: poner en marcha un encargo. Devuelve True si ya respondió.'''
  from nimbo_permisos import policy

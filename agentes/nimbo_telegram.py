@@ -54,7 +54,7 @@ def send_agent(request):
 def allowed(message,config):
  return bool(config.get('enabled') is True and not any(message.get(key) for key in ('forward_origin','forward_from','forward_from_chat')) and message.get('chat',{}).get('type')=='private' and message.get('from',{}).get('id')==config.get('user_id') and message.get('chat',{}).get('id')==config.get('chat_id'))
 
-HELP='Nimbo desde Telegram\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/motor codex · /motor claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
+HELP='Nimbo desde Telegram\nEscríbeme lo que necesites: trabajo en tu PC con herramientas reales y te pido permiso con botones.\n/nueva — empezar otra conversación · /parar — detener la actual\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/motor codex · /motor claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
 
 def quota():
  import nimbo_cuotas,nimbo_cuotas_claude,nimbo_consumo
@@ -65,6 +65,12 @@ def quota():
  return '\n\n'.join(lines)
 
 TALK=[]
+def talk(text,slot='telegram'):
+ '''Conversación con el motor elegido, dentro del servicio de agentes. Con Codex y Claude es una sesión completa.'''
+ result=send_agent({'chat':text,'history':TALK[-8:],'slot':slot});match=re.match(r'Tarea (\d+)',result.get('message',''))
+ if match:
+  TALK.append({'role':'user','content':text});del TALK[:-12];CHATS.add(int(match[1]));return '',int(match[1])
+ return result.get('message') or 'No pude empezar la conversación.',None
 def dispatch(text,config):
  text=text.strip()
  if len(text)>4000:raise ValueError('Encargo demasiado largo; máximo 4.000 caracteres')
@@ -101,12 +107,10 @@ def dispatch(text,config):
  if text=='/bloquear':subprocess.run(['qdbus6','org.freedesktop.ScreenSaver','/ScreenSaver','org.freedesktop.ScreenSaver.Lock'],check=True,capture_output=True,timeout=5);return 'Bloqueo solicitado.',None
  if text.startswith('/hermes '):text='encargo largo: '+text[8:]
  if text.startswith('/pantalla '):text='controla pantalla: '+text[10:]
+ from nimbo_routing import full_session,quick,selected
+ if not text.startswith('/') and full_session(selected()) and not quick(text):return talk(text)
  result=send_agent({'text':text,'source':'telegram','window':'no-context'})
- if not result.get('handled',True) and not text.startswith('/'):
-  # No es una orden: se conversa con el motor elegido, dentro del servicio de agentes.
-  result=send_agent({'chat':text,'history':TALK[-8:]});match=re.match(r'Tarea (\d+)',result.get('message',''))
-  if match:
-   TALK.append({'role':'user','content':text});del TALK[:-12];CHATS.add(int(match[1]));return '',int(match[1])
+ if not result.get('handled',True) and not text.startswith('/'):return talk(text)
  message=result.get('message') or 'Orden no reconocida. Usa /hermes para un encargo largo o /ayuda.'
  match=re.search(r'(?:tarea|Tarea)\s+(\d+)',message)
  return message,int(match[1]) if match else None
@@ -167,10 +171,24 @@ class Bot:
   import nimbo_telegram_panel as ui
   first=text.split(' ',1)[0].split('@')[0].casefold()
   if first=='/motor' and not text[6:].strip():return self.show(config,ui.engine())
+  if first=='/nueva':
+   from nimbo_agente import create
+   slot=SPECIALIST.get('key') or 'telegram';create(slot);TALK.clear();return self.send(config,'Conversación nueva. La anterior queda guardada en Nimbo.')
+  if first in ('/parar','/detener'):
+   from nimbo_agente import halt
+   return self.send(config,'Detenido.' if halt() else 'No hay ninguna conversación trabajando.')
   if first in ui.SHORTCUTS:SPECIALIST.clear();return self.button(config,ui.SHORTCUTS[first])
   if SPECIALIST.get('until',0)>time.time() and not text.startswith('/'):
-   key=SPECIALIST['key'];SPECIALIST.clear()
+   key=SPECIALIST['key']
    from nimbo_equipo import TEAM
+   from nimbo_routing import full_session,selected
+   if full_session(selected()):
+    # Dentro de su edificio: la conversación con él continúa hasta que sales con /panel.
+    SPECIALIST['until']=time.time()+3600;answer,task=talk(text,key)
+    if answer:self.send(config,answer)
+    if task:self.pending[task]=time.time()
+    return
+   SPECIALIST.clear()
    text='/hermes '+('Crea un especialista a medida para esto: ' if key=='nuevo' else 'Con ayuda de '+TEAM[key].title+': ')+text
   answer,task=dispatch(text,config)
   if answer:self.send(config,answer)
@@ -190,7 +208,7 @@ class Bot:
   toast(note)
   if data.startswith('e:'):SPECIALIST.update(key=data[2:],until=time.time()+600)
   elif data.startswith('v:'):SPECIALIST.clear()
-  if data.startswith('p:') and edit:api(self.token,'editMessageText',{'chat_id':config['chat_id'],'message_id':edit,'text':('✅ ' if data.endswith(':1') else '✋ ')+note})
+  if data[:2] in ('p:','w:') and edit:api(self.token,'editMessageText',{'chat_id':config['chat_id'],'message_id':edit,'text':('✅ ' if data.endswith((':1',':si',':siempre')) else '✋ ' if data.endswith((':0',':no')) else '')+note})
   elif card:self.show(config,card,edit)
  def media(self,config,message):
   """Notas de voz y fotos."""
@@ -247,9 +265,15 @@ class Bot:
   for job in list_jobs():
    ask=pending(job);key=(job['id'],ask['id']) if ask else None
    if key and key not in NOTICED:NOTICED.add(key);self.show(config,ui.permission(job,ask))
+  from nimbo_agente import questions
+  for row in questions():
+   if row['id'] not in NOTICED:NOTICED.add(row['id']);self.show(config,ui.question(row))
  def results(self,config):
   import nimbo_telegram_panel as ui
   from nimbo_largo import list_jobs
+  if self.pending:
+   try:api(self.token,'sendChatAction',{'chat_id':config['chat_id'],'action':'typing'})
+   except RuntimeError:pass
   for task,started in list(self.pending.items()):
    try:result=send_agent({'task':task})
    except Exception:continue
@@ -259,7 +283,7 @@ class Bot:
     job=next((j for j in list_jobs() if j.get('task')==task and j.get('at',0)>=started-5),None)
     if job:self.show(config,ui.job_card(job['id']))
     else:self.send(config,'Tarea '+str(task)+'\n'+reply)
-   elif time.time()-started>2400:self.pending.pop(task,None)
+   elif time.time()-started>11400:self.pending.pop(task,None)
 
 def serve():
  import nimbo_telegram_panel as ui

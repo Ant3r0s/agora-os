@@ -263,6 +263,28 @@ def judge(op, window, label, text):
     return 'ok', ''
 
 
+LOOK = {'free', 'df', 'du', 'uptime', 'ps', 'lscpu', 'lsblk', 'lspci', 'lsusb', 'sensors', 'uname', 'whoami', 'id', 'date', 'ls', 'stat', 'file', 'wc', 'pgrep', 'nvidia-smi', 'ss', 'hostnamectl', 'lsof', 'which'}
+LOOK_SUB = {'systemctl': {'status', 'list-units', 'list-timers', 'is-active', 'is-enabled', '--failed', 'show'}, 'pacman': {'-Q', '-Qi', '-Ql', '-Qs', '-Ss', '-Si', '-Qu', '-Qdt'},
+            'flatpak': {'list', 'info', 'search'}, 'docker': {'ps', 'images', 'stats', 'info'}, 'nmcli': set(), 'ip': set(), 'git': {'status', 'log', 'diff', 'branch'}}
+
+
+def only_looks(argv):
+    """True si la orden solo consulta. Ante la duda, False: se pregunta."""
+    name, rest = argv[0], argv[1:]
+    if '/' in name:
+        return False
+    if name in LOOK:
+        if name == 'hostnamectl' and rest or name == 'date' and any(a.startswith(('-s', '--set')) for a in rest) or name == 'nvidia-smi' and rest or name == 'ss' and any(re.match(r'--kill|-[a-z]*K', a) for a in rest):
+            return False
+        return True
+    words = [a for a in rest if a not in ('--user', '--no-pager')]
+    if name in ('nmcli', 'ip'):
+        return not words or words[-1] in ('show', 'status', 'addr', 'route', 'a', 'r', 'link') and len(words) <= 2
+    if name == 'git':
+        return bool(words) and words[0] in ('status', 'log') and not any(a.startswith(('--output', '--ext', '-c')) for a in words)
+    return name in LOOK_SUB and bool(words) and words[0] in LOOK_SUB[name] and not (name == 'docker' and words[0] == 'stats' and '--no-stream' not in words)
+
+
 class Gate:
     """Pregunta a la persona y espera. Sin respuesta, la acción no se hace."""
 

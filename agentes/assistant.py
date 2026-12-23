@@ -363,6 +363,11 @@ class Engine:
         yield from cloud_answer(self,text,size)
 
     def answer(self,text,size):
+        from nimbo_routing import full_session
+        if full_session(size):
+            from nimbo_agente import answer
+            yield from answer(self,text,size,getattr(self,'slot','voz'),getattr(self,'files',()))
+            return
         if size in ('codex','local:active','hybrid:auto','qwen2','qwen4','gemma4e2','lfm3'):
             from nimbo_codex import answer
             yield from answer(self,text)
@@ -555,7 +560,10 @@ class Engine:
             if stop_words(text):
                 self.interrupt(unload=True);clear_bubble();subprocess.Popen(['systemctl','--user','stop','nimbo-voz.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);return
             self.signals.transcript.emit(text)
-            description = None if re.match(r"^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:memoria|qu[eé] recuerdas|aprende|recuerda|consulta en la nube|investiga a fondo|contrasta fuentes)",text,re.I) else describe_taller(text,size)
+            from nimbo_routing import full_session,quick
+            # Con Codex o Claude la conversación tiene herramientas propias: solo las órdenes exactas van por el atajo.
+            direct = full_session(size) and not quick(text) and not plan_decision(text,self.pending_plan)
+            description = None if direct or re.match(r"^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:memoria|qu[eé] recuerdas|aprende|recuerda|consulta en la nube|investiga a fondo|contrasta fuentes)",text,re.I) else describe_taller(text,size)
             if description:
                 self.signals.piece.emit(description)
                 if speak:
@@ -564,7 +572,7 @@ class Engine:
                                      {"role": "assistant", "content": description}])
                 self.history[:] = self.history[-8:]
                 return
-            mirada = VISION.match(text)
+            mirada = None if direct else VISION.match(text)
             if mirada:
                 self.signals.status.emit("Mirando la pantalla…")
                 try:
@@ -586,7 +594,7 @@ class Engine:
                 if not self.pending_plan:
                     raise ValueError("En esta conversación no hay un encargo preparado. En la Mesa puedes revisar las tareas por número.")
                 text = f"{decision} tarea {self.pending_plan}"
-            api = send_agent({"text": text, "window": window, "model": size})
+            api = {"handled": False} if direct else send_agent({"text": text, "window": window, "model": size})
             if decision or re.fullmatch(r"(?:confirma|confirmo|autorizo|autoriza|cancela|cancelo) (?:(?:la )?tarea )?#?"
                                        + re.escape(self.pending_plan or "") + r"[.!?]?", text.casefold()):
                 self.pending_plan = None
@@ -649,7 +657,7 @@ class Engine:
                     else:
                         self.signals.piece.emit(f"\nLa tarea {task_label[1]} sigue pendiente. Consulta el Centro de agentes.")
                 return
-            exacto=calculo_reciente(text,self.history)
+            exacto=None if direct else calculo_reciente(text,self.history)
             for piece in ([exacto] if exacto else self.answer(text, size)):
                 display(piece)
             if speak and buffered.strip():

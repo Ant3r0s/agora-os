@@ -127,6 +127,14 @@ def permission(job, ask):
                 + '\nSin respuesta en 4 minutos, no se hace.', [permission_row(job, ask)])
 
 
+def question(row):
+    from nimbo_equipo import TEAM
+    who = TEAM[row['slot']].title.capitalize() if row['slot'] in TEAM else 'Nimbo'
+    options = [(('✅ ' if v in ('si', 'siempre') else '✋ ' if v == 'no' else '') + label[:40], f"w:{row['id']}:{v}") for v, label in row['options']]
+    return Card(f"✋ {who} pregunta\n{row['text']}" + ('\n\n' + row['detail'][:2500] + ('\n⚠ Hay más: míralo entero en Nimbo antes de aceptar.' if len(row['detail']) > 2500 else '') if row['detail'].strip() else '') + '\n\nSin respuesta en 15 minutos, no se hace.',
+                [options] if len(options) == 2 else [[o] for o in options])
+
+
 def city(page):
     from nimbo_equipo import TEAM
     team = list(TEAM.values())
@@ -139,9 +147,11 @@ def city(page):
 
 def specialist(key):
     from nimbo_equipo import TEAM
-    r = TEAM[key]
-    return Card(f"{r.title} · {r.place}\n{r.detail}. {r.style}\n{'Puede crear y probar archivos del proyecto.' if r.tools == 'crear' else 'Solo lee.'}"
-                f"\n\nEscríbeme ahora qué necesitas y se lo paso.", [[('‹ Especialistas', 'v:city:0'), *BACK]])
+    from nimbo_equipo import card
+    r, known = TEAM[key], card(key)['learned']
+    return Card(f"{r.title} · {r.place}\n{r.detail}. {r.style}\n\nPor ejemplo:\n" + '\n'.join('· ' + e for e in card(key)['examples'])
+                + ('\n\nHa aprendido: ' + ', '.join(k['nombre'] for k in known[:12]) if known else '')
+                + '\n\nEstás en su edificio: escribe y habláis aquí. Sal con /panel.', [[('‹ Especialistas', 'v:city:0'), *BACK]])
 
 
 def pc():
@@ -261,6 +271,9 @@ def press(data):
     if kind == 'p':
         ident, number, ok = rest.split(':')
         return nimbo_largo.reply(ident, ok == '1', int(number)), None
+    if kind == 'w':
+        from nimbo_agente import answer_question
+        return answer_question(*rest.split(':', 1)), None
     if kind == 'f':
         files, missing = deliverables(rest)
         return 'Enviando…', Card(f'{len(files)} archivos' + (f'. Faltan {missing}: están en la carpeta del proyecto en el PC.' if missing else '.'), (), files)
@@ -337,7 +350,7 @@ def keyboard(rows):
     return {'inline_keyboard': [[{'text': t[:60], 'callback_data': d} for t, d in row] for row in rows if row]}
 
 
-COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
+COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
             ('encargos', 'Tus encargos'), ('motor', 'Codex o Claude'), ('cuota', 'Lo que te queda'), ('captura', 'Ver la pantalla del PC'),
             ('bloquear', 'Bloquear el PC'), ('ayuda', 'Todo lo que puedo hacer')]
 SHORTCUTS = {'/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',
