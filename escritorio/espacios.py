@@ -7,10 +7,10 @@ from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,Q
 
 def native_info():
  from bridge import run
- return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}));''')
+ return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}));''')
 def native_snapshot():
  from bridge import run
- return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),rows:all.filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
+ return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),rows:all.filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
 
 class Workspace(QWidget):
  def __init__(self,screen,manager):
@@ -213,6 +213,8 @@ class Native:
    rows=snapshot['rows'];live=set(snapshot['ids']);changed=False
    if not rows and self.clients and not self.confirmed_closed:return
    gone=set(self.presence.absent(self.clients,live))|{key for key in self.confirmed_closed if key not in live}
+   # Muñecos, bocadillos y paneles: existen para KWin, pero no son aplicaciones.
+   apps={row['id'] for row in rows};gone|={key for key in self.clients if key in live and key not in apps}
    self.confirmed_closed.clear()
    for key in gone:
     m=self.clients.pop(key,None);changed=True
