@@ -34,3 +34,32 @@ def icon(name,size=64,color=CYAN):
  p=QPixmap(size,size);p.fill(Qt.GlobalColor.transparent);c=QPainter(p);c.setRenderHint(QPainter.RenderHint.Antialiasing);c.setPen(QPen(QColor(color),1.6));c.setBrush(QColor('#f6fcff'))
  pts=QPolygonF([QPointF(size*.5,size*.04),QPointF(size*.91,size*.27),QPointF(size*.91,size*.73),QPointF(size*.5,size*.96),QPointF(size*.09,size*.73),QPointF(size*.09,size*.27)])
  c.drawPolygon(pts);c.setPen(QColor(color));c.setFont(QFont('Noto Sans',int(size*.34),QFont.Weight.Medium));c.drawText(p.rect(),Qt.AlignmentFlag.AlignCenter,GLYPHS.get(name,'◈'));c.end();return QIcon(p)
+
+def tray_icon(item):
+ """Icono de bandeja: tema, archivo, carpeta propia de la aplicación, dibujo enviado y, si no hay nada, su inicial."""
+ from pathlib import Path
+ from PyQt6.QtCore import QSize
+ from PyQt6.QtGui import QImage
+ name=item.get('icon') or ''
+ def usable(ico):return not ico.isNull() and not ico.pixmap(QSize(22,22)).isNull()
+ if name.startswith('/') and Path(name).is_file():
+  ico=QIcon(name)
+  if usable(ico):return ico
+ folder=Path(item['folder']) if item.get('folder') else None
+ if name and folder and folder.is_dir():
+  found=[p for ext in ('svg','png','xpm') for p in folder.rglob(name+'.'+ext)][:40]
+  if found:
+   ico=QIcon(str(max(found,key=lambda p:p.stat().st_size)))
+   if usable(ico):return ico
+ # hasThemeIcon evita el dibujo genérico con «!» que devuelve el tema cuando no conoce el nombre.
+ if name and QIcon.hasThemeIcon(name):
+  ico=QIcon.fromTheme(name)
+  if usable(ico):return ico
+ if item.get('pixmap'):
+  import array,sys
+  w,h,data=item['pixmap'];words=array.array('I',data)
+  if sys.byteorder=='little':words.byteswap()
+  image=QImage(words.tobytes(),w,h,w*4,QImage.Format.Format_ARGB32).copy()
+  if not image.isNull():return QIcon(QPixmap.fromImage(image))
+ p=QPixmap(64,64);p.fill(Qt.GlobalColor.transparent);c=QPainter(p);c.setRenderHint(QPainter.RenderHint.Antialiasing);c.setPen(Qt.PenStyle.NoPen);title=(item.get('title') or '?').strip()
+ c.setBrush(QColor(('#4d91bd','#7d62ad','#3c9d8f','#c4608f','#c9822b')[sum(map(ord,title))%5]));c.drawRoundedRect(4,4,56,56,16,16);c.setPen(QColor('#ffffff'));f=QFont('Noto Sans',26);f.setBold(True);c.setFont(f);c.drawText(p.rect(),Qt.AlignmentFlag.AlignCenter,title[:1].upper() or '?');c.end();return QIcon(p)

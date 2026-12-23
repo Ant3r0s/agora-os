@@ -1,5 +1,21 @@
 # Nimbo · tu PC, a mano
 
+## Conversación: Codex o Claude completos
+
+La conversación es una sesión real de Codex o de Claude Code: lee y edita archivos, ejecuta órdenes en el PC, busca en la web, maneja aplicaciones y reparte trabajo entre especialistas. Se conserva al cambiar de motor o reiniciar.
+
+- **Cada paso se ve** y se abre con un clic: la orden, los cambios en verde y rojo y el resultado.
+- **Permisos.** Consultar (memoria, disco, procesos) es libre. Lo demás depende del modo: *Preguntar*, *Editar solo en la carpeta*, *Automático* o *Solo planificar*. Se responde en el hilo, en la banda de arriba o desde Telegram. Sin respuesta en 15 minutos, no se hace.
+- **Adjuntos**: botón 📎, arrastrar o pegar una imagen. **Carpeta** elige dónde trabaja. **Historial** recupera conversaciones. Si escribes mientras trabaja, el mensaje queda en cola.
+- **Cambiar Nimbo desde Nimbo**: pídelo en Conversación. Guarda versión en Git, pasa las pruebas y se reinicia al terminar.
+- Lo que necesite administrador pide tu contraseña en una ventana del sistema, nunca en el chat.
+
+## Dentro de cada edificio
+
+Toca un edificio de la ciudad para entrar: qué sabe hacer su especialista, tres ejemplos, lo que ha aprendido y vuestra conversación, que se guarda aparte. Toca a un personaje para ir a donde trabaja y seguir hablando de su parte.
+
+Si le pides algo de su campo que no sabe, busca en GitHub, Reddit y documentación, te enseña qué quiere instalar y de dónde, lo instala en su propia carpeta (`~/.local/share/nimbo-habilidades`), lo prueba, guarda la habilidad con tu visto bueno y repite tu petición. «Olvidar» la retira.
+
 ## Inicio para cualquiera
 
 **Centro** sitúa el logo animado de Nimbo en el centro, con la respuesta breve y el campo para hablar o escribir debajo. **Conversación ↗** continúa el mismo hilo en la vista amplia de tablas, gráficas, esquemas e imágenes compatibles con el visor. El lateral **Tu PC** reúne Aplicaciones, Archivos, Ajustes, Espacios, Terminal, Encargos, Telegram y Sesión; **Tu día** agrupa Conexiones y Agenda. Los accesos a aplicaciones habituales quedan sobre el campo de texto. La animación se detiene cuando el logo no está visible o activas Ahorro. La franja inferior conserva Wi-Fi, Bluetooth, sonido, multimedia, avisos, batería, reloj y apagado. El engranaje abre **Control del PC**, con los ajustes instalados de KDE, búsqueda y favoritos. «Todos los ajustes de KDE» abre las preferencias completas.

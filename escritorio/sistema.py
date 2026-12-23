@@ -7,6 +7,11 @@ from gi.repository import Gio,GLib
 def call(service,path,interface,method,signature=None,values=()):
  c=Gio.bus_get_sync(Gio.BusType.SESSION)
  return c.call_sync(service,path,interface,method,GLib.Variant(signature,values) if signature else None,None,Gio.DBusCallFlags.NONE,1800,None).unpack()
+def best_pixmap(rows):
+ '''El dibujo que manda la propia aplicación: el más cercano a 32 px. [ancho, alto, ARGB en orden de red].'''
+ good=[r for r in rows or [] if len(r)==3 and 0<r[0]<=512 and 0<r[1]<=512 and len(r[2])==r[0]*r[1]*4]
+ if not good:return None
+ w,h,data=min(good,key=lambda r:(r[0]<32,abs(r[0]-32)));return [w,h,bytes(data)]
 def tray():
  try:
   paths=call('org.kde.StatusNotifierWatcher','/StatusNotifierWatcher','org.freedesktop.DBus.Properties','Get','(ss)',('org.kde.StatusNotifierWatcher','RegisteredStatusNotifierItems'))[0]
@@ -17,7 +22,7 @@ def tray():
    service,_,tail=full.partition('/');path='/'+tail if tail else '/StatusNotifierItem'
    d=call(service,path,'org.freedesktop.DBus.Properties','GetAll','(s)',('org.kde.StatusNotifierItem',))[0]
    if d.get('Status')=='Passive':continue
-   result.append({'service':service,'path':path,'title':d.get('Title') or d.get('Id') or service,'icon':d.get('IconName') or 'application-x-executable'})
+   result.append({'service':service,'path':path,'title':d.get('Title') or d.get('Id') or service,'icon':d.get('IconName') or '','folder':d.get('IconThemePath') or '','pixmap':best_pixmap(d.get('IconPixmap')),'attention':d.get('Status')=='NeedsAttention'})
   except Exception:continue
  return result
 def desktop_state():

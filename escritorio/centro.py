@@ -157,7 +157,7 @@ class Bridge(QObject):
   if self.hub.windows:self.hub.windows[0].choose_brain(choice)
  @pyqtSlot(result=str)
  def Brains(self):
-  return json.dumps({'route':self.hub.route,'chat_visible':bool(hasattr(self.hub,'chat_body') and self.hub.chat_body.isVisible()),'input_visible':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.input.isVisible()),'screens':[{'name':w.output_name,'combos':[c.currentData() for c in getattr(w,'brain_combos',[])],'chat':w.comp.model.currentData() if hasattr(w,'comp') else None,'size':[w.width(),w.height()],'minimum':[w.minimumSizeHint().width(),w.minimumSizeHint().height()],'city':[w.city.width(),w.city.height()] if hasattr(w,'city') else None} for w in self.hub.windows]})
+  return json.dumps({'route':self.hub.route,'chat_visible':bool(hasattr(self.hub,'chat_body') and self.hub.chat_body.isVisible()),'input_visible':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.input.isVisible()),'screens':[{'name':w.output_name,'combos':[c.currentData() for c in getattr(w,'brain_combos',[])],'chat':self.hub.route,'size':[w.width(),w.height()],'minimum':[w.minimumSizeHint().width(),w.minimumSizeHint().height()],'city':[w.city.width(),w.city.height()] if hasattr(w,'city') else None} for w in self.hub.windows]})
  @pyqtSlot(str)
  def Select(self,key):
   m=self.hub.native.clients.get(key)
@@ -277,7 +277,7 @@ class Screen(QWidget):
    self.setStyleSheet(tema.STYLE+'''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}''')
   self.heading()
   self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
-  self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);ar.addWidget(btn('Ver en la ciudad',lambda:self.page('agents')));self.root.addWidget(self.askbar);self.askbar.hide()
+  self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);self.ask_open=btn('Ver en la ciudad',lambda:self.hub.open_ask(self));ar.addWidget(self.ask_open);self.root.addWidget(self.askbar);self.askbar.hide()
   self.stack=QStackedWidget();self.root.addWidget(self.stack,1)
   self.dashboard=scroll(self.make_dashboard());self.stack.addWidget(self.dashboard)
   if self.compact:
@@ -436,6 +436,7 @@ class Screen(QWidget):
    menu.addAction(title,lambda checked=False,text=prompt:(self.query.setText(text),self.query.setFocus()))
   menu.addAction('Ver ejemplo de tabla, gráfica y esquema',self.show_formats);menu.addAction('Ciudad y actividad',lambda:self.page('agents'));menu.exec(QCursor.pos())
  def show_formats(self):
+  if nimbo_routing.full_session(self.hub.route):self.page('chat');self.chat_view.example((HERE/'EJEMPLO-VISUAL.md').read_text());return
   comp=self.companion()
   if comp.worker and comp.worker.is_alive():self.toast('Nimbo está respondiendo','Espera a que termine para abrir el ejemplo.');return
   self.page('chat');comp.chat.transcript('Ejemplo visual · datos ficticios');comp.chat.append((HERE/'EJEMPLO-VISUAL.md').read_text())
@@ -449,7 +450,9 @@ class Screen(QWidget):
   ask=QMessageBox.question(self,'Parada de IA','¿Detener los encargos y la voz en curso? Puedes reactivarlos desde Motor.',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)
   if ask==QMessageBox.StandardButton.Yes:
    if hasattr(self.hub,'chat_controller'):self.hub.chat_controller.engine.interrupt()
+   for sesion in self.hub.sesiones.values():sesion.stop()
    def stop_all():
+    __import__('nimbo_agente').halt()
     from nimbo_largo import list_jobs,cancel
     for job in list_jobs():
      if job['status'] in ('preparando','ejecutando'):
@@ -537,14 +540,26 @@ class Screen(QWidget):
      if any(word in action.text() for word in ('Órbita','Rueda')):action.setVisible(False)
    if 'Nueva conversación' in b.text():b.setText('Nueva conversación')
   self.comp.signals.piece.connect(self.hub.bridge.QuickPiece);self.comp.signals.status.connect(self.hub.bridge.QuickStatus);self.comp.signals.error.connect(self.hub.bridge.QuickError);self.comp.signals.finished.connect(self.hub.bridge.QuickFinished)
+  for label in body.findChildren(QLabel):
+   if label.text().strip()=='Modelo':label.hide()
   self.hub.chat_body.hide();self.comp.model.hide();self.sync_brains();return self.comp
- def make_chat(self):
-  self.companion();return self.wrap_chat(self.hub.chat_body)
+ def make_chat(self):return self.wrap_chat()
+ def enter_building(self,key,agent=None):
+  '''Dentro del edificio: qué sabe hacer su especialista y la conversación con él.'''
+  if key=='hq':return self.page('chat')
+  if 'building' not in self.pages:self.page('building')
+  self.pages['building'].enter(key,agent);self.page('building')
+ def make_building(self):
+  from edificio import Building
+  return Building(self)
+ def enter_agent(self,row,conv):self.enter_building(row.get('role') or 'nuevo',{'conv':conv,'id':row['id']})
  def attach_chat(self):
-  self.comp=self.hub.chat_controller;body=self.hub.chat_body
+  self.hub.interaction_screen=self.output_name;self.hub.chat_owner=self.output_name
+  if nimbo_routing.full_session(self.hub.route):self.chat_stack.setCurrentIndex(0);self.chat_view.input.setFocus();return
+  self.companion();self.chat_stack.setCurrentIndex(1);self.comp=self.hub.chat_controller;body=self.hub.chat_body
   for other in self.hub.windows:
    if other is not self and other.pages.get('chat') is other.stack.currentWidget():other.page(getattr(other,'last_nonchat','control'))
-  self.chat_content.insertWidget(0,body,1);body.show();self.hub.chat_owner=self.output_name;self.hub.interaction_screen=self.output_name;self.comp.engine.origin=self.output_name
+  self.chat_legacy.addWidget(body,1);body.show();self.comp.engine.origin=self.output_name
  def brain_bar(self,layout,here=''):
   row=hrow(layout);title=lbl('Cerebro','muted');title.setFixedWidth(55);row.addWidget(title);combo=QComboBox();combo.setMinimumContentsLength(25);combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);combo.setMaximumWidth(560);row.addWidget(combo,1)
   if not hasattr(self,'brain_combos'):self.brain_combos=[]
@@ -575,7 +590,9 @@ class Screen(QWidget):
     nimbo_routing.select(choice);hub.route=choice
     if report.get('ready') is not None:hub.state['core']=report
    if hub.windows:hub.windows[0].sync_brains()
-   for w in hub.windows:w.show_engine(True)
+   for w in hub.windows:
+    w.show_engine(True)
+    if w.pages.get('chat') is w.stack.currentWidget():w.attach_chat()
    if brain(hub)=='Claude':hub.refresh_limits(False)
   if choice in ('qwen2','qwen4','lfm3'):
    def switch():
@@ -590,15 +607,15 @@ class Screen(QWidget):
     for combo in getattr(w,'brain_combos',[]):w.fill_brain(combo)
     w.toast('OpenRouter',str(len(rows))+' modelos gratuitos en el catálogo')
   hub.submit('catalogo-modelos',lambda:nimbo_routing.catalog(True),callback=ready)
- def wrap_chat(self,body):
+ def wrap_chat(self):
   root=QWidget();layout=QVBoxLayout(root);layout.setContentsMargins(0,0,0,0);self.brain_bar(layout,'chat')
-  content=QHBoxLayout();self.chat_content=content;layout.addLayout(content,1);content.addWidget(body,1);body.show()
+  content=QHBoxLayout();content.setSpacing(14);layout.addLayout(content,1)
+  from conversacion import ChatView
+  self.chat_stack=QStackedWidget();content.addWidget(self.chat_stack,1);self.chat_view=ChatView(self.hub.sesion('centro'),self.toast,compact=self.compact);self.chat_view.agentOpened.connect(lambda row:self.enter_agent(row,self.hub.sesion('centro').conv['id']));self.chat_stack.addWidget(self.chat_view)
+  legacy=QWidget();self.chat_legacy=QVBoxLayout(legacy);self.chat_legacy.setContentsMargins(0,0,0,0);self.chat_stack.addWidget(legacy)
   from ciudad import City
-  aside=QWidget();aside.setFixedWidth(380);column=QVBoxLayout(aside);column.setContentsMargins(0,0,0,0);column.addWidget(lbl('La ciudad · toca un edificio para encargarle algo','muted'));self.chat_city=City();column.addWidget(self.chat_city,1);self.chat_city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.chat_city.agentSelected.connect(self.chat_specialist);self.chat_city.permissionClicked.connect(lambda _:self.page('agents'));content.addWidget(aside)
-  aside.setVisible(not self.compact);self.comp.model.hide()
-  for label in body.findChildren(QLabel):
-   if label.text().strip()=='Modelo':label.hide()
-  self.sync_brains();return root
+  aside=QWidget();aside.setFixedWidth(380);column=QVBoxLayout(aside);column.setContentsMargins(0,0,0,0);column.addWidget(lbl('La ciudad · toca un edificio para entrar','muted'));self.chat_city=City();column.addWidget(self.chat_city,1);self.chat_city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.chat_city.agentSelected.connect(self.enter_building);self.chat_city.actorSelected.connect(self.select_city_actor);self.chat_city.permissionClicked.connect(lambda _:self.page('agents'));content.addWidget(aside)
+  aside.setVisible(not self.compact);self.sync_brains();return root
  def ram_menu(self):
   from nimbo_largo import list_jobs,cancel
   menu=QMenu(self);available=datos.local()['available'];menu.addAction(f'RAM disponible: {available:.1f} GiB').setEnabled(False)
@@ -614,8 +631,8 @@ class Screen(QWidget):
   r=hrow(v);r.addWidget(lbl('La ciudad de Nimbo','title'));self.city_summary=lbl('','muted');r.addSpacing(10);r.addWidget(self.city_summary);r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
   self.brain_bar(v,'agents')
   self.city=City();v.addWidget(self.city,7);self.city.set_jobs(self.hub.state.get('encargos') or [],brain(self.hub));self.city.set_state(self.hub.state.get('sample',{}).get('agents',{}))
-  self.city.agentSelected.connect(self.select_city_agent);self.city.agentActivated.connect(self.city_quick_task);self.city.actorSelected.connect(self.select_city_actor);self.city.permissionClicked.connect(self.city_permission)
-  self.agent_detail=lbl('Cada edificio es un especialista y cada personaje, trabajo real en marcha. Toca un edificio para encargarle algo o un personaje para ver qué hace.','muted',True);v.addWidget(self.agent_detail)
+  self.city.agentSelected.connect(self.enter_building);self.city.actorSelected.connect(self.select_city_actor);self.city.permissionClicked.connect(self.city_permission)
+  self.agent_detail=lbl('Cada edificio es un especialista y cada personaje, trabajo real en marcha. Toca un edificio para entrar, ver qué sabe hacer su especialista y hablar con él. Toca a un personaje para ir a donde trabaja.','muted',True);v.addWidget(self.agent_detail)
   self.activity=QTextBrowser();self.activity.document().setMaximumBlockCount(400);self.activity.setMinimumHeight(44);self.activity.setPlainText('\n'.join(self.hub.agent_history));v.addWidget(self.activity,1)
   self.approval=QLineEdit();self.approval.setPlaceholderText('Cuéntale a la ciudad qué necesitas, o escribe «confirma tarea 12» / «cancela tarea 12»');self.approval.returnPressed.connect(lambda:self.agent_command(self.approval.text()));r=hrow(v);r.addWidget(self.approval,1);r.addWidget(btn('Enviar',lambda:self.agent_command(self.approval.text()),True));r.addWidget(btn('Nuevo encargo avanzado',lambda:self.page('advanced')))
   r=hrow(v)
@@ -639,13 +656,20 @@ class Screen(QWidget):
   if not self.approval.text().strip() or self.approval.text().startswith('encargo largo: '):self.approval.setText(self.specialist_prompt(key))
   self.approval.setFocus()
  def select_city_actor(self,actor):
+  if actor.get('agent'):return self.enter_building(actor['role'] or 'nuevo',{'conv':actor['conv'],'id':actor['agent']})
+  if actor.get('kind')=='talk':
+   slot=next((j['slot'] for j in self.hub.state.get('conversaciones') or [] if j['id']==actor['conv']),'centro')
+   if slot in __import__('nimbo_equipo').TEAM:return self.enter_building(slot)
+   if slot=='centro':return self.page('chat')
+   return self.toast(actor['name'],actor['text'])
+  if not hasattr(self,'agent_detail'):self.page('agents')
   self.agent_detail.setText(actor['name']+(' · '+actor['title'] if actor['title'] else '')+' · '+actor['text']+('\nObjetivo: '+actor['goal'][:260] if actor['goal'] else ''))
   if actor['task']:self.task_number.setValue(int(actor['task']))
  def city_permission(self,task):
   self.task_number.setValue(task);self.hub.refresh_jobs()
   if not self.askbar.isVisible():self.approval.setText('confirma tarea '+str(task));self.approval.setFocus()
  def chat_specialist(self,key):
-  self.comp.input.setText(self.specialist_prompt(key));self.comp.input.setFocus()
+  self.enter_building(key)
  def agent_command(self,text):
   from assistant import send_agent
   if not text.strip():
@@ -700,7 +724,7 @@ class Screen(QWidget):
  def change_model(self,profile):self.choose_brain(profile)
  def update_models(self):
   if not hasattr(self,'models_text'):return
-  text='AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Nimbo y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
+  text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Nimbo y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
   if self.models_text.toPlainText()!=text:self.models_text.setPlainText(text)
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
@@ -757,7 +781,7 @@ class Screen(QWidget):
    self.traysignature=signature
    while self.traylayout.count():self.traylayout.takeAt(0).widget().deleteLater()
    for item in data.get('tray',[]):
-    b=btn('',lambda _,a=item:self.tray_click(a));b.setIcon(QIcon.fromTheme(item['icon'],tema.icon('apps')));b.setToolTip(item['title']);b.setFixedWidth(26);self.traylayout.addWidget(b)
+    b=btn('',lambda _,a=item:self.tray_click(a));b.setIcon(tema.tray_icon(item));b.setToolTip(item['title']);b.setFixedWidth(26);self.traylayout.addWidget(b)
   st=data.get('desktop-state',{});self.sysbt.setToolTip('Bluetooth '+st.get('bluetooth',''));self.sysvol.setToolTip(st.get('volume','Sonido'));self.sysnet.setToolTip(data.get('network',{}).get('ssid','Wi-Fi'))
   self.update_quotas(data)
   sample=data.get('sample',{})
@@ -766,16 +790,16 @@ class Screen(QWidget):
    self.sysbattery.setText((str(round(sample['battery']))+'% '+('⚡' if sample['plug'] else '▰')) if sample['battery'] is not None else '')
    batt=sample['battery'];self.readouts['battery'].set((str(round(batt))+' % · '+('cargando' if sample['plug'] else 'batería')) if batt is not None else 'Sin batería',batt or 0)
    self.uptime.setText(f'{sample["available"]:.1f} GB disponibles  ·  {sample["free"]:.0f} GB libres\n{int(sample["up"]//3600)} h de sesión  ·  '+(str(round(sample['temp']))+' °C' if sample['temp'] else 'Sensor térmico sin datos'))
-   self.cpu_plot.add(sample['cpu']);agents={**sample['agents'],'_nimbo_busy':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())}
-   if hasattr(self,'chat_city'):self.chat_city.set_jobs(data.get('encargos') or [],brain(self.hub));self.chat_city.set_state(agents)
+   self.cpu_plot.add(sample['cpu']);agents={**sample['agents'],'_nimbo_busy':self.hub.thinking()};everyone=(data.get('conversaciones') or [])+(data.get('encargos') or [])
+   if hasattr(self,'chat_city'):self.chat_city.set_jobs(everyone,brain(self.hub));self.chat_city.set_state(agents)
    if hasattr(self,'city'):
-    self.city.set_jobs(data.get('encargos') or [],brain(self.hub));self.city.set_state(agents);labels=agents.get('_labels',{});working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());jobs=data.get('encargos') or [];working=max(working,sum(j.get('status') in ('preparando','ejecutando') for j in jobs));waiting=max(waiting,int(bool(self.hub.pending_ask())));self.city_summary.setText(f'{working} encargos en marcha · {self.hub.helpers()} especialistas trabajando · {waiting} esperan tu permiso · piensa '+brain(self.hub))
+    self.city.set_jobs(everyone,brain(self.hub));self.city.set_state(agents);labels=agents.get('_labels',{});talks=sum(j['status']=='ejecutando' for j in data.get('conversaciones') or []);working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());jobs=data.get('encargos') or [];working=max(working,sum(j.get('status') in ('preparando','ejecutando') for j in jobs));waiting=max(waiting,int(bool(self.hub.pending_ask())))+len(data.get('preguntas') or []);self.city_summary.setText((f'{talks} '+('conversación' if talks==1 else 'conversaciones')+' trabajando · ' if talks else '')+f'{working} encargos en marcha · {self.hub.helpers()} especialistas trabajando · {waiting} esperan tu permiso · piensa '+brain(self.hub))
     if hasattr(self,'task_number'):
      import re
      numbers=re.findall(r'CONFIRMACIÓN #(\d+)', ' '.join(labels.values()))
      if numbers and str(self.task_number.value()) not in numbers:self.task_number.setValue(int(numbers[0]))
    for key,w in self.agent_labels.items():
-    n=agents.get(key,0);team=[a['name'] for j in data.get('encargos') or [] if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values() if a.get('role')==key and a.get('state') not in ('hecho','fallido')]
+    n=agents.get(key,0);team=[a['name'] for j in everyone if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values() if a.get('role')==key and a.get('state') not in ('hecho','fallido')]
     if team:w.setText(', '.join(team)+' en ello');css(w,'color:#2f87a9');continue
     w.setText(agents.get('_labels',{}).get(key,'Encargos · '+str(n)) if n else 'En espera');css(w,'color:#2f87a9' if n else 'color:#66849a')
    last=agents.get('_last','')
@@ -793,8 +817,8 @@ class Screen(QWidget):
    voice=json.loads((R/'nimbo-sesion').read_text())
    if not voice.get('busy'):voice={}
   except Exception:voice={}
-  busy=bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())
-  listening=voice.get('mode')=='listen' or (busy and 'escuch' in self.hub.chat_controller.status.text().lower())
+  busy=self.hub.thinking()
+  listening=voice.get('mode')=='listen' or (busy and hasattr(self.hub,'chat_controller') and 'escuch' in self.hub.chat_controller.status.text().lower())
   speaking=time.monotonic()-self.hub.voice_at<.24
   self.voicestate.setText('NIMBO ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'NIMBO ESTÁ HABLANDO' if voice.get('mode')=='speak' else brain(self.hub).upper()+' ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
   self.substate.setText(voice.get('label','Habla o escribe · continúa el mismo hilo en Conversación'))
@@ -823,7 +847,7 @@ class Hub:
     with lock:return original(*a,**k)
    bridge.run=serial;bridge.nimbo_serial=True
   self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
-  self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   self.native=Native(self)
@@ -894,6 +918,9 @@ class Hub:
   if self.counter%(20 if self.routines.saving else 6)==1:self.submit('network',datos.network,self.net_done)
   if self.counter%6==1:self.submit('core',nucleo.status)
   if self.counter%300==1:self.refresh_limits(False)
+  import nimbo_agente
+  self.state['conversaciones']=nimbo_agente.live();self.state['preguntas']=nimbo_agente.questions();self.show_ask()
+  for sesion in self.sesiones.values():sesion.look()
   if self.counter%2==1:self.refresh_jobs()
   from nimbo_cuotas import read as read_codex_limits
   cached=read_codex_limits()
@@ -921,9 +948,29 @@ class Hub:
  def net_done(self,data):
   self.state['network']=data;self.last_network.append(data['wan'] is not None)
   self.state['stability']=f'{100*sum(self.last_network)/len(self.last_network):.0f}% de sondeos correctos · {len(self.last_network)} muestras'
+ def sesion(self,slot='centro'):
+  '''Conversación única por canal, compartida por todas las pantallas.'''
+  if slot not in self.sesiones:
+   from conversacion import Sesion
+   self.sesiones[slot]=Sesion(self,slot)
+   if slot=='centro':self.sesiones[slot].event.connect(self.quick_event)
+  return self.sesiones[slot]
+ def thinking(self):
+  old=getattr(self,'chat_controller',None)
+  return bool(old and old.worker and old.worker.is_alive()) or any(j['status']=='ejecutando' for j in self.state.get('conversaciones') or [])
+ def quick_event(self,e):
+  if not self.inline_owner:return
+  if e['t']=='texto':self.quick_update(piece=e['text'])
+  elif e['t'] in ('herramienta','agente'):self.quick_update(status=e['text'][:90])
+  elif e['t'] in ('aviso','fallo'):self.quick_update(status='No se pudo completar') if e['text'] in self.quick_sessions.get(self.inline_owner,{}).get('answer','') else self.quick_update(piece='\n'+e['text'],status='No se pudo completar')
+  elif e['t']=='libre':self.quick_update(status='Listo',finished=True);self.inline_owner=None
  def ask_quick(self,screen,text,speak=None):
   window=next((w for w in self.windows if w.output_name==screen),None)
   if not window or self.locked:return False
+  if not speak and nimbo_routing.full_session(self.route) and not nimbo_routing.quick(text):
+   talk=self.sesion('centro')
+   if talk.busy:window.toast('Nimbo está trabajando','Lo he puesto en cola. Puedes verlo en Conversación.');return talk.send(text)
+   self.interaction_screen=screen;self.inline_owner=screen;self.quick_sessions[screen]={'prompt':text,'answer':'','status':'Preparando…','busy':True,'complex':len(text)>220,'dismissed':False};window.show_quick();return talk.send(text)
   comp=window.companion();comp.engine.origin=screen
   if comp.resetting or (comp.worker and comp.worker.is_alive()):window.toast('Nimbo está respondiendo','Puedes continuar en Conversación en esta pantalla.');return False
   import re
@@ -964,20 +1011,53 @@ class Hub:
    self.state['encargos']=rows[:12];self.show_ask()
   self.submit('encargos',list_jobs,done)
  def helpers(self):
-  return sum(a.get('state') not in ('hecho','fallido') for j in self.state.get('encargos') or [] if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values())
+  return sum(a.get('state') not in ('hecho','fallido') for j in (self.state.get('encargos') or [])+(self.state.get('conversaciones') or []) if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values())
  def pending_ask(self):
   from nimbo_largo import pending
   return next((job for job in self.state.get('encargos') or [] if pending(job)),None)
  def show_ask(self):
+  rows=self.state.get('preguntas') or []
+  if rows:return self.show_question(rows[0])
   job=self.pending_ask();key=(job['id'],job['ask']['id']) if job else None
   for w in self.windows:
-   w.askbar.setVisible(bool(job))
+   w.askbar.setVisible(bool(job));w.ask_open.setText('Ver en la ciudad')
+   if job:w.ask_yes.setText('Permitir esta vez');w.ask_yes.show();w.ask_no.show()
    if job:w.asktext.setText('Nimbo pide permiso para '+job['ask']['text']);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True)
   if key and key!=getattr(self,'last_ask',None):
    # Aviso del sistema: Nimbo puede estar detrás de otra ventana.
    if shutil.which('notify-send'):self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Nimbo','-u','critical','-t','60000','Nimbo necesita tu permiso',job['ask']['text']],timeout=5),lambda _:None)
   self.last_ask=key
+ def show_question(self,row):
+  '''Pregunta de una conversación. En su propia página ya se ve entera, así que la banda sobra allí.'''
+  yesno=[o[0] for o in row['options']][:1]==['si'] and row['options'][-1][0]=='no'
+  for w in self.windows:
+   here=w.stack.currentWidget();view=getattr(here,'view',None) if here is w.pages.get('building') else getattr(w,'chat_view',None) if here is w.pages.get('chat') else None
+   w.askbar.setVisible(not (view and view.s.conv['id']==row['conv']));w.asktext.setText(('Necesito permiso: ' if yesno else '')+row['text'][:220]);w.ask_yes.setText('Permitir esta vez');w.ask_yes.setVisible(yesno and len(row['detail'])<300);w.ask_no.setVisible(yesno);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True);w.ask_open.setText('Ver detalle y responder')
+  if row['id']!=getattr(self,'last_ask',None) and shutil.which('notify-send'):
+   self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Nimbo','-u','critical','-t','60000','Nimbo necesita tu respuesta',row['text'][:200]],timeout=5),lambda _:None)
+  self.last_ask=row['id']
+ def open_ask(self,window):
+  rows=self.state.get('preguntas') or []
+  if not rows:return window.page('agents')
+  row=rows[0]
+  if row['slot'] in __import__('nimbo_equipo').TEAM:return window.enter_building(row['slot'])
+  if row['slot']=='centro':return window.page('chat')
+  from conversacion import Question
+  from PyQt6.QtWidgets import QDialog
+  box=QDialog(window);box.setWindowTitle('Nimbo');box.setStyleSheet(tema.STYLE+'QDialog{background:#edf4fa;}');box.setMinimumWidth(560);lay=QVBoxLayout(box)
+  def done(ident,value):
+   try:__import__('nimbo_agente').answer_question(ident,value)
+   except ValueError as error:window.toast('Permiso',str(error))
+   box.accept()
+  lay.addWidget(Question(row,done));box.open()
  def answer_ask(self,ok):
+  rows=self.state.get('preguntas') or []
+  if rows:
+   try:message=__import__('nimbo_agente').answer_question(rows[0]['id'],'si' if ok else 'no')
+   except ValueError as error:message=str(error)
+   self.state['preguntas']=rows[1:]
+   for w in self.windows:w.toast('Permiso',message)
+   return self.show_ask()
   from nimbo_largo import reply
   job=self.pending_ask()
   if not job:return

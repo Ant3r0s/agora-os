@@ -161,7 +161,7 @@ class Actor:
 
     def __init__(self, ident, pos):
         self.id, self.pos, self.path = ident, QPointF(pos), []
-        self.role = self.name = self.text = self.state = self.goal = self.title = ''
+        self.role = self.name = self.text = self.state = self.goal = self.title = self.conv = self.agent = ''
         self.kind, self.task, self.scarf, self.gone, self.flip, self.born = 'job', None, SCARVES[0], None, False, time.monotonic()
         self.wait = 0.0
 
@@ -235,7 +235,7 @@ class City(QWidget):
     def sync(self):
         self.layout_city()
         wanted, now, tasks = {}, time.time(), self.running()
-        details = {job.get('task'): job for job in self.jobs if job.get('status') in ('preparando', 'ejecutando')}
+        details = {job.get('task'): job for job in self.jobs if job.get('status') in ('preparando', 'ejecutando') and job.get('kind') != 'conversacion'}
         for number in {*tasks, *(t for t in details if t)}:
             job = details.get(number, {})
             ask = (job.get('ask') or {}).get('text')
@@ -248,14 +248,25 @@ class City(QWidget):
                 done = agent.get('state') in ('hecho', 'fallido')
                 if done and now - agent.get('at', 0) > 14:
                     continue
-                wanted[f"{job.get('id')}-{agent['id']}"] = dict(kind='agent', task=number, role=agent.get('role', 'research'), name=agent.get('name', 'Ayudante'),
+                wanted[f"{job.get('id')}-{agent['id']}"] = dict(kind='agent', task=number, conv=job.get('id', ''), agent=agent['id'], role=agent.get('role', 'research'), name=agent.get('name', 'Ayudante'),
                                                                 text=agent.get('text', ''), state=agent.get('state', ''), goal=agent.get('goal', ''), title=agent.get('title', ''))
+        for talk in (j for j in self.jobs if j.get('kind') == 'conversacion' and j.get('status') == 'ejecutando'):
+            ask = (talk.get('ask') or {}).get('text')
+            place = talk.get('place') if talk.get('place') in COLORS else 'hq'
+            wanted['c' + talk['id']] = dict(kind='talk', task=None, conv=talk['id'], agent='', role=place, name='Claude' if talk.get('route') == 'claude' else 'Codex', goal=talk.get('goal', ''),
+                                            title='', text='Necesito tu permiso: ' + ask if ask else talk.get('last') or 'Pensando…', state='permiso' if ask else 'trabajando')
+            for agent in (talk.get('agents') or {}).values():
+                done = agent.get('state') in ('hecho', 'fallido')
+                if done and now - agent.get('at', 0) > 14:
+                    continue
+                wanted[f"{talk['id']}-{agent['id']}"] = dict(kind='agent', task=None, conv=talk['id'], agent=agent['id'], role=agent.get('role', 'nuevo'), name=agent.get('name', 'Ayudante'),
+                                                             text=agent.get('text', ''), state=agent.get('state', ''), goal=agent.get('goal', ''), title=agent.get('title', ''))
         for ident, info in wanted.items():
             actor = self.actors.get(ident)
             if actor is None or actor.gone is not None:
                 actor = self.actors[ident] = Actor(ident, self.door('hq'))
                 actor.wait = .55 * sum(a.kind == 'agent' and a.walking and a.gone is None for a in self.actors.values()) if self.motion else 0
-                actor.scarf = SCARVES[(info['task'] + sum(map(ord, ident))) % len(SCARVES)]
+                actor.scarf = SCARVES[((info['task'] or 0) + sum(map(ord, ident))) % len(SCARVES)]
             before = actor.role, actor.state
             for key, value in info.items():
                 setattr(actor, key, value)
@@ -265,7 +276,7 @@ class City(QWidget):
             if ident not in wanted and actor.gone is None:
                 actor.gone = time.monotonic()
                 self.send(actor, 'hq')
-        done = {job['id'] for job in self.jobs if job.get('id') and job.get('status') == 'terminado'}
+        done = {job['id'] for job in self.jobs if job.get('id') and job.get('status') == 'terminado' and (job.get('kind') != 'conversacion' or job.get('agents'))}
         if self.finished is not None and done - self.finished and self.motion:
             self.celebrate()
         self.finished = done
@@ -391,6 +402,7 @@ class City(QWidget):
             p.drawPixmap(0, 0, self.scene)
             self.hits = []
             self.paint_traffic(p)
+            self.paint_links(p)
             for role in ORDER:
                 self.paint_life(p, role)
             self.paint_hq(p)
@@ -787,6 +799,36 @@ class City(QWidget):
             p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor('#dbe6ed')); p.drawRoundedRect(bar, 2, 2)
             p.setBrush(accent); p.drawRoundedRect(QRectF(bar.x(), bar.y(), bar.width() * done / len(plan), bar.height()), 2, 2)
 
+    def paint_links(self, p):
+        """El equipo en conjunto: de la torre salen encargos y vuelven informes por las calles."""
+        for i, actor in enumerate(a for a in self.actors.values() if a.kind == 'agent' and a.gone is None and a.state not in ('hecho', 'fallido')):
+            points = [self.door('hq'), *self.route(self.door('hq'), self.door(actor.role), actor.role)]
+            sizes = [math.hypot(b.x() - a.x(), b.y() - a.y()) for a, b in zip(points, points[1:])]
+            total = sum(sizes)
+            if total < 5:
+                continue
+            color = QColor(COLORS.get(actor.role, '#4881ad'))
+            soft = QColor(color)
+            soft.setAlpha(120)
+            pen = QPen(soft, 2.4 * self.unit, Qt.PenStyle.CustomDashLine, Qt.PenCapStyle.RoundCap)
+            pen.setDashPattern([1, 3])
+            pen.setDashOffset(-self.clock * 5)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPolyline(QPolygonF(points))
+            for k in range(2):                      # uno va con el encargo y otro vuelve con lo encontrado
+                f = (self.clock * 90 * self.unit / total + i * .37 + k * .5) % 1
+                left = total * (f if k == 0 else 1 - f)
+                for a, b, size in zip(points, points[1:], sizes):
+                    if left <= size or b is points[-1]:
+                        q = min(1, left / size) if size else 0
+                        spot = QPointF(a.x() + (b.x() - a.x()) * q, a.y() + (b.y() - a.y()) * q)
+                        break
+                    left -= size
+                p.setPen(QPen(color.darker(120), 1))
+                p.setBrush(QColor('#fff8e2') if k else color.lighter(150))
+                p.drawRoundedRect(QRectF(spot.x() - 4.5 * self.unit, spot.y() - 3.2 * self.unit, 9 * self.unit, 6.4 * self.unit), 1.5, 1.5)
+
     def paint_actor(self, p, actor):
         """Encargos: robot con casco. Subagentes: robot con bufanda y nombre."""
         u, t = max(.72, self.unit * 1.12) * (1.08 if actor.kind == 'job' else .96), self.clock + sum(map(ord, actor.id)) * .1
@@ -920,10 +962,10 @@ class City(QWidget):
         kind, key = hit
         if kind == 'role':
             if key == 'hq':
-                return 'Torre de Nimbo · piensa con ' + self.engine
+                return 'Torre de Nimbo · piensa con ' + self.engine + '\nClic: abrir la conversación principal'
             name, detail = next((n, d) for k, n, d in ROLES if k == key)
             label = self.state.get('_labels', {}).get(key, '◌ EN ESPERA').replace('◌ EN ESPERA', 'Libre')
-            return f'{PLACES[key]} · {name} · {detail}\n{label}\nClic: elegir · Doble clic: consulta rápida'
+            return f'{PLACES[key]} · {name} · {detail}\n{label}\nClic: entrar y hablar con su especialista'
         actor = self.actors.get(key)
         return f'{actor.name} · {getattr(actor, "title", "") or PLACES.get(actor.role, "")}\n{actor.text}' + (f'\nObjetivo: {actor.goal[:140]}' if actor.goal else '') if actor else ''
 
@@ -938,11 +980,13 @@ class City(QWidget):
         if kind == 'role' and key != 'hq':
             self.selected = key
             self.agentSelected.emit(key)
+        elif kind == 'role':
+            self.agentSelected.emit('hq')
         elif kind != 'role' and key in self.actors:
             actor = self.actors[key]
             if kind == 'ask' and actor.task:
                 self.permissionClicked.emit(actor.task)
-            self.actorSelected.emit({k: getattr(actor, k) for k in ('id', 'name', 'title', 'role', 'text', 'state', 'goal', 'task', 'kind')})
+            self.actorSelected.emit({k: getattr(actor, k) for k in ('id', 'name', 'title', 'role', 'text', 'state', 'goal', 'task', 'kind', 'conv', 'agent')})
         self.update()
 
     def mouseDoubleClickEvent(self, event):
