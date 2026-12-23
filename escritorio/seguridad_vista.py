@@ -2,12 +2,13 @@
 import math
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QPointF
-from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
+from PyQt6.QtCore import Qt, QTimer, QPointF, QProcess, QProcessEnvironment
+from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 import nimbo_seguridad as seg
+import nimbo_simulacro as sim
 from conversacion import button
 from extras import text
 from utilidades_vista import fill
@@ -118,6 +119,157 @@ class Radar(QWidget):
         p.drawText(QPointF(cx + 14, cy + 4), self.center)
 
 
+class SandboxCanvas(QWidget):
+    """El sandbox dinámico: dibuja en vivo lo que hace la herramienta real contra el objetivo."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(230)
+        self.style_name, self.walk, self.flags, self.soldiers, self.hits, self.flash, self.flash_at = 'pulso', 0., [], [], 0, '', 0.
+        self.timer = QTimer(self)
+        self.timer.setInterval(45)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start()
+
+    def set_style(self, style):
+        self.style_name = style
+        self.reset()
+
+    def reset(self):
+        self.walk, self.flags, self.soldiers, self.hits, self.flash = 0., [], [], 0, ''
+        self.update()
+
+    def _tick(self):
+        for s in self.soldiers:
+            s[0] = min(1.08, s[0] + 0.018)
+        self.soldiers = [s for s in self.soldiers if s[0] < 1.08 or s[1] != 'marcha']
+        if self.flash and time.time() - self.flash_at > 0.7:
+            self.flash = ''
+        self.update()
+
+    def pulse(self, event):
+        kind, label = event.get('kind', 'tick'), event.get('label', '')
+        if kind == 'hit':
+            self.hits += 1
+            self.walk = min(1., self.walk + 0.07)
+            self.flags.append([self.walk, label, time.time()])
+            self.flags = self.flags[-9:]
+        elif kind == 'attempt':
+            self.soldiers.append([0., 'marcha', (len(self.soldiers) % 7 - 3) * 9])
+            self.soldiers = self.soldiers[-24:]
+        elif kind == 'success':
+            self.hits += 1
+            self.flash, self.flash_at = 'success', time.time()
+            for s in self.soldiers:
+                s[1] = 'éxito'
+        elif kind == 'fail':
+            self.flash, self.flash_at = 'fail', time.time()
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        p.fillRect(0, 0, w, h, QColor('#140d10'))
+        getattr(self, '_draw_' + self.style_name, self._draw_pulso)(p, w, h)
+        if self.flash:
+            p.fillRect(0, 0, w, h, QColor(RED if self.flash == 'fail' else '#2fbf7a'))
+            p.setOpacity(1)
+        p.end()
+
+    def _target(self, p, x, y):
+        p.setPen(QPen(QColor('#ff8f8f'), 1.6))
+        p.setBrush(QColor('#3a1418'))
+        p.drawRect(int(x - 16), int(y - 20), 32, 40)
+        p.drawLine(int(x - 10), int(y - 10), int(x + 10), int(y - 10))
+        p.drawLine(int(x - 10), int(y), int(x + 10), int(y))
+        p.drawLine(int(x - 10), int(y + 10), int(x + 10), int(y + 10))
+
+    def _draw_pulso(self, p, w, h):
+        cx, cy = w / 2, h / 2
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(3):
+            r = 20 + ((time.time() * 40 + i * 30) % 90)
+            p.setPen(QPen(QColor(255, 90, 90, max(0, 140 - int(r))), 2))
+            p.drawEllipse(QPointF(cx, cy), r, r)
+        p.setPen(QColor('#e7a9a9'))
+        p.setFont(QFont('Noto Sans', 10))
+        p.drawText(QPointF(cx - 60, cy + 60), f'{self.hits} hallazgos')
+
+    def _draw_radar(self, p, w, h):
+        ox, oy, tx, ty = 50, h / 2, w - 55, h / 2
+        p.setPen(QPen(QColor('#ff8f8f'), 2))
+        p.setBrush(QColor(RED))
+        p.drawEllipse(QPointF(ox, oy), 8, 8)
+        self._target(p, tx, ty)
+        sweep = (time.time() * 1.6) % (2 * math.pi)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(1, 4):
+            p.setPen(QPen(QColor(90, 60, 60, 90), 1))
+            p.drawEllipse(QPointF((ox + tx) / 2, oy), (tx - ox) / 2 * i / 3, 40 * i / 3)
+        p.setPen(QPen(QColor(255, 120, 120, 160), 2))
+        p.drawLine(QPointF(ox, oy), QPointF(ox + math.cos(sweep) * (tx - ox), oy + math.sin(sweep) * 35))
+        p.setFont(QFont('Noto Sans', 8))
+        for i, (_, label, t) in enumerate(self.flags[-7:]):
+            age = min(1., (time.time() - t) / 4)
+            p.setPen(QColor(int(255), int(170 - age * 60), int(170 - age * 60)))
+            p.drawText(QPointF(tx - 140, ty - 60 + i * 16), '· ' + label)
+
+    def _draw_arana(self, p, w, h):
+        tx, ty = w - 45, h / 2
+        self._target(p, tx, ty)
+        x = 40 + self.walk * (tx - 80)
+        y = ty + math.sin(time.time() * 4) * 6
+        p.setPen(QPen(QColor('#8a5a5a', ), 1))
+        for i in range(0, int(x), 26):
+            p.drawLine(int(i), int(ty), int(i + 26), int(ty + math.sin(i / 20) * 4))
+        p.setPen(QPen(QColor('#ff9f6a'), 1.6))
+        for a in (-50, -25, 25, 50):
+            p.drawLine(QPointF(x, y), QPointF(x + math.cos(math.radians(a + 90)) * 16, y + math.sin(math.radians(a + 90)) * 16 + 6))
+            p.drawLine(QPointF(x, y), QPointF(x + math.cos(math.radians(a + 90)) * -16, y + math.sin(math.radians(a + 90)) * 16 + 6))
+        p.setBrush(QColor('#2a1a14'))
+        p.setPen(QPen(QColor('#ff9f6a'), 1.6))
+        p.drawEllipse(QPointF(x, y), 10, 8)
+        p.drawEllipse(QPointF(x - 8, y - 2), 5, 4)
+        p.setFont(QFont('Noto Sans', 8))
+        for i, (fx, label, t) in enumerate(self.flags[-6:]):
+            fx_px = 40 + fx * (tx - 80)
+            p.setPen(QColor('#ffd9a0'))
+            p.drawLine(QPointF(fx_px, ty), QPointF(fx_px, ty - 18 - i * 2))
+            p.drawText(QPointF(fx_px - 20, ty - 20 - i * 2), label[:26])
+
+    def _draw_ejercito(self, p, w, h):
+        tx, ty = w - 50, h / 2
+        self._target(p, tx, ty)
+        for s, state, off in self.soldiers:
+            x = 40 + min(s, 1.0) * (tx - 90)
+            y = ty + off
+            col = QColor('#2fbf7a') if state == 'éxito' else QColor('#ff5a5a') if s >= 1.0 else QColor('#c9822b')
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(col)
+            p.drawPolygon(QPolygonF([QPointF(x, y - 7), QPointF(x - 6, y + 7), QPointF(x + 6, y + 7)]))
+        p.setPen(QColor('#d8a7a7'))
+        p.setFont(QFont('Noto Sans', 9))
+        p.drawText(QPointF(16, 20), f'{len(self.soldiers)} probando ahora mismo')
+
+    def _draw_rayosx(self, p, w, h):
+        tx, ty = w - 60, h / 2
+        p.setPen(QPen(QColor('#ff8f8f'), 1.4))
+        p.setBrush(QColor('#241418'))
+        p.drawRect(80, 20, w - 160, h - 40)
+        beam_x = 80 + ((time.time() * 90) % (w - 160))
+        p.setPen(QPen(QColor(255, 90, 90, 190), 3))
+        p.drawLine(int(beam_x), 20, int(beam_x), h - 20)
+        p.setFont(QFont('Noto Sans', 8))
+        p.setBrush(QColor(RED))
+        for i, (fx, label, t) in enumerate(self.flags[-8:]):
+            fx_px = 90 + (hash(label) % (w - 200))
+            fy = 40 + (i % 5) * 28
+            p.setPen(QColor(RED))
+            p.drawEllipse(QPointF(fx_px, fy), 4, 4)
+            p.drawText(QPointF(fx_px + 8, fy + 4), label[:34])
+
+
 class Legacy(QWidget):
     """El centro de operaciones completo (pantalla principal)."""
 
@@ -136,7 +288,9 @@ class Legacy(QWidget):
         box.addLayout(banner)
         line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
         for key, name, make in (('panel', 'Panel', self.make_panel), ('campo', 'Campo de tiro', self.make_labs),
-                                ('tools', 'Herramientas', self.make_tools), ('auditar', 'Auditar', self.make_audit), ('objetivos', 'Objetivos', self.make_targets)):
+                                ('tools', 'Herramientas', self.make_tools), ('auditar', 'Auditar', self.make_audit),
+                                ('simulacro', 'Simulacro', self.make_sandbox), ('actividad', 'Actividad', self.make_activity),
+                                ('objetivos', 'Objetivos', self.make_targets)):
             b = button(name, lambda k=key: self.show(k))
             b.setCheckable(True)
             line.addWidget(b)
@@ -343,9 +497,27 @@ class Legacy(QWidget):
         v.setSpacing(8)
         self.tools_head = text('', 'muted')
         v.addWidget(self.tools_head)
-        rack = seg.tool_rack()
+        self.tools_body = QVBoxLayout()
+        v.addLayout(self.tools_body)
+        self.tool_rows = {}
+        v.addStretch()
+        page.setWidget(body)
+        return page
+
+    def _build_tools(self, rack):
+        while self.tools_body.count():
+            old = self.tools_body.takeAt(0)
+            w = old.widget()
+            if w:
+                w.deleteLater()
+            elif old.layout():
+                while old.layout().count():
+                    w2 = old.layout().takeAt(0).widget()
+                    if w2:
+                        w2.deleteLater()
+        self.tool_rows = {}
         for group, items in rack.items():
-            v.addWidget(text(group.upper(), 'eyebrow'))
+            self.tools_body.addWidget(text(group.upper(), 'eyebrow'))
             for it in items:
                 card = QFrame()
                 card.setObjectName('card')
@@ -353,20 +525,22 @@ class Legacy(QWidget):
                 lay.setContentsMargins(12, 7, 12, 7)
                 col = QVBoxLayout()
                 col.setSpacing(1)
-                col.addWidget(head(it['nombre'] + ('' if it['instalado'] else '  ·  no instalado'), 14, '#c0ccd8' if it['instalado'] else '#6d7d8c'))
+                label = head(it['nombre'] + ('' if it['instalado'] else '  ·  no instalado'), 14, '#c0ccd8' if it['instalado'] else '#6d7d8c')
+                col.addWidget(label)
                 col.addWidget(text(it['para'] + (f"  ·  practica: {it['practica']}" if it['practica'] != '—' else ''), 'muted'))
                 lay.addLayout(col, 1)
-                if it['instalado']:
-                    lay.addWidget(button('Abrir', lambda i=it: self.launch_tool(i)))
-                else:
-                    lay.addWidget(button('Instalar', lambda i=it: self.copy_install(i)))
-                v.addWidget(card)
-        v.addStretch()
-        page.setWidget(body)
-        return page
+                action = button('Abrir', lambda i=it: self.launch_tool(i)) if it['instalado'] else button('Instalar', lambda i=it: self.install_tool(i), primary=True)
+                lay.addWidget(action)
+                self.tools_body.addWidget(card)
+                self.tool_rows[it['exe']] = (card, label, action, it)
 
     def sync_tools(self):
-        self.tools_head.setText(f'{seg.installed_count()} herramientas instaladas. Las que falten, el botón te copia la orden para instalarlas. «Abrir» las lanza en Konsole con una orden de ejemplo contra un objetivo permitido.')
+        rack = seg.tool_rack()
+        state = tuple(it['instalado'] for items in rack.values() for it in items)
+        if state != self.seen.get('toolsrack'):
+            self.seen['toolsrack'] = state
+            self._build_tools(rack)
+        self.tools_head.setText(f'{seg.installed_count()} herramientas instaladas. «Instalar» la instala de verdad (te pedirá tu contraseña en una terminal). «Abrir» la lanza con una orden de ejemplo contra un objetivo permitido.')
 
     def launch_tool(self, it):
         if it['exe'] in seg.GUI_TOOLS:
@@ -376,10 +550,9 @@ class Legacy(QWidget):
         self.konsole(prep['argv'])
         self.toast('Abierto en Konsole. Revisa la orden antes de darle a Enter.')
 
-    def copy_install(self, it):
-        cmd = 'sudo pacman -S --needed ' + it['paquete']
-        QGuiApplication.clipboard().setText(cmd)
-        self.toast('Copiado: ' + cmd)
+    def install_tool(self, it):
+        self.konsole(seg.terminal_argv(seg.install_argv(it['paquete'])))
+        self.toast('Instalando ' + it['nombre'] + '… teclea tu contraseña en la terminal que se ha abierto.')
 
     # ---------- Auditar ----------
     def make_audit(self):
@@ -396,7 +569,13 @@ class Legacy(QWidget):
         self.kind = QComboBox()
         for key, (name, _) in seg.AUDITS.items():
             self.kind.addItem(name, key)
+        self.kind.currentIndexChanged.connect(self._audit_kind_changed)
         line.addWidget(self.kind, 1)
+        self.rango = QLineEdit()
+        self.rango.setPlaceholderText('ej: 1-1000 o 80,443,8080')
+        self.rango.setMaximumWidth(170)
+        self.rango.hide()
+        line.addWidget(self.rango)
         self.run = button('Auditar', self.do_audit, primary=True)
         line.addWidget(self.run)
         v.addLayout(line)
@@ -423,12 +602,15 @@ class Legacy(QWidget):
                 self.target.setEditText(current)
         self.hint.setText('Puedes escribir cualquier objetivo: si no es tuyo ni autoriza pruebas, lo rechazo y te digo por qué.')
 
+    def _audit_kind_changed(self):
+        self.rango.setVisible(self.kind.currentData() == 'puertos_rango')
+
     def do_audit(self):
         target = self.target.currentText().strip()
         kind = self.kind.currentData()
         if not target:
             return self.toast('Escribe o elige un objetivo.')
-        ok, why = seg.allowed(target, 'scan' if kind in ('puertos', 'servicios', 'tls') else 'web')
+        ok, why = seg.allowed(target, 'scan' if kind in seg.SCAN_KINDS else 'web')
         if not ok:
             self.verdict.setText('🔒 ' + why)
             self.verdict.setStyleSheet('color:#ff7a7a;font-weight:bold;font-size:14px;')
@@ -437,14 +619,152 @@ class Legacy(QWidget):
         self.verdict.setText('Auditando ' + target + '…')
         self.verdict.setStyleSheet('color:#c0ccd8;font-weight:bold;font-size:14px;')
         self.run.setEnabled(False)
-        self.work('audit', lambda: seg.audit(kind, target), self.show_audit)
+        rango = self.rango.text().strip()
+        self.work('audit', lambda: seg.audit(kind, target, rango), self.show_audit)
         return None
 
     def show_audit(self, rep):
         self.run.setEnabled(True)
+        if rep.get('root'):
+            self.konsole(rep['argv'])
+            self.verdict.setText(rep['resumen'])
+            self.verdict.setStyleSheet('color:#c9822b;font-weight:bold;font-size:14px;')
+            self.out.setPlainText('$ ' + rep['orden'] + '\n\nAbierto en una terminal: teclea tu contraseña allí y verás el resultado ahí mismo.')
+            return
         self.verdict.setText(('✓ ' if rep['ok'] else '✗ ') + rep['resumen'])
         self.verdict.setStyleSheet(f'color:{"#7fe0b0" if rep["ok"] else "#ff7a7a"};font-weight:bold;font-size:14px;')
         self.out.setPlainText((('$ ' + rep['orden'] + '\n\n') if rep['orden'] else '') + rep['salida'])
+
+    # ---------- Simulacro: sandbox visual dinámico ----------
+    def make_sandbox(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        v.addWidget(text('Elige una herramienta real y un objetivo permitido: la lanzo y ves en vivo, dibujado, lo que va haciendo. No es una simulación de mentira: es la herramienta de verdad, con el candado puesto.', 'muted'))
+        line = QHBoxLayout()
+        self.sim_tool = QComboBox()
+        for exe in sim.SANDBOX_TOOLS:
+            self.sim_tool.addItem(exe, exe)
+        line.addWidget(self.sim_tool, 1)
+        self.sim_target = QComboBox()
+        self.sim_target.setEditable(True)
+        self.sim_target.lineEdit().setPlaceholderText('Objetivo permitido…')
+        line.addWidget(self.sim_target, 2)
+        self.sim_go = button('Lanzar', self.start_sandbox, primary=True)
+        line.addWidget(self.sim_go)
+        self.sim_stop = button('Detener', self.stop_sandbox)
+        self.sim_stop.setEnabled(False)
+        line.addWidget(self.sim_stop)
+        v.addLayout(line)
+        self.sim_canvas = SandboxCanvas()
+        v.addWidget(self.sim_canvas, 3)
+        self.sim_status = text('', 'muted')
+        v.addWidget(self.sim_status)
+        self.sim_log = QPlainTextEdit()
+        self.sim_log.setReadOnly(True)
+        self.sim_log.setMaximumBlockCount(400)
+        mono(self.sim_log)
+        v.addWidget(self.sim_log, 2)
+        self.sim_proc = None
+        return page
+
+    def sync_sandbox(self):
+        here = [self.sim_target.itemText(i) for i in range(self.sim_target.count())]
+        want = ['127.0.0.1'] + [v['url'] for v in seg.running_labs().values()] + list(seg.AUTHORIZED) + list(seg.extra())
+        if want != here:
+            current = self.sim_target.currentText()
+            self.sim_target.clear()
+            self.sim_target.addItems(want)
+            if current:
+                self.sim_target.setEditText(current)
+
+    def start_sandbox(self):
+        if self.sim_proc is not None:
+            return self.toast('Ya hay algo corriendo. Dale a Detener primero.')
+        exe = self.sim_tool.currentData()
+        target = self.sim_target.currentText().strip()
+        if not target:
+            return self.toast('Escribe o elige un objetivo.')
+        plan = sim.plan(exe, target)
+        self.sim_canvas.set_style(plan['style'])
+        if not plan['ok']:
+            self.sim_status.setText(plan['motivo'])
+            return None
+        self.sim_log.clear()
+        self.sim_log.appendPlainText('$ ' + ' '.join(plan['argv']))
+        self.sim_status.setText('Lanzando ' + exe + ' contra ' + target + '…')
+        proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert('LC_ALL', 'C.UTF-8')
+        env.insert('LANG', 'C.UTF-8')
+        proc.setProcessEnvironment(env)
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        proc.readyReadStandardOutput.connect(lambda: self._sandbox_read(exe))
+        proc.finished.connect(lambda code, status: self._sandbox_done(code))
+        proc.start(plan['argv'][0], plan['argv'][1:])
+        self.sim_proc = proc
+        self.sim_go.setEnabled(False)
+        self.sim_stop.setEnabled(True)
+        return None
+
+    def _sandbox_read(self, exe):
+        if not self.sim_proc:
+            return
+        chunk = bytes(self.sim_proc.readAllStandardOutput()).decode('utf-8', 'replace')
+        for line in chunk.splitlines():
+            self.sim_log.appendPlainText(line)
+            ev = sim.events(exe, line)
+            if ev:
+                self.sim_canvas.pulse(ev)
+
+    def _sandbox_done(self, code):
+        self.sim_status.setText(f'Terminado · {self.sim_canvas.hits} hallazgos.')
+        self.sim_go.setEnabled(True)
+        self.sim_stop.setEnabled(False)
+        self.sim_proc = None
+
+    def stop_sandbox(self):
+        if self.sim_proc:
+            self.sim_proc.kill()
+        self.sim_status.setText('Detenido.')
+        self.sim_go.setEnabled(True)
+        self.sim_stop.setEnabled(False)
+        self.sim_proc = None
+
+    # ---------- Actividad: el panel hacker (lo que antes era la ciudad) ----------
+    def make_activity(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        v.addWidget(text('Lo que están haciendo Codex, Claude y el resto del equipo ahora mismo, en modo operaciones.', 'muted'))
+        self.act_table = table('Agente', 'Estado', 'Tarea', wide=2)
+        v.addWidget(self.act_table, 2)
+        v.addWidget(text('REGISTRO', 'eyebrow'))
+        self.act_log = QListWidget()
+        v.addWidget(self.act_log, 1)
+        return page
+
+    def sync_actividad(self):
+        state = self.hub.state.get('sample', {}).get('agents', {}) or {}
+        labels = state.get('_labels', {})
+        from nimbo_equipo import TEAM
+        rows = []
+        for key, role in TEAM.items():
+            busy = labels.get(key, '◌ EN ESPERA')
+            rows.append((role.title, '● ACTIVO' if busy and 'ESPERA' not in busy else '◌ en espera', busy.replace('◌ EN ESPERA', '—')))
+        fill(self.act_table, rows)
+        for i, (_, estado, _t) in enumerate(rows):
+            item = self.act_table.item(i, 1)
+            if item:
+                item.setForeground(QColor('#2fbf7a' if 'ACTIVO' in estado else '#6d7d8c'))
+        trail = state.get('_trail', [])
+        if trail != self.seen.get('trail'):
+            self.seen['trail'] = list(trail)
+            self.act_log.clear()
+            for line in trail[-40:]:
+                self.act_log.addItem('▚ ' + str(line))
 
     # ---------- Objetivos ----------
     def make_targets(self):

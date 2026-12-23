@@ -215,17 +215,19 @@ Pruebas: `python ~/.local/share/taller/pruebas/test_mapa.py`
 
 ## Modo Legacy (ciberseguridad)
 
-Botón **◢ MODO LEGACY** junto a la hora. Reviste Centro de negro y rojo (rollo Kali/Parrot) y abre el **centro de operaciones**, pensado para aprender auditoría. Vuelve a pulsarlo para salir. Con dos pantallas, la secundaria (HDMI) muestra el muro con el mapa de la LAN; al desconectar el HDMI todo vuelve a una pantalla.
+Botón **◢ MODO LEGACY** junto a la hora. Reviste Centro de negro y rojo (rollo Kali/Parrot), oculta el menú normal (Centro, Apps, Juegos, Memoria…) y abre el **centro de operaciones**: ya no es una pestaña más, es otro modo — legacy cambia las reglas. Solo se queda a mano «Conversación», por si quieres pedirle algo a Nimbo mientras tanto. Las mascotas (habitantes) se apartan solas al entrar y vuelven al salir, si las tenías encendidas. Vuelve a pulsar el botón para salir. Con dos pantallas, la secundaria (HDMI) muestra el muro con el mapa de la LAN; al desconectar el HDMI todo vuelve a una pantalla.
 
-**La regla de oro:** solo se escanea o ataca lo tuyo (tu máquina y tu LAN), tus laboratorios locales, o sitios públicos que publican que autorizan pruebas (scanme.nmap.org — solo escaneo —, testphp.vulnweb.com, Gruyere…). Lo demás se bloquea con un aviso. El candado está en `nimbo_seguridad.allowed()`.
+**La regla de oro:** solo se escanea o ataca lo tuyo (tu máquina y tu LAN), tus laboratorios locales, o sitios públicos que publican que autorizan pruebas (scanme.nmap.org — solo escaneo —, testphp.vulnweb.com, Gruyere…). Lo demás se bloquea con un aviso. El candado está en `nimbo_seguridad.allowed()`, y lo comparten la interfaz, el sandbox y los agentes: no hay forma de saltárselo.
 
 - **Panel.** Solo lectura de tu máquina: cortafuegos, puertos a la escucha, accesos recientes, tu red. «Barrer mi LAN» descubre equipos vivos (con nmap si está; si no, la caché ARP).
-- **Campo de tiro.** Laboratorios vulnerables que levantas tú con Docker/Podman (Juice Shop, DVWA, WebGoat, bWAPP, VAmPI). Se atan a `127.0.0.1`: nunca salen a la red. De uno en uno por la RAM. Arriba, lo que falte por instalar con su orden para copiar.
-- **Herramientas.** El menú al estilo Kali de lo que tengas instalado. «Abrir» lanza la herramienta en Konsole con una orden de ejemplo contra un objetivo permitido; lo que falte, botón para copiar el `pacman -S`.
-- **Auditar.** Elige objetivo y tipo (puertos, servicios, web, cabeceras, TLS) y lo ejecuta con el candado puesto. Es lo que orquestamos Codex y yo.
+- **Campo de tiro.** Laboratorios vulnerables que levantas tú con Docker/Podman (Juice Shop, DVWA, WebGoat, bWAPP, VAmPI). Se atan a `127.0.0.1`: nunca salen a la red. De uno en uno por la RAM. Arriba, lo que falte por preparar con su orden para copiar.
+- **Herramientas.** El menú al estilo Kali de lo que tengas instalado. «Instalar» lo instala de verdad: abre una terminal con la orden real (`pacman`, o `yay`/`paru` si los tienes) y solo te pide tu contraseña ahí. «Abrir» lanza la herramienta ya instalada con una orden de ejemplo contra un objetivo permitido.
+- **Auditar.** Elige objetivo (puedes escribir cualquiera) y tipo: puertos rápidos, todos los puertos, un rango tuyo, UDP, servicios y versiones, sistema operativo, todo a la vez, scripts de vulnerabilidades, revisión web, cabeceras o TLS. Las que piden privilegios (UDP, sistema operativo, el «todo a la vez») se abren en una terminal para que teclees tu contraseña ahí; el resto se ve directamente en la pestaña.
+- **Simulacro.** El sandbox dinámico: eliges una herramienta real (nmap, gobuster, ffuf, whatweb, nikto, sqlmap, wpscan, dnsrecon, whois, hydra) y un objetivo permitido, y la lanzo de verdad — no es teatro — leyendo su salida línea a línea y dibujándola: un radar con los puertos que va encontrando, una araña que camina descubriendo rutas, rayos X que marcan fallos web, o un ejército probando contraseñas contra tu propio DVWA. Así se ve de un vistazo lo que la herramienta está haciendo.
+- **Actividad.** Lo que están haciendo Codex, Claude y el resto del equipo ahora mismo, en panel de operaciones: quién está activo, en qué, y el registro de lo último que ha pasado. Es la misma información de «la ciudad», pero mientras estás en Legacy se ve así, no con edificios.
 - **Objetivos.** Lista de lo permitido y los enlaces a plataformas (PortSwigger, TryHackMe, HTB…). Puedes añadir un objetivo tuyo confirmando que es tuyo o que tienes permiso por escrito.
 
-**Codex y Claude** lo manejan por el servidor MCP: `nimbo_seguridad` (estado y regla), `nimbo_auditar`, `nimbo_laboratorio` (listar/arrancar/parar) y `nimbo_preparar_ataque` (devuelve la orden ya comprobada para que la lances en tu terminal). Todo pasa por el mismo candado.
+**Codex y Claude** lo manejan por el servidor MCP: `nimbo_seguridad` (estado y regla), `nimbo_auditar` (admite `rango` para puertos a medida), `nimbo_laboratorio` (listar/arrancar/parar) y `nimbo_preparar_ataque` (devuelve la orden ya comprobada para que la lances en tu terminal). Todo pasa por el mismo candado.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_legacy.py`
 

@@ -287,6 +287,7 @@ class Screen(QWidget):
    self._compact_css='''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}'''
   self.apply_theme()
   self.heading()
+  self.apply_theme()
   self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
   self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);self.ask_open=btn('Ver en la ciudad',lambda:self.hub.open_ask(self));ar.addWidget(self.ask_open);self.root.addWidget(self.askbar);self.askbar.hide()
   self.healthbar=QFrame();self.healthbar.setObjectName('healthbar');self.healthbar.setStyleSheet('QFrame#healthbar{background:#eaf4fb;border:1px solid #9cc4de;border-radius:12px;}');hr=QHBoxLayout(self.healthbar);hr.setContentsMargins(14,5,10,5);self.healthtext=lbl('','',True);hr.addWidget(self.healthtext,1);hr.addWidget(btn('Que lo mire Vigía',self.fix_health,True));hr.addWidget(btn('Ahora no',self.healthbar.hide));self.root.addWidget(self.healthbar);self.healthbar.hide()
@@ -306,6 +307,7 @@ class Screen(QWidget):
   if hasattr(self,'brandname'):self.brandname.setText('N I M B O  ◚ LEGACY' if self.hub.legacy else 'N I M B O')
   if hasattr(self,'legacybtn'):self.legacybtn.setChecked(self.hub.legacy)
   if hasattr(self,'legacy_nav'):self.legacy_nav.setVisible(self.hub.legacy)
+  for b in getattr(self,'nav_normal',[]):b.setVisible(not self.hub.legacy)
   orb=getattr(self,'orb',None)
   if orb is not None:orb.legacy=self.hub.legacy;orb.update()
   self.update()
@@ -398,9 +400,10 @@ class Screen(QWidget):
   seal=lbl('◈');seal.setStyleSheet('font-size:35px;color:#6e9fbf;');top.addWidget(seal)
   brand=QVBoxLayout();brand.setSpacing(0);self.brandname=lbl('N I M B O');self.brandname.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(self.brandname);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);self.legacybtn=btn('◢ MODO LEGACY',lambda:self.hub.toggle_legacy());self.legacybtn.setCheckable(True);self.legacybtn.setChecked(self.hub.legacy);self.legacybtn.setToolTip('Centro de operaciones de ciberseguridad: audita tu máquina, tu red y tus laboratorios');top.addSpacing(10);top.addWidget(self.legacybtn);top.addStretch()
-  self.nav={}
+  self.nav={};self.nav_normal=[]
   for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('juegos','Juegos'),('extras','Extras'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
+   if key!='chat':self.nav_normal.append(b)
   self.legacy_nav=btn('⚠ OPERACIONES',lambda:self.page('legacy'));self.legacy_nav.setCheckable(True);self.legacy_nav.setVisible(self.hub.legacy);top.addWidget(self.legacy_nav);self.nav['legacy']=self.legacy_nav
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
@@ -949,6 +952,11 @@ class Hub:
   self.legacy=not self.legacy
   for w in self.windows:
    w.apply_theme();w.page('legacy' if self.legacy else 'control')
+  on=self.legacy
+  def do():
+   import nimbo_seguridad as seg
+   return seg.enter_legacy() if on else seg.leave_legacy(),''
+  self.submit('legacy-habitantes',do,lambda _:None)
  def setup_voice(self):
   import socket
   self.voice_socket=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);self.voice_socket.setblocking(False)
