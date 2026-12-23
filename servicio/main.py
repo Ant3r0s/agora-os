@@ -154,6 +154,8 @@ def desktop(show):
     completed = collections.OrderedDict()
     chain_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     model_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    chat_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    asks = {}
     last_agent = ""
     last_state = ""
     next_id = 0
@@ -225,6 +227,7 @@ def desktop(show):
         for agent, card in cards.items():
             active = [(number, future.running()) for number, (owner, _, future) in actions.items() if owner == agent]
             waiting = [number for number, jobs in approvals.items() if any(job[0] == agent for job in jobs)]
+            waiting += [number for number in asks if number in actions and actions[number][0] == agent]
             count = len(active) + len(waiting)
             pieces = [f"↻ EN CURSO #{number}" if running else f"… EN COLA #{number}" for number, running in active]
             pieces.extend(f"◇ CONFIRMACIÓN #{number}" for number in waiting)
@@ -250,7 +253,37 @@ def desktop(show):
         if spec.get('mode','proyecto') not in ('proyecto','pantalla'):raise ValueError("Elige Proyecto o Pantalla")
         next_id+=1;spec={**spec,'task':next_id};owner='web' if spec.get('mode')=='pantalla' else 'forge'
         launch_job(next_id,(owner,'nimbo_hermes',(spec,model if model and valid(model) else selected()),False,()))
-        return f"{AGENTS[owner][0]} recibió la tarea {next_id}. Codex + Hermes; sigue los pasos en Actividad."
+        # «Codex + Hermes» es la marca que usa la conversación para no quedarse esperando el resultado.
+        return f"{AGENTS[owner][0]} recibió la tarea {next_id}. Codex + Hermes; sigue los pasos en Actividad.".replace('Codex +', brain_name(route_of(model)) + ' +')
+
+    def route_of(model):
+        from nimbo_routing import valid, selected
+        return model if model and valid(model) else selected()
+
+    def brain_name(route):
+        from nimbo_routing import label
+        return label(route)
+
+    def queue_chat(text, history, model):
+        nonlocal next_id
+        if len(actions) + len(approvals) >= 20:
+            return "La cola está llena."
+        next_id += 1
+        route = route_of(model)
+
+        def work():
+            from assistant import Signals
+            from nimbo_routing import make_engine
+            engine = make_engine(Signals(), route)
+            engine.history[:] = [{'role': m['role'], 'content': str(m['content'])[:3000]} for m in (history or [])[-8:]
+                                 if isinstance(m, dict) and m.get('role') in ('user', 'assistant')]
+            try:
+                return ''.join(engine.answer(text, route))
+            finally:
+                engine.terminate(engine.server)
+
+        actions[next_id] = 'system', 'conversación', chat_pool.submit(work)
+        return f"Tarea {next_id} · {brain_name(route)} está pensando."
 
     def launch_job(number, job):
         from nimbo_permisos import require_job
@@ -260,6 +293,8 @@ def desktop(show):
             from nimbo_largo import run as run_hermes
             spec,route=args
             def progress(line):
+                if line.startswith('◇'):asks[number]=line
+                elif line.startswith('◆'):asks.pop(number,None)
                 phase='audit' if line.startswith('LUPA') else 'files' if line.startswith('ARCHIVO') else 'web' if line.startswith('NAVEGANTE') else 'research' if line.startswith('LECTOR') else agent
                 chain_messages.put((number,phase,line))
             future=model_pool.submit(run_hermes,spec,route,progress)
@@ -469,9 +504,13 @@ def desktop(show):
             return trail[-1] if trail else "Todavía no hay actividad."
         generic = re.fullmatch(r"(confirm[ao]|autoriz[ao]|cancel[ao]) (?:el |este |ese )?encargo[.!]?", plain)
         if generic:
-            if len(approvals) != 1:
+            if not approvals and len(asks) == 1:
+                approvals_hint = next(iter(asks))
+                plain = f"{generic[1]} tarea {approvals_hint}"
+            elif len(approvals) != 1:
                 return "Indica el número del encargo que quieres confirmar o cancelar."
-            plain = f"{generic[1]} tarea {next(iter(approvals))}"
+            else:
+                plain = f"{generic[1]} tarea {next(iter(approvals))}"
         elif len(approvals) == 1 and re.fullmatch(r"(?:si(?:[ ,.!]+si)?|dale|adelante)[.!]?", plain):
             plain = f"confirma tarea {next(iter(approvals))}"
         decision = re.fullmatch(r"(confirma|confirmo|autoriza|autorizo|cancela|cancelo) (?:(?:la )?tarea )?#?(\d+)[.!]?", plain)
@@ -481,6 +520,13 @@ def desktop(show):
             jobs = approvals.pop(number, None)
             if jobs is None:
                 active = actions.get(number)
+                if active and active[1]=='nimbo_hermes' and number in asks:
+                    from nimbo_largo import reply_task
+                    answer = reply_task(number, not decision[1].startswith('cancel'))
+                    if answer:
+                        asks.pop(number, None)
+                        event(active[0], f"#{number} · {answer}")
+                        return f"Tarea {number}: {answer}"
                 if decision[1].startswith('cancel') and active and active[1]=='nimbo_hermes':
                     from nimbo_largo import list_jobs, cancel
                     running=next((job for job in list_jobs() if job.get('task')==number and job['status'] in ('preparando','ejecutando')),None)
@@ -611,6 +657,7 @@ def desktop(show):
             if not future.done():
                 continue
             del actions[number]
+            asks.pop(number, None)
             if future.cancelled():
                 continue
             try:
@@ -686,10 +733,17 @@ def desktop(show):
                         task = request["task"]
                         status = completed.get(task, {"done": task not in actions,
                                                        "message": "En curso." if task in actions else "Tarea no disponible."})
+                        if task in asks:
+                            status = {**status, "ask": asks[task]}
                         conn.write(json.dumps(status, ensure_ascii=False).encode() + b"\n")
                         conn.disconnectFromServer()
                         return
-                    if 'integration' in request:
+                    if 'chat' in request:
+                        text = request['chat']
+                        if not isinstance(text, str) or not 1 <= len(text) <= 4000:
+                            raise ValueError("Mensaje no válido.")
+                        result = queue_chat(text, request.get('history'), request.get('model'))
+                    elif 'integration' in request:
                         result=queue_hermes(request['integration'],request.get('model'))
                     elif "project" in request:
                         result = new_chain(project_jobs(request["project"]), force_review=True)
