@@ -1,13 +1,16 @@
 """Página Juegos: Gran Premio, álbum de pesca, Radio Nimbo y tu año."""
 import math
 import random
+import subprocess
 import time
+from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter
-from PyQt6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
 
 import nimbo_anual as anual
+import nimbo_biblioteca as juegoteca
 import nimbo_extras
 import nimbo_juegos as juegos
 from conversacion import button
@@ -282,8 +285,6 @@ class Year(QWidget):
         return None
 
     def save(self):
-        from pathlib import Path
-
         from PyQt6.QtGui import QPixmap
         path, _ = QFileDialog.getSaveFileName(self, 'Guardar imagen', str(Path.home() / f'Mi {self.year} con Nimbo.png'), 'Imagen (*.png)')
         if path:
@@ -295,6 +296,110 @@ class Year(QWidget):
             self.page.screen.toast('Tu año', 'Imagen guardada.' if pix.save(path if path.endswith('.png') else path + '.png') else 'No pude guardarla ahí.')
 
 
+class Library(QWidget):
+    """Los juegos instalados y los .exe añadidos. Lo que se fija sale como pestaña y se abre de un clic."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page, self.seen, self.games = page, None, None
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(text('Lo que marques como pestaña se abre de un clic desde arriba. Los .exe corren con Wine en una burbuja: ven su carpeta y sus partidas, pero no tus archivos ni internet, salvo que lo permitas. No todos los juegos funcionan con Wine.', 'muted'))
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setStyleSheet('QScrollArea,QWidget#estante{background:transparent;}')
+        shelf = QWidget()
+        shelf.setObjectName('estante')
+        self.grid = QGridLayout(shelf)
+        self.grid.setSpacing(12)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignTop)
+        area.setWidget(shelf)
+        box.addWidget(area, 1)
+        line = QHBoxLayout()
+        line.addStretch()
+        line.addWidget(button('Añadir un .exe…', self.add, primary=True))
+        box.addLayout(line)
+
+    def showEvent(self, _):
+        self.games = None
+
+    def sync(self):
+        if self.games is None:
+            self.games = juegoteca.installed()
+        data = juegoteca.load()
+        if (self.games, data) == self.seen:
+            return
+        self.seen = (self.games, data)
+        while self.grid.count():
+            old = self.grid.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        rows, wide = [('exe:' + r['id'], r['nombre'], r) for r in data['exes']] + [('app:' + a, n, None) for a, n in self.games], 3 if self.page.screen.compact else 4
+        for i, (key, name, exe) in enumerate(rows):
+            card = QFrame()
+            card.setObjectName('card')
+            card.setFixedHeight(150)
+            lay = QVBoxLayout(card)
+            lay.setContentsMargins(14, 10, 14, 10)
+            head = title(name, 16)
+            head.setWordWrap(True)
+            lay.addWidget(head, 1)
+            there = not exe or Path(exe['ruta']).is_file()
+            lay.addWidget(text('Instalado' if not exe else 'No encuentro el archivo' if not there else 'Windows · con internet' if exe.get('red') else 'Windows · sin internet', 'muted'))
+            line = QHBoxLayout()
+            play = button('Jugar', lambda k=key: self.page.play(k), primary=True)
+            play.setEnabled(there)
+            line.addWidget(play)
+            fixed = key in data['fijos']
+            line.addWidget(button('Quitar pestaña' if fixed else 'Poner pestaña', lambda k=key, f=fixed: self.pin(k, not f)))
+            if exe:
+                line.addWidget(button('⋯', lambda r=exe: self.more(r), 'Más opciones de ' + name))
+            line.addStretch()
+            lay.addLayout(line)
+            self.grid.addWidget(card, i // wide, i % wide)
+        for c in range(wide):
+            self.grid.setColumnStretch(c, 1)
+        self.page.shortcuts()
+
+    def pin(self, key, on):
+        juegoteca.pin(key, on)
+        self.sync()
+
+    def more(self, row):
+        menu = QMenu(self)
+        menu.addAction('Quitarle internet' if row.get('red') else 'Darle internet', lambda: self.net(row))
+        menu.addAction('Cambiar nombre…', lambda: self.rename(row))
+        menu.addAction('Quitar de la lista', lambda: (juegoteca.remove(row['id']), self.sync()))
+        menu.exec(self.cursor().pos())
+
+    def net(self, row):
+        if not row.get('red') and QMessageBox.question(self, 'Darle internet', f"{row['nombre']} podrá conectarse. Hazlo solo si te fías de dónde sacaste el programa.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                                                       QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
+            return
+        juegoteca.change(row['id'], red=not row.get('red'))
+        self.sync()
+
+    def rename(self, row):
+        name, good = QInputDialog.getText(self, 'Cambiar nombre', 'Nombre del juego', text=row['nombre'])
+        if good and name.strip():
+            juegoteca.change(row['id'], nombre=' '.join(name.split())[:40])
+            self.sync()
+
+    def add(self):
+        start = next((str(p) for n in ('Descargas', 'Downloads', 'Juegos') if (p := Path.home() / n).is_dir()), str(Path.home()))
+        path, _ = QFileDialog.getOpenFileName(self, 'Elige el .exe del juego', start, 'Programas de Windows (*.exe *.EXE)')
+        if not path:
+            return
+        try:
+            row = juegoteca.add(path)
+            self.page.screen.toast('Mis juegos', row['nombre'] + ' ya tiene su pestaña.')
+        except (OSError, ValueError) as error:
+            self.page.screen.toast('Mis juegos', str(error))
+        self.sync()
+
+
 class Arcade(QWidget):
     def __init__(self, screen):
         super().__init__()
@@ -303,19 +408,70 @@ class Arcade(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Nimbo', RadioCard(self)), ('anual', 'Tu año', Year(self))):
+        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Nimbo', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('mios', 'Mis juegos', Library(self))):
             b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)
             self.tabs[key] = (b, view)
             self.stack.addWidget(view)
+        self.pins = QHBoxLayout()
+        line.addLayout(self.pins)
         line.addStretch()
         box.addLayout(line)
         box.addWidget(self.stack, 1)
+        self.shortcuts()
         self.clock = QTimer(self)
         self.clock.setInterval(1000)
         self.clock.timeout.connect(lambda: self.stack.currentWidget().sync())
         self.show_tab('premio')
+
+    def shortcuts(self):
+        """Una pestaña por juego fijado: no enseña una página, lo abre."""
+        data = juegoteca.load()
+        names = {'exe:' + r['id']: r['nombre'] for r in data['exes']}
+        keys = [k for k in data['fijos'] if k in names or k.startswith('app:')][:3 if self.screen.compact else 6]
+        if (keys, names) == getattr(self, 'pinned', None):
+            return
+        self.pinned = (keys, names)
+        while self.pins.count():
+            old = self.pins.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for key in keys:
+            name = names.get(key)
+            if not name:
+                from centro_util import app_info
+                info = app_info(key[4:])
+                name = info.get_name() if info else ''
+            if name:
+                b = button('▶ ' + (name if len(name) < 25 else name[:23] + '…'), lambda k=key: self.play(k), 'Abrir ' + name)
+                self.pins.addWidget(b)
+
+    def play(self, key):
+        if key.startswith('app:'):
+            return self.hub.bridge.LaunchOn(self.screen.output_name, key[4:])
+        row = next((r for r in juegoteca.load()['exes'] if 'exe:' + r['id'] == key), None)
+        if not row:
+            return None
+        if juegoteca.missing():
+            self.screen.page('extras')
+            return self.screen.pages['extras'].explain('Falta Wine', 'Los juegos de Windows necesitan Wine. Pega esto en Konsole y vuelve a darle:', juegoteca.missing())
+        first = not (juegoteca.prefix(row['id']) / 'windows/system.reg').exists()
+        self.screen.toast(row['nombre'], 'Preparando el juego. La primera vez tarda cerca de un minuto…' if first else 'Abriendo…')
+
+        def work():
+            try:
+                return juegoteca.prepare(row), ''
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                return None, str(error)[:200]
+
+        def done(result):
+            if result[1]:
+                self.screen.toast(row['nombre'], result[1])
+            else:
+                self.hub.native.launch({'id': 'juego-' + row['id'], 'name': row['nombre'], 'argv': result[0], 'any_new': True, 'wait': 90}, self.screen)
+        self.hub.submit('juego-' + row['id'], work, done)
+        return None
 
     def show_tab(self, key):
         for k, (b, view) in self.tabs.items():

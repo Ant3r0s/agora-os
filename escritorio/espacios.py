@@ -142,7 +142,7 @@ class Native:
      else:self.adopt(existing['id'],screen)
      return
    excluded={r['id'] for r in rows} if app.get('argv') else set()
-   self.pending.append({'names':names,'screen':target_name,'space':target_space,'until':time.monotonic()+35,'exclude':excluded,'any':app.get('any_new',False)})
+   self.pending.append({'names':names,'screen':target_name,'space':target_space,'until':time.monotonic()+app.get('wait',35),'exclude':excluded,'any':app.get('any_new',False)})
    argv=app.get('argv') or ['gtk-launch',app['id']]
    log=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-lanzador.log'
    with log.open('wb') as output:

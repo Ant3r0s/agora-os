@@ -169,6 +169,7 @@ Nada de esto gasta tokens.
 - **Actualizar (Taller).** Necesita `pacman-contrib`. Con snapper configurado hace una instantánea antes. La contraseña se escribe en Konsole.
 - **Bichos en la ciudad.** Servicios caídos, poca RAM o disco lleno. Tocarlos deja escrito el arreglo en Conversación, sin enviarlo.
 - **Juegos.** Gran Premio, álbum de pesca, Radio Nimbo (apagada de fábrica) y tu año. Récords en `~/.local/state/nimbo/juegos.json`.
+- **Mis juegos.** Los juegos instalados y los `.exe` que añadas; «Poner pestaña» los deja arriba y se abren de un clic. Los `.exe` corren con Wine (`sudo pacman -S --needed wine bubblewrap`) en una burbuja: ven su carpeta y sus partidas (`~/.local/share/nimbo-juegos/<id>`), no tu carpeta personal ni internet, salvo que se lo des en «⋯». Quitar uno de la lista no borra ni el juego ni sus partidas. Lista en `~/.config/nimbo/juegos.json`.
 - **Fuga al móvil.** Con el mando abierto, un habitante puede escaparse; lánzalo hacia arriba y vuelve. También con clic derecho sobre él.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_cosas.py`
