@@ -9,10 +9,14 @@ from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel
 
 import nimbo_seguridad as seg
 import nimbo_simulacro as sim
+import nimbo_campana as camp
+import nimbo_retos as retos
+import nimbo_chuleta as chuleta
+import nimbo_diccionarios as dicc
 from conversacion import button
 from extras import text
 from utilidades_vista import fill
-from PyQt6.QtWidgets import QTableWidget, QHeaderView
+from PyQt6.QtWidgets import QTableWidget, QHeaderView, QGridLayout as _Grid, QInputDialog
 
 RED = '#ff5a5a'
 ERRORS = (OSError, ValueError, RuntimeError)
@@ -283,22 +287,31 @@ class Legacy(QWidget):
         banner.addWidget(head('NIMBO ▚ LEGACY', 23, RED))
         banner.addWidget(text('CENTRO DE OPERACIONES · AUDITORÍA Y APRENDIZAJE', 'muted'))
         banner.addStretch()
+        banner.addWidget(text('CAMPAÑA:', 'eyebrow'))
+        self.camp_pick = QComboBox()
+        self.camp_pick.setMinimumWidth(170)
+        self.camp_pick.activated.connect(self._pick_campaign)
+        banner.addWidget(self.camp_pick)
         self.scope = text('Solo lo tuyo o lo que autorice.', 'muted')
         banner.addWidget(self.scope)
         box.addLayout(banner)
-        line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, make in (('panel', 'Panel', self.make_panel), ('campo', 'Campo de tiro', self.make_labs),
-                                ('tools', 'Herramientas', self.make_tools), ('auditar', 'Auditar', self.make_audit),
-                                ('simulacro', 'Simulacro', self.make_sandbox), ('actividad', 'Actividad', self.make_activity),
-                                ('objetivos', 'Objetivos', self.make_targets)):
+        grid, self.tabs, self.stack = _Grid(), {}, QStackedWidget()
+        grid.setSpacing(5)
+        order = (('panel', 'Panel', self.make_panel), ('campo', 'Campo de tiro', self.make_labs),
+                 ('tools', 'Herramientas', self.make_tools), ('recon', 'Recon', self.make_recon),
+                 ('auditar', 'Auditar', self.make_audit), ('simulacro', 'Simulacro', self.make_sandbox),
+                 ('retos', 'Retos', self.make_retos), ('chuleta', 'Chuleta', self.make_chuleta),
+                 ('campanas', 'Campañas', self.make_campaigns), ('actividad', 'Actividad', self.make_activity),
+                 ('objetivos', 'Objetivos', self.make_targets))
+        per_row = (len(order) + 1) // 2                                             # dos filas que quepan sin scroll
+        for i, (key, name, make) in enumerate(order):
             b = button(name, lambda k=key: self.show(k))
             b.setCheckable(True)
-            line.addWidget(b)
+            grid.addWidget(b, i // per_row, i % per_row)
             view = make()
             self.tabs[key] = (b, view)
             self.stack.addWidget(view)
-        line.addStretch()
-        box.addLayout(line)
+        box.addLayout(grid)
         box.addWidget(self.stack, 1)
         self.clock = QTimer(self)
         self.clock.setInterval(4000)
@@ -337,6 +350,43 @@ class Legacy(QWidget):
     def current(self):
         return next((k for k, (b, v) in self.tabs.items() if v is self.stack.currentWidget()), 'panel')
 
+    # ---------- campaña activa (barra superior) ----------
+    def _pick_campaign(self, _index):
+        data = self.camp_pick.currentData()
+        if data == '__nueva__':
+            nombre, ok = QInputDialog.getText(self, 'Nueva campaña', 'Nombre de la campaña (p. ej. «Auditoría del router»):')
+            if ok and nombre.strip():
+                slug = camp.crear(nombre.strip())
+                self.toast('Campaña creada: ' + nombre.strip())
+                camp.set_activa(slug)
+            self.sync_campaign_picker()
+        elif data == '__ninguna__':
+            camp.set_activa('')
+        elif data:
+            camp.set_activa(data)
+        if self.current() == 'campanas':
+            self.sync_campanas()
+
+    def sync_campaign_picker(self):
+        rows = camp.lista()
+        act = camp.activa()
+        key = (tuple((r['slug'], r['nombre']) for r in rows), act)
+        if key == self.seen.get('camppick'):
+            return
+        self.seen['camppick'] = key
+        self.camp_pick.blockSignals(True)
+        self.camp_pick.clear()
+        self.camp_pick.addItem('— sin campaña —', '__ninguna__')
+        for r in rows:
+            self.camp_pick.addItem(r['nombre'], r['slug'])
+        self.camp_pick.addItem('+ Nueva campaña…', '__nueva__')
+        want = act or '__ninguna__'
+        for i in range(self.camp_pick.count()):
+            if self.camp_pick.itemData(i) == want:
+                self.camp_pick.setCurrentIndex(i)
+                break
+        self.camp_pick.blockSignals(False)
+
     def showEvent(self, _):
         self.clock.start()
         self.refresh()
@@ -345,6 +395,7 @@ class Legacy(QWidget):
         self.clock.stop()
 
     def refresh(self):
+        self.sync_campaign_picker()
         getattr(self, 'sync_' + self.current(), lambda: None)()
 
     # ---------- Panel: tu máquina ----------
@@ -533,14 +584,34 @@ class Legacy(QWidget):
                 lay.addWidget(action)
                 self.tools_body.addWidget(card)
                 self.tool_rows[it['exe']] = (card, label, action, it)
+        # ---- diccionarios (wordlists) ----
+        self.tools_body.addWidget(text('DICCIONARIOS (WORDLISTS)', 'eyebrow'))
+        sl = dicc.seclists_dir()
+        self.tools_body.addWidget(text(('SecLists del sistema en ' + sl + '. ' if sl else '') + 'Las listas de palabras que usan gobuster, ffuf, hydra y john. «Descargar» las baja de verdad a tu carpeta de Nimbo.', 'muted'))
+        for it in dicc.catalogo():
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QHBoxLayout(card)
+            lay.setContentsMargins(12, 7, 12, 7)
+            col = QVBoxLayout()
+            col.setSpacing(1)
+            col.addWidget(head(it['nombre'] + ('  ·  ✓ bajado' if it['instalado'] else ''), 13, '#7fe0b0' if it['instalado'] else '#c0ccd8'))
+            col.addWidget(text(it['sobre'], 'muted'))
+            lay.addLayout(col, 1)
+            lay.addWidget(button('Descargar' if not it['instalado'] else 'Volver a bajar', lambda i=it: self.download_list(i)))
+            self.tools_body.addWidget(card)
+
+    def download_list(self, it):
+        self.konsole(seg.terminal_argv(dicc.download_argv(it['id'])))
+        self.toast('Bajando ' + it['nombre'] + '… mira la terminal.')
 
     def sync_tools(self):
         rack = seg.tool_rack()
-        state = tuple(it['instalado'] for items in rack.values() for it in items)
+        state = tuple(it['instalado'] for items in rack.values() for it in items) + tuple(dicc.have(l) for l in dicc.LISTAS)
         if state != self.seen.get('toolsrack'):
             self.seen['toolsrack'] = state
             self._build_tools(rack)
-        self.tools_head.setText(f'{seg.installed_count()} herramientas instaladas. «Instalar» la instala de verdad (te pedirá tu contraseña en una terminal). «Abrir» la lanza con una orden de ejemplo contra un objetivo permitido.')
+        self.tools_head.setText(f'{seg.installed_count()} herramientas y {dicc.count()} diccionarios. «Instalar» instala de verdad (te pide tu contraseña en una terminal). «Abrir» lanza una orden de ejemplo contra un objetivo permitido.')
 
     def launch_tool(self, it):
         if it['exe'] in seg.GUI_TOOLS:
@@ -625,6 +696,8 @@ class Legacy(QWidget):
 
     def show_audit(self, rep):
         self.run.setEnabled(True)
+        if not rep.get('root') and self.current() != 'auditar':
+            self.toast(('✓ ' if rep.get('ok') else '✗ ') + rep.get('resumen', 'Auditoría terminada.'))
         if rep.get('root'):
             self.konsole(rep['argv'])
             self.verdict.setText(rep['resumen'])
@@ -634,6 +707,12 @@ class Legacy(QWidget):
         self.verdict.setText(('✓ ' if rep['ok'] else '✗ ') + rep['resumen'])
         self.verdict.setStyleSheet(f'color:{"#7fe0b0" if rep["ok"] else "#ff7a7a"};font-weight:bold;font-size:14px;')
         self.out.setPlainText((('$ ' + rep['orden'] + '\n\n') if rep['orden'] else '') + rep['salida'])
+        if rep['ok'] and camp.activa():
+            try:
+                camp.guardar_escaneo('', rep)
+                self.toast('Guardado en la campaña «' + camp.meta(camp.activa()).get('nombre', '') + '».')
+            except Exception:
+                pass
 
     # ---------- Simulacro: sandbox visual dinámico ----------
     def make_sandbox(self):
@@ -719,10 +798,23 @@ class Legacy(QWidget):
                 self.sim_canvas.pulse(ev)
 
     def _sandbox_done(self, code):
-        self.sim_status.setText(f'Terminado · {self.sim_canvas.hits} hallazgos.')
+        exe = self.sim_tool.currentData()
+        hits = self.sim_canvas.hits
+        muestra = self.sim_canvas.flags[-1][1] if self.sim_canvas.flags else ''
+        porque = sim.explica(exe, hits, muestra)
+        self.sim_status.setText(f'Terminado · {hits} hallazgos.  —  {porque}')
+        self.sim_log.appendPlainText('\n[ por qué ] ' + porque)
         self.sim_go.setEnabled(True)
         self.sim_stop.setEnabled(False)
         self.sim_proc = None
+        if camp.activa():
+            try:
+                shot = camp.nueva_captura('', exe)
+                if shot and self.sim_canvas.grab().save(str(shot)):
+                    camp.anotar('', 'captura', f'{exe} · {hits} hallazgos', porque, datos={'captura': str(shot)})
+                    self.toast('Captura y resultado guardados en la campaña.')
+            except Exception:
+                pass
 
     def stop_sandbox(self):
         if self.sim_proc:
@@ -731,6 +823,305 @@ class Legacy(QWidget):
         self.sim_go.setEnabled(True)
         self.sim_stop.setEnabled(False)
         self.sim_proc = None
+
+    # ---------- Recon: OSINT pasivo de un botón + Shodan ----------
+    def make_recon(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        v.addWidget(text('Reconocimiento pasivo: miro fuentes públicas (whois, DNS, theHarvester) sin escanear puertos ni tocar el objetivo. Solo sobre un dominio tuyo o autorizado.', 'muted'))
+        line = QHBoxLayout()
+        self.recon_target = QComboBox()
+        self.recon_target.setEditable(True)
+        self.recon_target.lineEdit().setPlaceholderText('Un dominio tuyo o autorizado…')
+        line.addWidget(self.recon_target, 2)
+        self.recon_go = button('Reconocer', self.do_recon, primary=True)
+        line.addWidget(self.recon_go)
+        self.shodan_go = button('Shodan', self.do_shodan, 'Lo que Shodan ya sabe de esa IP (necesita API key)')
+        line.addWidget(self.shodan_go)
+        v.addLayout(line)
+        self.recon_verdict = head('', 14, '#c0ccd8')
+        self.recon_verdict.setWordWrap(True)
+        v.addWidget(self.recon_verdict)
+        self.recon_out = QPlainTextEdit()
+        self.recon_out.setReadOnly(True)
+        mono(self.recon_out)
+        self.recon_out.setPlaceholderText('whois, DNS y correos/subdominios públicos saldrán aquí.')
+        v.addWidget(self.recon_out, 1)
+        return page
+
+    def sync_recon(self):
+        here = [self.recon_target.itemText(i) for i in range(self.recon_target.count())]
+        want = list(seg.extra()) + [h for h in seg.AUTHORIZED] + ['127.0.0.1']
+        if want != here:
+            cur = self.recon_target.currentText()
+            self.recon_target.clear()
+            self.recon_target.addItems(want)
+            if cur:
+                self.recon_target.setEditText(cur)
+
+    def do_recon(self):
+        target = self.recon_target.currentText().strip()
+        if not target:
+            return self.toast('Escribe un dominio.')
+        self.recon_verdict.setText('Reconociendo ' + target + '… (puede tardar un poco)')
+        self.recon_verdict.setStyleSheet('color:#c0ccd8;font-weight:bold;font-size:14px;')
+        self.recon_go.setEnabled(False)
+        self.work('recon', lambda: seg.recon(target), self.show_recon)
+        return None
+
+    def show_recon(self, rep):
+        self.recon_go.setEnabled(True)
+        self.recon_verdict.setText(('✓ ' if rep['ok'] else '🔒 ') + rep['resumen'])
+        self.recon_verdict.setStyleSheet(f'color:{"#7fe0b0" if rep["ok"] else "#ff7a7a"};font-weight:bold;font-size:14px;')
+        if rep['ok']:
+            self.recon_out.setPlainText('\n\n'.join('── ' + nombre + ' ──\n' + cuerpo for nombre, cuerpo in rep['bloques']))
+            if camp.activa():
+                try:
+                    camp.anotar('', 'hallazgo', 'Recon de ' + rep.get('objetivo', ''), self.recon_out.toPlainText()[:2000])
+                except Exception:
+                    pass
+        else:
+            self.recon_out.setPlainText('')
+
+    def do_shodan(self):
+        target = self.recon_target.currentText().strip()
+        if not target:
+            return self.toast('Escribe un dominio o IP.')
+        key = seg.extra().get(seg.host_of(target), {}).get('shodan', '')
+        self.recon_verdict.setText('Consultando Shodan…')
+        self.recon_verdict.setStyleSheet('color:#c0ccd8;font-weight:bold;font-size:14px;')
+        self.work('shodan', lambda: seg.shodan(target, key), self.show_shodan)
+        return None
+
+    def show_shodan(self, rep):
+        self.recon_verdict.setText(('✓ ' if rep['ok'] else '✗ ') + rep['resumen'])
+        self.recon_verdict.setStyleSheet(f'color:{"#7fe0b0" if rep["ok"] else "#ff7a7a"};font-weight:bold;font-size:14px;')
+        self.recon_out.setPlainText(rep.get('salida', ''))
+
+    # ---------- Retos: misiones guiadas contra tus labs ----------
+    def make_retos(self):
+        page = QScrollArea()
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        v = QVBoxLayout(body)
+        v.setContentsMargins(2, 2, 2, 2)
+        v.setSpacing(8)
+        self.retos_head = text('', 'muted')
+        v.addWidget(self.retos_head)
+        self.retos_body = QVBoxLayout()
+        v.addLayout(self.retos_body)
+        v.addStretch()
+        page.setWidget(body)
+        self._retos_built = False
+        return page
+
+    def sync_retos(self):
+        hechos, total = retos.progreso()
+        self.retos_head.setText(f'Misiones guiadas contra tus laboratorios. Llevas {hechos} de {total}. Levanta el laboratorio en «Campo de tiro» y sigue las pistas: se sueltan de una en una.')
+        done = tuple(r['id'] for r in retos.todos() if r['hecho'])
+        if self._retos_built and done == self.seen.get('retosdone'):
+            return
+        self.seen['retosdone'] = done
+        self._retos_built = True
+        while self.retos_body.count():
+            old = self.retos_body.takeAt(0).widget()
+            if old:
+                old.deleteLater()
+        running = seg.running_labs()
+        for lab_id in seg.LABS:
+            lab_retos = retos.para_lab(lab_id)
+            if not lab_retos:
+                continue
+            self.retos_body.addWidget(text(seg.LABS[lab_id]['nombre'].upper() + ('  ● en marcha' if lab_id in running else ''), 'eyebrow'))
+            for r in lab_retos:
+                self.retos_body.addWidget(self._reto_card(r))
+
+    def _reto_card(self, r):
+        card = QFrame()
+        card.setObjectName('card')
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(12, 9, 12, 9)
+        top = QHBoxLayout()
+        tick = '✓ ' if r['hecho'] else ''
+        t = head(tick + r['titulo'], 14, '#7fe0b0' if r['hecho'] else '#c0ccd8')
+        top.addWidget(t, 1)
+        top.addWidget(text(r['nivel'] + (' · ' + r['herramienta'] if r['herramienta'] != '—' else ''), 'muted'))
+        lay.addLayout(top)
+        pide = text(r['pide'], 'muted')
+        pide.setWordWrap(True)
+        lay.addWidget(pide)
+        hint_lbl = text('', 'muted')
+        hint_lbl.setWordWrap(True)
+        hint_lbl.setStyleSheet('color:#c9a86b;')
+        lay.addWidget(hint_lbl)
+        row = QHBoxLayout()
+        state = {'n': 0}
+
+        def pista():
+            pistas = r['pistas'] + ['Solución: ' + r['solucion'], '🎯 ' + r['flag']]
+            if state['n'] < len(pistas):
+                prev = hint_lbl.text()
+                hint_lbl.setText((prev + '\n' if prev else '') + '• ' + pistas[state['n']])
+                state['n'] += 1
+
+        row.addWidget(button('Pista', pista))
+
+        def toggle():
+            now = retos.marcar(r['id'], not r['hecho'])
+            r['hecho'] = now
+            self.sync_retos()
+        row.addWidget(button('Hecho ✓' if not r['hecho'] else 'Desmarcar', toggle))
+        row.addStretch()
+        lay.addLayout(row)
+        return card
+
+    # ---------- Chuleta: sintaxis y payloads a un clic ----------
+    def make_chuleta(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        v.addWidget(text('La sintaxis de cada herramienta y los payloads típicos, a un clic. Copia y pega en tus laboratorios. Botón «Copiar» en cada línea.', 'muted'))
+        line = QHBoxLayout()
+        self.chul_pick = QComboBox()
+        for exe in chuleta.herramientas():
+            self.chul_pick.addItem(exe, exe)
+        for fam in chuleta.PAYLOADS:
+            self.chul_pick.addItem('◆ ' + fam, 'payload:' + fam)
+        self.chul_pick.currentIndexChanged.connect(self.sync_chuleta)
+        line.addWidget(self.chul_pick, 1)
+        line.addStretch()
+        v.addLayout(line)
+        self.chul_scroll = QScrollArea()
+        self.chul_scroll.setWidgetResizable(True)
+        self.chul_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.chul_host = QWidget()
+        self.chul_body = QVBoxLayout(self.chul_host)
+        self.chul_body.setContentsMargins(2, 2, 2, 2)
+        self.chul_scroll.setWidget(self.chul_host)
+        v.addWidget(self.chul_scroll, 1)
+        return page
+
+    def sync_chuleta(self, *_):
+        data = self.chul_pick.currentData()
+        if data == self.seen.get('chul'):
+            return
+        self.seen['chul'] = data
+        while self.chul_body.count():
+            old = self.chul_body.takeAt(0).widget()
+            if old:
+                old.deleteLater()
+        if data and data.startswith('payload:'):
+            fam = data.split(':', 1)[1]
+            self.chul_body.addWidget(text('Pégalos en los campos de tus laboratorios para ver cómo reaccionan. Nunca contra algo que no sea tuyo.', 'muted'))
+            for payload, nota in chuleta.PAYLOADS.get(fam, []):
+                self.chul_body.addWidget(self._chuleta_row(nota, payload))
+        else:
+            ch = chuleta.para(data)
+            if ch:
+                self.chul_body.addWidget(text(ch['sobre'], 'muted'))
+                for que, cmd in ch['lineas']:
+                    self.chul_body.addWidget(self._chuleta_row(que, cmd))
+        self.chul_body.addStretch()
+
+    def _chuleta_row(self, label, command):
+        return copybox(self.screen, label, command)
+
+    # ---------- Campañas: carpeta por objetivo + informe ----------
+    def make_campaigns(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(9)
+        v.addWidget(text('Cada campaña guarda todo lo de un objetivo: escaneos, hallazgos y capturas, con su línea de tiempo. Elige la campaña activa arriba a la derecha y lo que audites se irá apuntando aquí.', 'muted'))
+        line = QHBoxLayout()
+        self.camp_new = QLineEdit()
+        self.camp_new.setPlaceholderText('Nombre de una campaña nueva…')
+        line.addWidget(self.camp_new, 1)
+        line.addWidget(button('Crear', self._create_campaign, primary=True))
+        line.addWidget(button('Informe', self._report_campaign, 'Genera el informe en Markdown de la campaña activa'))
+        line.addWidget(button('Comparar escaneos', self._diff_campaign, 'Qué puertos han cambiado desde el escaneo anterior'))
+        line.addWidget(button('Borrar', self._delete_campaign))
+        v.addLayout(line)
+        self.camp_title = head('', 15, RED)
+        v.addWidget(self.camp_title)
+        self.camp_diff = text('', 'muted')
+        self.camp_diff.setWordWrap(True)
+        v.addWidget(self.camp_diff)
+        self.camp_timeline = table('Hora', 'Tipo', 'Qué', wide=2)
+        v.addWidget(self.camp_timeline, 1)
+        return page
+
+    def sync_campanas(self):
+        act = camp.activa()
+        if not act:
+            self.camp_title.setText('Sin campaña activa — crea una o elígela arriba.')
+            fill(self.camp_timeline, [])
+            self.camp_diff.setText('')
+            return
+        m = camp.meta(act)
+        evs = camp.eventos(act)
+        self.camp_title.setText('● ' + m.get('nombre', act) + (' · ' + m['objetivo'] if m.get('objetivo') else '') + f'  ({len(evs)} eventos)')
+        rows = []
+        for e in evs:
+            rows.append((time.strftime('%H:%M:%S', time.localtime(e['at'])), e['tipo'], e['titulo']))
+        fill(self.camp_timeline, rows)
+        for i, e in enumerate(evs):
+            item = self.camp_timeline.item(i, 1)
+            if item:
+                col = {'escaneo': '#4f9fe0', 'hallazgo': '#ff7a7a', 'ataque': '#ff7a7a', 'captura': '#c9822b'}.get(e['tipo'], '#8a9aa8')
+                item.setForeground(QColor(col))
+
+    def _create_campaign(self):
+        nombre = self.camp_new.text().strip()
+        if not nombre:
+            return self.toast('Escribe un nombre.')
+        camp.crear(nombre)
+        self.camp_new.clear()
+        self.seen['camppick'] = None
+        self.sync_campaign_picker()
+        self.sync_campanas()
+        self.toast('Campaña «' + nombre + '» creada y activa.')
+        return None
+
+    def _report_campaign(self):
+        act = camp.activa()
+        if not act:
+            return self.toast('No hay campaña activa.')
+
+        def done(data):
+            ruta, _texto = data
+            self.toast('Informe guardado: ' + str(ruta))
+            self.hub.bridge.OpenWeb('file://' + str(ruta))
+        self.work('informe', lambda: camp.informe(act), done)
+        return None
+
+    def _diff_campaign(self):
+        act = camp.activa()
+        if not act:
+            return self.toast('No hay campaña activa.')
+        d = camp.diff_escaneos(act)
+        self.camp_diff.setText('🔎 ' + d['motivo'])
+        self.camp_diff.setStyleSheet('color:#c9a86b;' if d['ok'] else 'color:#8a9aa8;')
+        return None
+
+    def _delete_campaign(self):
+        act = camp.activa()
+        if not act:
+            return self.toast('No hay campaña activa.')
+        ask = QMessageBox.question(self, 'Borrar campaña', f'¿Borrar la campaña «{camp.meta(act).get("nombre", act)}» y todo lo guardado en ella?',
+                                   QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ask != QMessageBox.StandardButton.Yes:
+            return None
+        camp.borrar(act)
+        self.seen['camppick'] = None
+        self.sync_campaign_picker()
+        self.sync_campanas()
+        self.toast('Campaña borrada.')
+        return None
 
     # ---------- Actividad: el panel hacker (lo que antes era la ciudad) ----------
     def make_activity(self):
