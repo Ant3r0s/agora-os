@@ -92,7 +92,7 @@ class Session:
                 self.signals.transcript.emit(q)
                 from nimbo_routing import selected
                 requested=selected()
-                model=requested if str(requested).startswith('cloud:') or requested=='codex' else 'codex'
+                model=requested if str(requested).startswith(('cloud:','claude')) or requested=='codex' else 'codex'
                 voice=QSettings('Taller','Voz').value('timbre','cobre')
                 self.engine.process(q,model,True,'no-context',voice if voice in ('cobre','arcilla','original') else 'cobre')
                 self.label='Listo' if not self.error else self.label

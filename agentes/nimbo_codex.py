@@ -35,6 +35,11 @@ class Client:
       from nimbo_cuotas import remember
       remember(value.get('params',{}))
      except (OSError,ValueError,TypeError):pass
+    elif value.get('method')=='thread/tokenUsage/updated':
+     try:
+      from nimbo_consumo import record_codex
+      record_codex(value.get('params'))
+     except Exception:pass
     return value
   raise TimeoutError('Codex no respondió dentro del tiempo del encargo')
  def rpc(self,method,params):
@@ -101,7 +106,8 @@ def answer(engine,text):
  from nimbo_visuales import VISUAL_PROMPT
  policy.require('nube','Conversación Codex');engine.signals.status.emit('Codex · respondiendo con tu cuenta de ChatGPT')
  messages=[{'role':'system','content':'Eres Nimbo, el asistente de David. Explica tus capacidades reales: conversación, voz, encargos Hermes y control de aplicaciones mediante Nimbo. No te presentes como un modelo local. '+VISUAL_PROMPT}]+rendimiento.history_messages(engine.history)+[{'role':'user','content':text}]
- action=bool(re.match(r'(?is)^(?:por favor[, ]+)?(?:quiero que|necesito que|puedes|podrías|crea|haz|abre|busca|organiza|programa|monta|modifica|controla|maneja|diseña|prepara|investiga|cambia|continúa|continua|sí[, !]|si[, !]|dale|adelante)\b',text))
+ from nimbo_routing import needs_tools
+ action=needs_tools(text) or bool(re.match(r'(?is)^(?:por favor[, ]+)?(?:quiero que|necesito que|puedes|podrías|crea|haz|abre|busca|organiza|programa|monta|modifica|controla|maneja|diseña|prepara|investiga|cambia|continúa|continua|sí[, !]|si[, !]|dale|adelante)\b',text))
  with Client(engine.check) as client:
   if action:
    tools=[{'type':'function','function':{'name':'nimbo_encargo','description':'Poner en marcha un encargo real con Hermes. Úsala cuando el usuario pide hacer algo que necesita herramientas, no solo una explicación. No la uses para responder preguntas de capacidad.','parameters':{'type':'object','properties':{'goal':{'type':'string'},'mode':{'type':'string','enum':['proyecto','pantalla']},'project':{'type':'string','description':'Nombre exacto de una carpeta existente de Proyectos si se está iterando; vacío para un proyecto nuevo'}},'required':['goal','mode','project']}}}]

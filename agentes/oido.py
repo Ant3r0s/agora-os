@@ -143,7 +143,7 @@ def transcribe(pcm,verify=False):
             model=ASSETS/'models/ggml-small.bin' if verify else MODEL
             result = subprocess.run([str(WHISPER), "-m", str(model), "-f", str(filename),
                                      "-l", "es", "-t", "2", "-nt", "-np"] + (["--prompt","Nombre propio del asistente: Nimbo."] if verify else ["--prompt","Nimbo. Oye Nimbo. Escucha Nimbo."]),
-                                     capture_output=True, text=True, timeout=22)
+                                     capture_output=True, text=True, errors='replace', timeout=22)
         except subprocess.SubprocessError:
             return ""
     return re.sub(r"^\[[^]]+\]\s*", "", result.stdout.strip())
@@ -155,6 +155,9 @@ def wake(command=''):
 
 
 def main():
+    # Restos de grabaciones de un cierre anterior: son temporales nuestros.
+    import shutil
+    for old in Path(RUNTIME).glob('taller-oido-*'):shutil.rmtree(old, ignore_errors=True)
     last_wake = 0.0
     while True:
         from nimbo_permisos import policy

@@ -38,6 +38,10 @@ VOICE_SOCKET = RUNTIME / "taller-voz.sock"
 PIPER = ASSETS / "venv/bin/piper"
 MODELS = {
     "codex": ("Codex · ChatGPT", "", 0),
+    "claude": ("Claude", "", 0),
+    "claude:opus": ("Claude Opus", "", 0),
+    "claude:sonnet": ("Claude Sonnet", "", 0),
+    "claude:haiku": ("Claude Haiku", "", 0),
     "gemma4e2": ("Gemma 4 E2B", "gemma-4-E2B-it-Q4_0.gguf", 3100),
     "lfm3": ("LFM3 1.7B · Texto", "LFM3-1.7B-Q4_K_M.gguf", 1400),
     "qwen2": ("Qwen 2B · Rápido", "Qwen3.5-2B-Q4_K_M.gguf", 1400),
@@ -340,7 +344,7 @@ class Engine:
         from nimbo_largo import ModelProxy
         from nimbo_routing import selected
         route=getattr(self,'route',None) or selected()
-        if route!='codex' and not str(route).startswith('cloud:'):route='codex'
+        if route!='codex' and not str(route).startswith(('cloud:','claude')):route='codex'
         if getattr(self,'_remote_proxy',None) and self._remote_proxy.poll() is None and self.size==route:return
         self.terminate(self.server)
         self.key=secrets.token_urlsafe(24)
@@ -362,6 +366,10 @@ class Engine:
         if size in ('codex','local:active','hybrid:auto','qwen2','qwen4','gemma4e2','lfm3'):
             from nimbo_codex import answer
             yield from answer(self,text)
+            return
+        if str(size).startswith('claude'):
+            from nimbo_claude import answer
+            yield from answer(self,text,size)
             return
         if size=='hybrid:auto':
             complex_task=len(text)>360 or re.search(r'compara|analiza|planifica|razona|investiga|detallad|arquitectura|c[oó]digo|programa|proyecto',text,re.I)
@@ -463,7 +471,7 @@ class Engine:
         raise ValueError("El script quedó incompleto. Pide una versión más acotada para generar y probar el código entero.")
 
     def speak_loop(self, voice):
-        _, filename, speaker, speed = VOICES[voice]
+        _, filename, speaker, speed = VOICES.get(voice) or VOICES['cobre']
         model = ASSETS / "voices" / filename
         while True:
             text = self.speech.get()
@@ -589,7 +597,7 @@ class Engine:
                 if approval:
                     self.pending_plan = approval[1]
                 task_label = re.match(r"(?:(?:\w+ )?recibió la tarea|Cadena|Tarea)\s+(\d+)", reply)
-                waiting = "Codex + Hermes" not in reply and bool(task_label) and ("recibió la tarea" in reply or
+                waiting = "+ Hermes; sigue los pasos" not in reply and bool(task_label) and ("recibió la tarea" in reply or
                           reply.startswith("Cadena ") or "preparando propuesta" in reply or " autorizada." in reply)
                 if speak:
                     if waiting:
@@ -824,6 +832,8 @@ class Companion(QMainWindow):
         self.model.setObjectName("modelPicker")
         self.model.setToolTip("Modelo para la conversación. Los encargos a los agentes no dependen de esta elección.")
         self.model.addItem('Codex · tu cuenta ChatGPT','codex')
+        from nimbo_claude import LABELS
+        for key,name in LABELS.items():self.model.addItem(name,key)
         try:
             from nube import MODELS as CLOUD_MODELS
             if self.model.count():

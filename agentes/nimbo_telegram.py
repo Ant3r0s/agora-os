@@ -54,8 +54,17 @@ def send_agent(request):
 def allowed(message,config):
  return bool(config.get('enabled') is True and not any(message.get(key) for key in ('forward_origin','forward_from','forward_from_chat')) and message.get('chat',{}).get('type')=='private' and message.get('from',{}).get('id')==config.get('user_id') and message.get('chat',{}).get('id')==config.get('chat_id'))
 
-HELP='Nimbo desde Telegram\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo Hermes\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
+HELP='Nimbo desde Telegram\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/motor codex · /motor claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
 
+def quota():
+ import nimbo_cuotas,nimbo_cuotas_claude,nimbo_consumo
+ lines=[]
+ for name,key,data in (('Codex','codex',nimbo_cuotas.read()),('Claude','claude',nimbo_cuotas_claude.read())):
+  rows=[f"{w['label']}: queda {w['remaining']:g} %"+(' · se renueva '+time.strftime('%d/%m %H:%M',time.localtime(w['reset'])) if w.get('reset') else '') for w in data.get('windows',[])]
+  used=nimbo_consumo.summary(key);lines.append(name+'\n'+('\n'.join(rows) or 'Sin límites publicados todavía')+'\nTokens desde Nimbo: '+nimbo_consumo.short(used['5h'])+' en 5 h · '+nimbo_consumo.short(used['7d'])+' en 7 días')
+ return '\n\n'.join(lines)
+
+TALK=[]
 def dispatch(text,config):
  text=text.strip()
  if len(text)>4000:raise ValueError('Encargo demasiado largo; máximo 4.000 caracteres')
@@ -63,6 +72,19 @@ def dispatch(text,config):
  if text=='/estado':
   from nimbo_largo import list_jobs
   jobs=list_jobs()[:5];return '\n'.join(job['id']+' · '+job['status']+' · '+job.get('last','') for job in jobs) or 'No hay encargos Hermes registrados.',None
+ answer=re.fullmatch(r'/(si|sí|no)\s+#?(\d+)',text,re.I)
+ if answer:
+  from nimbo_largo import reply_task
+  return reply_task(int(answer[2]),answer[1].casefold()!='no') or 'Esa tarea no está esperando permiso.',None
+ if text.split(' ',1)[0]=='/motor':
+  import nimbo_routing
+  wanted=text[6:].strip().casefold()
+  if wanted in ('codex','claude'):
+   done=subprocess.run(['qdbus6','org.nimbo.Centro','/Centro','org.nimbo.Centro.Brain',wanted],capture_output=True,timeout=5)
+   if done.returncode:nimbo_routing.select(wanted)
+   return 'Ahora pienso con '+nimbo_routing.label(wanted)+'.',None
+  return 'Ahora mismo pienso con '+nimbo_routing.label(nimbo_routing.selected())+'. Cámbialo con /motor codex o /motor claude.',None
+ if text=='/cuota':return quota(),None
  if text.startswith('/tarea '):
   number=int(text.split()[1]);result=send_agent({'task':number});return result.get('message','Sin resultado'),None
  if text.startswith('/cancelar '):
@@ -80,10 +102,16 @@ def dispatch(text,config):
  if text.startswith('/hermes '):text='encargo largo: '+text[8:]
  if text.startswith('/pantalla '):text='controla pantalla: '+text[10:]
  result=send_agent({'text':text,'source':'telegram','window':'no-context'})
+ if not result.get('handled',True) and not text.startswith('/'):
+  # No es una orden: se conversa con el motor elegido, dentro del servicio de agentes.
+  result=send_agent({'chat':text,'history':TALK[-8:]});match=re.match(r'Tarea (\d+)',result.get('message',''))
+  if match:
+   TALK.append({'role':'user','content':text});del TALK[:-12];CHATS.add(int(match[1]));return '',int(match[1])
  message=result.get('message') or 'Orden no reconocida. Usa /hermes para un encargo largo o /ayuda.'
  match=re.search(r'(?:tarea|Tarea)\s+(\d+)',message)
  return message,int(match[1]) if match else None
 
+CHATS=set();ASKED={}
 def serve():
  token=wallet('lookup')
  if not token:raise RuntimeError('Falta configurar el bot en Centro → Encargos avanzados → Telegram')
@@ -106,14 +134,21 @@ def serve():
      continue
     if not text:send(config,'De momento este puente acepta texto. Escribe /ayuda para ver las opciones.');continue
     try:
-     answer,task=dispatch(text,config);send(config,answer)
+     answer,task=dispatch(text,config)
+     if answer:send(config,answer)
      if task:pending[task]=time.time()
     except Exception:send(config,'No se pudo completar esa orden. Revisa Actividad de Nimbo o prueba /ayuda.')
    for task,started in list(pending.items()):
     try:
      result=send_agent({'task':task})
-     if result.get('done'):send(config,'Tarea '+str(task)+'\n'+result.get('message','Terminada'));pending.pop(task,None)
-     elif time.time()-started>1800:pending.pop(task,None)
+     if result.get('ask') and ASKED.get(task)!=result['ask']:
+      ASKED[task]=result['ask'];send(config,result['ask']+'\n\n/si '+str(task)+' para permitirlo · /no '+str(task)+' para que no lo haga. Sin respuesta en 4 minutos, no se hace.')
+     if result.get('done'):
+      reply=result.get('message') or 'Terminada'
+      if task in CHATS:CHATS.discard(task);TALK.append({'role':'assistant','content':reply})
+      else:reply='Tarea '+str(task)+'\n'+reply
+      send(config,reply);pending.pop(task,None);ASKED.pop(task,None)
+     elif time.time()-started>2400:pending.pop(task,None)
     except Exception:pass
    files._atomic(STATUS,{'state':'conectado' if config.get('enabled') else 'emparejando','at':time.time(),'pending':list(pending)})
   except Exception:

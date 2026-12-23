@@ -22,7 +22,31 @@ def catalog(refresh=False):
  CACHE.parent.mkdir(parents=True,exist_ok=True);p=CACHE.with_suffix('.tmp');p.write_text(json.dumps({'at':time.time(),'models':rows}));p.replace(CACHE)
  return rows
 
-def choices():return [('Codex · tu cuenta ChatGPT','codex'),('OpenRouter · automático gratis',AUTO)]+[(m['name']+' · gratis','cloud:OpenRouter:'+m['id']) for m in catalog() if not m['id'].startswith('scaledown/toolcall')]
+TOOLS=re.compile(r"(?is)(?:\b(?:dime|mira|lee|lista|ens[eé][ñn]ame|mu[eé]strame|resume|revisa|busca|encuentra|ordena|abre|cu[aá]nt[oa]s?|qu[eé] (?:hay|tengo))\b.{0,90}\b(?:carpetas?|descargas|documentos|escritorio|archivos?|ficheros?|im[aá]genes|fotos|pdfs?|excel|pantalla|ventanas?|aplicaci[oó]n|proyectos?|internet|web)\b)")
+def needs_tools(text):
+ '''Peticiones que necesitan ver o tocar algo real del PC, aunque no empiecen por un verbo de acción.'''
+ return bool(TOOLS.search(text) or re.match(r'(?is)^(?:por favor[, ]+)?(?:quiero que|necesito que|podr[ií]as|crea|haz|abre|busca|organiza|programa|monta|modifica|controla|maneja|dise[ñn]a|prepara|investiga|cambia|contin[uú]a|dale|adelante)\b',text))
+def offer_job(engine,client,messages,route):
+ '''Ofrece al modelo la única herramienta de la conversación: poner en marcha un encargo. Devuelve True si ya respondió.'''
+ from nimbo_permisos import policy
+ tools=[{'type':'function','function':{'name':'nimbo_encargo','description':'Poner en marcha un encargo real. Úsala cuando haga falta leer carpetas o archivos del PC, consultar la web, crear algo o manejar aplicaciones. No la uses para charlar ni para explicar capacidades.','parameters':{'type':'object','properties':{'goal':{'type':'string'},'mode':{'type':'string','enum':['proyecto','pantalla']},'project':{'type':'string','description':'Nombre exacto de una carpeta existente de Proyectos si se está iterando; vacío si no'}},'required':['goal','mode','project']}}}]
+ if policy()['archivos']:
+  from nimbo_largo import list_jobs
+  projects=[{'nombre':Path(job['project']).name,'objetivo':job.get('goal','')[:120]} for job in list_jobs()[:6] if job.get('project')]
+  messages=messages[:1]+[{'role':'system','content':'Proyectos recientes para iterar si el usuario lo pide: '+json.dumps(projects,ensure_ascii=False)}]+messages[1:]
+ reply=client.completion({'messages':messages,'tools':tools})['choices'][0]['message'];calls=reply.get('tool_calls') or []
+ if calls:
+  from assistant import send_agent
+  spec=json.loads(calls[0]['function']['arguments']);spec['screen']=getattr(engine,'origin','');queued=send_agent({'integration':spec,'model':route})
+  yield queued.get('message','No se pudo poner en cola el encargo')+' Puedes seguir hablando conmigo mientras trabaja; lo verás en la ciudad.';return True
+ if reply.get('content'):yield reply['content'];return True
+ return False
+def label(route):
+ '''Nombre corto del motor elegido para los textos de la interfaz.'''
+ return 'Claude' if str(route).startswith('claude') else 'Codex' if route=='codex' else 'OpenRouter'
+def choices():
+ from nimbo_claude import LABELS
+ return [('Codex · tu cuenta ChatGPT','codex')]+[(name,key) for key,name in LABELS.items()]+[('OpenRouter · automático gratis',AUTO)]+[(m['name']+' · gratis','cloud:OpenRouter:'+m['id']) for m in catalog() if not m['id'].startswith('scaledown/toolcall')]
 def valid(choice):return choice in {v for _,v in choices()}
 def selected():
  try:
@@ -54,16 +78,17 @@ def cloud_request(choice,parameters):
  return urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
 def make_engine(signals,choice=None):
  from assistant import Engine
- e=Engine(signals);choice=choice or selected();choice=choice if choice=='codex' or str(choice).startswith('cloud:') else 'codex';e.route=choice
+ e=Engine(signals);choice=choice or selected();choice=choice if choice=='codex' or str(choice).startswith(('cloud:','claude')) and valid(choice) else 'codex';e.route=choice
  if choice.startswith('cloud:'):
   e.permission_cloud=True
   def load(_):e.size='codex';e.signals.status.emit('OpenRouter · '+('automático gratis' if choice==AUTO else choice.split(':',2)[2]))
   e.load_model=load;e.request=lambda parameters:cloud_request(choice,parameters)
+ elif choice.startswith('claude'):e.permission_cloud=True
  return e
 
 def release_ram():
  import psutil
- return {'ready':True,'remote':True,'label':'Codex bajo demanda · sin modelos LLM locales','released_mib':0,'available_mib':round(psutil.virtual_memory().available/2**20)}
+ return {'ready':True,'remote':True,'label':label(selected())+' bajo demanda · sin modelos LLM locales','released_mib':0,'available_mib':round(psutil.virtual_memory().available/2**20)}
 
 def cloud_answer(engine,text,choice):
  import rendimiento
