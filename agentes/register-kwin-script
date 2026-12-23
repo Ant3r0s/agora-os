@@ -1,21 +1,15 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/python3
+"""register-kwin-script NOMBRE FICHERO · register-kwin-script --quitar NOMBRE"""
+import sys
+from pathlib import Path
 
-name="$1"
-source_file="$2"
-kwin=(/usr/bin/qdbus6 org.kde.KWin /Scripting)
-deadline=$((SECONDS + 15))
-until loaded=$("${kwin[@]}" org.kde.kwin.Scripting.isScriptLoaded "$name" 2>/dev/null); do
-    if (( SECONDS >= deadline )); then
-        printf 'KWin no publicó su interfaz de scripts a tiempo.\n' >&2
-        exit 1
-    fi
-    sleep 0.25
-done
-if [[ "$loaded" == true ]]; then exit 0; fi
-handle=$("${kwin[@]}" org.kde.kwin.Scripting.loadScript "$source_file" "$name")
-[[ "$handle" =~ ^[0-9]+$ ]]
-if ! /usr/bin/qdbus6 org.kde.KWin "/Scripting/Script$handle" org.kde.kwin.Script.run; then
-    "${kwin[@]}" org.kde.kwin.Scripting.unloadScript "$name" >/dev/null || true
-    exit 1
-fi
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from workspace import register, unregister  # noqa: E402
+
+try:
+    if sys.argv[1] == '--quitar':
+        unregister(sys.argv[2])
+    else:
+        register(sys.argv[1], sys.argv[2])
+except Exception as error:
+    sys.exit('KWin: ' + str(error)[:200])

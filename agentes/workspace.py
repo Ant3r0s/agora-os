@@ -30,36 +30,98 @@ SCENES = {
 SCRIPTING = ["qdbus6", "org.kde.KWin", "/Scripting"]
 
 
-def kwin(code):
+from contextlib import contextmanager
+
+
+@contextmanager
+def _turn():
+    """Un solo programa de Nimbo carga guiones en KWin a la vez."""
     import fcntl
-    lockpath=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))/'nimbo-kwin.lock'
+    lockpath = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'nimbo-kwin.lock'
     with lockpath.open('a') as lock:
         lockpath.chmod(0o600)
-        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
-        try:return _kwin_serial(code)
-        finally:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
-def _kwin_serial(code):
-    label = "taller-" + uuid4().hex
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".js", encoding="utf-8") as script:
+def _scripting(method, *args, timeout=5):
+    return subprocess.run([*SCRIPTING, 'org.kde.kwin.Scripting.' + method, *args], capture_output=True, text=True, timeout=timeout)
+
+
+def _taken():
+    """Números de guion ocupados ahora mismo en KWin."""
+    import re
+    done = subprocess.run([*SCRIPTING, 'org.freedesktop.DBus.Introspectable.Introspect'], capture_output=True, text=True, timeout=5)
+    return {int(n) for n in re.findall(r'<node name="Script(\d+)"', done.stdout or '')}
+
+
+def _start(file, label):
+    """Carga y arranca un guion comprobando que su número no es el de otro.
+
+    KWin puede dar a un guion nuevo el número de uno que sigue vivo; entonces
+    «run» arranca el viejo y el nuevo no se ejecuta nunca. Se ocupa ese número
+    con un relleno hasta que toca uno libre.
+    """
+    taken, fillers = _taken(), []
+    try:
+        for _ in range(12):
+            done = _scripting('loadScript', file, label)
+            done.check_returncode()
+            number = int(done.stdout.strip())
+            if number < 0:
+                raise RuntimeError('KWin no cargó el ajuste.')
+            if number not in taken:
+                break
+            _scripting('unloadScript', label)
+            fillers.append('taller-relleno-' + uuid4().hex)
+            _scripting('loadScript', file, fillers[-1])          # cargado, nunca arrancado
+        else:
+            raise RuntimeError('KWin no tiene un número libre para el ajuste.')
+        for attempt in range(4):
+            done = subprocess.run(['qdbus6', 'org.kde.KWin', f'/Scripting/Script{number}', 'org.kde.kwin.Script.run'], timeout=5, capture_output=True)
+            if done.returncode == 0:
+                return number
+            time.sleep(.05)
+        done.check_returncode()
+    except BaseException:
+        _scripting('unloadScript', label)
+        raise
+    finally:
+        for filler in fillers:
+            _scripting('unloadScript', filler)
+
+
+def kwin(code):
+    label = 'taller-' + uuid4().hex
+    with _turn(), tempfile.NamedTemporaryFile(mode='w', suffix='.js', encoding='utf-8') as script:
         script.write(code)
         script.flush()
-        result = subprocess.run([*SCRIPTING, "org.kde.kwin.Scripting.loadScript", script.name, label],
-                                capture_output=True, text=True, timeout=5, check=True)
-        number = int(result.stdout.strip())
-        if number < 0:
-            raise RuntimeError("KWin no cargó el ajuste.")
-        try:
-            for attempt in range(4):
-                result = subprocess.run(["qdbus6", "org.kde.KWin", f"/Scripting/Script{number}",
-                            "org.kde.kwin.Script.run"], timeout=5, capture_output=True)
-                if result.returncode == 0:break
-                if attempt == 3:result.check_returncode()
-                time.sleep(.05)
-        finally:
-            subprocess.run([*SCRIPTING, "org.kde.kwin.Scripting.unloadScript", label],
-                           timeout=5, stdout=subprocess.DEVNULL, check=False)
+        _start(script.name, label)
+        _scripting('unloadScript', label)
+
+
+def register(name, file, wait=15):
+    """Deja un guion fijo en KWin, una sola vez."""
+    end = time.monotonic() + wait
+    while True:
+        done = _scripting('isScriptLoaded', name)
+        if done.returncode == 0:
+            break
+        if time.monotonic() > end:
+            raise RuntimeError('KWin no publicó su interfaz de scripts a tiempo.')
+        time.sleep(.25)
+    with _turn():
+        if _scripting('isScriptLoaded', name).stdout.strip() != 'true':
+            _start(str(file), name)
+
+
+def unregister(name):
+    with _turn():
+        _scripting('unloadScript', name)
+
 
 
 def desktop(screen, number):

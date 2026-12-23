@@ -51,6 +51,64 @@ class Habitantes(unittest.TestCase):
         self.assertTrue(who.gone)
 
 
+class KWinFalso:
+    """Numera por cantidad de guiones cargados: así se repiten los números."""
+    def __init__(self):
+        self.scripts, self.ran = [], []
+
+    def objects(self):
+        out = {}
+        for number, name in self.scripts:
+            out.setdefault(number, name)
+        return out
+
+    def __call__(self, argv, **_):
+        import subprocess
+        out, ok = '', 0
+        method, args = argv[3].rsplit('.', 1)[-1], argv[4:]
+        if method == 'loadScript':
+            out = str(len(self.scripts))
+            self.scripts.append((len(self.scripts), args[1]))
+        elif method == 'unloadScript':
+            self.scripts = [s for s in self.scripts if s[1] != args[0]]
+        elif method == 'isScriptLoaded':
+            out = 'true' if any(s[1] == args[0] for s in self.scripts) else 'false'
+        elif method == 'Introspect':
+            out = ''.join(f'<node name="Script{n}"/>' for n in self.objects())
+        elif method == 'run':
+            number = int(argv[2].rsplit('Script', 1)[1])
+            name = self.objects().get(number)
+            ok = 0 if name else 1
+            if name not in self.ran:
+                self.ran.append(name)
+        return subprocess.CompletedProcess(argv, ok, out, '')
+
+
+class Kwin(unittest.TestCase):
+    def test_un_numero_repetido_no_deja_a_centro_sin_manos(self):
+        import workspace
+        fake, real = KWinFalso(), workspace.subprocess.run
+        workspace.subprocess.run = fake
+        try:
+            workspace.register('uno', 'a.js')
+            fake('q w e x.loadScript f otro'.split())            # un guion ajeno, a medias
+            workspace.register('nimbo-habitantes', 'b.js')
+            fake('q w e x.unloadScript otro'.split())            # al irse deja el hueco
+            self.assertEqual(len(fake.scripts), fake.scripts[-1][0])      # el siguiente chocaría
+            before = len(fake.ran)
+            for _ in range(3):
+                workspace.kwin('x')
+            self.assertEqual(len(fake.ran), before + 3)
+            workspace.register('dos', 'c.js')
+            self.assertIn('dos', fake.ran)
+            self.assertEqual({s[1] for s in fake.scripts}, {'uno', 'nimbo-habitantes', 'dos'})   # sin rellenos olvidados
+            workspace.unregister('nimbo-habitantes')
+            workspace.kwin('y')
+            self.assertEqual(len(fake.ran), before + 5)
+        finally:
+            workspace.subprocess.run = real
+
+
 class Recuerdos(unittest.TestCase):
     def setUp(self):
         rec.forget()

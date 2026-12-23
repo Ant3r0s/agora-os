@@ -322,8 +322,8 @@ class Town:
 
     def register(self, _conn, _name, owner):
         self.owner = owner
-        subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.unloadScript', 'nimbo-habitantes'], timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.Popen([str(HERE / 'register-kwin-script'), 'nimbo-habitantes', str(HERE / 'habitantes.js')])
+        tool = str(HERE / 'register-kwin-script')
+        subprocess.Popen(['sh', '-c', '"$0" --quitar nimbo-habitantes; exec "$0" nimbo-habitantes "$1"', tool, str(HERE / 'habitantes.js')])
 
     def windows(self, _conn, sender, _path, _iface, _method, args, call):
         if sender == self.owner:

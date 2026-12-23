@@ -106,7 +106,7 @@ class Watch:
     def register(self,conn,name,owner):
         self.owner=owner
         path=Path(__file__).parent
-        subprocess.run(['qdbus6','org.kde.KWin','/Scripting','org.kde.kwin.Scripting.unloadScript','nimbo-sitio'],timeout=3,stdout=subprocess.DEVNULL)
+        subprocess.run([str(path/'register-kwin-script'),'--quitar','nimbo-sitio'],timeout=8,stdout=subprocess.DEVNULL)
         subprocess.Popen([str(path/'register-kwin-script'),'nimbo-sitio',str(path/'sitio.js')])
     def update(self,conn,sender,path,iface,method,args,reply):
         if sender==getattr(self,'owner',None):
