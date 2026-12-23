@@ -271,7 +271,9 @@ class Bridge(QObject):
  def QuickFinished(self):
   self.hub.quick_update(status='Listo',finished=True);self.hub.inline_owner=None
  @pyqtSlot()
- def Rescan(self):self.hub.native.refresh()
+ def Rescan(self):self.hub.native.hurry();self.hub.native.refresh()
+ @pyqtSlot(str,str)
+ def NativeTitle(self,key,title):self.hub.native.retitle(key,title)
  @pyqtSlot(result=str)
  def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':bool(self.hub.notices.model is not None and self.hub.notices.model.property('valid'))})
 class Screen(QWidget):
@@ -961,7 +963,7 @@ class Hub:
      if key=='place':QTimer.singleShot(300,self.place)
  def tick(self):
   self.counter+=1;self.poll();
-  if self.counter%2==0:self.native.refresh()
+  if self.counter%2==0 and self.native.due():self.native.refresh()
   self.state['sample']=datos.local()
   for entry in self.state['sample'].get('agents',{}).get('_trail',[]):
    if entry not in self.seen_agent_events:

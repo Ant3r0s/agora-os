@@ -169,7 +169,8 @@ Nada de esto gasta tokens.
 - **Actualizar (Taller).** Necesita `pacman-contrib`. Con snapper configurado hace una instantánea antes. La contraseña se escribe en Konsole.
 - **Bichos en la ciudad.** Servicios caídos, poca RAM o disco lleno. Tocarlos deja escrito el arreglo en Conversación, sin enviarlo.
 - **Juegos.** Gran Premio, álbum de pesca, Radio Nimbo (apagada de fábrica) y tu año. Récords en `~/.local/state/nimbo/juegos.json`.
-- **Mis juegos.** Los juegos instalados y los `.exe` que añadas; «Poner pestaña» los deja arriba y se abren de un clic. Los `.exe` corren con Wine (`sudo pacman -S --needed wine bubblewrap`) en una burbuja: ven su carpeta y sus partidas (`~/.local/share/nimbo-juegos/<id>`), no tu carpeta personal ni internet, salvo que se lo des en «⋯». Quitar uno de la lista no borra ni el juego ni sus partidas. Lista en `~/.config/nimbo/juegos.json`.
+- **Mis juegos.** Los juegos instalados y los `.exe` que añadas; «Poner pestaña» los deja arriba y se abren de un clic. Los `.exe` corren con Wine (`sudo pacman -S --needed wine bubblewrap`) en una burbuja: ven su carpeta y sus partidas (`~/.local/share/nimbo-juegos/<id>`), no tu carpeta personal ni internet, salvo que se lo des en «⋯». Quitar uno de la lista no borra ni el juego ni sus partidas. Lista en `~/.config/nimbo/juegos.json`. Si no arranca, el detalle queda en `~/.local/state/nimbo/juego-error.log`.
+- **Trucos de los habitantes.** Volteretas, pino, toques, piques de acrobacias y partidos con chilena: a veces el balón se va a la otra pantalla y van detrás. Se esconden tras el borde o los lados de tus ventanas y juegan al escondite.
 - **Fuga al móvil.** Con el mando abierto, un habitante puede escaparse; lánzalo hacia arriba y vuelve. También con clic derecho sobre él.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_cosas.py`
@@ -186,6 +187,9 @@ Une notas, proyectos, temas, conversaciones, archivos cambiados, trabajos, reuni
 Pruebas: `python ~/.local/share/taller/pruebas/test_mapa.py`
 
 ## Si algo se queda atascado
+
+Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas apagadas; `espacios.js` avisa de los cambios. Los habitantes se retiran si se apagan todas las pantallas. Sin cámara, los gestos se apagan solos.
+
 
 - **Tecla de rescate: `Meta + Mayús + Esc`.** La ejecuta KWin, así que funciona aunque Centro no responda. Aparta Centro y los habitantes y devuelve todas las ventanas. Otra vez, y vuelve a encender Centro. No cierra ningún programa.
 - Si ni eso responde: `Ctrl + Alt + F3`, entra con tu usuario y escribe `systemctl --user stop nimbo-centro nimbo-habitantes`. Vuelve con `Ctrl + Alt + F2`.

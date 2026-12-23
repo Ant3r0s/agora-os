@@ -91,7 +91,23 @@ class Native:
   self.clients={k:m for k,m in self.clients.items() if m.get('klass') not in ('kwin_wayland','plasmashell') and m.get('app')!='nimbo-centro'}
   from ventanas_estado import Presence
   self.presence=Presence();self.presence.settle(2);self.confirmed_closed=set();self.represent={};self.represent_serial=0
-  self.known=set(self.clients)
+  self.known=set(self.clients);self.gap=2;self.next=0;self.asked=False
+  self.titler=QTimer();self.titler.setSingleShot(True);self.titler.setInterval(1200);self.titler.timeout.connect(self.show_titles)
+ # Cada pregunta a KWin carga un guion en su hilo principal. Con todo quieto se espacian hasta 15 s; los avisos de espacios.js despiertan al momento.
+ def hurry(self):self.gap=2;self.next=0
+ def due(self):
+  from workspace import screens_off
+  if 'native-refresh' in self.hub.jobs or time.monotonic()<self.next:return False
+  if self.asked:                                    # la anterior no contestó: KWin va ahogado
+   self.asked=False;self.gap=min(60,self.gap*2);self.next=time.monotonic()+self.gap;return False
+  return not screens_off()
+ def retitle(self,key,title):
+  if key in self.clients and title and self.clients[key].get('title')!=title:
+   self.clients[key]['title']=title
+   if not self.titler.isActive():self.titler.start()
+ def show_titles(self):
+  self.save()
+  for v in self.views.values():v.update_tabs()
  def save(self):
   pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection}));pending.chmod(0o600);pending.replace(self.file)
  def topology(self,names):
@@ -206,8 +222,9 @@ class Native:
   return bool(not fullscreen and rect and not Native.fits(row['rect'],rect))
  def refresh(self):
   if self.paused() or not self.presence.ready():return
-  generation=self.presence.generation
+  generation=self.presence.generation;self.asked=True
   def result(snapshot):
+   self.asked=False
    if self.paused() or generation!=self.presence.generation or not self.presence.ready():return
    if not isinstance(snapshot,dict) or not isinstance(snapshot.get('rows'),list) or not isinstance(snapshot.get('ids'),list) or not snapshot.get('screens'):return
    rows=snapshot['rows'];live=set(snapshot['ids']);changed=False
@@ -234,7 +251,12 @@ class Native:
     self.save()
     for v in self.views.values():v.update_tabs();self.fit(v)
    elif self.last_applied is None:self.apply()
+   else:
+    self.gap=2 if self.pending or self.missing_any() else min(15,self.gap*1.6)
+    self.next=time.monotonic()+self.gap;return
+   self.hurry()
   self.hub.submit('native-refresh',native_snapshot,callback=result)
+ def missing_any(self):return bool(self.presence.missing)
  @staticmethod
  def fits(actual,target):
   return abs(actual[0]-target[0])<=2 and abs(actual[1]-target[1])<=2 and 0<=target[2]-actual[2]<=64 and 0<=target[3]-actual[3]<=64
@@ -259,7 +281,7 @@ class Native:
   self.geometry[name]=(None,[0,0,1,1]);self.hub.place();self.apply()
  def apply(self):
   if self.paused() or not self.presence.ready():return
-  self.dirty=True
+  self.dirty=True;self.hurry()
   if self.busy:return
   self.busy=True;self.dirty=False
   metadata=[]

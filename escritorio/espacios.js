@@ -6,3 +6,12 @@ if(workspace.windowRemoved)workspace.windowRemoved.connect(w=>{if(w&&!real(w))re
 refresh();
 
 if(workspace.windowActivated)workspace.windowActivated.connect(w=>{if(w)callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','ObservedActivation',String(w.internalId));});
+
+// Lo que antes se averiguaba preguntando cada dos segundos.
+function watch(w){
+ if(!w||!real(w)||String(w.desktopFileName)==='nimbo-centro')return;
+ for(const s of ['minimizedChanged','fullScreenChanged','outputChanged','interactiveMoveResizeFinished'])if(w[s]&&w[s].connect)w[s].connect(refresh);
+ if(w.captionChanged)w.captionChanged.connect(()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeTitle',String(w.internalId),String(w.caption)));
+}
+workspace.windowList().forEach(watch);
+if(workspace.windowAdded)workspace.windowAdded.connect(watch);
