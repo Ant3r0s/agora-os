@@ -22,7 +22,7 @@ def ledges(boxes, area):
 
 
 class Dweller:
-    """state: anda, quieto, sienta, duerme, cae, sube, lleva, saluda, agarrado."""
+    """state: anda, quieto, sienta, duerme, pesca, lee, mira, mareado, cae, sube, vuela, lleva, saluda, agarrado; en una escena, la postura que ella mande."""
 
     def __init__(self, ident, kind, area, rng=random, color='#4881ad', name=''):
         self.id, self.kind, self.color, self.name, self.rng = ident, kind, color, name, rng
@@ -30,6 +30,8 @@ class Dweller:
         self.vx = self.vy = 0.0
         self.state, self.left, self.flip, self.age, self.support = 'cae', 0.0, False, 0.0, None
         self.goal, self.message, self.leaving, self.gone = None, '', False, False
+        self.area, self.scene, self.pose, self.target, self.speed = tuple(area), None, 'quieto', None, 1.0
+        self.curious, self.hit, self.holding, self.phase, self.trip = None, 0.0, False, 0, None
 
     def say(self, text, seconds=6):
         self.message, self.talk = text, seconds
@@ -38,10 +40,27 @@ class Dweller:
 
     def choose(self):
         roll = self.rng.random()
-        self.state, self.left = (('anda', self.rng.uniform(2, 7)) if roll < .5 else ('quieto', self.rng.uniform(1.5, 4)) if roll < .68 else ('sienta', self.rng.uniform(5, 14)) if roll < .84 else
-                                 ('duerme', self.rng.uniform(12, 30)) if roll < .92 else ('sube', 0))
+        up = self.support and self.support[3] >= 0
+        self.state, self.left = (('anda', self.rng.uniform(2, 6)) if roll < .4 else ('quieto', self.rng.uniform(1, 3)) if roll < .52 else ('sienta', self.rng.uniform(4, 10)) if roll < .62 else
+                                 ('pesca' if up else 'mira', self.rng.uniform(6, 13)) if roll < .72 else ('lee', self.rng.uniform(6, 14)) if roll < .81 else
+                                 ('mira', self.rng.uniform(2, 5)) if roll < .87 else ('duerme', self.rng.uniform(8, 18)) if roll < .91 else ('sube', 0))
         if self.state == 'anda':
             self.flip = self.rng.random() < .5
+
+    @property
+    def on_ground(self):
+        return self.support is not None and self.state not in ('cae', 'vuela', 'sube', 'agarrado')
+
+    def hop(self, vx=0):
+        if self.on_ground:
+            self.state, self.vx, self.vy, self.support = 'cae', vx, -330, None
+
+    def fly(self, x, place):
+        """Vuelo corto hasta otro borde."""
+        if self.on_ground:
+            far = ((x - self.x) ** 2 + (place[2] - self.y) ** 2) ** .5
+            self.trip = [self.x, self.y, x, place[2], 0.0, max(.7, far / 330)]
+            self.state, self.flip, self.support, self.target = 'vuela', x < self.x, None, None
 
     def stand_on(self, places):
         """El apoyo bajo los pies, si sigue ahí. Si su ventana se mueve poco, viaja con ella."""
@@ -62,7 +81,18 @@ class Dweller:
         self.talk = max(0, self.talk - dt)
         if not self.talk:
             self.message = '' if self.goal is None else self.message
+        self.hit = max(0, self.hit - dt)
         if self.state == 'agarrado':
+            return
+        if self.state == 'vuela':
+            x, y, tx, ty, t, whole = self.trip
+            t = self.trip[4] = min(whole, t + dt)
+            k = t / whole
+            k = k * k * (3 - 2 * k)
+            self.x, self.y = x + (tx - x) * k, y + (ty - y) * k - 4 * k * (1 - k) * min(120, 40 + abs(tx - x) * .2)
+            self.y = max(area[1] + SIZE, self.y)
+            if t >= whole:
+                self.y, self.state, self.vx, self.vy = ty - 1, 'cae', 0, 0
             return
         if self.state == 'sube':                       # globo hasta el borde que tenga encima
             target = min((p for p in places if p[0] + 14 < self.x < p[1] - 14 and p[2] < self.y - 30), key=lambda p: self.y - p[2], default=None)
@@ -84,8 +114,9 @@ class Dweller:
                 self.x, self.vx = min(max(self.x, edge[0]), edge[1]), -self.vx * .5
             hit = min((p for p in places if p[0] <= self.x <= p[1] and before - 1 <= p[2] <= self.y), key=lambda p: p[2], default=None)
             if hit:
+                hard = self.vy > 780
                 self.y, self.vy, self.vx, self.support = hit[2], 0, 0, hit
-                self.state, self.left = 'quieto', .6
+                self.state, self.left = ('mareado', 3.2) if hard and self.scene is None else ('quieto', .6)
             return
         place = self.stand_on(places)
         if place is None:
@@ -111,6 +142,14 @@ class Dweller:
             else:
                 self.state = 'saluda'
             return
+        if self.scene is not None:                     # manda la escena
+            gap = 0 if self.target is None else min(max(self.target, place[0]), place[1]) - self.x
+            if abs(gap) > 4:
+                self.state, self.flip = 'corre' if self.speed > 1.8 else 'anda', gap < 0
+                self.x += (1 if gap > 0 else -1) * min(abs(gap), SPEED * self.speed * dt)
+            else:
+                self.state = self.pose
+            return
         self.left -= dt
         if self.state == 'anda':
             self.x += (-1 if self.flip else 1) * SPEED * dt
@@ -130,10 +169,10 @@ class Dweller:
 
     @property
     def moving(self):
-        return self.state in ('anda', 'cae', 'sube', 'lleva', 'agarrado')
+        return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla') or self.hit > 0
 
 
-def cast(talks, jobs, engine, residents=2):
+def cast(talks, jobs, engine, residents=3):
     """Quién debe estar fuera ahora: {id: {kind, color, name, text}}."""
     from nimbo_equipo import TEAM
     people = {}
@@ -146,6 +185,7 @@ def cast(talks, jobs, engine, residents=2):
             role = TEAM[source['slot']]
             people['d-' + source['id']] = dict(kind='robot', color=role.color, name=role.title.capitalize(), text=source.get('last', ''))
     people['vecino'] = dict(kind='pluma' if engine == 'claude' else 'robot', color='#3f8fc4', name='Pluma' if engine == 'claude' else 'Nimbo', text='')
-    if residents > 1 and len(people) < 3:
-        people['vecino2'] = dict(kind='robot', color='#c4608f', name='Noa', text='')
+    for i, (color, name) in enumerate((('#c4608f', 'Noa'), ('#3c9d8f', 'Teo'))[:residents - 1]):
+        if len(people) < 4:
+            people[f'vecino{i + 2}'] = dict(kind='robot', color=color, name=name, text='')
     return people
