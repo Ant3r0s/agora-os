@@ -2,6 +2,7 @@
 
 Una escena junta a dos o más vecinos. Mientras dura, ella decide adónde va cada uno y qué postura tiene.
 """
+import math
 import random
 
 from habitantes_mundo import SIZE
@@ -26,20 +27,33 @@ ALONE = {'pesca': ('¿Pican?', 'Chsss… que se asustan los peces.'), 'lee': ('E
 
 class Prop:
     """Un objeto del escenario: balón, bola de nieve, hoguera o regalo."""
-    WIDTH = {'balon': 26, 'bola': 14, 'hoguera': 44, 'regalo': 28}
+    WIDTH = {'balon': 26, 'bola': 14, 'hoguera': 44, 'regalo': 28, 'casa': 132, 'ovni': 128, 'trineo': 168, 'porteria': 84, 'mesa': 76}
 
     def __init__(self, kind, x, y, vx=0.0, vy=0.0, life=30.0, target=None):
         self.kind, self.x, self.y, self.vx, self.vy, self.life, self.target, self.turn = kind, x, y, vx, vy, life, target, 0.0
+        self.level, self.lit, self.flat, self.beam, self.falls = 0, False, False, 0.0, False      # casa: nivel y luz; flat: solo el suelo; ovni: luz
         self.area, self.floor, self.through = None, None, False      # through: puede salir por el lado hacia otra pantalla
 
     @property
     def moving(self):
-        return self.kind in ('balon', 'bola') and abs(self.vx) + abs(self.vy) > 4
+        return self.kind in ('ovni', 'trineo') or self.falls or self.kind in ('balon', 'bola') and abs(self.vx) + abs(self.vy) > 4
 
     def step(self, dt, places, area):
         self.life -= dt
+        if self.kind in ('ovni', 'trineo'):
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+            return
+        if self.falls:                                 # un regalo que cae del cielo, con paracaídas imaginario
+            old, self.y = self.y, self.y + 150 * dt
+            land = min((p for p in places if p[0] <= self.x <= p[1] and old - 1 <= p[2] <= self.y), key=lambda p: p[2], default=None)
+            if land:
+                self.y, self.falls, self.life = land[2], False, 12
+            return
         if self.kind not in ('balon', 'bola'):
             return
+        if self.flat:
+            places = [p for p in places if p[3] < 0]
         before = self.y
         self.vy += 900 * dt
         self.x += self.vx * dt
@@ -186,7 +200,7 @@ class Football(Scene):
     def __init__(self, life, cast):
         super().__init__(life, cast)
         self.mode, self.ball, self.star, self.owner, self.clock, self.count, self.goal, self.side, self.far = 'juego', None, None, None, 0.0, 0, 4, 1, False
-        self.looked = {}
+        self.looked, self.shot, self.score, self.overheads = {}, None, {w.name: 0 for w in self.cast}, {}
 
     def throw_in(self, who, x):
         self.turn = 1
@@ -215,6 +229,11 @@ class Football(Scene):
     def juego(self, dt):
         a, b = self.cast[:2]
         ball = self.ball
+        if self.shot:
+            who, other, side = self.shot
+            if (ball.x - other.x) * -side > 22 and abs(ball.y - other.y) < 80:      # le ha pasado: gol
+                self.shot = None
+                self.goal_by(who, 1)
         near = min((a, b), key=lambda w: abs(ball.x - w.x))
         if self.owner is None or abs(ball.x - near.x) + 24 < abs(ball.x - self.owner.x):
             self.owner = near                           # el balón no cambia de dueño por un píxel
@@ -239,7 +258,8 @@ class Football(Scene):
                     self.show(who)
                     return
                 push = max(110, min(250, abs(other.x - who.x) * 1.35))
-                ball.vx, ball.vy = -side * push * self.life.rng.uniform(.9, 1.15), -self.life.rng.uniform(250, 430)
+                ball.vx, ball.vy = -side * push * self.life.rng.uniform(.9, 1.35), -self.life.rng.uniform(250, 430)
+                self.shot = (who, other, side)
                 if self.turn % 5 == 0:
                     other.say(self.life.rng.choice(('¡Pásala!', '¡Qué golazo!', '¡Esa era mía!', '¡Toma toque!')), 1.5)
         if ball.y > max(a.y, b.y) + 40 and self.age > 4:
@@ -270,6 +290,11 @@ class Football(Scene):
                     who.fly(min(max(ball.x + (-55 if i else 55), place[0] + 10), place[1] - 10), place)
         if there == len(self.cast):
             self.mode, self.owner = 'juego', None
+
+    def goal_by(self, who, points):
+        self.score[who.name] = self.score.get(who.name, 0) + points
+        if points == 1:
+            who.say(self.life.rng.choice(('¡GOL!', '¡Golazo!', '¡Goool!')), 1.4)
 
     # ----- el número -----
     def show(self, who):
@@ -328,7 +353,9 @@ class Football(Scene):
             self.count = 1
             star.stunt('chilena', 0, -480)
         elif self.count == 1 and self.clock >= 1.08:
-            self.count = 2
+            self.count, self.shot = 2, None
+            self.overheads[star.name] = self.overheads.get(star.name, 0) + 1
+            self.goal_by(star, 2)
             ball.x, ball.y = star.x + self.side * 6, star.y - 46
             if self.far:
                 edge = star.area[0] + star.area[2] if self.side > 0 else star.area[0]
@@ -352,6 +379,8 @@ class Football(Scene):
             w.pose = 'quieto'
 
     def end(self):
+        if not self.over and len(self.score) == 2 and '' not in self.score:
+            self.life.on_match(self.score, self.overheads)
         super().end()
         if getattr(self, 'ball', None):
             self.ball.life = min(self.ball.life, 9)     # el balón se queda un rato por ahí
@@ -510,6 +539,283 @@ class Hide(Scene):
         for who in self.cast:
             who.low = 0.0
             who.pop()
+        super().end()
+
+
+class Versus(Football):
+    """Tú contra uno de ellos, en el suelo de la pantalla y a tres goles. Tú atacas hacia la derecha."""
+    kind, limit, slack = 'pachanga', 300, 14
+
+    def play(self, dt):
+        you, rival = self.cast
+        area, life = you.area, self.life
+        floor = area[1] + area[3]
+        if not self.turn:
+            for w, x in ((you, area[0] + area[2] * .35), (rival, area[0] + area[2] * .65)):
+                if w.on_ground and abs(w.y - floor) > 4:
+                    w.fly(x, (area[0], area[0] + area[2], floor, -1))
+            if all(w.on_ground and abs(w.y - floor) < 4 for w in self.cast):
+                self.turn, self.score = 1, {'Tú': 0, rival.name: 0}
+                self.posts = [Prop('porteria', area[0] + 42, floor, life=self.limit), Prop('porteria', area[0] + area[2] - 42, floor, life=self.limit)]
+                self.posts[1].lit = True                # mira al otro lado
+                life.props += self.posts
+                self.serve()
+                rival.say('A tres goles. ¡Tú atacas a la derecha!', 3)
+            return
+        if you.area != area or rival.area != area or you.pilot is None:
+            self.end()
+            return
+        ball = self.ball
+        if self.beat > 0 and self.mode == 'gol':
+            return
+        if self.mode == 'gol':
+            if max(self.score.values()) >= 3:
+                self.end()
+                return
+            self.serve()
+        inside = 26 if ball.x < area[0] + 34 else -26 if ball.x > area[0] + area[2] - 34 else 0
+        if inside and ball.y > floor - 84:
+            name, who = (rival.name, rival) if inside > 0 else ('Tú', you)
+            self.score[name] += 1
+            self.mode, self.beat, ball.vx, ball.vy = 'gol', 2.4, inside * 2, -60
+            text = f"{self.score['Tú']} – {self.score[rival.name]}"
+            won = self.score[name] >= 3
+            who.say(('¡GANO YO! ' if who is rival else '¡HAS GANADO! ') + text if won else '¡GOL! ' + text, 2.3)
+            rival.pose, rival.target = 'rie' if who is rival else 'mareado', None
+            return
+        # el rival: se pone detrás del balón y chuta hacia tu portería
+        rival.speed = 2.05
+        near = abs(ball.x - rival.x) < 28 and rival.y - 62 < ball.y < rival.y + 8
+        if rival.on_ground:
+            rival.target = min(max(ball.x + (12 if ball.x < rival.x + 6 else 26), area[0] + 34), area[0] + area[2] - 34)
+            if self.beat <= 0:
+                rival.pose = 'quieto'
+                rival.flip = ball.x < rival.x or abs(ball.x - rival.x) < 20
+                if near and ball.x <= rival.x + 12:
+                    rival.pose, rival.flip, self.beat = 'chuta', True, .8
+                    ball.vx, ball.vy = -life.rng.uniform(260, 460), -life.rng.uniform(150, 360)
+                elif abs(ball.x - rival.x) < 60 and rival.y - 130 < ball.y < rival.y - 62 and life.rng.random() < dt * 2:
+                    rival.hop(-60)
+
+    def serve(self):
+        area = self.cast[0].area
+        if self.ball:
+            self.ball.life = 0
+        self.ball = Prop('balon', area[0] + area[2] / 2, area[1] + area[3] - 260, self.life.rng.uniform(-50, 50), 0, life=self.limit)
+        self.ball.flat = True
+        self.life.props.append(self.ball)
+        self.mode, self.beat = 'juego', .4
+
+    def end(self):
+        if not self.over:
+            for p in getattr(self, 'posts', []):
+                p.life = 0
+            if self.score.get('Tú', 0) >= 3:
+                self.life.on_event('tuyo')
+            if max(self.score.values(), default=0) < 3:
+                self.score = {}                         # dejado a medias: no cuenta
+        super().end()
+
+
+class Home(Scene):
+    """Un rato en casa: entra, se enciende la luz y sale."""
+    kind, limit = 'casa', 70
+
+    def play(self, dt):
+        who, house = self.cast[0], self.life.home
+        if not house or who.area != house.area:
+            self.end()
+            return
+        floor = (house.area[0], house.area[0] + house.area[2], house.area[1] + house.area[3], -1)
+        if self.turn == 0:
+            if abs(who.y - floor[2]) > 4:
+                if who.on_ground:
+                    who.fly(house.x, floor)
+            elif abs(who.x - house.x) > 6:
+                who.target, who.speed = house.x, 1.4
+            else:
+                self.turn, self.beat, who.target = 1, self.life.rng.uniform(14, 30), None
+                house.lit = True
+        elif self.turn == 1:
+            who.pose, who.low = 'asoma', 1.0
+            if self.beat <= 0:
+                self.turn, self.beat, who.low, who.pose = 2, 1.2, 0.0, 'saluda2'
+        elif self.beat <= 0:
+            who.say(self.life.rng.choice(('Hogar, dulce hogar.', 'He dejado la luz… no, la he apagado.', 'Huele a píxel recién hecho.')), 2)
+            self.end()
+
+    def end(self):
+        self.cast[0].low = 0.0
+        if self.life.home:
+            self.life.home.lit = False
+        super().end()
+
+
+class Ghost(Scene):
+    """De madrugada, uno se pone una sábana."""
+    kind, limit = 'fantasma', 24
+
+    def play(self, dt):
+        a, b = self.cast[:2]
+        a.sheet = True
+        if not self.turn:
+            b.pose = 'lee'
+            if self.gather(44):
+                self.turn, self.beat = 1, .5
+                a.say('¡BUUUUU!', 1.6)
+                a.pose = 'rie'
+                b.stunt('voltereta', 0, -560)
+            else:
+                b.pose = 'lee'
+            return
+        if self.turn == 1 and b.on_ground:
+            self.turn = 2
+            b.say(self.life.rng.choice(('¡AAAAH!', '¡Un fantasma!', '¡Mamá!')), 1.6)
+            b.speed, b.target = 3.2, b.support[1] - 12 if b.x > a.x else b.support[0] + 12
+        elif self.turn == 2 and b.on_ground and (b.target is None or abs(b.x - b.target) < 8 or self.age > 16):
+            self.turn, self.beat, a.sheet, b.target, b.pose = 3, 2.4, False, None, 'mareado'
+            a.say('Que soy yo, hombre.', 2.2)
+        elif self.turn == 3:
+            a.sheet = False
+            if self.beat <= 0:
+                self.end()
+
+    def end(self):
+        self.cast[0].sheet = False
+        super().end()
+
+
+class Tower(Scene):
+    """Uno encima de otro. Dura lo que dura."""
+    kind, limit = 'torre', 26
+
+    def play(self, dt):
+        base, high = self.cast[0], self.cast[1:]
+        if base.support is None:
+            self.fall()
+            return
+        base.pose, base.target = 'choca', None
+        if not self.turn:
+            self.turn, self.start, self.t = 1, {w: (w.x, w.y) for w in high}, 0.0
+            base.say('¡Subid, que aguanto!', 1.8)
+            return
+        self.t += dt
+        for i, w in enumerate(high):
+            k = min(1, max(0, self.t - .6 - i * 1.3) / .8)
+            if k <= 0:
+                continue
+            x, y = self.start[w]
+            w.state, w.support = 'flota', None
+            sway = math.sin(self.t * 3.1) * (i + 1) * min(9, self.t * 1.1)
+            tx, ty = base.x + sway, base.y - 45 * (i + 1)
+            w.x, w.y = x + (tx - x) * k, y + (ty - y) * k - 60 * 4 * k * (1 - k)
+        if self.t > 4.4 and self.turn == 1:
+            self.turn = 2
+            high[-1].say('¡Soy el rey del mundo!', 2)
+        if self.t > 7 and self.turn == 2:
+            self.turn = 3
+            base.say('Me pica la nariz…', 1.4)
+        if self.t > 8.6:
+            self.fall()
+
+    def fall(self):
+        for i, w in enumerate(self.cast[1:]):
+            if w.state == 'flota':
+                w.throw((-1 if i % 2 else 1) * self.life.rng.uniform(160, 320), -260)
+        self.end()
+
+    def end(self):
+        for w in self.cast:
+            if w.state == 'flota':
+                w.throw(0, -80)
+        super().end()
+
+
+class Ufo(Scene):
+    """Un ovni se lleva a uno y lo devuelve en otra pantalla, si la hay."""
+    kind, limit = 'ovni', 40
+
+    def play(self, dt):
+        who, life = self.cast[0], self.life
+        if not self.turn:
+            self.turn, area = 1, who.area
+            self.ship = Prop('ovni', area[0] + (70 if who.x > area[0] + area[2] / 2 else area[2] - 70), area[1] + 150, life=self.limit)
+            life.props.append(self.ship)
+            life.on_event('ovni')
+            return
+        ship = self.ship
+        if self.turn == 1:                              # se coloca encima
+            top = max(who.area[1] + 138, who.y - 60)
+            dx, dy = who.x - ship.x, top - ship.y
+            ship.vx, ship.vy = max(-330, min(330, dx * 3)), max(-200, min(200, dy * 3))
+            who.pose = 'mira'
+            if abs(dx) < 8 and abs(dy) < 8:
+                self.turn, self.beat, ship.vx, ship.vy = 2, 1.0, 0, 0
+                who.say('¿Eh?', 1)
+        elif self.turn == 2:
+            ship.beam = 1
+            if self.beat <= 0:
+                who.state, who.support = 'flota', None
+                who.y -= 46 * dt
+                who.x += (ship.x - who.x) * dt * 4
+                if who.y < ship.y - 46:
+                    self.turn, who.hidden, ship.beam, self.beat = 3, True, 0, 1.4
+                    ship.vy = -260
+                    sides = [s for s in (-1, 1) if life.neighbor(who.area, s)]
+                    self.side = life.rng.choice(sides) if sides else 0
+        elif self.turn == 3:
+            if self.beat <= 0:
+                if self.side:
+                    who.to, who.cross = life.neighbor(who.area, self.side), self.side      # la ciudad lo cambia de pantalla
+                self.turn, self.beat = 4, .5
+        elif self.turn == 4 and self.beat <= 0 and not who.cross:
+            area = who.area
+            ship.area, ship.x, ship.y, ship.vx, ship.vy = area, area[0] + area[2] * life.rng.uniform(.3, .7), area[1] + 70, 0, 60
+            who.state, who.support = 'flota', None
+            self.turn, self.beat = 5, 1.2
+        elif self.turn == 5:
+            who.state, who.support, who.x, who.y = 'flota', None, ship.x, ship.y + 10
+            if self.beat <= 0:
+                ship.beam, ship.vy, who.hidden = 1, 0, False
+                who.throw(0, 60)
+                self.turn, self.beat = 6, 1.4
+        elif self.turn == 6 and self.beat <= 0:
+            ship.beam, ship.vx, ship.vy = 0, 420, -160
+            ship.life = min(ship.life, 1.4)
+            if who.on_ground:
+                who.say(life.rng.choice(('Me han preguntado por la RAM.', 'Querían llevarse el ratón.', 'Tienen Windows. Qué susto.', 'No me creerá nadie.')), 3)
+                self.end()
+
+    def end(self):
+        who = self.cast[0]
+        who.hidden = False
+        if who.state == 'flota':
+            who.throw(0, 0)
+        if getattr(self, 'ship', None):
+            self.ship.life = min(self.ship.life, 1.4)
+        super().end()
+
+
+class News(Scene):
+    """Presenta el telediario. La frase la pone quien lee en voz alta."""
+    kind, limit = 'telediario', 240
+
+    def play(self, dt):
+        who = self.cast[0]
+        if not self.turn and who.on_ground:
+            self.turn = 1
+            self.desk = Prop('mesa', who.x, who.y, life=self.limit)
+            self.life.props.append(self.desk)
+        who.pose, who.flip = 'habla', False
+        line = self.life.headline
+        if line is None:
+            self.end()
+        elif line and line != who.message:
+            who.say(line, 30)
+
+    def end(self):
+        if getattr(self, 'desk', None):
+            self.desk.life = 0
         super().end()
 
 
@@ -694,6 +1000,7 @@ class Life:
     def __init__(self, rng=random):
         self.rng, self.mood, self.props, self.scenes, self.wait, self.told, self.log = rng, {}, [], [], 3.0, [], []
         self.areas, self.walls_of, self.places_of = [], lambda area: [], lambda area: []
+        self.on_match, self.on_event, self.home, self.headline, self.skies = lambda score, overheads: None, lambda name: None, None, None, 0.0
 
     def neighbor(self, area, side):
         """La pantalla libre más cercana hacia ese lado, si la hay."""
@@ -717,7 +1024,7 @@ class Life:
         return scene
 
     def free(self, people):
-        return [w for w in people if w.scene is None and not w.trek and w.on_ground and w.goal is None and not w.leaving and w.state not in ('duerme', 'mareado', 'saluda')]
+        return [w for w in people if w.scene is None and w.pilot is None and not w.trek and w.on_ground and w.goal is None and not w.leaving and w.state not in ('duerme', 'mareado', 'saluda')]
 
     def games(self, a, b):
         """Escenas posibles para estos dos, con su peso."""
@@ -732,6 +1039,46 @@ class Life:
         if room > 90 and self.mood.get('navidad'):
             found.append((Gift, 1.5))
         return found
+
+    def special(self, free):
+        """Lo raro: poco y espaciado."""
+        roll = self.rng.random()
+        mates = next((g for g in ([w for w in free if w.area == a] for a in {w.area for w in free}) if len(g) > 1), [])
+        if free and roll < .012 and not self.skies:
+            self.skies = 7200
+            return self.start(Ufo(self, [self.rng.choice(free)]))
+        if self.home and roll > .9 - (.06 if self.mood.get('noche') else 0):
+            near = [w for w in free if w.area == self.home.area]
+            if near and 'casa' not in self.log[-4:]:
+                return self.start(Home(self, [self.rng.choice(near)]))
+        if mates and self.mood.get('madrugada') and .1 < roll < .22 and 'fantasma' not in self.log[-5:]:
+            return self.start(Ghost(self, self.rng.sample(mates, 2)))
+        if len(mates) > 2 and .3 < roll < .36 and 'torre' not in self.log[-6:] and all(w.y - w.area[1] > 210 for w in mates):
+            return self.start(Tower(self, self.rng.sample(mates, 3)))
+        return None
+
+    def shoot(self, who):
+        """La patada de quien llevas tú. En el aire, de chilena. Devuelve si le ha dado."""
+        side = -1 if who.flip else 1
+        ball = min((p for p in self.props if p.kind == 'balon' and p.area == who.area), key=lambda p: abs(p.x - who.x), default=None)
+        if who.on_ground:
+            who.pilot['patada'] = .25
+        else:
+            who.trick, who.trick_t, who.trick_len, who.spun = 'chilena', .22, .6, True
+        if ball and abs(ball.x - who.x) < 46 and who.y - 96 < ball.y < who.y + 14:
+            ball.vx, ball.vy = (side * 420, -250) if who.on_ground else (side * 680, -90)
+            ball.life = max(ball.life, 15)
+            return True
+        if not ball and who.scene is None:              # sin balón no hay juego
+            self.props.append(Prop('balon', who.x + side * 34, who.y - 50, side * 40, -120, life=60))
+        return False
+
+    def sleigh(self, area):
+        """Papá Noel cruza la pantalla por arriba y suelta regalos."""
+        ship = Prop('trineo', area[0] + 90, area[1] + 190, 190, 0, life=(area[2] - 170) / 190)
+        ship.area = area
+        ship.beam = 3                                   # regalos que le quedan
+        self.props.append(ship)
 
     def visitors(self, people, box, area):
         """Se ha abierto una ventana: el más cercano va a curiosear."""
@@ -773,6 +1120,14 @@ class Life:
                         prop.y = there[1] + min(max(prop.y - area[1], 40), there[3] - 60)
                         prop.vx = side * min(abs(prop.vx) * .4, 420)
                         area = there
+            if prop.kind == 'trineo' and prop.beam and prop.x > area[0] + area[2] * (.9 - .22 * prop.beam):
+                prop.beam -= 1
+                box = Prop('regalo', prop.x - 50, prop.y - 20, life=30)
+                box.falls, box.area = True, area
+                self.props.append(box)
+                near = min((w for w in people if w.area == area and w.on_ground), key=lambda w: abs(w.x - prop.x), default=None)
+                if near:
+                    near.say(self.rng.choice(('¡Papá Noel!', '¡Un regalo!', '¡Que viene, que viene!', '¡Aquí, aquí!')), 2.2)
             if prop.life <= 0 or not area or prop.y > area[1] + area[3] + 60:
                 self.props.remove(prop)
         for who in people:
@@ -784,9 +1139,13 @@ class Life:
                     who.fly(self.rng.uniform(ledge[0] + 20, ledge[1] - 20), ledge)
                     who.say(self.rng.choice(('¡Ventana nueva!', 'A ver qué has abierto.', '¡Me la pido!')), 2.4)
         self.wait -= dt
-        if self.wait > 0 or len(self.scenes) >= 2:
+        self.skies = max(0.0, self.skies - dt)
+        if self.wait > 0 or len(self.scenes) >= 2 or self.mood.get('foco'):
             return
         free = self.free(people)
+        if self.special(free):
+            self.wait = self.rng.uniform(5, 10)
+            return
         if self.mood.get('musica') and free and not any(s.kind == 'baile' for s in self.scenes) and self.rng.random() < .55:
             self.start(Dance(self, free))
             self.wait = 6

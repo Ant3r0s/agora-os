@@ -1,0 +1,94 @@
+"""La liga de los habitantes: partidos, goleadores, campeón de cada semana y su casita, que crece con lo que consiguen entre todos."""
+import contextlib
+import fcntl
+import json
+import time
+from pathlib import Path
+
+import nimbo_juegos as juegos
+import nimbo_permisos as files
+
+PATH = Path.home() / '.local/state/nimbo/liga.json'
+HOUSE = ((0, 'Un solar con un cartel'), (25, 'Una tienda de campaña'), (90, 'Una cabaña'), (220, 'Una casa'), (450, 'Casa con jardín'), (900, 'Casa con torre'))
+
+
+def state():
+    try:
+        data = json.loads(PATH.read_text())
+        return {'partidos': [], 'campeones': {}, 'casa': True, **data} if isinstance(data, dict) else {'partidos': [], 'campeones': {}, 'casa': True}
+    except (OSError, ValueError):
+        return {'partidos': [], 'campeones': {}, 'casa': True}
+
+
+@contextlib.contextmanager
+def book():
+    PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(PATH.with_suffix('.lock'), 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = state()
+        yield data
+        files._atomic(PATH, data)
+
+
+def week(at=None):
+    y, w, _ = time.strftime('%G %V x', time.localtime(at or time.time())).split()
+    return f'{y}-{w}'
+
+
+def match(score, overheads, now=None):
+    """Apunta un partido: {nombre: goles}. Sin goles ni toques no cuenta."""
+    if len(score) != 2 or not any(score.values()):
+        return False
+    with book() as b:
+        b['partidos'] = (b['partidos'] + [{'at': now or time.time(), 'goles': score, 'chilenas': {k: v for k, v in overheads.items() if v}}])[-1500:]
+    return True
+
+
+def table(key=None, data=None):
+    """Clasificación: [{nombre, pj, pg, pe, pp, goles, contra, chilenas, puntos}]. key: una semana; None: desde siempre."""
+    rows = {}
+    for m in (data or state())['partidos']:
+        if key and week(m['at']) != key:
+            continue
+        (a, ga), (b, gb) = m['goles'].items()
+        for name, mine, theirs in ((a, ga, gb), (b, gb, ga)):
+            r = rows.setdefault(name, dict(nombre=name, pj=0, pg=0, pe=0, pp=0, goles=0, contra=0, chilenas=0, puntos=0))
+            r['pj'] += 1
+            r['pg' if mine > theirs else 'pe' if mine == theirs else 'pp'] += 1
+            r['goles'] += mine
+            r['contra'] += theirs
+            r['chilenas'] += m.get('chilenas', {}).get(name, 0)
+            r['puntos'] += 3 if mine > theirs else 1 if mine == theirs else 0
+    return sorted(rows.values(), key=lambda r: (-r['puntos'], r['contra'] - r['goles'], -r['goles'], r['nombre']))
+
+
+def crown(now=None):
+    """Da la copa de cada semana acabada. Devuelve el último campeón nuevo, o ''."""
+    data, this, new = state(), week(now), ''
+    due = sorted({week(m['at']) for m in data['partidos']} - {this} - set(data['campeones']))
+    if due:
+        with book() as b:
+            for key in due:
+                if key < this:
+                    top = table(key, b)
+                    if top:
+                        b['campeones'][key] = new = top[0]['nombre']
+    return new
+
+
+def savings():
+    """Lo que han juntado entre todos: peces, carreras y goles."""
+    j = juegos.state()
+    return sum(p['n'] for p in j['peces'].values()) * 2 + len(j['carreras']) * 5 + sum(sum(m['goles'].values()) for m in state()['partidos'])
+
+
+def house():
+    """(nivel, nombre, ahorrado, lo que falta para el siguiente)."""
+    have = savings()
+    level = max(i for i, (need, _) in enumerate(HOUSE) if have >= need)
+    return level, HOUSE[level][1], have, HOUSE[level + 1][0] - have if level + 1 < len(HOUSE) else 0
+
+
+def show_house(value):
+    with book() as b:
+        b['casa'] = bool(value)

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -22,15 +23,21 @@ gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
 import nimbo_agente  # noqa: E402
+import nimbo_foco  # noqa: E402
+import habitantes_dibujos as dibujos  # noqa: E402
 import nimbo_juegos as juegos  # noqa: E402
+import nimbo_liga as liga  # noqa: E402
+import nimbo_telediario as telediario  # noqa: E402
 import nimbo_routing  # noqa: E402
 import workspace  # noqa: E402
 from globo import clear, move_to, surface  # noqa: E402
 from habitantes_mundo import FOOT, SIZE, Dweller, cast, ledges, walls  # noqa: E402
-from habitantes_vida import ALONE, Life, Prop, Race  # noqa: E402
+from habitantes_vida import ALONE, Life, News, Prop, Race, Versus  # noqa: E402
 
 HERE = Path(__file__).parent
 BUBBLE = 250
+ORDER = juegos.R / 'nimbo-orden-habitantes.json'          # lo que pide Centro: jugar
+ORACLE = ('Sí, pero mañana.', 'Ni se te ocurra.', 'Los píxeles dicen que sí.', 'Pregunta otra vez cuando hayas comido.', 'Claramente sí.', 'Claramente no.', 'Depende. Casi todo depende.', 'Haz una copia antes.', 'El balón dice que sí.', 'Mis fuentes no contestan.', 'Sí, y además te va a gustar.', 'Mejor duerme y lo ves.')
 
 
 def rgb(color, alpha=1.0, light=1.0):
@@ -75,6 +82,8 @@ def line(c, x, y, a, b, width, color):
 def draw(c, who, t, mood=None):
     """Con los pies en (SIZE/2, SIZE-FOOT)."""
     s, mood = who.state, mood or {}
+    if who.hidden:
+        return
     if s == 'pared':                                   # de lado, saliendo de detrás del canto
         c.translate(SIZE / 2, SIZE / 2)
         c.rotate(who.wall * math.pi / 2)
@@ -88,7 +97,7 @@ def draw(c, who, t, mood=None):
         c.translate(0, who.sink * 56)
     walk = s in ('anda', 'lleva')
     run = s == 'corre'
-    air = s in ('cae', 'agarrado', 'vuela')
+    air = s in ('cae', 'agarrado', 'vuela', 'flota')
     if not air and s not in ('sube', 'pared') and who.sink < .01:
         oval(c, 0, 1, 15, 2.6)
         fill(c, (.1, .16, .3, .22))
@@ -133,9 +142,11 @@ def draw(c, who, t, mood=None):
     bob = abs(math.sin(t * pace)) * (3 if run else 1.8) if walk or run else abs(math.sin(t * 12.6 + who.phase)) * 4 if s in ('baila', 'rie') else math.sin(t * 2.2) * .7
     c.translate(0, -bob)
     swing = math.sin(t * pace) * (8 if run else 5) if walk or run else math.sin(t * 16) * 4 if air else math.sin(t * 12.6) * 4 if s == 'baila' else 0
-    (pluma if who.kind == 'pluma' else robot)(c, who, t, swing)
+    (sheet if who.sheet else pluma if who.kind == 'pluma' else robot)(c, who, t, swing)
     head = -45 if who.kind != 'pluma' else -39
-    if mood.get('navidad'):
+    if who.sheet:
+        pass
+    elif mood.get('navidad'):
         c.move_to(-9, head + 3)
         c.curve_to(-6, head - 8, -2, head - 13, 8, head - 9)
         c.curve_to(6, head - 6, 9, head - 2, 10, head + 3)
@@ -223,6 +234,13 @@ def draw(c, who, t, mood=None):
                 c.move_to(-20 - f * 7, -30 - f * 17)
             c.show_text('z')
             c.restore()
+    if who.pilot is not None:                          # el tuyo lleva un aro a los pies
+        c.reset_clip()
+        c.set_matrix(home)
+        oval(c, 0, 0, 19 + math.sin(t * 5), 3.6)
+        c.set_source_rgba(*rgb('#ffd34d'))
+        c.set_line_width(2.4)
+        c.stroke()
     if .25 < who.sink < .8:                            # las manos, agarradas al borde
         c.reset_clip()
         c.set_matrix(home)
@@ -266,6 +284,8 @@ def draw_prop(c, prop, t):
     """Con la base en el centro inferior de su superficie."""
     width = Prop.WIDTH[prop.kind]
     c.translate(width / 2, width)
+    if dibujos.draw(c, prop, t):
+        return
     if prop.kind == 'balon':
         c.translate(0, -width / 2)
         c.rotate(prop.turn)
@@ -332,6 +352,23 @@ def robot(c, who, t, swing):
         else:
             oval(c, x, -34.5, 2.3, 3.6 if who.state != 'cae' else 4.4)
             fill(c, rgb('#243d55'))
+
+
+def sheet(c, who, t, swing):
+    """Uno con una sábana por encima. Muy convincente."""
+    c.move_to(-15, 0)
+    c.curve_to(-17, -30, -14, -52, 0, -52)
+    c.curve_to(14, -52, 17, -30, 15, 0)
+    for i in range(3):
+        x = 15 - i * 10
+        c.curve_to(x - 2, -6 + math.sin(t * 6 + i) * 2, x - 7, -6, x - 10, math.sin(t * 6 + i) * 1.5)
+    c.close_path()
+    fill(c, (1, 1, 1, .95), (.6, .68, .78, 1), 1.3)
+    for x in (-3, 7):
+        oval(c, x, -34, 2.8, 4.4)
+        fill(c, rgb('#243d55'))
+    oval(c, 2, -23, 2.6, 3.6 if who.state == 'rie' else 1.6)
+    fill(c, rgb('#243d55'))
 
 
 def pluma(c, who, t, swing):
@@ -428,6 +465,8 @@ class Skin:
         self.w.connect('button-press-event', self.press)
         self.w.connect('motion-notify-event', self.motion)
         self.w.connect('button-release-event', self.release)
+        self.w.connect('key-press-event', lambda _w, e: self.town.key(self, e, True))
+        self.w.connect('key-release-event', lambda _w, e: self.town.key(self, e, False))
         self.b = surface(monitor, 'nimbo-habitante-dice', BUBBLE, 66)
         self.b.connect('draw', self.paint_bubble)
         self.layout = self.b.create_pango_layout('')
@@ -547,6 +586,9 @@ class Town:
         self.display = Gdk.Display.get_default()
         self.boxes, self.skins, self.seen, self.news, self.quiet, self.taken = [], {}, {}, [], False, set()
         self.life, self.things, self.sound = Life(), {}, None
+        self.driver, self.keys, self.touched, self.pad, self.news_at, self.sled = None, set(), 0.0, None, 0.0, time.monotonic() + 90
+        self.life.on_match = lambda score, overheads: liga.match(score, overheads)
+        self.life.on_event = self.happened
         self.last, self.counter, self.rate = time.monotonic(), 0, 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         info = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.nimbo.Habitantes"><method name="Ventanas"><arg type="s" direction="in"/></method></interface></node>')
@@ -605,13 +647,16 @@ class Town:
         return [self.display.get_monitor(i) for i in range(self.display.get_n_monitors())]
 
     def reset(self):
+        self.park()
         for skin in self.skins.values():
             skin.destroy()
-        self.skins = {}
+        self.driver, self.skins = None, {}
         for thing in self.things.values():
             thing.destroy()
         self.things = {}
-        self.life.props, self.life.scenes = [], []
+        for scene in self.life.scenes:
+            scene.over = True
+        self.life.props, self.life.scenes, self.life.home = [], [], None
 
     def pace(self, ms):
         if ms != self.rate:
@@ -653,9 +698,159 @@ class Town:
                     skin.who.leaving = True
             self.move_house()
             self.race(engine)
+            self.settle_home()
+            self.orders()
+            self.sky()
         except Exception as error:
             print('habitantes:', type(error).__name__, str(error)[:160], flush=True)
         return True
+
+    # ----- cosas que pasan -----
+    @staticmethod
+    def happened(name):
+        import nimbo_logros
+        nimbo_logros.mark(name)
+
+    def settle_home(self):
+        """La casita, abajo en la pantalla principal. Crece con lo que consiguen."""
+        row = liga.state()
+        if not row['casa'] or not self.skins:
+            if self.life.home:
+                self.life.home.life, self.life.home = 0, None
+            return
+        monitor = self.display.get_primary_monitor() or self.monitors()[0]
+        area = self.rect(monitor)
+        if self.life.home and self.life.home.area != area:
+            self.life.home.life, self.life.home = 0, None
+        if self.life.home is None:
+            home = self.life.home = Prop('casa', area[0] + area[2] * .42, area[1] + area[3], life=9e9)
+            home.area = area
+            self.life.props.append(home)
+        if self.counter % 40 == 1 or not self.life.home.level:
+            level = liga.house()[0]
+            if level > self.life.home.level > 0:
+                next(iter(self.skins.values())).who.say('¡Hemos ampliado la casa!', 4)
+            self.life.home.level = level
+
+    def sky(self):
+        """El 24 y el 25 pasa Papá Noel, cada veinte minutos."""
+        now = time.localtime()
+        if now.tm_mon == 12 and now.tm_mday in (24, 25) and time.monotonic() > self.sled and self.skins and not self.life.mood.get('foco'):
+            self.sled = time.monotonic() + 1200
+            self.life.sleigh(self.life.rng.choice([s.who.area for s in self.skins.values()]))
+
+    def orders(self):
+        row = juegos.read(ORDER)
+        if not row or time.time() - row.get('at', 0) > 20:
+            return
+        ORDER.unlink(missing_ok=True)
+        home = [s for i, s in self.skins.items() if i.startswith('vecino')]
+        if row.get('que') == 'jugar' and home:
+            self.drive(home[-1])
+        elif row.get('que') == 'casa':
+            self.settle_home()
+
+    def newsroom(self):
+        """Mientras alguien lee el telediario en voz alta, uno lo presenta."""
+        row = juegos.read(telediario.LIVE)
+        fresh = bool(row) and not row.get('fin') and time.time() - row.get('at', 0) < 60
+        self.life.headline = row.get('frase', '') if fresh else None
+        if fresh and self.skins and not any(s.kind == 'telediario' for s in self.life.scenes):
+            star = next((s.who for i, s in self.skins.items() if i == 'vecino'), None) or next(iter(self.skins.values())).who
+            if star.pilot is None and star.on_ground:
+                if star.scene:
+                    star.scene.end()
+                self.life.start(News(self.life, [star]))
+
+    # ----- lo llevas tú -----
+    def drive(self, skin):
+        """El teclado pasa a este habitante hasta que pulses Escape o lo dejes 40 segundos."""
+        self.park()
+        who = skin.who
+        if who.scene:
+            who.scene.end()
+        who.trek, who.pilot, self.driver, self.touched = 0, {'x': 0, 'abajo': False}, skin, time.monotonic()
+        self.keys = set()
+        skin.w.set_accept_focus(True)
+        skin.w.set_can_focus(True)
+        GtkLayerShell.set_keyboard_mode(skin.w, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        if self.pad is None:
+            for path in sorted(Path('/dev/input').glob('js*')):
+                try:
+                    self.pad = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    break
+                except OSError:
+                    pass
+        rivals = [s for i, s in self.skins.items() if s is not skin and i.startswith('vecino') and s.who.goal is None and not s.who.leaving]
+        rivals.sort(key=lambda s: s.who.area != who.area)
+        if rivals:
+            rival = rivals[0]
+            if rival.who.area != who.area:
+                self.relocate(rival, skin.monitor)
+            if rival.who.scene:
+                rival.who.scene.end()
+            self.life.start(Versus(self.life, [who, rival.who]))
+        who.say('← → correr · ↑ saltar (dos veces, voltereta) · Espacio chutar · Esc dejarlo', 7)
+        GLib.timeout_add(1800, lambda: (skin is self.driver and not skin.w.is_active() and self.pad is None and who.say('El escritorio no me pasa el teclado. Prueba con un mando, o tócame para dejarlo.', 5), False)[1])
+
+    def park(self):
+        skin, self.driver = self.driver, None
+        if self.pad is not None:
+            os.close(self.pad)
+            self.pad = None
+        if skin:
+            skin.who.pilot = None
+            if skin.who.on_ground:
+                skin.who.state, skin.who.left = 'quieto', 1
+            if skin in self.skins.values():
+                GtkLayerShell.set_keyboard_mode(skin.w, GtkLayerShell.KeyboardMode.NONE)
+                skin.w.set_accept_focus(False)
+
+    KEYS = {'Left': 'izq', 'a': 'izq', 'A': 'izq', 'Right': 'der', 'd': 'der', 'D': 'der', 'Up': 'salto', 'w': 'salto', 'W': 'salto', 'Down': 'abajo', 's': 'abajo', 'S': 'abajo', 'space': 'tiro', 'Return': 'tiro', 'x': 'tiro'}
+
+    def key(self, skin, event, down):
+        if skin is not self.driver:
+            return False
+        name = Gdk.keyval_name(event.keyval)
+        if name == 'Escape':
+            if down:
+                self.park()
+            return True
+        if name in self.KEYS:
+            self.press(self.KEYS[name], down)
+        return True
+
+    def press(self, what, down):
+        self.touched = time.monotonic()
+        fresh = down and what not in self.keys
+        (self.keys.add if down else self.keys.discard)(what)
+        who = self.driver.who
+        who.pilot['x'], who.pilot['abajo'] = ('der' in self.keys) - ('izq' in self.keys), 'abajo' in self.keys
+        if fresh and what == 'salto':
+            who.jump()
+        elif fresh and what == 'tiro':
+            self.life.shoot(who)
+
+    def gamepad(self):
+        """Un mando cualquiera: cruceta o palanca, y dos botones."""
+        if self.pad is None:
+            return
+        try:
+            while data := os.read(self.pad, 8):
+                _, value, kind, number = struct.unpack('IhBB', data)
+                if kind == 1:
+                    self.press('salto' if number in (0, 3) else 'tiro', bool(value)) if number < 4 else None
+                elif kind == 2 and number in (0, 6):
+                    for name, on in (('izq', value < -14000), ('der', value > 14000)):
+                        if on != (name in self.keys):
+                            self.press(name, on)
+                elif kind == 2 and number in (1, 7) and (value > 14000) != ('abajo' in self.keys):
+                    self.press('abajo', value > 14000)
+        except BlockingIOError:
+            pass
+        except OSError:                                # lo has desenchufado
+            os.close(self.pad)
+            self.pad = None
 
     # ----- pantallas -----
     @staticmethod
@@ -780,7 +975,7 @@ class Town:
             except OSError:
                 pass
         self.life.mood = {'musica': getattr(self, 'music', False), 'lluvia': 51 <= code <= 67 or 80 <= code <= 82 or code >= 95, 'nieve': 71 <= code <= 77 or code in (85, 86),
-                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working}
+                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working}
 
     def should_hide(self):
         if self.locked or time.monotonic() < self.wake or workspace.screens_off():
@@ -830,7 +1025,8 @@ class Town:
             return maps[area]
         for skin in self.skins.values():
             skin.who.step(dt, places(self.area(skin)), self.area(skin))
-            if skin.who.state in ALONE and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
+            skin.who.calm = bool(self.life.mood.get('foco'))
+            if skin.who.state in ALONE and not skin.who.calm and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
                 skin.who.say(self.life.rng.choice(ALONE[skin.who.state]), 2.6)
             if skin.who.state == 'pesca' and skin.who.scene is None and self.life.rng.random() < dt * .045:
                 kind = juegos.fish(skin.who.name)
@@ -853,6 +1049,17 @@ class Town:
                 self.relocate(skin, there or getattr(skin, 'to', skin.monitor), skin.who.cross, bool(there and skin.who.scene))
         self.life.areas = [r for r in map(self.rect, self.monitors()) if r not in self.taken]
         self.life.walls_of = lambda area: walls([b for b in self.boxes if b[0] < area[0] + area[2] and b[0] + b[2] > area[0]], area)
+        if self.driver:
+            who = self.driver.who
+            who.exits = () if who.scene else tuple(s for s in (-1, 1) if self.life.neighbor(who.area, s))
+            if who.cross:
+                who.to = self.life.neighbor(who.area, who.cross)
+            self.gamepad()
+            if who.state in ('agarrado',) or now - self.touched > 40:
+                self.park()
+        if now > self.news_at:
+            self.news_at = now + .35
+            self.newsroom()
         self.life.step(dt, [s.who for s in self.skins.values()], places)
         self.props()
         busy = any(p.moving for p in self.life.props)
@@ -867,7 +1074,7 @@ class Town:
             busy |= skin.who.moving
             if skin.who.moving or self.counter % 2 == 0 or skin.who.state == 'saluda':
                 skin.w.queue_draw()
-        wanted = 40 if busy else 160
+        wanted = 33 if self.driver else 40 if busy else 160
         if wanted != ms:
             self.pace(wanted)
             return False
@@ -890,6 +1097,9 @@ class Town:
 
     def poke(self, skin):
         who = skin.who
+        if skin is self.driver:                        # tocarlo también lo suelta
+            self.park()
+            return
         if who.goal is not None:
             slot = getattr(skin, 'slot', 'agents')
             subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Conversation', slot if re.fullmatch(r'\w+', slot) else 'agents'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -902,7 +1112,8 @@ class Town:
 
     def menu(self, skin, event):
         menu = Gtk.Menu()
-        for title, action in (('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
+        for title, action in (('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('Quitar la casita' if liga.state()['casa'] else 'Poner la casita', lambda: (liga.show_house(not liga.state()['casa']), self.settle_home())),
+                              ('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
                               ('Todos a casa', self.home)):
             item = Gtk.MenuItem(label=title)
             item.connect('activate', lambda _i, a=action: a())
@@ -910,6 +1121,10 @@ class Town:
         menu.show_all()
         self.open_menu = menu
         menu.popup_at_pointer(event)
+
+    def oracle(self, skin):
+        skin.who.say('Piensa la pregunta… Mmm…', 2)
+        GLib.timeout_add(2300, lambda: (skin.who.say(self.life.rng.choice(ORACLE), 4), False)[1])
 
     def poke_home(self):
         subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Open', 'agents'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

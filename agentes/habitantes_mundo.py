@@ -54,6 +54,7 @@ class Dweller:
 
     talk, crashed, trek, cross = 0.0, False, 0, 0
     trick, trick_t, trick_len = '', 0.0, 1.0            # voltereta, doble o chilena, en el aire
+    pilot, exits, calm, hidden, sheet, spun = None, (), False, False, False, False      # pilot: {'x': -1|0|1, 'abajo': bool} cuando lo llevas tú
     sink, low, wall, going, rest, to = 0.0, 0.0, 0, False, 1.0, None      # sink: cuánto está metido detrás de una ventana
 
     def stunt(self, name, vx=0, vy=-470):
@@ -67,7 +68,18 @@ class Dweller:
         if self.state == 'pared':
             self.state, self.vx, self.vy, self.wall, self.sink, self.support = 'cae', self.wall * 130, -260, 0, 0.0, None
 
+    def jump(self):
+        """El salto de quien lo lleva: en el aire, una voltereta por salto."""
+        if self.on_ground:
+            self.state, self.vy, self.support, self.spun = 'cae', -620, None, False
+        elif self.state == 'cae' and not self.spun:
+            self.spun, self.vy = True, min(self.vy, -330)
+            self.trick, self.trick_t, self.trick_len = 'voltereta', 0.0, .5
+
     def choose(self):
+        if self.calm:                                  # hay alguien concentrado
+            self.state, self.left = self.rng.choice(('lee', 'sienta', 'lee', 'duerme')), self.rng.uniform(15, 40)
+            return
         up = self.support and self.support[3] >= 0
         extra = self.rng.random()
         if extra < .07:
@@ -88,7 +100,7 @@ class Dweller:
 
     @property
     def on_ground(self):
-        return self.support is not None and self.state not in ('cae', 'vuela', 'sube', 'agarrado')
+        return self.support is not None and self.state not in ('cae', 'vuela', 'sube', 'agarrado', 'flota')
 
     def hop(self, vx=0):
         if self.on_ground:
@@ -124,7 +136,7 @@ class Dweller:
         self.trick_t += dt
         if self.trick and self.state != 'cae':
             self.trick = ''
-        if self.state in ('cae', 'vuela', 'sube', 'agarrado'):
+        if self.state in ('cae', 'vuela', 'sube', 'agarrado', 'flota'):
             self.sink = 0.0
         else:
             if self.state == 'asoma' and self.scene is None:      # se mete, asoma los ojos y se vuelve a meter
@@ -135,8 +147,10 @@ class Dweller:
             if self.scene is None:
                 self.pop()
             return
-        if self.state == 'agarrado':
+        if self.state in ('agarrado', 'flota'):
             return
+        if self.pilot is not None and self.state == 'cae':
+            self.vx = self.pilot['x'] * SPEED * 3
         if self.state == 'vuela':
             x, y, tx, ty, t, whole, hold = self.trip
             t = self.trip[4] = min(whole, t + dt)
@@ -179,6 +193,21 @@ class Dweller:
             self.state, self.vy, self.support = 'cae', 0, None
             return
         self.support, self.y = place, place[2]
+        if self.pilot is not None:
+            way = self.pilot['x']
+            if way:
+                self.state, self.flip = 'corre', way < 0
+                self.x += way * SPEED * 3 * dt
+                if not area[0] + SIZE / 2 <= self.x <= area[0] + area[2] - SIZE / 2:
+                    if way in self.exits and (self.x < area[0] + area[2] / 2) == (way < 0):
+                        self.cross = way
+                    self.x = min(max(self.x, area[0] + SIZE / 2), area[0] + area[2] - SIZE / 2)
+                elif not place[0] <= self.x <= place[1]:
+                    self.state, self.vy, self.support = 'cae', -60, None
+            else:
+                self.state, self.low = ('asoma', .44) if self.pilot['abajo'] and place[3] >= 0 else ('sienta', 0) if self.pilot['abajo'] else ('chuta' if self.pilot.get('patada', 0) > 0 else 'quieto', 0)
+            self.pilot['patada'] = self.pilot.get('patada', 0) - dt
+            return
         if self.leaving:                               # vuelve a casa andando hacia el lado más cercano
             self.state = 'anda'
             self.flip = self.x < area[0] + area[2] / 2
@@ -238,7 +267,7 @@ class Dweller:
 
     @property
     def moving(self):
-        return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla', 'pino') or self.hit > 0 or (self.sink > 0 and abs(self.sink - self.low) > .03)
+        return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'flota', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla', 'pino') or self.hit > 0 or (self.sink > 0 and abs(self.sink - self.low) > .03)
 
 
 def cast(talks, jobs, engine, residents=3):

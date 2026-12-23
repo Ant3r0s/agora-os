@@ -137,6 +137,133 @@ class Trucos(unittest.TestCase):
         self.assertFalse(any(p.state == 'pared' or p.wall for p in people))
 
 
+class Escenas(unittest.TestCase):
+    def stage(self, make, areas=None, count=3, box=None, each=None, limit=80):
+        rng, areas = random.Random(7), areas or [AREA]
+        people, life = [mundo.Dweller(str(i), 'robot', AREA, rng, name=n) for i, n in enumerate(('Pluma', 'Noa', 'Teo')[:count])], vida.Life(rng)
+        life.areas, life.wait = areas, 9999
+        places = lambda area: mundo.ledges([box] if box else [], area)  # noqa: E731
+        for _ in range(120):
+            for p in people:
+                p.step(.04, places(p.area), p.area)
+        for p in people:
+            p.state, p.left, p.trick, p.sink = 'quieto', 999, '', 0
+        scene = life.start(make(life, people))
+        for _ in range(int(limit / .04)):
+            for p in people:
+                p.step(.04, places(p.area), p.area)
+                if p.cross:
+                    p.area, p.cross = p.to, 0
+                    p.x, p.y = p.area[0] + 40, p.area[1] + 90
+            if each:
+                each(life, people, scene)
+            life.step(.04, people, places)
+            if scene.over:
+                break
+        for _ in range(100):
+            for p in people:
+                p.step(.04, places(p.area), p.area)
+        self.assertTrue(scene.over)
+        self.assertFalse(any(p.hidden or p.sheet or p.wall or p.state == 'flota' for p in people))
+        return life, people, scene
+
+    def test_ovni_a_la_otra_pantalla(self):
+        other, seen = (AREA[2], 0, 1366, 768), []
+        life, people, _ = self.stage(lambda life, p: (setattr(life, 'on_event', seen.append), vida.Ufo(life, [p[0]]))[1], [AREA, other])
+        self.assertEqual((people[0].area, seen), (other, ['ovni']))
+
+    def test_torre_fantasma_y_casa(self):
+        high = []
+        self.stage(lambda life, p: vida.Tower(life, p), each=lambda life, p, s: high.append(p[0].y - p[2].y))
+        self.assertGreater(max(high), 85)
+        self.stage(lambda life, p: vida.Ghost(life, p[:2]))
+
+        def home(life, p):
+            life.home = vida.Prop('casa', 500, AREA[3], life=9e9)
+            life.home.area = AREA
+            return vida.Home(life, [p[0]])
+        lit = []
+        self.stage(home, each=lambda life, p, s: lit.append(life.home.lit))
+        self.assertTrue(any(lit))
+
+    def test_llevas_tu_y_ganas(self):
+        table, events = [], []
+
+        def begin(life, p):
+            life.on_match, life.on_event = lambda score, o: table.append(score), events.append
+            p[0].pilot = {'x': 0, 'abajo': False}
+            return vida.Versus(life, p[:2])
+
+        def play(life, p, s):                          # un humano sencillo: va detrás del balón y chuta a la derecha
+            you, rival = p[:2]
+            rival.speed = 0
+            if s.ball:
+                you.pilot['x'] = 1 if s.ball.x > you.x + 14 else -1 if s.ball.x < you.x - 4 else 0
+                if 0 <= s.ball.x - you.x < 40 and not you.pilot.get('patada', 0) > 0:
+                    you.flip = False
+                    life.shoot(you)
+        self.stage(begin, count=2, each=play, limit=290)
+        self.assertEqual((table[0]['Tú'], events), (3, ['tuyo']))
+
+    def test_salto_y_borde(self):
+        who = mundo.Dweller('a', 'robot', AREA, random.Random(1))
+        who.x, who.y, who.state, who.support, who.pilot = 200, 768, 'quieto', (0, 1366, 768, -1), {'x': 1, 'abajo': False}
+        who.jump()
+        who.step(.04, mundo.ledges([], AREA), AREA)
+        who.jump()
+        who.jump()
+        self.assertEqual(who.trick, 'voltereta')
+        for _ in range(400):
+            who.step(.04, mundo.ledges([], AREA), AREA)
+        self.assertEqual((who.cross, who.x), (0, AREA[2] - 32))      # sin otra pantalla, no se sale
+        who.exits = (1,)
+        who.step(.04, mundo.ledges([], AREA), AREA)
+        self.assertEqual(who.cross, 1)
+
+    def test_trineo(self):
+        rng = random.Random(1)
+        life = vida.Life(rng)
+        life.sleigh(AREA)
+        boxes = set()
+        for _ in range(400):
+            life.step(.04, [], lambda a: mundo.ledges([], a))
+            boxes |= {p for p in life.props if p.kind == 'regalo'}
+        self.assertEqual((len(boxes), all(b.y == 768 for b in boxes)), (3, True))
+
+
+class Liga(unittest.TestCase):
+    def test_tabla_copa_logros_y_noticias(self):
+        import nimbo_liga as liga
+        import nimbo_logros as logros
+        import nimbo_telediario as tele
+        now = time.time()
+        self.assertFalse(liga.match({'Noa': 0, 'Teo': 0}, {}))
+        liga.match({'Noa': 3, 'Teo': 1}, {'Noa': 1}, now - 8 * 86400)
+        liga.match({'Noa': 0, 'Teo': 2}, {}, now)
+        self.assertEqual([r['nombre'] for r in liga.table(liga.week(now))], ['Teo', 'Noa'])
+        self.assertEqual((liga.crown(now), liga.crown(now)), ('Noa', ''))
+        self.assertEqual(liga.house()[2], 6)
+        logros.mark('ovni')
+        self.assertEqual(sorted(logros.check()), ['copa', 'ovni'])
+        self.assertEqual(logros.check(), [])
+        lines = tele.news({'temp': 7.4}, now, random.Random(1), [{'last': now}], [{'at': now, 'status': 'terminado'}])
+        text = ' '.join(lines)
+        self.assertIn('un encargo', text)
+        self.assertIn('una conversación', text)
+        self.assertIn('7 grados', text)
+        heard = []
+        tele.air(['a', 'b'], heard.append)
+        self.assertEqual((heard, '"fin": true' in tele.LIVE.read_text()), (['a', 'b'], True))
+
+
+class Campanadas(unittest.TestCase):
+    def test_horario(self):
+        import fiesta
+        self.assertEqual([fiesta.moment(t) for t in (-60, -20, 0, 2.9, 3, 35.9, 36, 90)], [('espera', 0), ('cuartos', 0), ('campanadas', 1), ('campanadas', 1), ('campanadas', 2), ('campanadas', 12), ('fiesta', 12), ('fin', 12)])
+        zero = fiesta.midnight(time.mktime((2026, 12, 31, 23, 58, 0, 0, 0, -1)))
+        self.assertEqual(time.localtime(zero)[:6], (2027, 1, 1, 0, 0, 0))
+
+
 class Pantallas(unittest.TestCase):
     def test_apagadas(self):
         import workspace
