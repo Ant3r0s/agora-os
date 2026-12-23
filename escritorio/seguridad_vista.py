@@ -256,6 +256,44 @@ class SandboxCanvas(QWidget):
         p.setFont(QFont('Noto Sans', 9))
         p.drawText(QPointF(16, 20), f'{len(self.soldiers)} probando ahora mismo')
 
+    def _draw_cebolla(self, p, w, h):
+        # tu PC → 3 saltos Tor (entrada, medio, salida) → internet. Cada salto se ilumina.
+        cy = h / 2
+        xs = [55, w * 0.3, w * 0.5, w * 0.7, w - 55]
+        labels = ['TÚ', 'relé 1', 'relé 2', 'salida', 'web']
+        lit = min(3, self.hits)
+        ok = self.flash == 'success' or (self.flags and 'Anónimo' in self.flags[-1][1])
+        # cable
+        p.setPen(QPen(QColor('#3a2a2a'), 2))
+        p.drawLine(int(xs[0]), int(cy), int(xs[-1]), int(cy))
+        # paquete viajando
+        t = (time.time() * 0.6) % 1.0
+        px = xs[0] + (xs[-1] - xs[0]) * t
+        for i, x in enumerate(xs):
+            relay = 0 < i < 4
+            on = (i == 0) or (relay and i <= lit) or (i == 4 and ok)
+            if relay:
+                # capas de cebolla: 3 aros
+                for k, r in enumerate((15, 10, 5)):
+                    col = QColor('#c9822b') if on else QColor('#4a3a3a')
+                    p.setPen(QPen(col, 2))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawEllipse(QPointF(x, cy), r, r)
+            else:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor('#2fbf7a') if (i == 4 and ok) else QColor(RED) if i == 0 else QColor('#55403f'))
+                p.drawEllipse(QPointF(x, cy), 11, 11)
+            p.setPen(QColor('#d8b7a0' if on else '#6d5d5c'))
+            p.setFont(QFont('Noto Sans', 8))
+            p.drawText(QPointF(x - 16, cy + 32), labels[i])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor('#ffd9a0'))
+        p.drawEllipse(QPointF(px, cy), 5, 5)
+        p.setPen(QColor('#9fe0c0' if ok else '#d8a7a7'))
+        p.setFont(QFont('Noto Sans', 10, QFont.Weight.Bold))
+        msg = (self.flags[-1][1] if self.flags else '') or ('cifrado en 3 capas' if lit < 3 else 'saliendo a internet…')
+        p.drawText(QPointF(16, 24), msg[:60])
+
     def _draw_rayosx(self, p, w, h):
         tx, ty = w - 60, h / 2
         p.setPen(QPen(QColor('#ff8f8f'), 1.4))
@@ -548,12 +586,35 @@ class Legacy(QWidget):
         v.setSpacing(8)
         self.tools_head = text('', 'muted')
         v.addWidget(self.tools_head)
+        bar = QHBoxLayout()
+        self.install_all_btn = button('⚡ Instalar todas las que falten', self.install_all, 'Instala de una sola vez todas las herramientas que no tengas', primary=True)
+        bar.addWidget(self.install_all_btn)
+        bar.addWidget(button('⬇ Descargar todos los diccionarios', self.download_all_lists))
+        bar.addStretch()
+        v.addLayout(bar)
         self.tools_body = QVBoxLayout()
         v.addLayout(self.tools_body)
         self.tool_rows = {}
         v.addStretch()
         page.setWidget(body)
         return page
+
+    def install_all(self):
+        argv = seg.install_all_argv()
+        if not argv:
+            return self.toast('Ya las tienes todas instaladas. 🎉')
+        n = len(seg.missing_packages())
+        self.konsole(seg.terminal_argv(argv))
+        self.toast(f'Instalando {n} herramientas de golpe… teclea tu contraseña en la terminal.')
+        return None
+
+    def download_all_lists(self):
+        argv = dicc.download_all_argv()
+        if not argv:
+            return self.toast('Ya tienes todos los diccionarios bajados.')
+        self.konsole(seg.terminal_argv(argv))
+        self.toast('Bajando todos los diccionarios… mira la terminal.')
+        return None
 
     def _build_tools(self, rack):
         while self.tools_body.count():
@@ -611,6 +672,9 @@ class Legacy(QWidget):
         if state != self.seen.get('toolsrack'):
             self.seen['toolsrack'] = state
             self._build_tools(rack)
+        faltan = len(seg.missing_packages())
+        self.install_all_btn.setEnabled(faltan > 0)
+        self.install_all_btn.setText(f'⚡ Instalar todas las que falten ({faltan})' if faltan else '⚡ Todas instaladas ✓')
         self.tools_head.setText(f'{seg.installed_count()} herramientas y {dicc.count()} diccionarios. «Instalar» instala de verdad (te pide tu contraseña en una terminal). «Abrir» lanza una orden de ejemplo contra un objetivo permitido.')
 
     def launch_tool(self, it):
@@ -676,14 +740,44 @@ class Legacy(QWidget):
     def _audit_kind_changed(self):
         self.rango.setVisible(self.kind.currentData() == 'puertos_rango')
 
+    def _scope_ok(self, target, action='scan'):
+        """El candado, pero con la última palabra tuya: si el objetivo no está cubierto, te dejo confirmar
+        bajo tu responsabilidad que es tuyo o que tienes permiso, y lo añado a tus objetivos."""
+        ok, why = seg.allowed(target, action)
+        if ok:
+            return True
+        kind = seg.classify(target)[0]
+        if kind != 'desconocido':
+            # autorizado pero para otra acción (p.ej. scanme.nmap.org es solo escaneo): esa regla es del dueño, no la fuerzo
+            self.toast('🔒 ' + why)
+            return False
+        host = seg.host_of(target)
+        if not host:
+            self.toast('No reconozco ese objetivo.')
+            return False
+        ask = QMessageBox.question(self, 'Tu decisión, tu responsabilidad',
+                                   f'{host} no es tuyo ni está en la lista de sitios que autorizan pruebas.\n\n'
+                                   'Escanear o atacar un sistema ajeno sin permiso del dueño es ILEGAL y puede acarrear consecuencias penales.\n\n'
+                                   f'¿Confirmas que {host} es tuyo, o que tienes permiso por escrito del dueño? '
+                                   'Si confirmas, lo añado a tus objetivos y podrás auditarlo cuando quieras. La responsabilidad es tuya.',
+                                   QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ask != QMessageBox.StandardButton.Yes:
+            return False
+        try:
+            seg.remember_target(host, 'Confirmado por mí como propio o con permiso por escrito.')
+            self.toast(host + ' añadido a tus objetivos. Adelante.')
+        except ERRORS as error:
+            self.toast(str(error))
+            return False
+        return True
+
     def do_audit(self):
         target = self.target.currentText().strip()
         kind = self.kind.currentData()
         if not target:
             return self.toast('Escribe o elige un objetivo.')
-        ok, why = seg.allowed(target, 'scan' if kind in seg.SCAN_KINDS else 'web')
-        if not ok:
-            self.verdict.setText('🔒 ' + why)
+        if not self._scope_ok(target, 'scan' if kind in seg.SCAN_KINDS else 'web'):
+            self.verdict.setText('🔒 Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
             self.verdict.setStyleSheet('color:#ff7a7a;font-weight:bold;font-size:14px;')
             self.out.setPlainText('')
             return None
@@ -763,8 +857,15 @@ class Legacy(QWidget):
             return self.toast('Ya hay algo corriendo. Dale a Detener primero.')
         exe = self.sim_tool.currentData()
         target = self.sim_target.currentText().strip()
+        if exe in ('torsocks', 'proxychains'):
+            target = target or sim.TOR_CHECK                                        # la demo de Tor comprueba tu propia salida
         if not target:
             return self.toast('Escribe o elige un objetivo.')
+        if exe not in ('torsocks', 'proxychains'):
+            action = 'exploit' if exe in ('sqlmap', 'hydra', 'medusa', 'commix') else 'scan'
+            if not self._scope_ok(target, action):
+                self.sim_status.setText('🔒 Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
+                return None
         plan = sim.plan(exe, target)
         self.sim_canvas.set_style(plan['style'])
         if not plan['ok']:
