@@ -1,0 +1,1020 @@
+#!/usr/bin/python
+"""Nimbo Centro. Escritorio nativo con telemetría y herramientas locales."""
+import os,sys,json,time,math,re,subprocess,datetime,concurrent.futures,collections,shutil,html
+from pathlib import Path
+HERE=Path(__file__).parent
+DATA=Path.home()/'.local/share/taller'
+sys.path[:0]=[str(HERE),str(DATA),str(Path.home()/'.local/share/taller-agentes')]
+from PyQt6.QtCore import Qt,QTimer,QSize,QPointF,QPoint,QObject,pyqtSlot,QEvent,pyqtClassInfo,QSocketNotifier
+from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QLinearGradient,QRadialGradient,QPolygonF,QDesktopServices,QCursor
+from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QPushButton,QStackedWidget,QLineEdit,QScrollArea,QListWidget,QListWidgetItem,QTextBrowser,QPlainTextEdit,QMessageBox,QProgressBar,QFileDialog,QSizePolicy,QSlider,QMenu,QComboBox,QSpinBox,QTabWidget
+from PyQt6.QtDBus import QDBusConnection
+import tema,datos,nucleo,nimbo_routing
+R=Path(os.environ['XDG_RUNTIME_DIR'])
+POOL=concurrent.futures.ThreadPoolExecutor(5,thread_name_prefix='nimbo')
+def lbl(text='',kind='',wrap=False):
+ w=QLabel(text);w.setTextFormat(Qt.TextFormat.PlainText);w.setObjectName(kind);w.setWordWrap(wrap);return w
+def btn(text,fn,primary=False):
+ w=QPushButton(text);w.setCursor(Qt.CursorShape.PointingHandCursor);w.clicked.connect(fn)
+ if primary:w.setObjectName('primary')
+ return w
+def hrow(parent,spacing=8):
+ row=QHBoxLayout();row.setSpacing(spacing);parent.addLayout(row);return row
+def card(title,tag=''):
+ frame=QFrame();frame.setObjectName('card');v=QVBoxLayout(frame);v.setContentsMargins(15,13,15,13);v.setSpacing(10)
+ if title:
+  row=hrow(v);row.addWidget(lbl(title.upper(),'eyebrow'));row.addStretch()
+  if tag:row.addWidget(lbl(tag,'muted'))
+ return frame,v
+def scroll(widget):
+ s=QScrollArea();s.setWidgetResizable(True);s.setWidget(widget);s.setFrameShape(QFrame.Shape.NoFrame);return s
+def tool(name,*args):
+ app=QApplication.instance()
+ if not args and app and hasattr(app,'nimbo_hub'):app.nimbo_hub.bridge.Tool(name);return
+ if not args:
+  result=subprocess.run(['qdbus6','org.nimbo.Centro','/Centro','org.nimbo.Centro.Tool',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=3)
+  if result.returncode==0:return
+ path=DATA/name
+ subprocess.Popen(['systemd-run','--user','--collect','--slice=app.slice','/usr/bin/python',str(path),*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+def web(url):
+ app=QApplication.instance()
+ if app and hasattr(app,'nimbo_hub'):app.nimbo_hub.bridge.OpenWeb(url);return
+ bus=QDBusConnection.sessionBus();msg=__import__('PyQt6.QtDBus',fromlist=['QDBusMessage']).QDBusMessage.createMethodCall('org.nimbo.Centro','/Centro','org.nimbo.Centro','OpenWeb');msg.setArguments([url]);bus.call(msg)
+class Plot(QWidget):
+ def __init__(self,color=tema.CYAN):
+  super().__init__();self.points=collections.deque(maxlen=50);self.color=color;self.setMinimumHeight(24)
+ def add(self,v):self.points.append(v);self.update()
+ def paintEvent(self,e):
+  if len(self.points)<2:return
+  p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(QPen(QColor('#133443'),1));p.drawLine(0,self.height()-1,self.width(),self.height()-1)
+  pts=[QPointF(i*self.width()/49,self.height()-4-v/100*(self.height()-8)) for i,v in enumerate(self.points)]
+  p.setPen(QPen(QColor(self.color),1.5))
+  for a,b in zip(pts,pts[1:]):p.drawLine(a,b)
+class Orb(QWidget):
+ def __init__(self):
+  super().__init__();self.mode='idle';self.online=False;self.setMinimumSize(250,230);self.timer=QTimer(self);self.timer.timeout.connect(self.animate);self.timer.setInterval(80);self.phase=0;self.energy=0.;self.source=None;self.visual_mode='idle'
+ def showEvent(self,event):
+  if not getattr(self,'low_power',False):self.timer.start()
+  super().showEvent(event)
+ def hideEvent(self,event):
+  self.timer.stop();super().hideEvent(event)
+ def animate(self):
+  if getattr(self,'low_power',False) or not self.isVisible() or not self.window().isVisible():return
+  speaking=bool(self.source and time.monotonic()-self.source.voice_at<.24)
+  target=self.source.voice_energy if speaking else 0.
+  self.energy+=(target-self.energy)*(.72 if target>self.energy else .38)
+  self.visual_mode='speak' if speaking else self.mode
+  self.phase+=3.8 if self.visual_mode=='think' else 1.4 if self.visual_mode=='listen' else 1.8
+  self.update()
+ def paintEvent(self,e):
+  p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
+  w,h=self.width(),self.height();rad=min(w*.40,h*.40);cx=w/2;cy=h*.47;energy=self.energy;mode=self.visual_mode
+  rad*=1+.045*energy if mode=='speak' else 1+.012*math.sin(self.phase*.045) if mode=='listen' else 1
+  p.translate(cx,cy)
+  glow=QRadialGradient(0,0,rad*1.35);glow.setColorAt(0,QColor('#fafdff'));glow.setColorAt(.42,QColor('#c2f0e9' if mode=='listen' else '#d2dcfa' if mode=='think' else '#b8e4fa' if mode=='speak' else '#d7e9f8'));glow.setColorAt(1,QColor(3,12,22,0));p.setPen(Qt.PenStyle.NoPen);p.setBrush(glow);p.drawEllipse(QPointF(0,0),rad*1.35,rad*1.35)
+  p.setBrush(Qt.BrushStyle.NoBrush)
+  for r in [1,.93,.87,.61]:
+   p.setPen(QPen(QColor('#afcddd'),1));p.drawEllipse(QPointF(0,0),rad*r,rad*r)
+  for i in range(72):
+   a=i*math.pi/36;r=rad*(1.025 if i%6 else 1.07)
+   p.setPen(QPen(QColor('#88afc8' if i%6 else '#85b9d1'),1));p.drawLine(QPointF(math.cos(a)*rad*.99,math.sin(a)*rad*.99),QPointF(math.cos(a)*r,math.sin(a)*r))
+  if mode in ('speak','listen','think'):
+   p.setPen(QPen(QColor('#68bfc6' if mode=='listen' else '#8299da' if mode=='think' else '#52a8d0'),1.4+energy*2));p.drawEllipse(QPointF(0,0),rad*(1.09+energy*.04),rad*(1.09+energy*.04))
+  colors=['#68a7c7','#6793c9','#72b3a5']
+  for i,c in enumerate(colors):
+   p.save();p.rotate(i*59+self.phase*(.45 if i%2 else -.3));p.setPen(QPen(QColor(c),1.4));p.drawEllipse(QPointF(0,0),rad*.83,rad*(.27+i*.09));p.restore()
+  for i in range(3):
+   a=self.phase*.018+i*2.095;x=rad*.83*math.cos(a);y=rad*.55*math.sin(a)
+   p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#8abdd6'));p.drawEllipse(QPointF(x,y),2.6,2.6)
+  p.setPen(QPen(QColor('#80b6d2'),2));p.drawArc(int(-rad*.93),int(-rad*.93),int(rad*1.86),int(rad*1.86),int(self.phase*.9)*16,78*16)
+  p.setPen(QColor('#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'N I M B O')
+  p.setPen(QColor('#6b8fa8'));p.setFont(QFont('Noto Sans',8));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,'CODEX  /  ASISTENTE PERSONAL')
+  pulse=math.sin(self.phase*.14)
+  p.setPen(QPen(QColor('#72bad3'),1.4))
+  for i in range(-24,25):
+   amp=(2+18*energy)*(0.35+.65*abs(math.sin(i*.62+self.phase*.12))) if mode=='speak' else (4+9*abs(math.sin(i*.45+self.phase*.12)))*(0.65 if mode=='listen' else .45 if mode=='think' else .18)
+   x=i*3.1;p.drawLine(QPointF(x,rad*1.13-amp),QPointF(x,rad*1.13+amp))
+class Readout(QFrame):
+ def __init__(self,title):
+  super().__init__();v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);v.setSpacing(4);r=hrow(v);self.title=lbl(title,'muted');r.addWidget(self.title);self.value=lbl('—');r.addWidget(self.value,alignment=Qt.AlignmentFlag.AlignRight);self.bar=QProgressBar();self.bar.setRange(0,100);self.bar.setFixedHeight(4);self.bar.setTextVisible(False);v.addWidget(self.bar)
+ def set(self,text,value):self.value.setText(text);self.bar.setValue(int(value or 0))
+@pyqtClassInfo('D-Bus Interface','org.nimbo.Centro')
+class Bridge(QObject):
+ def __init__(self,hub):super().__init__();self.hub=hub
+ @pyqtSlot()
+ def Preview(self):
+  for w in self.hub.windows:w.grab().save('/tmp/nimbo-centro-'+w.output_name+'.png')
+ @pyqtSlot()
+ def Toggle(self):self.hub.toggle()
+ @pyqtSlot(str)
+ def Open(self,name):self.hub.open(name)
+ @pyqtSlot(str)
+ def OpenWeb(self,url):
+  from urllib.parse import urlsplit
+  parsed=urlsplit(url)
+  if parsed.scheme in ('http','https') and parsed.hostname and not parsed.username and self.hub.windows:
+   self.hub.native.launch({'id':'google-chrome.desktop','name':parsed.hostname,'argv':['/usr/bin/google-chrome-stable','--new-window',url]},self.hub.windows[0])
+ @pyqtSlot(str)
+ def OpenPath(self,path):
+  p=Path(path).expanduser()
+  if p.is_dir() and self.hub.windows:self.hub.native.launch({'id':'org.kde.dolphin.desktop','name':p.name,'argv':['dolphin','--new-window',str(p)]},self.hub.windows[0])
+ @pyqtSlot(str)
+ def Encargo(self,text):
+  if text.strip() and len(text)<=5000 and self.hub.windows:
+   self.hub.open('agents');self.hub.windows[0].agent_command(text)
+ @pyqtSlot(str)
+ def Control(self,name):
+  controls={'bluetooth':['kcmshell6','kcm_bluetooth'],'wifi':['kcmshell6','kcm_networkmanagement'],'audio':['kcmshell6','kcm_pulseaudio'],'display':['kcmshell6','kcm_kscreen']}
+  if name in controls and self.hub.windows:self.hub.windows[0].command_app(controls[name],'org.kde.kcmshell6')
+ @pyqtSlot(str)
+ def Tool(self,name):
+  names={'cuaderno.py':'taller-cuaderno','piloto.py':'nimbo-piloto','rueda.py':'taller-rueda','mesas.py':'taller-mesas','nube.py':'nimbo-nube'}
+  if name in names and self.hub.windows:self.hub.native.launch({'id':names[name]+'.desktop','argv':['/usr/bin/python',str(DATA/name)],'any_new':True},self.hub.windows[0])
+ @pyqtSlot(str,str)
+ def PageOn(self,screen,page):
+  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced'):return
+  window=next((w for w in self.hub.windows if w.output_name==screen),None)
+  if window and not self.hub.locked:
+   self.hub.foreground=True;window.page(page);self.hub.place()
+ @pyqtSlot(str)
+ def Routine(self,name):self.hub.routines.request(name)
+ @pyqtSlot(str,bool)
+ def Permission(self,key,enabled):
+  from rutinas import permission_change
+  if key in __import__('nimbo_permisos').NAMES:permission_change(self.hub,key,enabled)
+ @pyqtSlot(result=str)
+ def RoutineState(self):
+  import nimbo_permisos
+  r=self.hub.routines
+  return json.dumps({'routine':r.active,'busy':r.busy,'ok':r.last_ok,'message':r.message,'inhibitions':list(r.cookies),'policy':nimbo_permisos.policy(),'screens':{w.output_name:{'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'size':[w.width(),w.height()]} for w in self.hub.windows}})
+ @pyqtSlot(str)
+ def Brain(self,choice):
+  if self.hub.windows:self.hub.windows[0].choose_brain(choice)
+ @pyqtSlot(result=str)
+ def Brains(self):
+  return json.dumps({'route':self.hub.route,'chat_visible':bool(hasattr(self.hub,'chat_body') and self.hub.chat_body.isVisible()),'input_visible':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.input.isVisible()),'screens':[{'name':w.output_name,'combos':[c.currentData() for c in getattr(w,'brain_combos',[])],'chat':w.comp.model.currentData() if hasattr(w,'comp') else None,'size':[w.width(),w.height()],'minimum':[w.minimumSizeHint().width(),w.minimumSizeHint().height()],'city':[w.city.width(),w.city.height()] if hasattr(w,'city') else None} for w in self.hub.windows]})
+ @pyqtSlot(str)
+ def Select(self,key):
+  m=self.hub.native.clients.get(key)
+  if not m:return
+  w=next((w for w in self.hub.windows if w.output_name==m['screen']),None)
+  if not w:return
+  self.hub.foreground=True;w.page('workspace');v=w.pages['workspace'];v.space=m['space']
+  self.hub.native.focus_target=key;self.hub.native.intent_until=time.monotonic()+1.2;self.hub.native.current[m['screen']]=m['space'];self.hub.native.selection[m['screen']+'|'+str(m['space'])]=key
+  v.update_tabs();self.hub.native.save();self.hub.native.fit(v)
+ @pyqtSlot(str,str,int)
+ def Move(self,key,screen,space):self.hub.native.move(key,screen,space-1)
+ @pyqtSlot(str)
+ def Fullscreen(self,key):self.hub.native.fullscreen(key)
+ @pyqtSlot(str)
+ def Detach(self,key):self.hub.native.detach(key)
+ @pyqtSlot(str,int)
+ def SpaceOn(self,name,number):
+  w=next((w for w in self.hub.windows if w.output_name==name),None)
+  if w and 1<=number<=4:
+   self.hub.foreground=True;w.page('workspace');w.pages['workspace'].change(number-1)
+ @pyqtSlot(int)
+ def Space(self,number):
+  if self.hub.windows and 1<=number<=4:
+   w=self.hub.windows[0];w.page('workspace');w.pages['workspace'].change(number-1)
+ @pyqtSlot(str)
+ def Launch(self,appid):
+  import re
+  if re.fullmatch(r'[A-Za-z0-9._+-]+\.desktop',appid):
+   from gi.repository import Gio
+   try:a=Gio.DesktopAppInfo.new(appid)
+   except (TypeError,ValueError):a=None
+   if a and self.hub.windows:
+    self.hub.native.launch({'id':appid,'name':a.get_name()},self.hub.windows[0])
+ @pyqtSlot(str,str)
+ def LaunchOn(self,screen,appid):
+  from gi.repository import Gio
+  if self.hub.locked:return
+  if not re.fullmatch(r'[A-Za-z0-9._+-]+\.desktop',appid):return
+  window=next((w for w in self.hub.windows if w.output_name==screen),self.hub.windows[0] if self.hub.windows else None)
+  try:info=Gio.DesktopAppInfo.new(appid)
+  except (TypeError,ValueError):info=None
+  if info and window:self.hub.native.launch({'id':appid,'name':info.get_name()},window)
+ @pyqtSlot(str,str)
+ def OpenWebOn(self,screen,url):
+  from urllib.parse import urlsplit
+  parsed=urlsplit(url)
+  if self.hub.locked or parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username:return
+  window=next((w for w in self.hub.windows if w.output_name==screen),self.hub.windows[0] if self.hub.windows else None)
+  if window:self.hub.native.launch({'id':'google-chrome.desktop','name':parsed.hostname,'argv':['google-chrome-stable','--new-window',url]},window)
+ @pyqtSlot(result=str)
+ def Detail(self):return json.dumps({'screens':[{'name':w.output_name,'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'geometry':[w.x(),w.y(),w.width(),w.height()],'scroll':{'max':w.dashboard.verticalScrollBar().maximum(),'min':w.dashboard.widget().minimumSizeHint().height()}} for w in self.hub.windows],'clients':self.hub.native.clients,'areas':self.hub.native.geometry,'pending':len(self.hub.native.pending)})
+ @pyqtSlot(str)
+ def NativeEvent(self,data):
+  try:self.hub.native.event(json.loads(data))
+  except Exception:pass
+ @pyqtSlot(str)
+ def NativeClosed(self,key):self.hub.native.closed(key)
+ @pyqtSlot(str)
+ def ObservedActivation(self,key):
+  m=self.hub.native.clients.get(key)
+  if not m:return
+  self.hub.interaction_screen=m['screen']
+  if time.monotonic()<self.hub.native.intent_until:return
+  w=next((w for w in self.hub.windows if w.output_name==m['screen']),None)
+  if w and w.stack.currentWidget() is self.hub.native.views.get(m['screen']) and self.hub.native.geometry.get(m['screen'],[None])[0]!=key:self.Select(key)
+ @pyqtSlot(bool)
+ def Locked(self,active):
+  self.hub.locked=active;self.hub.native.settle(3)
+  for w in self.hub.windows:
+   if active:w.hide()
+   else:w.showNormal()
+  if not active:self.hub.recover_windows('desbloqueo')
+ @pyqtSlot(bool)
+ def Sleeping(self,active):
+  self.hub.sleeping=active;self.hub.native.settle(4)
+  if not active:self.hub.recover_windows('reanudar')
+ @pyqtSlot(bool)
+ def LidChanged(self,closed):
+  if closed:datos.command(['loginctl','lock-session'])
+ @pyqtSlot()
+ def Recover(self):self.hub.recover_windows('recuperación manual')
+ @pyqtSlot(str,str,bool)
+ def QuickAsk(self,screen,text,speak):self.hub.ask_quick(screen,text,speak)
+ @pyqtSlot(result=str)
+ def QuickState(self):return json.dumps({'owner':self.hub.inline_owner,'chat_owner':self.hub.chat_owner,'sessions':self.hub.quick_sessions,'screens':{w.output_name:{'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'quick_visible':w.quick_panel.isVisible(),'continue':not w.quick_continue.isHidden(),'chat_visible':bool(hasattr(self.hub,'chat_body') and self.hub.chat_body.isVisible() and self.hub.chat_body.parentWidget() is w.pages.get('chat'))} for w in self.hub.windows}})
+ @pyqtSlot(str)
+ def ShowFormats(self,screen):
+  window=next((w for w in self.hub.windows if w.output_name==screen),None)
+  if window:window.show_formats()
+ @pyqtSlot(result=str)
+ def CoreState(self):return json.dumps({'limits':self.hub.state.get('codex_limits',{}),'screens':{w.output_name:{'mode':w.orb.visual_mode,'level':round(w.orb.energy,3),'phase':round(w.orb.phase,1),'animating':w.orb.timer.isActive()} for w in self.hub.windows}})
+ @pyqtSlot(result=str)
+ def VisualState(self):
+  labels=[label for row,label in self.hub.chat_controller.chat.messages] if hasattr(self.hub,'chat_controller') else []
+  return json.dumps({'visuals':sum(len(getattr(label,'visuals',[])) for label in labels),'tables':sum('<table' in label.document().toHtml() for label in labels if isinstance(label,QTextBrowser))})
+ @pyqtSlot(str)
+ def QuickContinue(self,screen):
+  window=next((w for w in self.hub.windows if w.output_name==screen),None)
+  if window:window.page('chat')
+ @pyqtSlot(str)
+ def QuickPiece(self,text):self.hub.quick_update(piece=text)
+ @pyqtSlot(str)
+ def QuickStatus(self,text):self.hub.quick_update(status=text)
+ @pyqtSlot(str)
+ def QuickError(self,text):self.hub.quick_update(piece='\n'+text,status='No se pudo completar')
+ @pyqtSlot()
+ def QuickFinished(self):
+  self.hub.quick_update(status='Listo',finished=True);self.hub.inline_owner=None
+ @pyqtSlot()
+ def Rescan(self):self.hub.native.refresh()
+ @pyqtSlot(result=str)
+ def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':bool(self.hub.notices.model is not None and self.hub.notices.model.property('valid'))})
+class Screen(QWidget):
+ def __init__(self,hub,screen,role):
+  super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool)
+  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Nimbo · '+screen.name());self.setWindowIcon(tema.icon('control'));self.setStyleSheet(tema.STYLE)
+  self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(900,620)
+  self.root=QVBoxLayout(self);self.root.setContentsMargins(20,14,20,12);self.root.setSpacing(12)
+  if self.compact:
+   self.root.setContentsMargins(12,9,12,7);self.root.setSpacing(7)
+   self.setStyleSheet(tema.STYLE+'''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}''')
+  self.heading();self.stack=QStackedWidget();self.root.addWidget(self.stack,1)
+  self.dashboard=scroll(self.make_dashboard());self.stack.addWidget(self.dashboard)
+  if self.compact:
+   for f in self.dashboard.findChildren(QFrame):
+    if f.objectName()=='card' and f.layout():f.layout().setContentsMargins(9,6,9,6);f.layout().setSpacing(4)
+  self.pages={'control':self.dashboard};self.last_agents='';self.last_logs=collections.deque(maxlen=30)
+  self.systembar()
+  self.foot=lbl('NIMBO  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
+  if not hub.locked:self.show()
+ def paintEvent(self,event):
+  painter=QPainter(self)
+  try:
+   if not hasattr(self,'backdrop') or self.backdrop.size()!=self.size():self.backdrop=tema.background(self.size())
+   painter.drawPixmap(0,0,self.backdrop)
+  finally:painter.end()
+ def systembar(self):
+  bar=QFrame();bar.setObjectName('systembar');bar.setStyleSheet('QFrame#systembar QPushButton{font-size:10px;padding:3px 6px;border-radius:4px;} QFrame#systembar QLabel{font-size:10px;}');self.root.addWidget(bar);bar.setFixedHeight(29)
+  r=QHBoxLayout(bar);r.setContentsMargins(0,0,0,0);r.setSpacing(5)
+  r.addWidget(btn('⌕',lambda:self.page('palette')));r.addWidget(btn('▦ Vista',lambda:self.page('overview')))
+  r.addWidget(btn('▦ Apps',lambda:self.page('apps')));r.addWidget(btn('▥ Espacios',lambda:self.page('workspace')))
+  self.traylayout=QHBoxLayout();self.traylayout.setSpacing(4);r.addLayout(self.traylayout);self.traysignature=None
+  r.addStretch();self.sysnet=btn('⌁ Wi-Fi',lambda:self.command_app(['kcmshell6','kcm_networkmanagement'],'org.kde.kcmshell6'));r.addWidget(self.sysnet)
+  self.sysbt=btn('ᛒ Bluetooth',lambda:self.command_app(['kcmshell6','kcm_bluetooth'],'org.kde.kcmshell6'));r.addWidget(self.sysbt)
+  self.sysvol=btn('♫ Sonido',lambda:self.page('system'));r.addWidget(self.sysvol)
+  self.medbutton=btn('⏯',lambda:self.page('media'));self.medbutton.setToolTip('Multimedia');r.addWidget(self.medbutton)
+  self.sysbattery=lbl('','muted');r.addWidget(self.sysbattery)
+  self.notibutton=btn('♧ Avisos',lambda:self.page('notifications'));r.addWidget(self.notibutton)
+  r.addWidget(btn('RAM ↓',self.ram_menu));r.addWidget(btn('⚙',lambda:self.page('system')));r.addWidget(btn('⏻',self.session_menu))
+  self.systemclock=btn('',lambda:self.page('calendar'));self.systemclock.setMinimumWidth(85);r.addWidget(self.systemclock)
+ def command_app(self,args,app):
+  self.hub.native.launch({'id':app+'.desktop','name':app,'argv':args,'any_new':True},self)
+ def session_menu(self):
+  menu=QMenu(self)
+  menu.addAction('Bloquear',lambda:datos.command(['loginctl','lock-session']))
+  menu.addAction('Reiniciar',lambda:self.power('reboot'));menu.addAction('Apagar',lambda:self.power('poweroff'))
+  menu.exec(QCursor.pos())
+ def tray_click(self,item):
+  from sistema import call
+  pos=QCursor.pos()
+  def activate():return call(item['service'],item['path'],'org.kde.StatusNotifierItem','Activate','(ii)',(pos.x(),pos.y()))
+  self.hub.native.launch_callback(self,activate)
+ def make_advanced(self):
+  from encargos import Advanced
+  return Advanced(self)
+ def open_telegram(self):
+  self.page('advanced');self.pages['advanced'].tabs.setCurrentIndex(1)
+ def make_routines(self):
+  from rutinas import RoutinePanel
+  return RoutinePanel(self)
+ def make_system(self):
+  from control_pc import ControlPC
+  return ControlPC(self)
+ def make_notifications(self):
+  root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Nimbo',self.hub.notices.clear))
+  v.addWidget(lbl('Avisos recibidos desde que está activo Nimbo. Plasma sigue gestionando las acciones y permisos.','muted'))
+  self.noticeslist=QListWidget();v.addWidget(self.noticeslist,1);self.noticeslist.itemDoubleClicked.connect(lambda item:self.hub.notices.close(item.data(Qt.ItemDataRole.UserRole)));self.update_notices();return root
+ def update_notices(self):
+  rows=self.hub.notices.history;self.notibutton.setText('♧ Avisos'+(' '+str(len(rows)) if rows else ''))
+  if hasattr(self,'noticeslist'):
+   self.noticeslist.clear()
+   for n in rows:
+    text=__import__('re').sub('<[^>]+>','',str(n['body']))
+    item=QListWidgetItem(n['at']+'  '+str(n['app'])+' · '+str(n['title'])+'\n'+text);item.setData(Qt.ItemDataRole.UserRole,n['id']);self.noticeslist.addItem(item)
+ def toast(self,title,body):
+  if hasattr(self,'toastwidget'):self.toastwidget.deleteLater()
+  self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setStyleSheet('background:#f9fcff;color:#264a65;border:1px solid #5d9cc5;border-radius:10px;padding:12px;');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.width()-self.toastwidget.width()-20,self.height()-150);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
+ def heading(self):
+  top=hrow(self.root,12)
+  seal=lbl('◈');seal.setStyleSheet('font-size:35px;color:#6e9fbf;');top.addWidget(seal)
+  brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
+  self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
+  self.nav={}
+  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('settings','Cuentas')]:
+   b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
+  top.addWidget(btn('⊖',lambda:self.hub.lower()))
+ def make_dashboard(self):
+  body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(0,0,0,0);grid.setSpacing(12)
+  left=QVBoxLayout();left.setSpacing(12);right=QVBoxLayout();right.setSpacing(12)
+  grid.addLayout(left,0,0);grid.addLayout(right,0,2);grid.setColumnMinimumWidth(0,234);grid.setColumnMinimumWidth(2,288);grid.setColumnStretch(1,1)
+  frame,v=card('Diagnóstico del sistema','EN VIVO');left.addWidget(frame)
+  self.readouts={}
+  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco'),('battery','Energía')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
+  self.cpu_plot=Plot();
+  if self.compact:self.cpu_plot.setMinimumHeight(15);self.cpu_plot.setMaximumHeight(15)
+  v.addWidget(self.cpu_plot);self.uptime=lbl('','muted');v.addWidget(self.uptime)
+  frame,v=card('Tu PC','ACCESOS');left.addWidget(frame)
+  tiles=QGridLayout();tiles.setSpacing(5 if self.compact else 8);v.addLayout(tiles)
+  shortcuts=[('Aplicaciones','apps',lambda:self.page('apps')),('Archivos','files',lambda:self.command_app(['dolphin','--new-window',str(Path.home())],'org.kde.dolphin')),('Ajustes','settings',lambda:self.page('system')),('Espacios','window',lambda:self.page('workspace')),('Terminal','control',lambda:self.command_app(['konsole'],'org.kde.konsole')),('Encargos','agents',lambda:self.page('advanced')),('Telegram','net',self.open_telegram),('Sesión','exit',self.session_menu)]
+  for i,(title,icon,action) in enumerate(shortcuts):
+   button=btn(title,action);button.setIcon(tema.icon(icon,32));button.setIconSize(QSize(18,18));button.setMinimumHeight(30 if self.compact else 44);tiles.addWidget(button,i//2,i%2)
+  v.addWidget(btn('⌕ Buscar en todo el PC',lambda:self.page('palette')))
+  frame,v=card('Tu día','CUENTAS Y AGENDA');left.addWidget(frame,1)
+  tabs=QTabWidget();v.addWidget(tabs,1);accounts=QWidget();av=QVBoxLayout(accounts);av.setContentsMargins(0,6,0,0);av.setSpacing(4);tabs.addTab(accounts,'Conexiones');self.connections=QVBoxLayout();self.connections.setSpacing(4);av.addLayout(self.connections)
+  self.connection_rows={}
+  for name in ['Google Calendar','Gmail','GitHub','Docker']:
+   row=hrow(self.connections,5);row.addWidget(lbl(name));label=lbl('…','muted');row.addWidget(label,alignment=Qt.AlignmentFlag.AlignRight);self.connection_rows[name]=label
+  av.addStretch();av.addWidget(btn('Gestionar conexiones',lambda:self.page('settings')))
+  agenda=QWidget();av=QVBoxLayout(agenda);av.setContentsMargins(0,6,0,0);tabs.addTab(agenda,'Agenda');self.agenda=lbl('Sin entradas cargadas','muted',True);av.addWidget(self.agenda);av.addStretch();av.addWidget(btn('Abrir calendario',lambda:self.page('calendar')))
+  center,cv=card('', '');grid.addWidget(center,0,1);cv.setContentsMargins(16,12,16,12);cv.setSpacing(6 if self.compact else 10)
+  r=hrow(cv);r.addWidget(lbl('NÚCLEO PERSONAL','eyebrow'));r.addStretch();self.corestate=lbl('CODEX · BAJO DEMANDA','muted');r.addWidget(self.corestate)
+  quota=QWidget();qrow=QHBoxLayout(quota);qrow.setContentsMargins(0,2,0,2);qrow.setSpacing(18);self.quota_rows=[]
+  for name in ('Ventana de uso','Semanal'):
+   box=QVBoxLayout();box.setSpacing(3);meter=Readout(name);meter.value.setText('Consultando…');reset=lbl('Restablecimiento por consultar','muted');reset.setWordWrap(True);box.addWidget(meter);box.addWidget(reset);qrow.addLayout(box,1);self.quota_rows.append((meter,reset))
+  self.quota_widget=quota;cv.addWidget(quota);r.addWidget(btn('↻',self.hub.refresh_codex_limits))
+  self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving;self.orb.setMinimumSize(180,175 if self.compact else 275);self.orb.setMaximumHeight(215 if self.compact else 390);cv.addWidget(self.orb,3)
+  self.voicestate=lbl('¿QUÉ HACEMOS HOY?');self.voicestate.setAlignment(Qt.AlignmentFlag.AlignCenter);self.voicestate.setStyleSheet('font-size:16px;font-weight:bold;color:#477899;letter-spacing:2px;');cv.addWidget(self.voicestate)
+  self.substate=lbl('Habla o escribe · continúa el mismo hilo en Conversación','muted');self.substate.setAlignment(Qt.AlignmentFlag.AlignCenter);self.substate.setWordWrap(True);cv.addWidget(self.substate)
+  home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(7)
+  intro=lbl('Ideas, código, preguntas y encargos.\nConversación amplía el espacio para imágenes, tablas y esquemas.','muted',True);intro.setAlignment(Qt.AlignmentFlag.AlignCenter);home_layout.addStretch();home_layout.addWidget(intro);home_layout.addStretch()
+  favorites=QHBoxLayout();favorites.setSpacing(5);favorites.addStretch();home_layout.addLayout(favorites)
+  from gi.repository import Gio
+  candidates=[('google-chrome.desktop','Chrome'),('org.kde.dolphin.desktop','Archivos'),('org.kde.konsole.desktop','Terminal'),('chatgpt.desktop','ChatGPT'),('org.kde.kate.desktop','Editor'),('org.kde.discover.desktop','Software')]
+  for appid,title in candidates:
+   try:info=Gio.DesktopAppInfo.new(appid)
+   except (TypeError,ValueError):info=None
+   if not info:continue
+   button=btn('',lambda checked=False,k=appid:self.hub.native.launch({'id':k,'name':k},self));button.setToolTip(title);button.setAccessibleName(title);asset=HERE/'assets/app-icons'/(appid+'.png');button.setIcon(QIcon(str(asset)) if asset.exists() else QIcon.fromTheme(info.get_icon().to_string() if info.get_icon() else 'application-x-executable'));button.setIconSize(QSize(24,24));button.setFixedSize(40 if self.compact else 48,36 if self.compact else 44);favorites.addWidget(button)
+  favorites.addStretch();self.center_content=QStackedWidget();self.center_content.addWidget(home)
+  self.quick_panel=QWidget();qv=QVBoxLayout(self.quick_panel);qv.setContentsMargins(0,0,0,0);qv.setSpacing(4);from nimbo_visuales import RichBubble
+  self.quick_text=RichBubble();self.quick_text.setMinimumSize(180,65);qv.addWidget(self.quick_text,1)
+  qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,2);self.show_quick()
+  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Nimbo · Codex te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Nimbo');r.addWidget(talk)
+  actions=hrow(cv)
+  for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
+  self.latest=lbl('Codex responde · Hermes ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
+  frame,v=card('Trabajo en curso','AGENTES');right.addWidget(frame);self.agent_labels={}
+  for key,name in [('forge','CÓDIGO'),('web','NAVEGANTE'),('files','ARCHIVO'),('system','VIGÍA'),('docker','OPERADOR'),('research','LECTOR')]:
+   r=hrow(v);r.addWidget(lbl('⬡  '+name));w=lbl('En espera','muted');r.addWidget(w,alignment=Qt.AlignmentFlag.AlignRight);self.agent_labels[key]=w
+  v.addWidget(btn('Ver actividad y permisos',lambda:self.page('agents')))
+  frame,v=card('Motor','CODEX + HERMES');right.addWidget(frame);self.model_info=lbl('Codex · bajo demanda','muted',True);v.addWidget(self.model_info);self.cloud_info=lbl('OpenRouter · consultando estado','muted',True);v.addWidget(self.cloud_info);v.addWidget(btn('Motor y proveedores',lambda:self.page('models')))
+  frame,v=card('Red y tiempo','MADRID');right.addWidget(frame);self.weather=lbl('Cargando tiempo…','metric');v.addWidget(self.weather);self.weather_note=lbl('','muted',True);v.addWidget(self.weather_note);self.network=lbl('Midiendo conexión…','muted',True);v.addWidget(self.network);self.net_plot=Plot('#7acbff');
+  if self.compact:self.net_plot.setMinimumHeight(15);self.net_plot.setMaximumHeight(15)
+  v.addWidget(self.net_plot)
+  frame,v=card('Control rápido');right.addWidget(frame);v.addWidget(btn('⚙ Control del PC',lambda:self.page('system')));self.routine_button=btn('Rutinas y permisos',lambda:self.page('routines'));v.addWidget(self.routine_button);r=hrow(v);r.addWidget(btn('Hablar',self.talk,True));r.addWidget(btn('Silencio',self.stop_voice));r=hrow(v);r.addWidget(btn('Bloquear',lambda:datos.command(['loginctl','lock-session'])));self.emergency=btn('■ PARADA DE IA',self.emergency_stop);self.emergency.setObjectName('danger');r.addWidget(self.emergency)
+  self.health=lbl('','muted',True);v.addWidget(self.health)
+  if self.role=='satellite':
+   grid.setColumnMinimumWidth(0,210);grid.setColumnMinimumWidth(2,250)
+  return body
+ def update_quotas(self,data):
+  windows=data.get('windows',[])
+  stamp=datetime.datetime.fromtimestamp(data['at']).strftime('%H:%M') if data.get('at') else 'sin consultar'
+  hint='Cuotas de Codex · consulta '+stamp+' · actualización cada 5 minutos. No son un contador de mensajes.'
+  if data.get('error'):hint+='\nÚltima consulta fallida: '+data['error']
+  self.quota_widget.setToolTip(hint)
+  for i,(meter,label) in enumerate(self.quota_rows):
+   if i>=len(windows):
+    meter.value.setText('No disponible');meter.bar.hide();label.setText('Sin cuota publicada por Codex');continue
+   value=windows[i];meter.title.setText(value['label']);meter.set(f"{value['remaining']:g} % disponible"+(' · anterior' if not data.get('ok',False) else ''),value['remaining']);meter.bar.show();meter.bar.setStyleSheet('QProgressBar::chunk{background:'+('#d8a251' if value['remaining']<15 else '#75b5d7')+';}')
+   if value.get('reset'):
+    when=datetime.datetime.fromtimestamp(value['reset']);label.setText('Restablece '+when.strftime('%d/%m · %H:%M')+(' · pendiente de actualizar' if value['reset']<=time.time() else ''))
+   else:label.setText('Restablecimiento no publicado')
+ def capabilities_menu(self):
+  menu=QMenu(self)
+  examples=[('Tabla comparativa','Compara dos opciones en una tabla: '),('Gráfica con datos','Crea una gráfica de ventas: Enero 120, Febrero 185, Marzo 150'),('Esquema visual','Explícame con un esquema visual el proceso: '),('Diagnóstico del equipo','parte de Nimbo'),('Proyectos recientes','últimos proyectos'),('Resumen de documento','Lee archivo ')]
+  for title,prompt in examples:
+   menu.addAction(title,lambda checked=False,text=prompt:(self.query.setText(text),self.query.setFocus()))
+  menu.addAction('Ver ejemplo de tabla, gráfica y esquema',self.show_formats);menu.addAction('Ciudad y actividad',lambda:self.page('agents'));menu.exec(QCursor.pos())
+ def show_formats(self):
+  comp=self.companion()
+  if comp.worker and comp.worker.is_alive():self.toast('Nimbo está respondiendo','Espera a que termine para abrir el ejemplo.');return
+  self.page('chat');comp.chat.transcript('Ejemplo visual · datos ficticios');comp.chat.append((HERE/'EJEMPLO-VISUAL.md').read_text())
+ def talk(self):
+  from voz_mascota import invoke
+  self.hub.submit('invocar',invoke,callback=lambda _:None)
+ def stop_voice(self):
+  from voz_mascota import pause
+  self.hub.submit('silencio',pause,callback=lambda _:None)
+ def emergency_stop(self):
+  ask=QMessageBox.question(self,'Parada de IA','¿Detener los encargos y la voz en curso? Puedes reactivarlos desde Motor.',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)
+  if ask==QMessageBox.StandardButton.Yes:
+   if hasattr(self.hub,'chat_controller'):self.hub.chat_controller.engine.interrupt()
+   def stop_all():
+    from nimbo_largo import list_jobs,cancel
+    for job in list_jobs():
+     if job['status'] in ('preparando','ejecutando'):
+      try:cancel(job['id'])
+      except Exception:pass
+    subprocess.run(['systemctl','--user','stop','nimbo-voz','taller-agentes'])
+   self.hub.submit('parada',stop_all,callback=lambda _:None)
+ def send(self):
+  text=self.query.text().strip()
+  if text and self.hub.ask_quick(self.output_name,text):self.query.clear()
+ def show_quick(self):
+  state=self.hub.quick_sessions.get(self.output_name)
+  if not state:return
+  self.quick_text.set_reply('**Tú** · '+state['prompt']+'\n\n**Nimbo** · '+(state.get('answer') or state.get('status','Preparando…')))
+  self.quick_continue.setVisible(True)
+  if not state.get('dismissed'):self.center_content.setCurrentWidget(self.quick_panel)
+ def dismiss_quick(self):
+  state=self.hub.quick_sessions.get(self.output_name)
+  if state:state['dismissed']=True
+  self.center_content.setCurrentIndex(0)
+ def page(self,key):
+  if not self.hub.arranging:self.hub.interaction_screen=self.output_name
+  if key!='chat':self.last_nonchat=key
+  if key not in self.pages:
+   make=getattr(self,'make_'+key,None)
+   if not make:return
+   w=make();self.pages[key]=w;self.stack.addWidget(w)
+  if key=='chat':self.attach_chat()
+  self.stack.setCurrentWidget(self.pages[key])
+  if key=='workspace':QTimer.singleShot(60,lambda:self.hub.native.fit(self.pages[key]))
+  else:self.hub.native.hide(self)
+  for k,b in self.nav.items():b.setChecked(k==key)
+  if key=='apps':self.app_search.setFocus()
+  if key=='palette':self.pages['palette'].fill(self.pages['palette'].query.text());self.pages['palette'].query.setFocus()
+  if key=='overview':self.pages['overview'].refresh()
+ def make_apps(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0)
+  r=hrow(v);r.addWidget(lbl('Todo tu ordenador','title'));r.addStretch();r.addWidget(btn('Ventanas abiertas',lambda:self.page('windows')))
+  self.app_search=QLineEdit();self.app_search.setPlaceholderText('Busca una aplicación por nombre…');v.addWidget(self.app_search)
+  self.apps=QListWidget();self.apps.setViewMode(QListWidget.ViewMode.IconMode);self.apps.setResizeMode(QListWidget.ResizeMode.Adjust);self.apps.setMovement(QListWidget.Movement.Static);self.apps.setWordWrap(True);self.apps.setGridSize(QSize(145,105));self.apps.setIconSize(QSize(48,48));v.addWidget(self.apps,1)
+  data=json.loads(subprocess.check_output([sys.executable,str(DATA/'catalog.py')],timeout=5))
+  for a in data:
+   asset=HERE/'assets/app-icons'/(a['id']+'.png')
+   if asset.exists():a['icon']=asset.as_uri()
+  self.installed=data
+  def fill(text=''):
+   self.apps.clear()
+   for a in data:
+    if text.casefold() not in (a['name']+' '+a['description']).casefold():continue
+    item=QListWidgetItem(a['name']);name=a['icon'];ico=QIcon(name.removeprefix('file://')) if name.startswith('file:') else QIcon.fromTheme(name)
+    asset=HERE/'assets/app-icons'/(a['id']+'.png')
+    if asset.is_file():ico=QIcon(str(asset))
+    item.setIcon(ico if not ico.isNull() else tema.icon('apps'));item.setData(Qt.ItemDataRole.UserRole,a);item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter);self.apps.addItem(item)
+  self.app_search.textChanged.connect(fill);fill()
+  def launch(item):
+   a=item.data(Qt.ItemDataRole.UserRole)
+   self.hub.native.launch(a,self)
+  self.apps.itemClicked.connect(launch)
+  self.app_search.returnPressed.connect(lambda:launch(self.apps.item(0)) if self.apps.count() else None)
+  return root
+ def make_workspace(self):return self.hub.native.view(self)
+ def make_palette(self):
+  from funciones import Palette
+  return Palette(self)
+ def make_overview(self):
+  from funciones import Overview
+  return Overview(self)
+ def make_media(self):
+  from funciones import Media
+  return Media(self)
+ def companion(self):
+  from assistant import Companion
+  if hasattr(self.hub,'chat_body'):
+   self.comp=self.hub.chat_controller;return self.comp
+  self.comp=Companion();self.hub.chat_controller=self.comp;self.comp.setStyleSheet(tema.STYLE);body=self.comp.takeCentralWidget();self.hub.chat_body=body;body.setStyleSheet(tema.STYLE+'''QLabel#sender{color:#6b8da5;}QLabel#ownBubble{background:#dceeff;border:1px solid #a0c3dc;border-radius:10px;padding:8px;}QTextBrowser#tallerBubble{background:#ffffff;border:1px solid #cbdfea;border-radius:10px;padding:8px;}''')
+  selection=self.comp.model;selection.blockSignals(True)
+  for i in range(selection.count()-1,-1,-1):
+   if selection.itemData(i) in ('qwen2','qwen4','gemma4e2','lfm3','local:active','hybrid:auto'):selection.removeItem(i)
+  if selection.findData('codex')<0:selection.addItem('Codex · tu cuenta ChatGPT','codex')
+  selection.setCurrentIndex(max(0,selection.findData(self.hub.route)));selection.blockSignals(False)
+  for b in body.findChildren(QPushButton):
+   if b.menu():
+    for action in b.menu().actions():
+     if any(word in action.text() for word in ('Órbita','Rueda')):action.setVisible(False)
+   if 'Nueva conversación' in b.text():b.setText('Nueva conversación')
+  self.comp.signals.piece.connect(self.hub.bridge.QuickPiece);self.comp.signals.status.connect(self.hub.bridge.QuickStatus);self.comp.signals.error.connect(self.hub.bridge.QuickError);self.comp.signals.finished.connect(self.hub.bridge.QuickFinished)
+  self.hub.chat_body.hide();self.comp.model.hide();self.sync_brains();return self.comp
+ def make_chat(self):
+  self.companion();return self.wrap_chat(self.hub.chat_body)
+ def attach_chat(self):
+  self.comp=self.hub.chat_controller;body=self.hub.chat_body
+  for other in self.hub.windows:
+   if other is not self and other.pages.get('chat') is other.stack.currentWidget():other.page(getattr(other,'last_nonchat','control'))
+  self.chat_content.insertWidget(0,body,1);body.show();self.hub.chat_owner=self.output_name;self.hub.interaction_screen=self.output_name;self.comp.engine.origin=self.output_name
+ def brain_bar(self,layout):
+  row=hrow(layout);title=lbl('Cerebro','muted');title.setFixedWidth(55);row.addWidget(title);combo=QComboBox();combo.setMinimumContentsLength(25);combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);combo.setMaximumWidth(560);row.addWidget(combo,1)
+  if not hasattr(self,'brain_combos'):self.brain_combos=[]
+  self.brain_combos.append(combo);self.fill_brain(combo);combo.currentIndexChanged.connect(lambda _:self.choose_brain(combo.currentData()))
+  row.addWidget(btn('↻ Modelos',self.refresh_brains));row.addWidget(btn('RAM ↓',self.ram_menu));row.addWidget(btn('Ciudad',lambda:self.page('agents')));row.addWidget(btn('Chat',lambda:self.page('chat')));row.addStretch(1)
+  combo.setToolTip('OpenRouter envía tu encargo y el código generado a la nube. Solo endpoints gratuitos; no lee carpetas automáticamente.')
+ def fill_brain(self,combo):
+  combo.blockSignals(True);combo.clear()
+  for title,key in nimbo_routing.choices():combo.addItem(title,key)
+  index=combo.findData(self.hub.route);combo.setCurrentIndex(max(0,index));combo.blockSignals(False)
+ def sync_brains(self):
+  for window in self.hub.windows:
+   for combo in getattr(window,'brain_combos',[]):window.fill_brain(combo)
+  if hasattr(self.hub,'chat_controller'):
+   combo=self.hub.chat_controller.model;key=self.hub.route;index=combo.findData(key)
+   if index<0:combo.addItem(key,key);index=combo.findData(key)
+   combo.setCurrentIndex(index)
+ def choose_brain(self,choice):
+  if not choice:return
+  hub=self.hub
+  def apply(report):
+   if report.get('error'):
+    for w in hub.windows:w.toast('Cerebro',report['error'])
+   else:
+    nimbo_routing.select(choice);hub.route=choice
+    if report.get('ready') is not None:hub.state['core']=report
+   if hub.windows:hub.windows[0].sync_brains()
+  if choice in ('qwen2','qwen4','lfm3'):
+   def switch():
+    try:return nucleo.switch(choice)
+    except Exception as error:return {'error':str(error)}
+   hub.submit('cambiar-modelo',switch,callback=apply)
+  else:apply({})
+ def refresh_brains(self):
+  hub=self.hub
+  def ready(rows):
+   for w in hub.windows:
+    for combo in getattr(w,'brain_combos',[]):w.fill_brain(combo)
+    w.toast('OpenRouter',str(len(rows))+' modelos gratuitos en el catálogo')
+  hub.submit('catalogo-modelos',lambda:nimbo_routing.catalog(True),callback=ready)
+ def wrap_chat(self,body):
+  root=QWidget();layout=QVBoxLayout(root);layout.setContentsMargins(0,0,0,0);self.brain_bar(layout)
+  content=QHBoxLayout();self.chat_content=content;layout.addLayout(content,1);content.addWidget(body,1);body.show()
+  from ciudad import City
+  aside=QWidget();aside.setFixedWidth(360);column=QVBoxLayout(aside);column.setContentsMargins(0,0,0,0);column.addWidget(lbl('Ciudad · agentes conectados','muted'));self.chat_city=City();column.addWidget(self.chat_city,1);self.chat_city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.chat_city.agentSelected.connect(lambda key:self.comp.input.setPlaceholderText('Objetivo para '+key+'…'));content.addWidget(aside)
+  aside.setVisible(not self.compact);self.comp.model.hide()
+  for label in body.findChildren(QLabel):
+   if label.text().strip()=='Modelo':label.hide()
+  self.sync_brains();return root
+ def ram_menu(self):
+  from nimbo_largo import list_jobs,cancel
+  menu=QMenu(self);available=datos.local()['available'];menu.addAction(f'RAM disponible: {available:.1f} GiB').setEnabled(False)
+  menu.addAction('Sin modelos LLM locales residentes').setEnabled(False)
+  for job in list_jobs():
+   if job['status'] in ('preparando','ejecutando'):menu.addAction('Detener Hermes '+job['id'],lambda checked=False,j=job['id']:self.hub.submit('parar-'+j,lambda:cancel(j),lambda _:None))
+  menu.addAction('Monitor del sistema',lambda:self.command_app(['plasma-systemmonitor'],'org.kde.plasma-systemmonitor'))
+  menu.addAction('Encargos y memoria',lambda:self.page('advanced'));menu.exec(QCursor.pos())
+ def release_ram(self):self.ram_menu()
+ def make_agents(self):
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Actividad, agentes y permisos','title'));r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
+  self.brain_bar(v)
+  from ciudad import City
+  self.city=City();v.addWidget(self.city,2);self.city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.city.agentSelected.connect(self.select_city_agent);self.city.agentActivated.connect(self.city_quick_task)
+  self.city_summary=lbl('','muted');v.addWidget(self.city_summary)
+  self.agent_detail=lbl('Selecciona un agente para ver su especialidad. Los contadores proceden del servicio real.','muted',True);v.addWidget(self.agent_detail)
+  self.activity=QTextBrowser();self.activity.setPlainText('\n'.join(self.hub.agent_history));v.addWidget(self.activity,1)
+  self.approval=QLineEdit();self.approval.setPlaceholderText('Orden para agentes o «confirma tarea 12» / «cancela tarea 12»');self.approval.returnPressed.connect(lambda:self.agent_command(self.approval.text()));r=hrow(v);r.addWidget(self.approval,1);r.addWidget(btn('Enviar',lambda:self.agent_command(self.approval.text()),True))
+  r=hrow(v)
+  for text,cmd in [('Diagnóstico','parte de nimbo'),('Memoria','qué recuerdas'),('Rutinas','mis rutinas'),('Calendario','calendario editorial')]:r.addWidget(btn(text,lambda _,q=cmd:self.agent_command(q)))
+  v.addWidget(btn('Nuevo encargo avanzado · Codex + Hermes',lambda:self.page('advanced')))
+  r=hrow(v);r.addWidget(lbl('Tarea #','muted'));self.task_number=QSpinBox();self.task_number.setRange(1,999999);r.addWidget(self.task_number);r.addWidget(btn('Confirmar',lambda:self.agent_command('confirma tarea '+str(self.task_number.value()))));r.addWidget(btn('Cancelar',lambda:self.agent_command('cancela tarea '+str(self.task_number.value()))));r.addWidget(btn('Proyectos guardados',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addStretch()
+  return root
+ def city_quick_task(self,key):
+  readonly={'audit':'parte de nimbo','files':'últimos proyectos','docker':'lista mis contenedores','system':'estado del wifi','media':'volumen actual'}
+  if key in readonly:self.agent_command(readonly[key])
+  else:
+   templates={'forge':'Crea un proyecto llamado ','web':'Busca en YouTube ','research':'Investiga a fondo '}
+   self.approval.setText(templates.get(key,''));self.approval.setFocus()
+ def select_city_agent(self,key):
+  from ciudad import ROLES
+  name,detail=next(((name,detail) for role,name,detail in ROLES if role==key),(key,''))
+  self.agent_detail.setText(name+' · '+detail+' · '+self.hub.state.get('sample',{}).get('agents',{}).get('_labels',{}).get(key,'En espera'))
+  templates={'audit':'revisa mi equipo','forge':'Crea un proyecto llamado ','web':'busca jazz en YouTube','files':'últimos proyectos','docker':'lista contenedores','system':'estado del wifi','media':'volumen','research':'investiga a fondo '}
+  self.approval.setPlaceholderText(templates.get(key,'Escribe un objetivo…'));self.approval.setFocus()
+ def agent_command(self,text):
+  from assistant import send_agent
+  if not text.strip():return
+  if not hasattr(self,'activity'):self.page('agents')
+  hub=self.hub
+  def publish(message):
+   hub.agent_history.append(message)
+   for window in hub.windows:
+    if hasattr(window,'activity'):window.activity.append(html.escape(message).replace('\n','<br>'))
+  choice=hub.route;publish('TÚ ['+choice+']  /  '+text)
+  def received(a):publish('NIMBO  /  '+a.get('message','Sin respuesta'))
+  hub.submit('orden-'+str(time.monotonic()),lambda:send_agent({'text':text,'model':choice}),callback=received)
+  self.approval.clear()
+ def make_windows(self):
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Ventanas y escritorios','title'));r.addStretch();r.addWidget(btn('Actualizar',self.load_windows));self.win_list=QListWidget();v.addWidget(self.win_list,1)
+  r=hrow(v)
+  for i in range(1,5):r.addWidget(btn('Escritorio '+str(i),lambda _,n=i:self.move_desk(n)))
+  r.addWidget(btn('Traer ventana',self.restore_window,True));r.addWidget(btn('Vista global',lambda:self.page('overview')))
+  self.win_list.itemActivated.connect(lambda _:self.restore_window());self.load_windows();return root
+ def load_windows(self):
+  from cuaderno import windows
+  self.win_list.clear()
+  try:
+   data=windows()
+   for a in data:
+    data={'title':a[0],'description':a[1],'id':a[2]} if isinstance(a,list) else a
+    it=QListWidgetItem(str(data.get('title',data.get('caption','Ventana')))[:160]+'\n'+str(data.get('description',''))[:150]);it.setData(Qt.ItemDataRole.UserRole,data);self.win_list.addItem(it)
+  except Exception:self.win_list.addItem('No se pudo consultar KWin. Usa Mesas guardadas.')
+ def restore_window(self):
+  it=self.win_list.currentItem()
+  if not it:return
+  a=it.data(Qt.ItemDataRole.UserRole)
+  if not isinstance(a,dict):return
+  wid=a.get('id') or a.get('window')
+  if wid:
+   self.hub.native.adopt(wid,self)
+ def move_desk(self,n):
+  self.page('workspace');self.pages['workspace'].change(n-1)
+ def make_calendar(self):
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Agenda y calendario editorial','title'));r.addStretch();r.addWidget(btn('Google Calendar ↗',lambda:web('https://calendar.google.com/')))
+  self.calendar_text=QTextBrowser();v.addWidget(self.calendar_text,1)
+  r=hrow(v);r.addWidget(btn('Ver calendario local',lambda:self.calendar_local()));r.addWidget(btn('Agendar una publicación',lambda:self.agent_command('calendario editorial')));r.addWidget(btn('Exportar ICS',lambda:self.agent_command('exporta calendario editorial')))
+  self.calendar_local();return root
+ def calendar_local(self):
+  from assistant import send_agent
+  def received(a):self.calendar_text.setPlainText(a.get('message',''))
+  self.hub.submit('calendario',lambda:send_agent({'text':'calendario editorial'}),callback=received)
+ def make_models(self):
+  root=QWidget();v=QVBoxLayout(root);v.addWidget(lbl('Motor y proveedores','title'));self.brain_bar(v)
+  self.models_text=QTextBrowser();v.addWidget(self.models_text,1)
+  row=hrow(v);row.addWidget(btn('Encargos y Telegram',lambda:self.page('advanced')));row.addWidget(btn('Conectar proveedores',lambda:self.page('settings')));row.addWidget(btn('Reactivar agentes y oído',lambda:self.hub.submit('reactivar',lambda:subprocess.run(['systemctl','--user','start','taller-agentes','taller-oido']),lambda _:None)));self.update_models();return root
+ def change_model(self,profile):self.choose_brain(profile)
+ def update_models(self):
+  if not hasattr(self,'models_text'):return
+  text='CODEX · CUENTA DE CHATGPT\nMotor remoto bajo demanda. Nimbo conserva la voz, los espacios y los controles del PC. Codex responde por su interfaz oficial; utiliza la disponibilidad y los límites de tu cuenta.\n\nHERMES\nEjecutor de encargos con herramientas de Nimbo; una tarea pesada a la vez. Arranca al pedirlo y termina al entregar o cancelar.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
+  if self.models_text.toPlainText()!=text:self.models_text.setPlainText(text)
+ def make_guide(self):
+  view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
+ def make_settings(self):
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Conexiones y herramientas','title'));r.addStretch();r.addWidget(btn('Actualizar estados',self.hub.refresh_connections))
+  frame,box=card('Servicios');v.addWidget(frame)
+  grid=QGridLayout();box.addLayout(grid)
+  for i,name in enumerate(['Google','GitHub','Slack','Notion','WhatsApp','OpenAI','Anthropic','Gemini']):
+   grid.addWidget(btn('Conectar '+name,lambda _,p=name:self.connect_account(p)),i//4,i%4)
+  self.settings_text=QTextBrowser();v.addWidget(self.settings_text,1)
+  r=hrow(v)
+  for label,url in [('Gmail ↗','https://mail.google.com/'),('WhatsApp ↗','https://web.whatsapp.com/'),('Notion ↗','https://www.notion.so/'),('Slack ↗','https://app.slack.com/'),('GitHub ↗','https://github.com/Ant3r0s')]:r.addWidget(btn(label,lambda _,u=url:web(u)))
+  r=hrow(v);r.addWidget(btn('Manual de Nimbo',lambda:self.page('guide')));r.addWidget(btn('Explorar proyectos',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addWidget(btn('Abrir ajustes de Plasma',lambda:self.command_app(['systemsettings'],'systemsettings')));r.addWidget(btn('Bloquear sesión',lambda:datos.command(['loginctl','lock-session'])))
+  r=hrow(v)
+  r.addWidget(lbl('Volumen','muted'));volume=QSlider(Qt.Orientation.Horizontal);volume.setRange(0,100)
+  current=datos.sound()
+  import re
+  match=re.search(r'Volume: ([0-9.]+)',current)
+  volume.setValue(round(float(match[1])*100) if match else 50)
+  volume.sliderReleased.connect(lambda:subprocess.Popen(['wpctl','set-volume','@DEFAULT_AUDIO_SINK@',str(volume.value())+'%']))
+  r.addWidget(volume,1)
+  r.addWidget(btn('Silenciar',lambda:subprocess.Popen(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle'])))
+  r.addWidget(btn('Brillo −',lambda:subprocess.Popen(['brightnessctl','set','10%-'])))
+  r.addWidget(btn('Brillo +',lambda:subprocess.Popen(['brightnessctl','set','+10%'])))
+  r=hrow(v)
+  for title,args in [('Wi-Fi',['kcmshell6','kcm_networkmanagement']),('Bluetooth',['kcmshell6','kcm_bluetooth']),('Notificaciones',['plasmawindowed','org.kde.plasma.notifications'])]:
+   r.addWidget(btn(title,lambda _,a=args:self.page('notifications') if a[0]=='plasmawindowed' else self.command_app(a,'org.kde.kcmshell6')))
+  r.addWidget(btn('Pausa / seguir',lambda:subprocess.Popen(['playerctl','play-pause'])))
+  r.addWidget(btn('Reiniciar',lambda:self.power('reboot')));r.addWidget(btn('Apagar',lambda:self.power('poweroff')))
+  self.update_connections();return root
+ def power(self,action):
+  title='reiniciar' if action=='reboot' else 'apagar'
+  if QMessageBox.question(self,'Confirmar',f'¿Quieres {title} el ordenador?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
+   subprocess.Popen(['systemctl',action])
+ def connect_account(self,p):
+  from conexiones import Connect
+  d=Connect(self,p)
+  if d.exec():self.hub.refresh_connections()
+ def update_connections(self):
+  c=self.hub.state.get('connections',{})
+  rows=c.get('rows',{})
+  for name,w in self.connection_rows.items():w.setText(('Activo' if name=='Docker' and self.hub.state.get('docker',{}).get('ok') else 'Sin conexión') if name=='Docker' else rows.get(name,'Comprobando…'))
+  if hasattr(self,'settings_text'):
+   text='\n'.join(k+' · '+v for k,v in rows.items())
+   text+='\n\nHerramientas locales\nAplicaciones, archivos, scripts, proyectos, calendario editorial, rutinas, visión, voz, ventanas y Docker.'
+   text+='\n\nLos servicios privados necesitan autorización. Las claves quedan en el llavero. La presencia de una clave no garantiza que el proveedor la acepte.'
+   self.settings_text.setPlainText(text) if self.settings_text.toPlainText()!=text else None
+  entries=c.get('calendar',[])
+  self.agenda.setText('\n'.join(x['start'][11:16]+'  '+x['title'][:45] for x in entries[:3]) or 'Sin eventos remotos cargados\nCalendario editorial disponible')
+ def refresh(self,data):
+  t=datetime.datetime.now();self.clock.setText(t.strftime('%a %d %b\n%H:%M:%S').upper());self.systemclock.setText(t.strftime('%H:%M:%S'))
+  signature=repr(data.get('tray',[]))
+  if self.traysignature!=signature:
+   self.traysignature=signature
+   while self.traylayout.count():self.traylayout.takeAt(0).widget().deleteLater()
+   for item in data.get('tray',[]):
+    b=btn('',lambda _,a=item:self.tray_click(a));b.setIcon(QIcon.fromTheme(item['icon'],tema.icon('apps')));b.setToolTip(item['title']);b.setFixedWidth(26);self.traylayout.addWidget(b)
+  st=data.get('desktop-state',{});self.sysbt.setToolTip('Bluetooth '+st.get('bluetooth',''));self.sysvol.setToolTip(st.get('volume','Sonido'));self.sysnet.setToolTip(data.get('network',{}).get('ssid','Wi-Fi'))
+  self.update_quotas(data.get('codex_limits',{}))
+  sample=data.get('sample',{})
+  if sample:
+   for k in ['cpu','mem','disk']:self.readouts[k].set(f'{sample[k]:.0f} %',sample[k])
+   self.sysbattery.setText((str(round(sample['battery']))+'% '+('⚡' if sample['plug'] else '▰')) if sample['battery'] is not None else '')
+   batt=sample['battery'];self.readouts['battery'].set((str(round(batt))+' % · '+('cargando' if sample['plug'] else 'batería')) if batt is not None else 'Sin batería',batt or 0)
+   self.uptime.setText(f'{sample["available"]:.1f} GB disponibles  ·  {sample["free"]:.0f} GB libres\n{int(sample["up"]//3600)} h de sesión  ·  '+(str(round(sample['temp']))+' °C' if sample['temp'] else 'Sensor térmico sin datos'))
+   self.cpu_plot.add(sample['cpu']);agents={**sample['agents'],'_nimbo_busy':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())}
+   if hasattr(self,'chat_city'):self.chat_city.set_state(agents)
+   if hasattr(self,'city'):
+    self.city.set_state(agents);labels=agents.get('_labels',{});working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());self.city_summary.setText(f'{working} puestos trabajando · {waiting} pendientes de confirmar · cerebro: '+self.hub.route)
+    if hasattr(self,'task_number'):
+     import re
+     numbers=re.findall(r'CONFIRMACIÓN #(\d+)', ' '.join(labels.values()))
+     if numbers and str(self.task_number.value()) not in numbers:self.task_number.setValue(int(numbers[0]))
+   for key,w in self.agent_labels.items():
+    n=agents.get(key,0);w.setText(agents.get('_labels',{}).get(key,'Encargos · '+str(n)) if n else 'En espera');w.setStyleSheet('color:#2f87a9' if n else 'color:#66849a')
+   last=agents.get('_last','')
+   if last and last!=self.last_agents:
+    self.last_agents=last;self.latest.setText(last[:200]);self.last_logs.append(last)
+    if not agents.get('_trail'):
+     if not self.hub.agent_history or self.hub.agent_history[-1]!=last:self.hub.agent_history.append(last)
+     if hasattr(self,'activity'):self.activity.append(html.escape(last))
+  core=data.get('core',{}).get('ready',False)
+  self.corestate.setText('●  LOCAL CONECTADO' if core else '○  LOCAL ARRANCANDO');self.corestate.setStyleSheet('color:#398e7b' if core else 'color:#a8803a')
+  self.model_info.setText(data.get('core',{}).get('label','Núcleo local')+' · '+(('ocupado' if data.get('core',{}).get('busy') else 'conectado') if core else ('descargado · RAM libre' if data.get('core',{}).get('paused') else 'sin respuesta'))+'\nInstancia compartida · texto y visión')
+  self.cloud_info.setText(data.get('cloud_short','OpenRouter · comprobando cuota'))
+  if self.compact:
+   self.model_info.setText(data.get('core',{}).get('label','Núcleo local')+' · '+(('ocupado' if data.get('core',{}).get('busy') else 'conectado') if core else ('descargado · RAM libre' if data.get('core',{}).get('paused') else 'sin respuesta')))
+   short=data.get('cloud_short','OpenRouter · comprobando cuota').splitlines()
+   self.cloud_info.setText('OpenRouter · '+(short[1].split(' restantes')[0].split(', ')[-1]+' solicitudes restantes' if len(short)>1 else 'comprobando cuota'))
+  try:
+   voice=json.loads((R/'nimbo-sesion').read_text())
+   if not voice.get('busy'):voice={}
+  except Exception:voice={}
+  busy=bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())
+  listening=voice.get('mode')=='listen' or (busy and 'escuch' in self.hub.chat_controller.status.text().lower())
+  speaking=time.monotonic()-self.hub.voice_at<.24
+  self.voicestate.setText('NIMBO ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'NIMBO ESTÁ HABLANDO' if voice.get('mode')=='speak' else 'CODEX ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
+  self.substate.setText(voice.get('label','Habla o escribe · continúa el mismo hilo en Conversación'))
+  self.orb.mode='listen' if listening else 'think' if busy or voice else 'idle';self.orb.online=core
+  net=data.get('network')
+  if net:
+   self.network.setText(net['ssid']+'\n'+('LAN '+str(round(net['lan']))+' ms' if net['lan'] is not None else 'LAN sin respuesta')+' · '+('Internet '+str(round(net['wan']))+' ms' if net['wan'] is not None else 'Internet sin respuesta')+'\n'+data.get('stability','Midiendo estabilidad…'))
+   if self.compact:self.network.setText(net['ssid']+'\n'+('Internet '+str(round(net['wan']))+' ms' if net['wan'] is not None else 'Internet sin respuesta')+' · '+data.get('stability','Midiendo').split(' · ')[0])
+   self.net_plot.add(min(100,net['wan'] or 100))
+  w=data.get('weather')
+  if w:
+   self.weather.setText(f'Madrid  {w["temp"]:.0f}°');self.weather_note.setText(w['label']+f'  ·  {w["lo"]:.0f}° / {w["hi"]:.0f}°\nHumedad {w["humidity"]}%  ·  Viento {w["wind"]} km/h')
+   if self.compact:self.weather_note.setText(w['label']+f'  ·  {w["lo"]:.0f}° / {w["hi"]:.0f}°')
+  failed=data.get('failed',{})
+  n=len(failed.get('user',[]))+len(failed.get('system',[]));self.health.setText(str(n)+' servicios fallidos' if failed else 'Consultando salud del sistema…')
+  self.model_info.setText('Codex · cuenta ChatGPT\nBajo demanda · sin LLM local residente');self.corestate.setText('● CODEX · BAJO DEMANDA')
+  self.update_models();self.update_connections()
+ def closeEvent(self,e):e.ignore();self.hub.lower()
+class Hub:
+ def __init__(self,app):
+  import threading,bridge
+  if not hasattr(bridge,'nimbo_serial'):
+   original=bridge.run;lock=threading.RLock()
+   def serial(*a,**k):
+    with lock:return original(*a,**k)
+   bridge.run=serial;bridge.nimbo_serial=True
+  self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
+  self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+  self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
+  from espacios import Native
+  self.native=Native(self)
+  from sistema import Notices
+  self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:[w.toast(t,b) for w in self.windows])
+  self.bus=QDBusConnection.sessionBus();self.bridge=Bridge(self)
+  from rutinas import Routines
+  self.routines=Routines(self)
+  self.bus.registerObject('/Centro',self.bridge,QDBusConnection.RegisterOption.ExportAllSlots)
+  self.bus.connect('org.kde.Solid.PowerManagement','/org/kde/Solid/PowerManagement','org.kde.Solid.PowerManagement','lidClosedChanged',self.bridge.LidChanged)
+  self.bus.connect('org.freedesktop.ScreenSaver','/ScreenSaver','org.freedesktop.ScreenSaver','ActiveChanged',self.bridge.Locked)
+  self.locked=datos.command(['qdbus6','org.freedesktop.ScreenSaver','/ScreenSaver','org.freedesktop.ScreenSaver.GetActive'],2)=='true'
+  self.system_bus=QDBusConnection.systemBus();self.system_bus.connect('org.freedesktop.login1','/org/freedesktop/login1','org.freedesktop.login1.Manager','PrepareForSleep',self.bridge.Sleeping)
+  app.screenAdded.connect(self.topology_changed);app.screenRemoved.connect(self.topology_changed)
+  for s in app.screens():s.geometryChanged.connect(lambda *_:self.topology_timer.start(800))
+  self.timer=QTimer();self.timer.timeout.connect(self.tick);self.timer.start(1000)
+  self.polltimer=QTimer();self.polltimer.timeout.connect(self.poll);self.polltimer.start(60)
+  self.setup_voice()
+  self.arrange();self.counter=0
+  if not __import__('nimbo_permisos').policy()['microfono']:
+   from rutinas import sync_microphone
+   sync_microphone(self)
+  self.refresh_connections();self.refresh_cloud();self.refresh_weather()
+  if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
+ def setup_voice(self):
+  import socket
+  self.voice_socket=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);self.voice_socket.setblocking(False)
+  path=R/'nimbo-boca.sock';path.unlink(missing_ok=True);self.voice_socket.bind(str(path));path.chmod(0o600)
+  self.voice_caption='';self.voice_energy=0;self.voice_at=0
+  self.notifier=QSocketNotifier(self.voice_socket.fileno(),QSocketNotifier.Type.Read)
+  self.notifier.activated.connect(self.hear)
+ def hear(self,*_):
+  try:
+   while True:
+    data=self.voice_socket.recv(1024)
+    if data:self.voice_energy=data[0]/255;self.voice_caption=data[1:].decode(errors='ignore');self.voice_at=time.monotonic()
+  except BlockingIOError:pass
+  if self.voice_caption:
+   for w in self.windows:w.latest.setText('◉  '+self.voice_caption)
+ def submit(self,key,fn,callback=None):
+  if key in self.jobs:return
+  self.jobs[key]=(POOL.submit(fn),callback)
+ def poll(self):
+  for key,(job,callback) in list(self.jobs.items()):
+   if not job.done():continue
+   del self.jobs[key]
+   try:
+    data=job.result()
+    if callback:callback(data)
+    else:self.state[key]=data
+   except Exception as e:
+    if key=='weather':self.state['weather_error']='Tiempo no disponible'
+    elif callback:
+     print('Nimbo:',key,type(e).__name__,str(e)[:160],flush=True)
+     if key=='place':QTimer.singleShot(300,self.place)
+ def tick(self):
+  self.counter+=1;self.poll();
+  if self.counter%2==0:self.native.refresh()
+  self.state['sample']=datos.local()
+  for entry in self.state['sample'].get('agents',{}).get('_trail',[]):
+   if entry not in self.seen_agent_events:
+    self.seen_agent_events.append(entry);self.agent_history.append(entry)
+    for w in self.windows:
+     if hasattr(w,'activity'):w.activity.append(html.escape(entry))
+  if self.state['sample']['available']<.55 and time.monotonic()-self.ram_warning>120:
+   self.ram_warning=time.monotonic()
+   for w in self.windows:w.toast('RAM baja','Revisa Encargos o Memoria para detener trabajo pesado.')
+  if self.counter%(20 if self.routines.saving else 6)==1:self.submit('network',datos.network,self.net_done)
+  if self.counter%6==1:self.submit('core',nucleo.status)
+  if self.counter%300==1:self.refresh_codex_limits()
+  from nimbo_cuotas import read as read_codex_limits
+  cached=read_codex_limits()
+  if cached:self.state['codex_limits']=cached
+  if self.counter%10==1:
+   from sistema import tray,desktop_state
+   self.submit('tray',tray);self.submit('desktop-state',desktop_state);self.submit('media',datos.media)
+  if self.counter%(60 if self.routines.saving else 15)==1:self.submit('failed',datos.failed);self.submit('services',datos.services);self.submit('docker',datos.docker)
+  if self.counter%(1200 if self.routines.saving else 600)==0:self.refresh_weather();self.refresh_cloud();self.refresh_connections()
+  for w in self.windows:
+   w.refresh(self.state)
+   if 'advanced' in w.pages and w.pages['advanced'].isVisible() and self.counter%3==0:w.pages['advanced'].refresh()
+   if 'routines' in w.pages and w.pages['routines'].isVisible() and self.counter%5==0:w.pages['routines'].refresh()
+   if 'overview' in w.pages:w.pages['overview'].refresh()
+   if 'media' in w.pages:w.pages['media'].refresh(self.state.get('media',{}))
+   w.medbutton.setToolTip(self.state.get('media',{}).get('title') or 'Multimedia')
+   if self.voice_caption and time.monotonic()-self.voice_at<.3:w.latest.setText('◉  '+self.voice_caption)
+   else:w.foot.setText('NIMBO  /  '+w.substate.text()+'     ·     Meta aplicaciones     ·     Meta + Espacio centro')
+ def net_done(self,data):
+  self.state['network']=data;self.last_network.append(data['wan'] is not None)
+  self.state['stability']=f'{100*sum(self.last_network)/len(self.last_network):.0f}% de sondeos correctos · {len(self.last_network)} muestras'
+ def ask_quick(self,screen,text,speak=None):
+  window=next((w for w in self.windows if w.output_name==screen),None)
+  if not window or self.locked:return False
+  comp=window.companion();comp.engine.origin=screen
+  if comp.resetting or (comp.worker and comp.worker.is_alive()):window.toast('Nimbo está respondiendo','Puedes continuar en Conversación en esta pantalla.');return False
+  import re
+  self.interaction_screen=screen;self.inline_owner=screen;self.quick_sessions[screen]={'prompt':text,'answer':'','status':'Preparando…','busy':True,'complex':bool(len(text)>220 or re.search(r'proyecto|ecommerce|programa|arquitectura|investiga|compara|analiza|detallad|prepara.*encargo',text,re.I)),'dismissed':False}
+  window.show_quick();previous=comp.speak.isChecked()
+  if speak is not None:comp.speak.setChecked(speak)
+  comp.start(text)
+  if speak is not None:comp.speak.setChecked(previous)
+  return True
+ def quick_update(self,piece='',status=None,finished=False):
+  state=self.quick_sessions.get(self.inline_owner)
+  if state is None:return
+  if piece:state['answer']=(state.get('answer','')+piece)[-16000:]
+  if status is not None:state['status']=status
+  if finished:state['busy']=False
+  for w in self.windows:
+   if w.output_name==self.inline_owner:w.show_quick()
+ def recover_windows(self,reason):
+  self.native.settle(3)
+  def restore(represent=False):
+   if self.locked or self.sleeping:return
+   self.native.last_applied=None
+   for view in list(self.native.views.values()):view.update_tabs();self.native.fit(view)
+   if represent:self.native.recover_surfaces()
+   self.place();self.native.refresh()
+  QTimer.singleShot(3300,lambda:restore(True));QTimer.singleShot(5600,restore);QTimer.singleShot(12000,restore)
+  print('Nimbo: recuperar distribución tras '+reason,flush=True)
+ def refresh_codex_limits(self):
+  from nimbo_cuotas import fetch
+  self.submit('codex_limits',fetch)
+ def refresh_weather(self):self.submit('weather',datos.weather)
+ def refresh_connections(self):
+  from conexiones import inspect
+  self.submit('connections',inspect)
+ def refresh_cloud(self):
+  def report():
+   import nube
+   return nube.report()
+  def done(text):
+   self.state['cloud']=text
+   lines=text.splitlines();self.state['cloud_short']='\n'.join(lines[:3])
+  self.submit('cloud',report,done)
+ def topology_changed(self,*_):
+  from PyQt6 import sip
+  for window in self.windows:
+   if sip.isdeleted(window.sc):window.setUpdatesEnabled(False);window.hide()
+  self.native.settle(3);self.topology_timer.start(600)
+ def arrange(self):
+  screens=sorted(self.app.screens(),key=lambda s:(not s.name().startswith('HDMI'),s.geometry().x()))
+  old_names=[w.output_name for w in self.windows]
+  for w in self.windows:self.page_cache[w.output_name]=next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),'control')
+  old_primary=self.page_cache.get(old_names[0],'control') if old_names else 'control'
+  active_page=self.page_cache.get(self.interaction_screen,old_primary);self.arranging=True
+  self.dual=len(screens)>1
+  names=[screen.name() for screen in screens]
+  if self.inline_owner and self.inline_owner not in names and names:
+   self.quick_sessions[names[0]]=self.quick_sessions.get(self.inline_owner,{});self.inline_owner=names[0]
+  if hasattr(self,'chat_body'):self.chat_body.setParent(None);self.chat_body.hide()
+  for w in self.windows:
+   w.setParent(None);w.hide();w.deleteLater()
+  self.windows=[];self.native.views={}
+  self.native.topology([s.name() for s in screens]);self.native.geometry={}
+  for i,sc in enumerate(screens):
+   win=Screen(self,sc,'primary' if i==0 else 'satellite');self.windows.append(win)
+   fallback='workspace' if any(m['screen']==sc.name() for m in self.native.clients.values()) else 'control'
+   wanted=self.page_cache.get(sc.name(),fallback)
+   if i==0 and len(screens)==1 and len(old_names)>1:wanted=active_page
+   win.page(wanted)
+  self.arranging=False
+  self.routines.sync_visuals()
+  QTimer.singleShot(800,self.place)
+  QTimer.singleShot(1600,self.native.refresh)
+  self.submit('wallpaper',self.wallpaper)
+ def place(self):
+  if self.locked or self.sleeping:return
+  from bridge import run
+  code='''for(const w of workspace.windowList()){
+    if(String(w.desktopFileName)!=="nimbo-centro")continue;
+    const s=workspace.screens.find(s=>String(w.caption).includes(s.name));
+    if(s)w.frameGeometry=workspace.clientArea(KWin.FullScreenArea,s,workspace.currentDesktopForScreen(s));
+    w.opacity=1;w.skipTaskbar=true;w.skipPager=true;w.desktops=workspace.desktops;
+    const hasApp=s&&APP_SCREENS.includes(s.name);w.keepAbove=FOREGROUND&&!hasApp;w.keepBelow=!FOREGROUND;
+  }return [];'''.replace('FOREGROUND','true' if self.foreground else 'false').replace('APP_SCREENS',json.dumps([name for name,(key,rect) in self.native.geometry.items() if key]))
+  self.place_dirty=True
+  if 'place' in self.jobs:return
+  self.place_dirty=False
+  def applied(_):
+   if self.place_dirty:self.place()
+  self.submit('place',lambda:run(code),callback=applied)
+ def wallpaper(self):
+  image='glass-portatil.png' if self.dual else 'glass-solo.png'
+  for key in ('Image','PreviewImage'):datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key',key,(HERE/'assets'/image).as_uri()])
+  datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key','FillMode','2'])
+  js=(HERE/'wallpapers.js').read_text()
+  datos.command(['qdbus6','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell.evaluateScript',js],6)
+ def toggle(self):
+  if self.foreground:self.lower()
+  else:self.open('apps')
+ def lower(self):self.foreground=False;self.place();self.native.apply()
+ def open(self,page='control'):
+  if self.locked:return
+  self.foreground=True
+  if not self.windows:return
+  target=self.windows[0]
+  if page=='chat':
+   active=QApplication.activeWindow();name=getattr(active,'output_name',None) or self.interaction_screen
+   target=next((w for w in self.windows if w.output_name==name),target)
+  target.page(page);target.showNormal();target.raise_();self.place()
+  QTimer.singleShot(160,lambda:target.activateWindow() if target in self.windows else None)
+def main():
+ def report_error(kind,error,trace):
+  import traceback
+  traceback.print_exception(kind,error,trace)
+  instance=QApplication.instance()
+  if instance and hasattr(instance,'nimbo_hub'):
+   for window in instance.nimbo_hub.windows:
+    try:window.toast('Nimbo ha encontrado un error',str(error)[:160])
+    except Exception:pass
+ sys.excepthook=report_error
+ app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('NimboGlass')
+ hub=Hub(app)
+ return app.exec()
+if __name__=='__main__':sys.exit(main())
