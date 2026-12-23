@@ -66,7 +66,15 @@ Cada encargo tiene un límite de 1.400 MiB, 30 pasos, 180 solicitudes y 30 minut
 
 A partir de ahí el puente solo acepta tu cuenta y chat privado. Ignora grupos y otros remitentes. Se inicia con tu sesión hasta que pulses **Desconectar Telegram**. El PC tiene que estar encendido y conectado; no puede recibir encargos mientras esté suspendido.
 
-Comandos: `/hermes objetivo`, `/pantalla objetivo`, `/estado`, `/tarea 12`, `/cancelar ID`, `/si 12`, `/no 12`, `/motor claude`, `/motor codex`, `/cuota`, `/trabajo`, `/presentacion`, `/ahorro`, `/restaurar`, `/bloquear` y `/ayuda`. También puedes hablarle normal o darle órdenes, como «abre Chrome» o «estado del wifi». Si un encargo pide permiso, te llega al móvil. Esta primera integración admite texto; los mensajes de voz de Telegram aún no se transcriben.
+Escribe **/panel** y tendrás todo con botones: motor y límites, encargos, los 24 especialistas, estado del PC, sonido y brillo, abrir aplicaciones y páginas, rutinas, permisos, captura, bloqueo y energía. También puedes hablarle normal, mandar notas de voz (se transcriben en el PC) y fotos.
+
+- **Encargos:** `/hermes objetivo` o `/pantalla objetivo`. Al terminar puedes pedir que te envíe los archivos.
+- **Permisos:** si un encargo necesita tu visto bueno, llega con botones Permitir y No, aunque lo hayas lanzado desde el PC.
+- **Captura:** envía a Telegram lo que haya en pantalla en ese momento. No funciona con el PC bloqueado ni con el permiso de pantalla quitado.
+- **Energía:** pide confirmación y el botón caduca al minuto. Un PC apagado o suspendido no se puede encender desde Telegram.
+- **Permisos de Nimbo:** desde Telegram se pueden quitar, pero no conceder.
+
+Escritos: `/motor claude`, `/motor codex`, `/cuota`, `/encargos`, `/tarea 12`, `/cancelar ID`, `/si 12`, `/no 12`, `/captura`, `/bloquear`, `/trabajo`, `/presentacion`, `/ahorro`, `/restaurar`, `/ayuda`.
 
 ## Voz y permisos
 
@@ -94,4 +102,4 @@ Con `claude mcp add nimbo -- /usr/bin/python ~/.local/share/taller/nimbo_mcp_ser
 
 ## Comprobaciones
 
-`python ~/.local/share/taller/pruebas/test_nucleo.py` repasa motores, permisos, carpetas y especialistas sin gastar cuota.
+`python ~/.local/share/taller/pruebas/test_nucleo.py` repasa motores, permisos, carpetas y especialistas sin gastar cuota; `pruebas/test_telegram.py` hace lo mismo con el bot.
