@@ -1,0 +1,151 @@
+"""Física y vida de los habitantes que salen de la ciudad. Sin ventanas ni dibujo: solo dónde está cada uno y qué hace."""
+import random
+
+SIZE = 64                  # lado de cada superficie; los pies van en (SIZE/2, SIZE-4)
+FOOT = 4
+SPEED, GRAVITY = 58.0, 1500.0
+
+
+def ledges(boxes, area):
+    """Bordes superiores visibles: [(x1, x2, y, índice de ventana)]. boxes va de abajo arriba: [x, y, w, h, completa]."""
+    ax, ay, aw, ah = area
+    found = [(ax, ax + aw, ay + ah, -1)]
+    for i, (x, y, w, h, *_) in enumerate(boxes):
+        if y < ay + SIZE - 6 or y > ay + ah - 20:      # sin sitio para estar de pie, o ya casi en el suelo
+            continue
+        parts = [(max(x, ax) + 6, min(x + w, ax + aw) - 6)]
+        for bx, by, bw, bh, *_ in boxes[i + 1:]:
+            if by <= y < by + bh:
+                parts = [piece for a, b in parts for piece in ((a, min(b, bx)), (max(a, bx + bw), b)) if piece[1] - piece[0] > 0]
+        found += [(a, b, y, i) for a, b in parts if b - a > 40]
+    return found
+
+
+class Dweller:
+    """state: anda, quieto, sienta, duerme, cae, sube, lleva, saluda, agarrado."""
+
+    def __init__(self, ident, kind, area, rng=random, color='#4881ad', name=''):
+        self.id, self.kind, self.color, self.name, self.rng = ident, kind, color, name, rng
+        self.x, self.y = area[0] + area[2] * rng.uniform(.2, .8), area[1] + SIZE + 2.0
+        self.vx = self.vy = 0.0
+        self.state, self.left, self.flip, self.age, self.support = 'cae', 0.0, False, 0.0, None
+        self.goal, self.message, self.leaving, self.gone = None, '', False, False
+
+    def say(self, text, seconds=6):
+        self.message, self.talk = text, seconds
+
+    talk = 0.0
+
+    def choose(self):
+        roll = self.rng.random()
+        self.state, self.left = (('anda', self.rng.uniform(2, 7)) if roll < .5 else ('quieto', self.rng.uniform(1.5, 4)) if roll < .68 else ('sienta', self.rng.uniform(5, 14)) if roll < .84 else
+                                 ('duerme', self.rng.uniform(12, 30)) if roll < .92 else ('sube', 0))
+        if self.state == 'anda':
+            self.flip = self.rng.random() < .5
+
+    def stand_on(self, places):
+        """El apoyo bajo los pies, si sigue ahí. Si su ventana se mueve poco, viaja con ella."""
+        near = [p for p in places if p[0] - 4 <= self.x <= p[1] + 4 and abs(p[2] - self.y) < 5]
+        if near:
+            return min(near, key=lambda p: abs(p[2] - self.y))
+        if self.support and self.support[3] >= 0:
+            same = [p for p in places if p[3] == self.support[3] and abs(p[2] - self.support[2]) < 90 and p[0] - 90 <= self.x <= p[1] + 90]
+            if same:
+                best = same[0]
+                self.x += (best[0] - self.support[0]) if abs(best[0] - self.support[0]) < 90 else 0
+                self.x = min(max(self.x, best[0]), best[1])
+                return best
+        return None
+
+    def step(self, dt, places, area):
+        self.age += dt
+        self.talk = max(0, self.talk - dt)
+        if not self.talk:
+            self.message = '' if self.goal is None else self.message
+        if self.state == 'agarrado':
+            return
+        if self.state == 'sube':                       # globo hasta el borde que tenga encima
+            target = min((p for p in places if p[0] + 14 < self.x < p[1] - 14 and p[2] < self.y - 30), key=lambda p: self.y - p[2], default=None)
+            if not target:
+                self.state, self.left = 'anda', 3
+            else:
+                self.y = max(target[2], self.y - 90 * dt)
+                if self.y <= target[2] + .5:
+                    self.y, self.support = target[2], target
+                    self.state, self.left = 'quieto', 1
+                return
+        if self.state == 'cae':
+            before = self.y
+            self.vy = min(900, self.vy + GRAVITY * dt)
+            self.y += self.vy * dt
+            self.x += self.vx * dt
+            edge = area[0] + SIZE / 2, area[0] + area[2] - SIZE / 2
+            if not edge[0] <= self.x <= edge[1]:
+                self.x, self.vx = min(max(self.x, edge[0]), edge[1]), -self.vx * .5
+            hit = min((p for p in places if p[0] <= self.x <= p[1] and before - 1 <= p[2] <= self.y), key=lambda p: p[2], default=None)
+            if hit:
+                self.y, self.vy, self.vx, self.support = hit[2], 0, 0, hit
+                self.state, self.left = 'quieto', .6
+            return
+        place = self.stand_on(places)
+        if place is None:
+            self.state, self.vy, self.support = 'cae', 0, None
+            return
+        self.support, self.y = place, place[2]
+        if self.leaving:                               # vuelve a casa andando hacia el lado más cercano
+            self.state = 'anda'
+            self.flip = self.x < area[0] + area[2] / 2
+            self.x += (-1 if self.flip else 1) * SPEED * 1.6 * dt
+            if self.x < area[0] + 8 or self.x > area[0] + area[2] - 8:
+                self.gone = True
+            elif not place[0] <= self.x <= place[1]:
+                self.state, self.vx, self.vy = 'cae', (-60 if self.flip else 60), -120
+            return
+        if self.goal is not None:                      # mensajero: va a su sitio y espera
+            gap = self.goal - self.x
+            if abs(gap) > 6:
+                self.state, self.flip = 'lleva', gap < 0
+                self.x += (1 if gap > 0 else -1) * min(abs(gap), SPEED * 1.7 * dt)
+                if not place[0] <= self.x <= place[1]:
+                    self.state, self.vx, self.vy = 'cae', (-50 if gap < 0 else 50), -100
+            else:
+                self.state = 'saluda'
+            return
+        self.left -= dt
+        if self.state == 'anda':
+            self.x += (-1 if self.flip else 1) * SPEED * dt
+            if self.x <= max(place[0], area[0] + SIZE / 2) or self.x >= min(place[1], area[0] + area[2] - SIZE / 2):
+                inside = area[0] + SIZE / 2 + 8 < self.x < area[0] + area[2] - SIZE / 2 - 8
+                if place[3] >= 0 and inside and self.rng.random() < .4:      # salta de la ventana
+                    self.state, self.vx, self.vy = 'cae', (-70 if self.flip else 70), -220
+                    self.x += -3 if self.flip else 3
+                    return
+                self.x = min(max(self.x, place[0], area[0] + SIZE / 2), place[1], area[0] + area[2] - SIZE / 2)
+                self.flip = not self.flip
+        if self.left <= 0:
+            self.choose()
+
+    def throw(self, vx, vy):
+        self.state, self.vx, self.vy, self.support = 'cae', max(-900, min(900, vx)), max(-900, min(900, vy)), None
+
+    @property
+    def moving(self):
+        return self.state in ('anda', 'cae', 'sube', 'lleva', 'agarrado')
+
+
+def cast(talks, jobs, engine, residents=2):
+    """Quién debe estar fuera ahora: {id: {kind, color, name, text}}."""
+    from nimbo_equipo import TEAM
+    people = {}
+    for source in [t for t in talks if t.get('status') == 'ejecutando'] + [j for j in jobs if j.get('status') == 'ejecutando']:
+        for a in (source.get('agents') or {}).values():
+            if a.get('state') not in ('hecho', 'fallido') and len(people) < 4:
+                role = TEAM.get(a.get('role'), TEAM['nuevo'])
+                people[f"{source['id']}-{a['id']}"] = dict(kind='robot', color=role.color, name=a.get('name', ''), text=a.get('text', ''))
+        if len(people) < 4 and source.get('slot') in TEAM:
+            role = TEAM[source['slot']]
+            people['d-' + source['id']] = dict(kind='robot', color=role.color, name=role.title.capitalize(), text=source.get('last', ''))
+    people['vecino'] = dict(kind='pluma' if engine == 'claude' else 'robot', color='#3f8fc4', name='Pluma' if engine == 'claude' else 'Nimbo', text='')
+    if residents > 1 and len(people) < 3:
+        people['vecino2'] = dict(kind='robot', color='#c4608f', name='Noa', text='')
+    return people

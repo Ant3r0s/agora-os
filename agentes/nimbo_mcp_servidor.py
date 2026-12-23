@@ -142,6 +142,14 @@ def memoria(args):
     raise ValueError('Usa leer, guardar u olvidar')
 
 
+def recuerdos(args):
+    import time
+
+    import nimbo_recuerdos as r
+    person('¿Dejarme buscar «' + args['buscar'][:80] + '» en tu memoria visual?', 'Leería hasta ocho fragmentos de texto de ventanas que has visto. Se enviarían al motor que tengas elegido.')
+    return [{'cuando': time.strftime('%d/%m %H:%M', time.localtime(x['at'])), 'ventana': x['titulo'], 'aplicacion': x['app'], 'texto': x['trozo']} for x in r.search(args['buscar'], 8)] or 'No aparece en la memoria visual (puede estar apagada).'
+
+
 def programar(args):
     import nimbo_programadas as p
     row = p.make(args['tarea'], args.get('hora', ''), args.get('dias') or (), args.get('fecha', ''), args.get('especialista') or (SLOT if SLOT not in ('', 'telegram', 'voz') else 'centro'), args.get('avisar') or 'pc')
@@ -191,6 +199,7 @@ if CONV:
             'nombre': text, 'para': text, 'instrucciones': text, 'fuente': text, 'especialista': text}, ['nombre', 'para', 'instrucciones'], aprender),
         'nimbo_memoria': ('Memoria común a todos los motores y especialistas: gustos, proyectos y decisiones de David. Nunca claves.', {
             'op': {'type': 'string', 'enum': ['leer', 'guardar', 'olvidar']}, 'texto': text, 'id': text}, ['op'], memoria),
+        'nimbo_recuerdos': ('Busca en lo que David ha visto en su pantalla, si tiene encendida la memoria visual. Úsala solo si pregunta por algo que vio. Pide permiso cada vez.', {'buscar': text}, ['buscar'], recuerdos),
         'nimbo_programar': ('Programa una tarea para más tarde o para que se repita. Da hora (HH:MM) y dias (0=lunes … 6=domingo; vacío, todos), o bien fecha (AAAA-MM-DDTHH:MM) para una sola vez. '
                             'avisar=telegram solo si lo pide.', {'tarea': text, 'hora': text, 'dias': {'type': 'array', 'items': number}, 'fecha': text, 'especialista': text,
                                                                    'avisar': {'type': 'string', 'enum': ['pc', 'telegram']}}, ['tarea'], programar),
