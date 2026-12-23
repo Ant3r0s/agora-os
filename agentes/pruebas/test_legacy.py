@@ -198,6 +198,147 @@ class Lecturas(unittest.TestCase):
         self.assertEqual(neigh[0][0], '192.168.0.1')
 
 
+class Campanas(unittest.TestCase):
+    def setUp(self):
+        import importlib
+        import nimbo_campana
+        importlib.reload(nimbo_campana)
+        self.c = nimbo_campana
+
+    def test_crear_activar_y_eventos(self):
+        slug = self.c.crear('Auditoría del router', 'http://192.168.1.1')
+        self.assertEqual(self.c.activa(), slug)
+        self.assertEqual(self.c.meta(slug)['objetivo'], 'http://192.168.1.1')
+        slug2 = self.c.crear('Otra')
+        self.assertEqual(self.c.activa(), slug2)                                    # la nueva pasa a activa
+        self.c.set_activa(slug)
+        self.c.anotar(slug, 'hallazgo', 'Puerto 22 abierto', 'SSH expuesto')
+        self.c.anotar(slug, 'nota', 'Revisar luego')
+        evs = self.c.eventos(slug)
+        self.assertEqual(len(evs), 2)
+        self.assertEqual(evs[0]['titulo'], 'Puerto 22 abierto')
+        filas = {r['slug']: r for r in self.c.lista()}
+        self.assertEqual(filas[slug]['eventos'], 2)
+
+    def test_slug_unico(self):
+        a = self.c.crear('misma')
+        b = self.c.crear('misma')
+        self.assertNotEqual(a, b)
+
+    def test_guardar_escaneo_y_diff(self):
+        slug = self.c.crear('diff')
+        self.c.guardar_escaneo(slug, {'tipo': 'puertos', 'objetivo': '127.0.0.1', 'resumen': 'ok',
+                                      'orden': 'nmap', 'salida': '22/tcp open ssh\n80/tcp open http'})
+        d = self.c.diff_escaneos(slug, 'puertos')
+        self.assertFalse(d['ok'])                                                   # solo un escaneo
+        self.c.guardar_escaneo(slug, {'tipo': 'puertos', 'objetivo': '127.0.0.1', 'resumen': 'ok',
+                                      'orden': 'nmap', 'salida': '22/tcp open ssh\n443/tcp open https'})
+        d = self.c.diff_escaneos(slug, 'puertos')
+        self.assertTrue(d['ok'])
+        self.assertEqual(d['nuevos'], ['443/tcp'])
+        self.assertEqual(d['cerrados'], ['80/tcp'])
+
+    def test_informe_y_borrar(self):
+        slug = self.c.crear('informe', 'ejemplo.com')
+        self.c.anotar(slug, 'hallazgo', 'Fallo X', 'detalle del fallo', 'nmap -sV')
+        self.c.guardar_escaneo(slug, {'tipo': 'puertos', 'objetivo': 'ejemplo.com', 'resumen': 'r', 'orden': 'nmap', 'salida': '80/tcp open http'})
+        ruta, texto = self.c.informe(slug)
+        self.assertTrue(ruta.exists())
+        self.assertIn('Fallo X', texto)
+        self.assertIn('80/tcp', texto)
+        self.assertIn('Línea de tiempo', texto)
+        self.c.borrar(slug)
+        self.assertEqual(self.c.activa(), '')
+        self.assertNotIn(slug, [r['slug'] for r in self.c.lista()])
+
+
+class Retos(unittest.TestCase):
+    def setUp(self):
+        import importlib
+        import nimbo_retos
+        importlib.reload(nimbo_retos)
+        self.r = nimbo_retos
+
+    def test_lab_y_marcar(self):
+        retos = self.r.para_lab('dvwa')
+        self.assertTrue(retos)
+        self.assertTrue(all('pistas' in x and 'solucion' in x for x in retos))
+        self.assertFalse(retos[0]['hecho'])
+        rid = retos[0]['id']
+        self.assertTrue(self.r.marcar(rid))
+        self.assertTrue(self.r.para_lab('dvwa')[0]['hecho'])
+        hechos, total = self.r.progreso()
+        self.assertEqual(hechos, 1)
+        self.assertGreater(total, 1)
+        self.assertFalse(self.r.marcar(rid, False))                                 # desmarcar
+        self.assertEqual(self.r.progreso()[0], 0)
+
+    def test_buscar(self):
+        self.assertIsNone(self.r.buscar('no-existe'))
+        self.assertEqual(self.r.buscar('dvwa-sqli')['herramienta'], 'sqlmap')
+
+
+class Chuleta(unittest.TestCase):
+    def test_contenido(self):
+        import nimbo_chuleta as ch
+        self.assertIn('nmap', ch.herramientas())
+        self.assertTrue(ch.para('nmap')['lineas'])
+        self.assertIsNone(ch.para('no-existe'))
+        self.assertIn('Inyección SQL', ch.PAYLOADS)
+        for fam, items in ch.PAYLOADS.items():
+            self.assertTrue(all(len(x) == 2 for x in items), fam)
+
+
+class Diccionarios(unittest.TestCase):
+    def setUp(self):
+        import importlib
+        import nimbo_diccionarios
+        importlib.reload(nimbo_diccionarios)
+        self.d = nimbo_diccionarios
+
+    def test_catalogo_y_descarga(self):
+        cat = self.d.catalogo()
+        self.assertTrue(cat)
+        self.assertTrue(all(not c['instalado'] for c in cat))                       # nada bajado en el test
+        self.assertEqual(self.d.count(), 0)
+        argv = self.d.download_argv('rockyou')
+        self.assertEqual(argv[0], 'bash')
+        self.assertIn('curl', argv[-1])
+        self.assertEqual(self.d.download_argv('no-existe'), [])
+
+    def test_have_tras_crear(self):
+        it = self.d.LISTAS['dirb-common']
+        path = self.d.local(it['destino'])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('admin\nlogin\n')
+        self.assertTrue(self.d.have('dirb-common'))
+        self.assertEqual(self.d.best_path('rutas web'), str(path))
+
+
+class ReconYSimulacro(unittest.TestCase):
+    def test_recon_candado(self):
+        rep = S.recon('https://google.com')
+        self.assertFalse(rep['ok'])
+        self.assertIn('🔒', rep['resumen'])
+
+    def test_recon_propio(self):
+        import types as T
+        S.have = lambda e: e == 'whois'
+        S._run = lambda *a, **k: T.SimpleNamespace(returncode=0, stdout='Registrar: Ejemplo SL\nName Server: ns1.ejemplo.com', stderr='')
+        rep = S.recon('http://127.0.0.1')
+        self.assertTrue(rep['ok'])
+        self.assertTrue(any(b[0] == 'whois' for b in rep['bloques']))
+
+    def test_shodan_sin_clave(self):
+        self.assertFalse(S.shodan('1.1.1.1', '')['ok'])
+
+    def test_explica(self):
+        import nimbo_simulacro as sim
+        self.assertIn('puerto', sim.explica('nmap', 3, '22/tcp').lower())
+        self.assertIn('diccionario', sim.explica('gobuster', 0).lower())
+        self.assertTrue(sim.explica('hydra', 1, 'admin password'))
+
+
 class MCP(unittest.TestCase):
     def test_enganches(self):
         import nimbo_mcp_servidor as M
@@ -211,6 +352,11 @@ class MCP(unittest.TestCase):
         self.assertFalse(prep['permitido'])
         labs = M.TOOLS['nimbo_laboratorio'][3]({'op': 'listar'})
         self.assertIn('disponibles', labs)
+        self.assertFalse(M.TOOLS['nimbo_recon'][3]({'objetivo': 'https://google.com'})['ok'])
+        c = M.TOOLS['nimbo_campana'][3]({'op': 'crear', 'nombre': 'MCP test', 'objetivo': '127.0.0.1'})
+        self.assertIn('creada', c)
+        M.TOOLS['nimbo_campana'][3]({'op': 'anotar', 'tipo': 'nota', 'titulo': 'desde mcp'})
+        self.assertTrue(M.TOOLS['nimbo_campana'][3]({'op': 'listar'})['campanas'])
 
 
 if __name__ == '__main__':

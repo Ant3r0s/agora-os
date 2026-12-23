@@ -92,6 +92,34 @@ def seg_preparar(args):
     return {'permitido': True, 'orden': prep['orden'], 'nota': 'Puedes ejecutar esta orden en tu terminal. El objetivo ya pasó el candado de alcance.', 'gui': prep['gui']}
 
 
+def seg_recon(args):
+    return segm.recon(args['objetivo'])
+
+
+def seg_campana(args):
+    import nimbo_campana as camp
+    op = args['op']
+    if op == 'listar':
+        return {'campanas': camp.lista(), 'activa': camp.activa()}
+    if op == 'crear':
+        slug = camp.crear(args.get('nombre', 'Campaña'), args.get('objetivo', ''))
+        return {'creada': slug, 'activa': slug}
+    if op == 'activar':
+        camp.set_activa(args['slug'])
+        return {'activa': camp.activa()}
+    if op == 'anotar':
+        camp.anotar(args.get('slug', ''), args.get('tipo', 'nota'), args.get('titulo', ''), args.get('detalle', ''), args.get('orden', ''))
+        return {'ok': True, 'eventos': len(camp.eventos(args.get('slug', '')))}
+    if op == 'eventos':
+        return {'eventos': camp.eventos(args.get('slug', ''))}
+    if op == 'diff':
+        return camp.diff_escaneos(args.get('slug', ''), args.get('tipo', ''))
+    if op == 'informe':
+        ruta, texto = camp.informe(args.get('slug', ''))
+        return {'ruta': str(ruta), 'informe': texto}
+    raise ValueError('op debe ser listar, crear, activar, anotar, eventos, diff o informe')
+
+
 text = {'type': 'string'}
 TOOLS = {
     'nimbo_estado': ('Motor activo, permisos, límites y encargos recientes de Nimbo.', {}, [], estado),
@@ -111,6 +139,11 @@ TOOLS = {
                           {'op': {'type': 'string', 'enum': ['listar', 'arrancar', 'parar']}, 'lab': {'type': 'string', 'enum': list(segm.LABS)}}, ['op'], seg_lab),
     'nimbo_preparar_ataque': ('Devuelve una orden lista para lanzar un ataque/escaneo con una herramienta contra un objetivo, SOLO si pasa el candado de alcance. Si no, explica por qué. Tú ejecutas la orden en tu terminal.',
                               {'herramienta': text, 'objetivo': text}, ['herramienta'], seg_preparar),
+    'nimbo_recon': ('Reconocimiento pasivo de un dominio (whois + DNS + theHarvester si está): fuentes públicas, sin escanear puertos. Pasa el candado de alcance.',
+                    {'objetivo': text}, ['objetivo'], seg_recon),
+    'nimbo_campana': ('Campañas de auditoría: carpeta por objetivo con su línea de tiempo. op=listar|crear|activar|anotar|eventos|diff|informe. Apunta aquí los hallazgos de una sesión y saca el informe al final.',
+                      {'op': {'type': 'string', 'enum': ['listar', 'crear', 'activar', 'anotar', 'eventos', 'diff', 'informe']},
+                       'nombre': text, 'objetivo': text, 'slug': text, 'tipo': text, 'titulo': text, 'detalle': text, 'orden': text}, ['op'], seg_campana),
 }
 
 

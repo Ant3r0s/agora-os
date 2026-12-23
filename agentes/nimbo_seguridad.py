@@ -71,6 +71,11 @@ TOOLS = {
         ('whois', 'whois', 'whois', 'Consulta a quién pertenece un dominio o IP.', 'cualquier dominio público'),
         ('masscan', 'masscan', 'masscan', 'Escáner de puertos muy rápido para redes grandes.', 'tu propia LAN'),
     ],
+    'OSINT (fuentes abiertas)': [
+        ('theHarvester', 'theHarvester', 'theharvester', 'Recoge correos, subdominios y nombres públicos de un dominio, sin tocarlo.', 'tu propio dominio'),
+        ('sherlock', 'Sherlock', 'sherlock', 'Busca un nombre de usuario en cientos de redes sociales.', 'tu propio alias'),
+        ('amass', 'Amass', 'amass', 'Mapea toda la superficie de un dominio (subdominios, DNS).', 'tu propio dominio'),
+    ],
     'Web': [
         ('nikto', 'Nikto', 'nikto', 'Busca configuraciones y archivos peligrosos en un servidor web.', 'tus laboratorios'),
         ('zaproxy', 'OWASP ZAP', 'zaproxy', 'Proxy y escáner web completo, con interfaz. Alternativa libre a Burp.', 'Juice Shop'),
@@ -538,6 +543,11 @@ def _headers(target, why):
     return {'ok': True, 'resumen': resumen + ' ' + why, 'orden': 'GET ' + url, 'salida': '\n'.join(lines), 'objetivo': target, 'tipo': 'cabeceras'}
 
 
+def resumir(kind, text, why=''):
+    """Resume la salida de una auditoría (para el modo persistente, que recoge la salida en la UI)."""
+    return _summary(kind, text, why)
+
+
 def _summary(kind, text, why):
     if kind in ('puertos', 'puertos_todos', 'puertos_rango', 'puertos_udp', 'servicios'):
         ports = re.findall(r'^(\d+)/(tcp|udp)\s+open\s+(\S+)(?:[ \t]+(.*))?$', text, re.M)
@@ -608,6 +618,84 @@ def lab_help(lab_id):
             'conexion': 'Está atado a 127.0.0.1, así que solo se ve desde este PC. Eso es lo que quieres: nunca expongas un laboratorio vulnerable a la red.'}
 
 
+def _wordlist(familia):
+    """La mejor lista de palabras local para una familia, o un sitio razonable por defecto."""
+    try:
+        import nimbo_diccionarios
+        got = nimbo_diccionarios.best_path(familia)
+        if got:
+            return got
+    except Exception:
+        pass
+    return {'rutas web': '/usr/share/wordlists/dirb/common.txt', 'contraseñas': '/usr/share/wordlists/rockyou.txt',
+            'usuarios': '/usr/share/wordlists/metasploit/unix_users.txt', 'subdominios': '/usr/share/wordlists/dnsmap.txt'}.get(familia, '')
+
+
+def recon(target, timeout=90):
+    """Reconocimiento pasivo de un dominio de un botón: whois + DNS + (si está) theHarvester.
+
+    No toca el objetivo con escaneos de puertos: solo consulta fuentes públicas. Aun así pasa por el
+    candado, porque solo tiene sentido sobre un dominio tuyo o autorizado.
+    """
+    host = host_of(target)
+    if not host:
+        return {'ok': False, 'resumen': 'No reconozco ningún dominio ahí.', 'bloques': []}
+    ok, why = allowed(target, 'scan')
+    if not ok:
+        return {'ok': False, 'resumen': '🔒 ' + why, 'bloques': []}
+    bloques = []
+    if have('whois'):
+        w = _run(['whois', host], timeout=20).stdout
+        claves = {}
+        for line in w.splitlines():
+            m = re.match(r'\s*(Registrar|Creation Date|Registry Expiry Date|Name Server|Organization|Country):\s*(.+)', line, re.I)
+            if m:
+                claves.setdefault(m.group(1).title(), m.group(2).strip())
+        bloques.append(('whois', '\n'.join(f'{k}: {v}' for k, v in claves.items()) or w[:600]))
+    if have('dnsrecon'):
+        d = _run(['dnsrecon', '-d', host], timeout=30).stdout
+        hits = [l.strip() for l in d.splitlines() if re.search(r'\b(A|AAAA|MX|NS|TXT|SOA|CNAME)\b', l)][:30]
+        bloques.append(('DNS', '\n'.join(hits) or 'Sin registros visibles.'))
+    else:
+        import socket
+        try:
+            bloques.append(('DNS', 'A: ' + socket.gethostbyname(host)))
+        except OSError:
+            pass
+    if have('theHarvester'):
+        h = _run(['theHarvester', '-d', host, '-b', 'duckduckgo'], timeout=timeout).stdout
+        correos = sorted(set(re.findall(r'[\w.+-]+@[\w.-]+\.\w+', h)))
+        subs = sorted(set(re.findall(r'[\w.-]+\.' + re.escape(host), h)))
+        bloques.append(('theHarvester', (f'{len(correos)} correos: ' + ', '.join(correos[:15]) if correos else 'Sin correos públicos.') +
+                        (f'\n{len(subs)} subdominios: ' + ', '.join(subs[:15]) if subs else '')))
+    total = sum(len(b[1].splitlines()) for b in bloques)
+    return {'ok': True, 'resumen': f'Reconocimiento de {host} terminado · {len(bloques)} fuentes, {total} líneas. ' + why,
+            'bloques': bloques, 'objetivo': host}
+
+
+def shodan(target, apikey=''):
+    """Consulta Shodan (puertos y servicios que ya conoce de una IP, sin escanear). Necesita API key."""
+    host = host_of(target)
+    apikey = (apikey or os.environ.get('SHODAN_API_KEY', '')).strip()
+    if not apikey:
+        return {'ok': False, 'resumen': 'Shodan necesita una API key. Consíguela gratis en shodan.io (cuenta) y pégala en Objetivos, o exporta SHODAN_API_KEY.'}
+    import socket
+    import urllib.request
+    try:
+        ip = host if re.match(r'^[\d.]+$', host) else socket.gethostbyname(host)
+    except OSError:
+        return {'ok': False, 'resumen': 'No pude resolver ' + host + '.'}
+    try:
+        with urllib.request.urlopen(f'https://api.shodan.io/shodan/host/{ip}?key={urllib.parse.quote(apikey)}', timeout=15) as r:
+            data = json.loads(r.read().decode('utf-8', 'replace'))
+    except Exception as error:
+        return {'ok': False, 'resumen': 'Shodan no respondió: ' + str(error)[:120]}
+    ports = data.get('ports', [])
+    org = data.get('org', '') or data.get('isp', '')
+    return {'ok': True, 'resumen': f'{ip} ({org}) — Shodan conoce {len(ports)} puertos: {", ".join(map(str, sorted(ports)))}.',
+            'salida': json.dumps({k: data.get(k) for k in ('ports', 'hostnames', 'org', 'os', 'country_name', 'tags')}, indent=2, ensure_ascii=False)}
+
+
 def starter(exe, target):
     """Una orden de arranque razonable para una herramienta contra un objetivo permitido."""
     host = host_of(target)
@@ -618,8 +706,11 @@ def starter(exe, target):
         'whatweb': ['whatweb', '-a', '3', url or 'http://127.0.0.1:3000'],
         'nikto': ['nikto', '-host', url or 'http://127.0.0.1:3000'],
         'sqlmap': ['sqlmap', '-u', (url or 'http://127.0.0.1:8080') + '/vulnerabilities/sqli/?id=1&Submit=Submit', '--batch', '--banner'],
-        'gobuster': ['gobuster', 'dir', '-u', url or 'http://127.0.0.1:3000', '-w', '/usr/share/wordlists/dirb/common.txt'],
-        'ffuf': ['ffuf', '-u', (url or 'http://127.0.0.1:3000') + '/FUZZ', '-w', '/usr/share/wordlists/dirb/common.txt'],
+        'gobuster': ['gobuster', 'dir', '-u', url or 'http://127.0.0.1:3000', '-w', _wordlist('rutas web')],
+        'ffuf': ['ffuf', '-u', (url or 'http://127.0.0.1:3000') + '/FUZZ', '-w', _wordlist('rutas web')],
+        'theHarvester': ['theHarvester', '-d', host or 'example.com', '-b', 'duckduckgo'],
+        'sherlock': ['sherlock', '--timeout', '10', host or 'usuario'],
+        'amass': ['amass', 'enum', '-passive', '-d', host or 'example.com'],
         'hydra': ['hydra', '-h'],
         'dnsrecon': ['dnsrecon', '-d', host or 'example.com'],
         'whois': ['whois', host or 'example.com'],
