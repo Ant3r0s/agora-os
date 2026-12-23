@@ -364,13 +364,15 @@ class Museum(QWidget):
 class Workshop(QWidget):
     def __init__(self, screen):
         super().__init__()
+        from utilidades_vista import Expenses, Resume, Tidy, Update, Watch
         self.screen, self.hub = screen, screen.hub
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         line, self.tabs = QHBoxLayout(), {}
         self.stack = QStackedWidget()
-        for key, title, view in (('duelo', 'Duelo Codex y Claude', Duel(self)), ('actas', 'Reuniones', Meetings(self)), ('museo', 'Museo', Museum(self))):
+        for key, title, view in (('duelo', 'Duelo Codex y Claude', Duel(self)), ('actas', 'Reuniones', Meetings(self)), ('museo', 'Museo', Museum(self)),
+                                 ('seguir', 'Seguir', Resume(self)), ('gastos', 'Gastos', Expenses(self)), ('vigia', 'Vigía de webs', Watch(self)), ('descargas', 'Descargas', Tidy(self)), ('actualizar', 'Actualizar', Update(self))):
             b = button(title, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)

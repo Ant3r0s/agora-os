@@ -137,10 +137,12 @@ class Bridge(QObject):
   if name in names and self.hub.windows:self.hub.native.launch({'id':names[name]+'.desktop','argv':['/usr/bin/python',str(DATA/name)],'any_new':True},self.hub.windows[0])
  @pyqtSlot(str,str)
  def PageOn(self,screen,page):
-  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine','extras','taller'):return
+  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine','extras','taller','juegos'):return
   window=next((w for w in self.hub.windows if w.output_name==screen),None)
   if window and not self.hub.locked:
    self.hub.foreground=True;window.page(page);self.hub.place()
+ @pyqtSlot()
+ def CopyText(self):self.hub.copy_text()
  @pyqtSlot(str)
  def Conversation(self,slot):
   '''Abre la conversación de un especialista o la principal. La usan los habitantes al traer un informe.'''
@@ -338,6 +340,9 @@ class Screen(QWidget):
  def make_routines(self):
   from rutinas import RoutinePanel
   return RoutinePanel(self)
+ def make_juegos(self):
+  from juegos_vista import Arcade
+  return Arcade(self)
  def make_taller(self):
   from taller_vista import Workshop
   return Workshop(self)
@@ -378,7 +383,7 @@ class Screen(QWidget):
   brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
   self.nav={}
-  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('extras','Extras'),('settings','Cuentas')]:
+  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('juegos','Juegos'),('extras','Extras'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
@@ -582,9 +587,17 @@ class Screen(QWidget):
    if label.text().strip()=='Modelo':label.hide()
   self.hub.chat_body.hide();self.comp.model.hide();self.sync_brains();return self.comp
  def make_chat(self):return self.wrap_chat()
+ def fight(self,key):
+  '''Tocar un bicho deja escrito el encargo para arreglarlo; no se envía solo.'''
+  import monstruos
+  row=next((r for r in monstruos.HORDE.rows if r[0]==key),None)
+  if not row:return
+  self.page('chat')
+  if getattr(self,'chat_view',None):self.chat_view.input.setPlainText(row[3]);self.chat_view.input.setFocus()
  def enter_building(self,key,agent=None):
   '''Dentro del edificio: qué sabe hacer su especialista y la conversación con él.'''
   if key=='hq':return self.page('chat')
+  if key.startswith('bicho:'):return self.fight(key[6:])
   if key=='museo':self.page('taller');return self.pages['taller'].show_tab('museo')
   if 'building' not in self.pages:self.page('building')
   self.pages['building'].enter(key,agent);self.page('building')
@@ -913,7 +926,7 @@ class Hub:
    from rutinas import sync_microphone
    sync_microphone(self)
   self.refresh_connections();self.refresh_cloud();self.refresh_weather()
-  QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);QTimer.singleShot(4000,self.wake_extras);self.warned={}
+  QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);QTimer.singleShot(4000,self.wake_extras);QTimer.singleShot(9000,self.welcome);self.warned={}
   if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
  def setup_voice(self):
   import socket
@@ -966,6 +979,7 @@ class Hub:
   for sesion in self.sesiones.values():sesion.look()
   if self.counter%2==1:self.refresh_jobs()
   if self.counter%60==45:self.check_health()
+  self.odds_and_ends()
   if self.counter%15==1:
    import nimbo_programadas,nimbo_habilidades
    self.state['proxima']=nimbo_programadas.next_up();self.state['favoritos']=nimbo_habilidades.favourites()
@@ -1000,6 +1014,43 @@ class Hub:
    from movil import Remote
    self._remote=Remote(self)
   return self._remote
+ def odds_and_ends(self):
+  '''Lo pequeño que late con Centro: bichos, radio, vigía y qué tenías abierto. Nada de esto gasta motor.'''
+  import monstruos,nimbo_extras
+  if self.counter%5==3 and self.state.get('failed') is not None:
+   dead=monstruos.HORDE.update(monstruos.troubles(self.state))
+   if dead:
+    import nimbo_juegos
+    for _ in range(dead):nimbo_juegos.count('bichos')
+    for w in self.windows:
+     w.toast('¡Bicho derrotado!','Ese problema del PC ya está resuelto.')
+     if hasattr(w,'city'):w.city.celebrate()
+  if self.counter%5==2 and nimbo_extras.on('radio') and not self.locked:
+   if not hasattr(self,'_radio'):
+    from nimbo_radio import Radio
+    self._radio=Radio()
+   self._radio.hear(self.state.get('media'),self.state.get('weather'),len([j for j in (self.state.get('encargos') or [])+(self.state.get('conversaciones') or []) if j.get('status')=='ejecutando']))
+  if self.counter%30==11:
+   import nimbo_vigia
+   self.submit('vigia',nimbo_vigia.round_)
+  if self.counter%60==20:
+   import nimbo_seguir
+   nimbo_seguir.remember(list(self.native.clients.values()))
+ def copy_text(self):
+  import nimbo_texto
+  def work():
+   try:return nimbo_texto.copy(),''
+   except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:return '',str(error)[:200]
+  def done(result):
+   text,problem=result
+   if text or problem:self.submit('aviso-texto',lambda:subprocess.run(['notify-send','-a','Nimbo','-i','edit-copy','Texto copiado' if text else 'No pude copiar el texto',(text or problem)[:180]],timeout=5),lambda _:None)
+  self.submit('copiar-texto',work,done)
+ def welcome(self):
+  '''Al encender el PC: qué tenías entre manos. Una vez por arranque.'''
+  import nimbo_seguir
+  if self.windows and not self.locked and nimbo_seguir.card()['nuevo']:
+   from utilidades_vista import Welcome
+   self._welcome=Welcome(self.windows[0]);nimbo_seguir.seen()
  def wake_extras(self):
   '''El mando del móvil vive dentro de Centro; si estaba encendido, vuelve con él.'''
   import nimbo_extras

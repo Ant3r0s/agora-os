@@ -20,6 +20,7 @@ from PyQt6.QtCore import QBuffer, QIODevice, QObject, pyqtSignal
 
 import nimbo_agente as agente
 import nimbo_buzon as buzon
+import nimbo_juegos as juegos
 import nimbo_permisos as files
 import nimbo_routing
 import nimbo_sofa as sofa
@@ -161,7 +162,7 @@ class Remote(QObject):
                     if not remote.gate.check(self.headers.get('X-Hora'), self.headers.get('X-Uso') or '', body, self.headers.get('X-Firma')):
                         return self.reply(401, b'{"error":"Vuelve a escanear el QR de Nimbo"}')
                     data = json.loads(body)
-                    remote.phones[self.client_address[0]] = time.time()
+                    remote.seen(self.client_address[0])
                     if self.path == '/ciudad':
                         return self.reply(200, remote.main(remote.draw_city), 'image/jpeg')
                     answer = remote.act(str(data.get('que')), data)
@@ -190,6 +191,14 @@ class Remote(QObject):
         if self.gate:
             self.gate = Gatekeeper(secret)
         self.phones.clear()
+
+    def seen(self, ip):
+        """Apunta que hay un móvil mirando: así los habitantes saben si pueden escaparse."""
+        now, before = time.time(), max(self.phones.values(), default=0)
+        self.phones[ip] = now
+        if now - getattr(self, 'told', 0) > 4 or now - before > 15:
+            self.told = now
+            files._atomic(juegos.PHONE, {'at': now})
 
     def main(self, work):
         """Ejecuta algo en el hilo de la interfaz y espera su resultado."""
@@ -308,6 +317,23 @@ class Remote(QObject):
                 from nimbo_raton import Mouse
                 self._mouse = Mouse()
             return {'ok': self._mouse.do(data['gestos'])}
+        if what == 'fuga':
+            row = juegos.away()
+            if data.get('vuelve'):
+                juegos.come_back()
+                row = {}
+            return {'quien': {k: row[k] for k in ('nombre', 'tipo', 'color')} if row else None}
+        if what == 'ticket':
+            import nimbo_recuerdos
+            import nimbo_tickets
+            if nimbo_recuerdos.missing():
+                raise ValueError('Falta el lector de texto en el PC: ' + nimbo_recuerdos.missing())
+            return {**nimbo_tickets.read(buzon.find(data['nombre'])), 'categorias': [*nimbo_tickets.CATS, 'Otros']}
+        if what == 'ticket_guardar':
+            import nimbo_tickets
+            photo = buzon.find(data['nombre'])
+            nimbo_tickets.add(str(data['fecha']), str(data['sitio']), str(data['importe']), str(data.get('categoria')), '', photo)
+            return {'ok': True}
         if what == 'especialistas':
             from nimbo_equipo import TEAM
             return {'filas': [[slot, role.title if len(role.title) < 4 else role.title.capitalize()] for slot, role in TEAM.items() if slot != 'nuevo']}

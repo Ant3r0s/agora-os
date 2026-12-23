@@ -156,3 +156,19 @@ Pruebas: `python ~/.local/share/taller/pruebas/test_extras.py`
 - **Habitantes.** Escenas en `habitantes_vida.py`; las frases están al principio y se pueden cambiar.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_vida.py`
+
+## Utilidades y juegos
+
+Nada de esto gasta tokens.
+
+- **Copiar texto de la pantalla.** `Meta + Mayús + T`, marca el trozo y va al portapapeles. Necesita `tesseract`.
+- **Seguir (Taller).** Al encender el PC, una tarjeta con lo que tenías abierto. Solo apunta qué aplicación era, no títulos.
+- **Gastos (Taller y móvil).** Foto del ticket desde Enviar. Se guarda en `Documents/Taller/Gastos/gastos.csv`.
+- **Vigía de webs (Taller).** Mientras Centro esté abierto. Hay tiendas que no se dejan mirar.
+- **Descargas (Taller).** Mueve y se puede deshacer la última vez. Los repetidos van a su carpeta; no se borran.
+- **Actualizar (Taller).** Necesita `pacman-contrib`. Con snapper configurado hace una instantánea antes. La contraseña se escribe en Konsole.
+- **Bichos en la ciudad.** Servicios caídos, poca RAM o disco lleno. Tocarlos deja escrito el arreglo en Conversación, sin enviarlo.
+- **Juegos.** Gran Premio, álbum de pesca, Radio Nimbo (apagada de fábrica) y tu año. Récords en `~/.local/state/nimbo/juegos.json`.
+- **Fuga al móvil.** Con el mando abierto, un habitante puede escaparse; lánzalo hacia arriba y vuelve. También con clic derecho sobre él.
+
+Pruebas: `python ~/.local/share/taller/pruebas/test_cosas.py`

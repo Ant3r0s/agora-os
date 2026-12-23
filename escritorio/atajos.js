@@ -6,4 +6,6 @@ registerShortcut('NimboVentanas','Nimbo · Ventanas abiertas','Meta+W',()=>open(
 
 registerShortcut('NimboEspacios','Nimbo · Espacios de aplicaciones','Meta+E',()=>open('overview'));
 
+registerShortcut('NimboTexto','Nimbo · Copiar texto de la pantalla','Meta+Shift+T',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','CopyText'));
+
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));

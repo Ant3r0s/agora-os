@@ -13,6 +13,7 @@ from PyQt6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 from PyQt6.QtWidgets import QMenu, QWidget
 
+import monstruos
 import pluma
 import temporada
 from nimbo_equipo import ORDER, TEAM
@@ -510,7 +511,7 @@ class City(QWidget):
         self.season()
         busy = bool(self.actors or self.sparks or self.state.get('_nimbo_busy')) or dancing
         self.sparks = [s for s in self.sparks if self.clock - s[5] < 2.4]
-        wanted = 50 if busy else 90 if self.fall or self.feast == 'año' else 160
+        wanted = 50 if busy or monstruos.HORDE.fallen else 90 if self.fall or self.feast == 'año' else 160
         if self.timer.interval() != wanted:
             self.timer.setInterval(wanted)
         self.update()
@@ -568,6 +569,7 @@ class City(QWidget):
                 temporada.paint_lights(p, self)
             if self.feast == 'año':
                 temporada.paint_fireworks(p, self)
+            monstruos.paint(p, self)
             people = sorted(self.actors.values(), key=lambda a: a.pos.y())
             for actor in people:
                 self.paint_actor(p, actor)
@@ -1138,6 +1140,9 @@ class City(QWidget):
             return f'{PLACES[key]} · {name} · {detail}\n{label}\nClic: entrar y hablar con su especialista'
         if kind == 'museo':
             return 'Museo · los trabajos terminados\nClic: visitar la sala'
+        if kind == 'bicho':
+            row = next((r for r in monstruos.HORDE.rows if r[0] == key), None)
+            return f'{monstruos.LOOK[row[1]][1]} · {row[2]}\nClic: preparar el arreglo' if row else ''
         actor = self.actors.get(key)
         return f'{actor.name} · {getattr(actor, "title", "") or PLACES.get(actor.role, "")}\n{actor.text}' + (f'\nObjetivo: {actor.goal[:140]}' if actor.goal else '') if actor else ''
 
@@ -1156,6 +1161,8 @@ class City(QWidget):
             self.agentSelected.emit('hq')
         elif kind == 'museo':
             self.agentSelected.emit('museo')
+        elif kind == 'bicho':
+            self.agentSelected.emit('bicho:' + key)
         elif kind != 'role' and key in self.actors:
             actor = self.actors[key]
             if kind == 'ask' and actor.task:
