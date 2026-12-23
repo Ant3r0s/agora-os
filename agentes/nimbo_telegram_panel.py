@@ -61,10 +61,22 @@ BACK = [('‹ Panel', 'v:panel')]
 
 
 # ---------- tarjetas ----------
+def switch():
+    """Codex o Claude de un toque, con lo que le queda a cada uno."""
+    import nimbo_cuotas
+    import nimbo_cuotas_claude
+    now, row = str(nimbo_routing.selected()), []
+    for key, title, source in (('codex', 'Codex', nimbo_cuotas), ('claude', 'Claude', nimbo_cuotas_claude)):
+        left = next((w['remaining'] for w in (source.read() or {}).get('windows', []) if w.get('minutes') == 300), None)
+        row.append((('✅ ' if now.split(':')[0] == key else '') + title + (f' · {left:.0f} %' if left is not None else ''), 'b:' + key))
+    return row
+
+
 def panel():
     name, jobs = nimbo_routing.label(nimbo_routing.selected()), [j for j in nimbo_largo.list_jobs() if j['status'] in LIVE]
     return Card(f'🏙 Nimbo\nPiensa con {name} · ' + (f'{len(jobs)} en marcha' if jobs else 'sin encargos en marcha')
                 + (' · PC bloqueado' if locked() else ''), [
+        switch(),
         [('🧠 Motor y límites', 'v:motor'), ('📋 Encargos', 'v:jobs')],
         [('🏙 Especialistas', 'v:city:0'), ('🖥 Mi PC', 'v:pc')],
         [('🔊 Sonido y brillo', 'v:media'), ('🚀 Abrir en el PC', 'v:open')],
@@ -264,6 +276,12 @@ def press(data):
     if kind == 'm':
         set_engine(rest)
         return 'Ahora pienso con ' + nimbo_routing.label(rest), engine()
+    if kind == 'b':
+        if rest not in ('codex', 'claude'):
+            raise ValueError('Ese motor no está disponible')
+        if str(nimbo_routing.selected()).split(':')[0] != rest:      # si ya es Claude Opus, se queda en Opus
+            set_engine(rest)
+        return 'Ahora pienso con ' + nimbo_routing.label(rest), panel()
     if kind == 'j':
         return '', job_card(rest)
     if kind == 'stop':
@@ -350,10 +368,10 @@ def keyboard(rows):
     return {'inline_keyboard': [[{'text': t[:60], 'callback_data': d} for t, d in row] for row in rows if row]}
 
 
-COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
-            ('encargos', 'Tus encargos'), ('motor', 'Codex o Claude'), ('cuota', 'Lo que te queda'), ('captura', 'Ver la pantalla del PC'),
+COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('codex', 'Pensar con Codex'), ('claude', 'Pensar con Claude'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
+            ('encargos', 'Tus encargos'), ('motor', 'Motor, modelos y límites'), ('cuota', 'Lo que te queda'), ('captura', 'Ver la pantalla del PC'),
             ('bloquear', 'Bloquear el PC'), ('ayuda', 'Todo lo que puedo hacer')]
-SHORTCUTS = {'/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',
+SHORTCUTS = {'/codex': 'b:codex', '/claude': 'b:claude', '/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',
              '/pc': 'v:pc', '/sonido': 'v:media', '/permisos': 'v:perms', '/energia': 'v:power', '/especialistas': 'v:city:0', '/abrir': 'v:open'}
 
 

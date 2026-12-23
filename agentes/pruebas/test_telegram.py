@@ -112,6 +112,18 @@ class Bot(unittest.TestCase):
                 permisos.set_permission(key, True)
         self.assertGreater(len(seen), 70)
 
+    def test_codex_o_claude_en_el_panel(self):
+        self.assertEqual([d for _, d in ui.panel().rows[0]], ['b:codex', 'b:claude'])
+        self.assertIn('✅', ui.panel().rows[0][0][0])
+        self.tap('b:claude')
+        self.assertEqual(rutas.selected(), 'claude')
+        self.assertIn('✅', ui.panel().rows[0][1][0])
+        rutas.select('claude:opus')
+        self.tap('b:claude')
+        self.assertEqual(rutas.selected(), 'claude:opus')
+        self.say('/codex')
+        self.assertEqual(rutas.selected(), 'codex')
+
     def test_cambiar_de_motor_por_boton_y_por_texto(self):
         self.tap('m:claude')
         self.assertEqual(rutas.selected(), 'claude')
