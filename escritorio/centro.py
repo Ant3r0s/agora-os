@@ -57,7 +57,7 @@ class Plot(QWidget):
   for a,b in zip(pts,pts[1:]):p.drawLine(a,b)
 class Orb(QWidget):
  def __init__(self):
-  super().__init__();self.mode='idle';self.online=False;self.setMinimumSize(250,230);self.timer=QTimer(self);self.timer.timeout.connect(self.animate);self.timer.setInterval(80);self.phase=0;self.energy=0.;self.source=None;self.visual_mode='idle'
+  super().__init__();self.mode='idle';self.online=False;self.setMinimumSize(250,230);self.timer=QTimer(self);self.timer.timeout.connect(self.animate);self.timer.setInterval(80);self.phase=0;self.energy=0.;self.source=None;self.visual_mode='idle';self.legacy=False
  def showEvent(self,event):
   if not getattr(self,'low_power',False):self.timer.start()
   super().showEvent(event)
@@ -73,29 +73,29 @@ class Orb(QWidget):
   self.update()
  def paintEvent(self,e):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-  w,h=self.width(),self.height();rad=min(w*.40,h*.40);cx=w/2;cy=h*.47;energy=self.energy;mode=self.visual_mode
+  w,h=self.width(),self.height();rad=min(w*.40,h*.40);cx=w/2;cy=h*.47;energy=self.energy;mode=self.visual_mode;red=getattr(self,'legacy',False)
   rad*=1+.045*energy if mode=='speak' else 1+.012*math.sin(self.phase*.045) if mode=='listen' else 1
   p.translate(cx,cy)
-  glow=QRadialGradient(0,0,rad*1.35);glow.setColorAt(0,QColor('#fafdff'));glow.setColorAt(.42,QColor('#c2f0e9' if mode=='listen' else '#d2dcfa' if mode=='think' else '#b8e4fa' if mode=='speak' else '#d7e9f8'));glow.setColorAt(1,QColor(3,12,22,0));p.setPen(Qt.PenStyle.NoPen);p.setBrush(glow);p.drawEllipse(QPointF(0,0),rad*1.35,rad*1.35)
+  glow=QRadialGradient(0,0,rad*1.35);glow.setColorAt(0,QColor('#fafdff'));glow.setColorAt(.42,QColor('#5a1f29') if red else QColor('#c2f0e9' if mode=='listen' else '#d2dcfa' if mode=='think' else '#b8e4fa' if mode=='speak' else '#d7e9f8'));glow.setColorAt(1,QColor(3,12,22,0));p.setPen(Qt.PenStyle.NoPen);p.setBrush(glow);p.drawEllipse(QPointF(0,0),rad*1.35,rad*1.35)
   p.setBrush(Qt.BrushStyle.NoBrush)
   for r in [1,.93,.87,.61]:
-   p.setPen(QPen(QColor('#afcddd'),1));p.drawEllipse(QPointF(0,0),rad*r,rad*r)
+   p.setPen(QPen(QColor('#4a2730' if red else '#afcddd'),1));p.drawEllipse(QPointF(0,0),rad*r,rad*r)
   for i in range(72):
    a=i*math.pi/36;r=rad*(1.025 if i%6 else 1.07)
-   p.setPen(QPen(QColor('#88afc8' if i%6 else '#85b9d1'),1));p.drawLine(QPointF(math.cos(a)*rad*.99,math.sin(a)*rad*.99),QPointF(math.cos(a)*r,math.sin(a)*r))
+   p.setPen(QPen(QColor(('#5a2630' if i%6 else '#7a2f38') if red else ('#88afc8' if i%6 else '#85b9d1')),1));p.drawLine(QPointF(math.cos(a)*rad*.99,math.sin(a)*rad*.99),QPointF(math.cos(a)*r,math.sin(a)*r))
   if mode in ('speak','listen','think'):
    p.setPen(QPen(QColor('#68bfc6' if mode=='listen' else '#8299da' if mode=='think' else '#52a8d0'),1.4+energy*2));p.drawEllipse(QPointF(0,0),rad*(1.09+energy*.04),rad*(1.09+energy*.04))
-  colors=['#68a7c7','#6793c9','#72b3a5']
+  colors=(['#c23b4a','#8a2f3a','#d0414f'] if red else ['#68a7c7','#6793c9','#72b3a5'])
   for i,c in enumerate(colors):
    p.save();p.rotate(i*59+self.phase*(.45 if i%2 else -.3));p.setPen(QPen(QColor(c),1.4));p.drawEllipse(QPointF(0,0),rad*.83,rad*(.27+i*.09));p.restore()
   for i in range(3):
    a=self.phase*.018+i*2.095;x=rad*.83*math.cos(a);y=rad*.55*math.sin(a)
-   p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#8abdd6'));p.drawEllipse(QPointF(x,y),2.6,2.6)
+   p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#c23b4a' if red else '#8abdd6'));p.drawEllipse(QPointF(x,y),2.6,2.6)
   p.setPen(QPen(QColor('#9b83c9' if self.source and brain(self.source)=='Claude' else '#80b6d2'),2));p.drawArc(int(-rad*.93),int(-rad*.93),int(rad*1.86),int(rad*1.86),int(self.phase*.9)*16,78*16)
-  p.setPen(QColor('#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'N I M B O')
-  p.setPen(QColor('#6b8fa8'));p.setFont(QFont('Noto Sans',7));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,'PENSANDO CON '+(brain(self.source) if self.source else 'CODEX').upper())
+  p.setPen(QColor('#ff3b3b' if red else '#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'N I M B O')
+  p.setPen(QColor('#b0616e' if red else '#6b8fa8'));p.setFont(QFont('Noto Sans',7));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,('MODO LEGACY · ' if red else 'PENSANDO CON ')+(brain(self.source) if self.source else 'CODEX').upper())
   pulse=math.sin(self.phase*.14)
-  p.setPen(QPen(QColor('#72bad3'),1.4))
+  p.setPen(QPen(QColor('#d0414f' if red else '#72bad3'),1.4))
   for i in range(-24,25):
    amp=(2+18*energy)*(0.35+.65*abs(math.sin(i*.62+self.phase*.12))) if mode=='speak' else (4+9*abs(math.sin(i*.45+self.phase*.12)))*(0.65 if mode=='listen' else .45 if mode=='think' else .18)
    x=i*3.1;p.drawLine(QPointF(x,rad*1.13-amp),QPointF(x,rad*1.13+amp))
@@ -279,12 +279,13 @@ class Bridge(QObject):
 class Screen(QWidget):
  def __init__(self,hub,screen,role):
   super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool)
-  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Nimbo · '+screen.name());self.setWindowIcon(tema.icon('control'));self.setStyleSheet(tema.STYLE)
+  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Nimbo · '+screen.name());self.setWindowIcon(tema.icon('control'));self._compact_css=''
   self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(900,620)
   self.root=QVBoxLayout(self);self.root.setContentsMargins(20,14,20,12);self.root.setSpacing(12)
   if self.compact:
    self.root.setContentsMargins(12,9,12,7);self.root.setSpacing(7)
-   self.setStyleSheet(tema.STYLE+'''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}''')
+   self._compact_css='''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}'''
+  self.apply_theme()
   self.heading()
   self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
   self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);self.ask_open=btn('Ver en la ciudad',lambda:self.hub.open_ask(self));ar.addWidget(self.ask_open);self.root.addWidget(self.askbar);self.askbar.hide()
@@ -298,6 +299,19 @@ class Screen(QWidget):
   self.systembar()
   self.foot=lbl('NIMBO  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
   if not hub.locked:self.show()
+ def apply_theme(self):
+  base=tema.DARK if getattr(self.hub,'legacy',False) else tema.STYLE
+  self.setStyleSheet(base+self._compact_css)
+  if hasattr(self,'backdrop'):del self.backdrop
+  if hasattr(self,'brandname'):self.brandname.setText('N I M B O  ◚ LEGACY' if self.hub.legacy else 'N I M B O')
+  if hasattr(self,'legacybtn'):self.legacybtn.setChecked(self.hub.legacy)
+  if hasattr(self,'legacy_nav'):self.legacy_nav.setVisible(self.hub.legacy)
+  orb=getattr(self,'orb',None)
+  if orb is not None:orb.legacy=self.hub.legacy;orb.update()
+  self.update()
+ def make_legacy(self):
+  from seguridad_vista import Legacy,Wall
+  return Wall(self) if self.role=='satellite' else Legacy(self)
  def show_health(self,text):self.healthtext.setText(text);self.healthbar.show()
  def fix_health(self):
   for w in self.hub.windows:w.healthbar.hide()
@@ -305,7 +319,7 @@ class Screen(QWidget):
  def paintEvent(self,event):
   painter=QPainter(self)
   try:
-   if not hasattr(self,'backdrop') or self.backdrop.size()!=self.size():self.backdrop=tema.background(self.size())
+   if not hasattr(self,'backdrop') or self.backdrop.size()!=self.size():self.backdrop=tema.background(self.size(),getattr(self.hub,'legacy',False))
    painter.drawPixmap(0,0,self.backdrop)
   finally:painter.end()
  def systembar(self):
@@ -382,11 +396,12 @@ class Screen(QWidget):
  def heading(self):
   top=hrow(self.root,12)
   seal=lbl('◈');seal.setStyleSheet('font-size:35px;color:#6e9fbf;');top.addWidget(seal)
-  brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
-  self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
+  brand=QVBoxLayout();brand.setSpacing(0);self.brandname=lbl('N I M B O');self.brandname.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(self.brandname);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
+  self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);self.legacybtn=btn('◢ MODO LEGACY',lambda:self.hub.toggle_legacy());self.legacybtn.setCheckable(True);self.legacybtn.setChecked(self.hub.legacy);self.legacybtn.setToolTip('Centro de operaciones de ciberseguridad: audita tu máquina, tu red y tus laboratorios');top.addSpacing(10);top.addWidget(self.legacybtn);top.addStretch()
   self.nav={}
   for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('juegos','Juegos'),('extras','Extras'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
+  self.legacy_nav=btn('⚠ OPERACIONES',lambda:self.page('legacy'));self.legacy_nav.setCheckable(True);self.legacy_nav.setVisible(self.hub.legacy);top.addWidget(self.legacy_nav);self.nav['legacy']=self.legacy_nav
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
   body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(0,0,0,0);grid.setSpacing(12)
@@ -904,7 +919,7 @@ class Hub:
     with lock:return original(*a,**k)
    bridge.run=serial;bridge.nimbo_serial=True
   self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
-  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   self.native=Native(self)
@@ -930,6 +945,10 @@ class Hub:
   self.refresh_connections();self.refresh_cloud();self.refresh_weather()
   QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);QTimer.singleShot(4000,self.wake_extras);QTimer.singleShot(9000,self.welcome);self.warned={}
   if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
+ def toggle_legacy(self):
+  self.legacy=not self.legacy
+  for w in self.windows:
+   w.apply_theme();w.page('legacy' if self.legacy else 'control')
  def setup_voice(self):
   import socket
   self.voice_socket=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM);self.voice_socket.setblocking(False)

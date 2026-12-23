@@ -21,7 +21,39 @@ QCheckBox{color:#5d7b91;} QTabWidget::pane{border:0;} QToolTip{background:#fafdf
 QProgressBar{border:0;background:#dce8f0;height:5px;border-radius:3px;font-size:1px;}QProgressBar::chunk{background:#75b5d7;border-radius:3px;}
 QMenu{background:#f8fcff;border:1px solid #c4d9e7;padding:5px;}QMenu::item{padding:8px 18px;}QMenu::item:selected{background:#deeffb;}
 """
-def background(size):
+DARK='''
+QWidget{background:transparent;color:#c7d2de;font:12px "Noto Sans";}
+QWidget#shell{background:#0a0e13;}
+QFrame#card{background:rgba(17,23,31,225);border:1px solid #30202a;border-radius:14px;}
+QLabel#eyebrow{color:#d0414f;font:10px "Noto Sans";font-weight:bold;letter-spacing:2px;}
+QLabel#title{font:22px "Noto Sans";font-weight:bold;color:#e7edf3;}
+QLabel#muted{color:#6d7d8c;font-size:11px;}
+QLabel#metric{font:24px "Noto Sans";font-weight:bold;color:#ff5a5a;}
+QLabel#mono,QPlainTextEdit#mono,QTextBrowser#mono{font-family:"Noto Sans Mono","JetBrains Mono","DejaVu Sans Mono",monospace;color:#9fe0c4;}
+QPushButton{background:#131b24;border:1px solid #28333f;border-radius:8px;padding:8px 11px;color:#b9c6d4;font-weight:bold;}
+QPushButton:hover{background:#1b2531;border-color:#c23b4a;color:#ff8a8a;}
+QPushButton:pressed{background:#241016;}
+QPushButton:checked,QPushButton#primary{background:#2a1017;border:1px solid #ff3b3b;color:#ff7373;}
+QPushButton:disabled{color:#4b5661;border-color:#222c36;}
+QPushButton#danger{background:#2a1017;border:1px solid #d0414f;color:#ff7a7a;}
+QPushButton#ok{border-color:#2f7d5b;color:#7fe0b0;}
+QLineEdit,QPlainTextEdit,QTextBrowser,QTextEdit{background:#0d131a;border:1px solid #273340;border-radius:9px;color:#c4d0dc;padding:9px;selection-background-color:#5a1f29;}
+QLineEdit:focus,QPlainTextEdit:focus{border-color:#c23b4a;}
+QScrollArea{border:0;background:transparent;}QScrollArea>QWidget>QWidget{background:transparent;}
+QScrollBar:vertical{background:transparent;width:7px;border:0;}QScrollBar::handle:vertical{background:#33424f;min-height:22px;border-radius:3px;}QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}
+QScrollBar:horizontal{background:transparent;height:7px;border:0;}QScrollBar::handle:horizontal{background:#33424f;border-radius:3px;}QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal{width:0;}
+QListWidget{background:transparent;border:0;outline:0;}QListWidget::item{padding:9px;border-bottom:1px solid #1c2630;color:#b9c6d4;}QListWidget::item:selected{background:#241017;border:1px solid #c23b4a;border-radius:7px;color:#ffd0d0;}
+QComboBox,QSpinBox{background:#0d131a;border:1px solid #273340;border-radius:8px;padding:7px;color:#c4d0dc;}QComboBox QAbstractItemView{background:#0d131a;color:#c4d0dc;selection-background-color:#3a1620;}
+QCheckBox{color:#9aa8b6;}QTabWidget::pane{border:0;}
+QToolTip{background:#0d131a;color:#c4d0dc;border:1px solid #c23b4a;padding:6px;}
+QProgressBar{border:0;background:#1a222c;height:5px;border-radius:3px;font-size:1px;}QProgressBar::chunk{background:#d0414f;border-radius:3px;}
+QTableWidget{background:#0d131a;alternate-background-color:#111823;border:1px solid #273340;border-radius:10px;color:#c0ccd8;gridline-color:#1c2630;}
+QTableWidget::item{padding:6px;}QTableWidget::item:selected{background:#2a1017;color:#ffd0d0;}
+QHeaderView::section{background:#141b24;color:#d0414f;border:0;padding:7px;font-weight:bold;}
+QMenu{background:#0d131a;border:1px solid #2a3744;padding:5px;color:#c4d0dc;}QMenu::item{padding:8px 18px;}QMenu::item:selected{background:#2a1017;}
+'''
+def background(size,dark=False):
+ if dark:return dark_background(size)
  from PyQt6.QtGui import QRadialGradient
  p=QPixmap(size);p.fill(QColor(BG));q=QPainter(p)
  try:
@@ -63,3 +95,14 @@ def tray_icon(item):
   if not image.isNull():return QIcon(QPixmap.fromImage(image))
  p=QPixmap(64,64);p.fill(Qt.GlobalColor.transparent);c=QPainter(p);c.setRenderHint(QPainter.RenderHint.Antialiasing);c.setPen(Qt.PenStyle.NoPen);title=(item.get('title') or '?').strip()
  c.setBrush(QColor(('#4d91bd','#7d62ad','#3c9d8f','#c4608f','#c9822b')[sum(map(ord,title))%5]));c.drawRoundedRect(4,4,56,56,16,16);c.setPen(QColor('#ffffff'));f=QFont('Noto Sans',26);f.setBold(True);c.setFont(f);c.drawText(p.rect(),Qt.AlignmentFlag.AlignCenter,title[:1].upper() or '?');c.end();return QIcon(p)
+
+def dark_background(size):
+ from PyQt6.QtGui import QRadialGradient
+ p=QPixmap(size);p.fill(QColor('#0a0e13'));q=QPainter(p)
+ try:
+  for x,y,r,color,a in [(.12,.10,.55,'#c23b4a',46),(.88,.92,.6,'#1f8f7e',30),(.5,.5,.9,'#13202b',40)]:
+   g=QRadialGradient(size.width()*x,size.height()*y,size.width()*r);c=QColor(color);c.setAlpha(a);g.setColorAt(0,c);c2=QColor(color);c2.setAlpha(0);g.setColorAt(1,c2);q.fillRect(p.rect(),g)
+  q.setPen(QPen(QColor(120,150,170,13),1))
+  for yy in range(0,size.height(),3):q.drawLine(0,yy,size.width(),yy)
+ finally:q.end()
+ return p
