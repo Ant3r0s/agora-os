@@ -1,0 +1,92 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#dcebf6"><title>Nimbo · mando</title>
+<style>
+:root{--ink:#22405a;--soft:#66829a;--line:#c5dae8;--card:#ffffffd9;--blue:#2f7fbd;--warm:#fff1d2;--edge:#d9a24a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font:15px/1.35 system-ui,"Noto Sans",sans-serif;color:var(--ink);background:linear-gradient(160deg,#cfe6f8,#e6dff6 55%,#d2ecea);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px 6px}
+h1{font-size:19px;letter-spacing:.24em;flex:1}
+#dato{color:var(--soft);font-size:12.5px;text-align:right}
+main{flex:1;min-height:0;padding:6px 14px;display:none;flex-direction:column;gap:10px}
+main.on{display:flex}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 14px 10px}
+button{font:600 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:48px;padding:8px 10px;touch-action:manipulation}
+button:active{transform:scale(.97);background:#d9ecfa}
+button:focus-visible,textarea:focus-visible{outline:3px solid #7cb8e4;outline-offset:1px}
+nav button[aria-selected=true],.main{background:var(--blue);border-color:var(--blue);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
+.eyebrow{font-size:11.5px;font-weight:700;color:var(--soft);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.ask{background:var(--warm);border-color:var(--edge)}
+.ask b{display:block;overflow-wrap:anywhere}
+.ask pre{font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto;background:#fff;border-radius:10px;padding:8px;margin:8px 0}
+.engine button small{display:block;font-weight:500;opacity:.8}
+.work{flex:1;min-height:60px;overflow:auto}
+.work div.item{padding:7px 0;border-top:1px solid #dfeaf2}
+.work div.item:first-of-type{border:0}
+.item span{display:block;color:var(--soft);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ciudad{padding:6px 14px}#ciudad img{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:18px}
+#filas{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.m{border-radius:14px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);max-width:92%}
+.m.tu{align-self:flex-end;background:#d3e9fb}.m.aviso{color:#a23f5c}
+form{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;font:16px/1.35 inherit;font-family:inherit;border:1px solid var(--line);border-radius:14px;padding:12px;resize:none;height:50px;color:var(--ink);background:#fff}
+#nota{position:fixed;left:16px;right:16px;bottom:84px;background:#22405a;color:#fff;border-radius:14px;padding:12px 16px;opacity:0;pointer-events:none;transition:opacity .2s}
+#nota.on{opacity:1}
+@media (max-height:620px){button{min-height:42px}.card{padding:9px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+table{border-collapse:collapse;margin:4px 0;font-size:.92em}td,th{text-align:left;padding:4px 14px 4px 0;border-bottom:1px solid #c9dbe8}
+</style></head><body>
+<header><h1>NIMBO</h1><div id="dato">Conectando…</div></header>
+<main id="mando" class="on"><div id="preguntas"></div><div class="row engine"><button data-motor="codex">Codex<small></small></button><button data-motor="claude">Claude<small></small></button></div>
+<div id="contexto"></div>
+<div class="card"><p class="eyebrow">El PC</p><div class="row"><button data-b="menos" aria-label="Bajar volumen">Vol −</button><button data-b="mudo">Mudo</button><button data-b="mas" aria-label="Subir volumen">Vol +</button></div>
+<div class="row" style="margin-top:8px"><button data-b="mesa-" aria-label="Escritorio anterior">◀ Mesa</button><button data-b="bloquear">Bloquear</button><button data-b="mesa+" aria-label="Escritorio siguiente">Mesa ▶</button></div></div>
+<div class="card work"><p class="eyebrow">Trabajo en curso</p><div id="trabajo"></div></div></main>
+<main id="ciudad"><img alt="La ciudad de Nimbo en directo"></main>
+<main id="charla"><div id="filas" aria-live="polite"></div><button id="parar" hidden>Detener</button><form><textarea aria-label="Mensaje para Nimbo" placeholder="Escribe a Nimbo…"></textarea><button class="main">Enviar</button></form></main>
+<nav role="tablist"><button role="tab" data-t="mando" aria-selected="true">Mando</button><button role="tab" data-t="ciudad" aria-selected="false">Ciudad</button><button role="tab" data-t="charla" aria-selected="false">Charla</button></nav>
+<div id="nota" role="status"></div>
+<script>
+"use strict";
+// SHA-256 propio: el navegador no ofrece criptografía en páginas de red local sin certificado.
+const K=[],H0=[];(()=>{let n=2,i=0;const f=x=>(x-Math.floor(x))*4294967296|0;while(i<64){let p=true;for(let d=2;d*d<=n;d++)if(n%d===0){p=false;break}if(p){if(i<8)H0[i]=f(Math.sqrt(n));K[i++]=f(Math.cbrt(n))}n++}})();
+function sha(b){const h=H0.slice(),l=b.length,n=((l+8>>6)+1)*64,m=new Uint8Array(n),v=new DataView(m.buffer);m.set(b);m[l]=128;v.setUint32(n-4,l*8);v.setUint32(n-8,Math.floor(l/536870912));const w=new Int32Array(64),r=(x,k)=>x>>>k|x<<32-k;
+for(let o=0;o<n;o+=64){for(let i=0;i<64;i++){if(i<16)w[i]=v.getInt32(o+i*4);else{const a=w[i-15],c=w[i-2];w[i]=w[i-16]+(r(a,7)^r(a,18)^a>>>3)+w[i-7]+(r(c,17)^r(c,19)^c>>>10)}}let[a,c,d,e,f,g,q,s]=h;for(let i=0;i<64;i++){const t=s+(r(f,6)^r(f,11)^r(f,25))+(f&g^~f&q)+K[i]+w[i]|0,u=(r(a,2)^r(a,13)^r(a,22))+(a&c^a&d^c&d)|0;s=q;q=g;g=f;f=e+t|0;e=d;d=c;c=a;a=t+u|0}[a,c,d,e,f,g,q,s].forEach((x,i)=>h[i]=h[i]+x|0)}
+const o=new Uint8Array(32),y=new DataView(o.buffer);h.forEach((x,i)=>y.setInt32(i*4,x));return o}
+const E=new TextEncoder,cat=(a,b)=>{const c=new Uint8Array(a.length+b.length);c.set(a);c.set(b,a.length);return c};
+function mac(k,t){const b=new Uint8Array(64);b.set(E.encode(k));return[...sha(cat(b.map(x=>x^92),sha(cat(b.map(x=>x^54),E.encode(t)))))].map(x=>x.toString(16).padStart(2,"0")).join("")}
+let key="";try{key=localStorage.nimbo||""}catch{}
+if(location.hash.length>20){key=location.hash.slice(1);try{localStorage.nimbo=key}catch{}history.replaceState(null,"","/")}
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];let tab="mando",skew=0,timer;
+const NAMES={anterior:"⏮",atras10:"−10 s",pausa:"⏯",adelante10:"+10 s",siguiente:"⏭",completa:"Pantalla completa",cambiar:"Cambiar ventana",vista:"Vista general",maximizar:"Maximizar",minimizar:"Minimizar"};
+const VOICE={anterior:"Anterior",pausa:"Pausar o seguir",siguiente:"Siguiente"};
+function note(t){const n=$("#nota");n.textContent=t;n.classList.add("on");clearTimeout(note.t);note.t=setTimeout(()=>n.classList.remove("on"),2600)}
+async function call(path,data){const body=JSON.stringify(data),t=String(Math.floor(Date.now()/1000)+skew),u=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,"0")).join("");
+const r=await fetch(path,{method:"POST",body,headers:{"X-Hora":t,"X-Uso":u,"X-Firma":mac(key,t+"."+u+"."+body)}});
+const d=r.headers.get("Date");if(r.status===401&&d&&!call.once){call.once=true;skew=Math.round((Date.parse(d)-Date.now())/1000);return call(path,data)}
+if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"El PC no respondió");call.once=false;return r}
+const api=async d=>(await call("/api",d)).json();
+const run=async(d,ok)=>{try{const r=await api(d);if(ok)note(typeof r.ok==="string"?r.ok:ok);navigator.vibrate&&navigator.vibrate(12);loop(true)}catch(e){note(e.message)}};
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+let seen="";
+function rich(box,t){let rows=null;/* negritas, títulos y tablas; siempre como texto, nunca como HTML */
+for(const l of t.split("\n")){if(/^\s*\|/.test(l)){if(/^[\s|:-]+$/.test(l))continue;if(!rows){rows=el("table");box.append(rows)}const r=el("tr");l.trim().replace(/^\||\|$/g,"").split("|").forEach(c=>r.append(bold(el(rows.rows.length?"td":"th"),c.trim())));rows.append(r)}
+else{rows=null;box.append(bold(el("div"),l.replace(/^#+ /,"").replace(/^\s*[-*] /,"• ")||"\u00a0"))}}return box}
+function bold(e,t){t.replace(/`/g,"").split("**").forEach((s,i)=>e.append(i%2?el("b",s):s));return e}
+function paint(s){$("#dato").textContent=(s.tiempo!=null?Math.round(s.tiempo)+"° · ":"")+"RAM "+s.ram+" % · CPU "+s.cpu+" %";
+$$("[data-motor]").forEach(b=>{const on=b.dataset.motor===s.motor,q=s.queda[b.dataset.motor];b.classList.toggle("main",on);b.setAttribute("aria-pressed",on);b.querySelector("small").textContent=q!=null?"queda "+Math.round(q)+" %":"\u00a0"});
+const now=JSON.stringify([s.preguntas,s.contexto,s.trabajo]);if(now===seen)return;seen=now;
+$("#preguntas").replaceChildren(...s.preguntas.slice(0,1).map(q=>{const c=el("div",null,"card ask");c.append(el("p","Nimbo espera tu respuesta"+(s.preguntas.length>1?" · 1 de "+s.preguntas.length:""),"eyebrow"),el("b",q.text));if(q.detail.trim())c.append(el("pre",q.detail));const r=el("div",null,"row");q.options.forEach(([v,l])=>{const b=el("button",l,v==="si"?"main":"");b.onclick=()=>run({que:"responder",id:q.id,valor:v},"Enviado");r.append(b)});c.append(r);return c}));
+$("#contexto").replaceChildren(...s.contexto.slice(0,1).map(x=>{const c=el("div",null,"card"),r=el("div",null,"row");c.append(el("p",x.titulo,"eyebrow"));x.botones.forEach(n=>{const b=el("button",n==="pausa"?(x.suena?"⏸":"▶"):NAMES[n],n==="pausa"?"main":"");if(VOICE[n])b.setAttribute("aria-label",VOICE[n]);b.onclick=()=>run({que:"boton",cual:n});r.append(b)});c.append(r);return c}));
+$("#trabajo").replaceChildren(...(s.trabajo.length?s.trabajo:[{name:"Todo en calma",text:"Pídele algo desde Charla"}]).map(w=>{const d=el("div",null,"item");d.append(el("b",w.name),el("span",w.text));return d}))}
+let old="";
+async function loop(now){clearTimeout(timer);if(document.hidden)return;let wait=1500;try{if(tab==="mando")paint(await api({que:"estado"}));
+else if(tab==="ciudad"){const r=await call("/ciudad",{que:"ciudad"}),u=URL.createObjectURL(await r.blob()),i=$("#ciudad img"),o=i.src;i.src=u;i.onload=()=>o.startsWith("blob:")&&URL.revokeObjectURL(o);wait=1000}
+else{const c=await api({que:"charla"}),k=JSON.stringify(c);if(k!==old){old=k;const f=$("#filas");f.replaceChildren(...c.filas.map(r=>rich(el("div",null,"m "+r.rol),r.text)));if(!c.filas.length)f.append(el("div","Conversación nueva. ¿Qué hacemos?","m"));if(c.trabajando)f.append(el("div","⏳ "+c.trabajando,"m"));f.scrollTop=f.scrollHeight;$("#parar").hidden=!c.trabajando}}
+}catch(e){$("#dato").textContent=key?(e.message==="Failed to fetch"?"Sin conexión con el PC":e.message):"Escanea el QR en Nimbo";wait=4000}timer=setTimeout(loop,wait)}
+$$("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));$$("main").forEach(m=>m.classList.toggle("on",m.id===tab));loop(true)});
+$$("[data-b]").forEach(b=>b.onclick=()=>run({que:"boton",cual:b.dataset.b}));$$("[data-motor]").forEach(b=>b.onclick=()=>run({que:"motor",cual:b.dataset.motor},"Ahora piensa "+b.dataset.motor));
+$("form").onsubmit=e=>{e.preventDefault();const t=$("textarea"),v=t.value.trim();if(!v)return;t.value="";run({que:"mensaje",texto:v})};$("textarea").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("form").requestSubmit()}};
+$("#parar").onclick=()=>run({que:"parar"},"Detenido");document.addEventListener("visibilitychange",()=>loop(true));loop(true);
+</script></body></html>

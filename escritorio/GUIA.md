@@ -130,3 +130,14 @@ Con `claude mcp add nimbo -- /usr/bin/python ~/.local/share/taller/nimbo_mcp_ser
 ## Comprobaciones
 
 `python ~/.local/share/taller/pruebas/test_nucleo.py` repasa motores, permisos, carpetas y especialistas sin gastar cuota; `pruebas/test_telegram.py` hace lo mismo con el bot.
+
+## Extras (Centro → Extras)
+
+Ninguno de los cuatro gasta tokens por sí solo.
+
+- **¿Dónde vi aquello?** Apagada de fábrica. Necesita `tesseract`, `tesseract-data-spa` y `tesseract-data-eng`. Cada pocos segundos lee la ventana activa y guarda su texto y una miniatura en `~/.local/state/nimbo/recuerdos`, sin cifrar, durante 7 días (se cambia en Ajustes). Lo excluido ni se fotografía. Si Codex o Claude quieren buscar ahí, piden permiso cada vez.
+- **El móvil como mando.** Apagado de fábrica. Puerto 17850, solo red local. Cada orden va firmada con la clave del QR, caduca y no se puede repetir, pero el contenido no va cifrado: úsalo solo en una wifi de confianza. «Desvincular móviles» cambia la clave.
+- **Habitantes sueltos.** Apagados de fábrica. Se esconden a pantalla completa y en las rutinas de ahorro y presentación. Servicio `nimbo-habitantes`.
+- **La ciudad que baila.** Encendida. Escucha la salida de sonido (nunca el micrófono) solo mientras la ciudad está a la vista.
+
+Pruebas: `python ~/.local/share/taller/pruebas/test_extras.py`

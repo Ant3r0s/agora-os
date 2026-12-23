@@ -10,7 +10,7 @@ import re
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 from PyQt6.QtWidgets import QMenu, QWidget
 
 import pluma
@@ -365,6 +365,114 @@ class City(QWidget):
             path += [QPointF(self.center_x, a), QPointF(self.center_x, b)]
         return path + [QPointF(end.x(), b), QPointF(end)]
 
+    # ---------- la ciudad que baila ----------
+    def listen(self):
+        """Oye la salida del PC solo mientras la ciudad se ve."""
+        now = time.monotonic()
+        if now - getattr(self, 'dance_at', -9) > 4:
+            self.dance_at = now
+            try:
+                import nimbo_extras
+                self.dance_on = nimbo_extras.on('baile')
+            except Exception:
+                self.dance_on = False
+        if not self.dance_on:
+            self.sound = None
+            return False
+        from musica import LISTENER
+        self.sound = LISTENER.want()
+        return self.sound.playing
+
+    def paint_sound(self, p):
+        """Ecualizador entre los rascacielos del fondo."""
+        levels = self.sound.levels
+        w, base, high = self.width(), self.streets[0] - 40 * self.unit, min(150 * self.unit, self.streets[0] * .55)
+        count, p_w = len(levels) * 2, w / (len(levels) * 2)
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(count):
+            v = levels[i] if i < len(levels) else levels[count - 1 - i]
+            if v < .03:
+                continue
+            color = QColor.fromHsvF(.52 + .8 * (i if i < count / 2 else count - i) / count, .62, 1)
+            blocks = int(v * 11) + 1
+            for k in range(blocks):
+                color.setAlpha(int(200 - k * 11))
+                p.setBrush(color)
+                p.drawRoundedRect(QRectF(i * p_w + 3, base - (k + 1) * high / 11, p_w - 6, high / 11 - 3), 2, 2)
+
+    @staticmethod
+    def spotlight(p, lot, color, v, n):
+        """Dos focos que se abren hacia el cielo desde detrás del edificio."""
+        light = QLinearGradient(0, lot.bottom(), 0, lot.top() - lot.height() * .35)
+        color.setAlpha(int(170 * v))
+        light.setColorAt(0, color)
+        color.setAlpha(0)
+        light.setColorAt(1, color)
+        p.setBrush(light)
+        x, top, half = lot.center().x(), lot.top() - lot.height() * .35, lot.width() * .5
+        for side in (-1, 1):
+            lean = side * half * (.75 + .3 * v)
+            p.drawPolygon(QPolygonF([QPointF(x + side * half * .5, lot.bottom()), QPointF(x + side * half * .95, lot.bottom()), QPointF(x + lean + half * .3, top), QPointF(x + lean - half * .3, top)]))
+
+    def sway(self, p, role, n):
+        """El edificio se estira con su banda y se cimbrea: así baila sin mover su puerta."""
+        lot, v = self.lots[role], self.sound.levels[n % len(self.sound.levels)]
+        p.translate(lot.center().x(), lot.bottom())
+        p.shear(.05 * v * math.sin(self.clock * 6 + n), 0)
+        p.scale(1 - .03 * v, 1 + .13 * v)
+        p.translate(-lot.center().x(), -lot.bottom())
+
+    def sprites(self, key):
+        """Cada edificio suelto y la ciudad sin ellos; solo se hacen cuando suena algo."""
+        if getattr(self, 'sprite_key', None) != key:
+            self.sprite_key, self.bare, self.loose = key, self.build_scene(bare=True), {}
+            ratio, u = self.devicePixelRatioF(), self.unit
+            for role in ORDER:
+                box = self.lots[role].adjusted(-14 * u, -self.lots[role].height() * .3, 14 * u, 8 * u)
+                pix = QPixmap(int(box.width() * ratio) + 1, int(box.height() * ratio) + 1)
+                pix.fill(Qt.GlobalColor.transparent)
+                pix.setDevicePixelRatio(ratio)
+                q = QPainter(pix)
+                q.setRenderHint(QPainter.RenderHint.Antialiasing)
+                q.translate(-box.topLeft())
+                self.building(q, role, self.lots[role], u, self.when == NIGHT)
+                q.end()
+                self.loose[role] = (box.topLeft(), pix)
+        return self.bare
+
+    def paint_dance(self, p):
+        """Luz de su color detrás de cada edificio, notas y farolas al compás."""
+        levels, u, beat = self.sound.levels, self.unit, self.sound.beat
+        p.setPen(Qt.PenStyle.NoPen)
+        for n, role in enumerate(ORDER):
+            lot, v = self.lots[role], levels[n % len(levels)]
+            if v < .08:
+                continue
+            color = QColor(COLORS[role]).lighter(150)
+            glow = QRadialGradient(lot.center().x(), lot.bottom(), lot.width() * .75)
+            color.setAlpha(int(150 * v))
+            glow.setColorAt(0, color)
+            color.setAlpha(0)
+            glow.setColorAt(1, color)
+            p.setBrush(glow)
+            p.drawEllipse(QPointF(lot.center().x(), lot.bottom()), lot.width() * .75, 20 * u)
+            self.spotlight(p, lot, QColor(COLORS[role]).lighter(150), v, n)
+        lot = self.lots['media']
+        p.setFont(QFont('Noto Sans', max(8, int(12 * u))))
+        for i in range(4):
+            f = (self.clock * .45 + i / 4) % 1
+            c = QColor('#ffffff' if self.when == NIGHT else '#5b4bb0')
+            c.setAlpha(int(240 * (1 - f)))
+            p.setPen(c)
+            p.drawText(QPointF(lot.x() + lot.width() * (.2 + .2 * i) + math.sin(f * 7 + i) * 8 * u, lot.y() + 8 * u - f * 60 * u), '♪♫'[i % 2])
+        p.setPen(Qt.PenStyle.NoPen)
+        if beat > .5:
+            for street in self.streets[1:]:
+                for x in (self.center_x - 27 * u, self.center_x + 27 * u):
+                    c = QColor(255, 240, 170, int(130 * beat))
+                    p.setBrush(c)
+                    p.drawEllipse(QPointF(x, street - 52 * u), 13 * u, 13 * u)
+
     # ---------- animación ----------
     def animate(self):
         now = time.monotonic()
@@ -376,7 +484,8 @@ class City(QWidget):
             actor.move(dt * max(95, 140 * self.unit), dt)
             if actor.gone is not None and not actor.walking:
                 del self.actors[actor.id]
-        busy = bool(self.actors or self.sparks or self.state.get('_nimbo_busy'))
+        dancing = self.listen()
+        busy = bool(self.actors or self.sparks or self.state.get('_nimbo_busy')) or dancing
         self.sparks = [s for s in self.sparks if self.clock - s[5] < 2.4]
         wanted = 50 if busy else 160
         if self.timer.interval() != wanted:
@@ -410,12 +519,23 @@ class City(QWidget):
             p.scale(self.zoom, self.zoom)
             p.drawPixmap(0, 0, self.sky)
             self.paint_sky_life(p)
-            p.drawPixmap(0, 0, self.scene)
+            loud = getattr(self, 'sound', None) is not None and self.sound.playing
+            if loud:
+                self.paint_sound(p)
+            p.drawPixmap(0, 0, self.sprites(key) if loud else self.scene)
             self.hits = []
             self.paint_traffic(p)
+            if loud:
+                self.paint_dance(p)
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             self.paint_links(p)
-            for role in ORDER:
+            for n, role in enumerate(ORDER):
+                p.save()
+                if loud:
+                    self.sway(p, role, n)
+                    p.drawPixmap(*self.loose[role])
                 self.paint_life(p, role)
+                p.restore()
             self.paint_hq(p)
             people = sorted(self.actors.values(), key=lambda a: a.pos.y())
             for actor in people:
@@ -431,7 +551,7 @@ class City(QWidget):
         finally:
             p.end()
 
-    def build_scene(self):
+    def build_scene(self, bare=False):
         """Todo lo que no se mueve, dibujado una sola vez."""
         ratio, w, h, u = self.devicePixelRatioF(), self.width(), self.height(), self.unit
         pix, self.sky = QPixmap(int(w * ratio), int(h * ratio)), QPixmap(int(w * ratio), int(h * ratio))
@@ -499,7 +619,7 @@ class City(QWidget):
             for x in (self.center_x - 27 * u, self.center_x + 27 * u):
                 self.lamp(p, x, y - 16 * u, u, night)
         self.park(p, u, night, rng)
-        for role in ORDER:
+        for role in () if bare else ORDER:
             self.building(p, role, self.lots[role], u, night)
         self.tower(p, self.lots['hq'], u, night)
         p.end()
@@ -851,6 +971,8 @@ class City(QWidget):
         self.hits.append((QRectF(x - 13 * u, y - 37 * u, 26 * u, 40 * u), 'actor', actor.id))
         color, walk = QColor(COLORS.get(actor.role, '#4881ad')), actor.walking
         step, bob = (math.sin(t * 11) * 4.4 * u, abs(math.sin(t * 11)) * 2 * u) if walk else (0, math.sin(t * 2.2) * .7 * u)
+        if getattr(self, 'sound', None) is not None and self.sound.playing:
+            bob += 7 * u * self.sound.beat
         fade = 1.0 if actor.gone is None else max(.25, 1 - (time.monotonic() - actor.gone) / 9)
         p.save()
         p.setOpacity(fade)

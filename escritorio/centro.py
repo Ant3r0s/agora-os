@@ -137,10 +137,16 @@ class Bridge(QObject):
   if name in names and self.hub.windows:self.hub.native.launch({'id':names[name]+'.desktop','argv':['/usr/bin/python',str(DATA/name)],'any_new':True},self.hub.windows[0])
  @pyqtSlot(str,str)
  def PageOn(self,screen,page):
-  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine'):return
+  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine','extras'):return
   window=next((w for w in self.hub.windows if w.output_name==screen),None)
   if window and not self.hub.locked:
    self.hub.foreground=True;window.page(page);self.hub.place()
+ @pyqtSlot(str)
+ def Conversation(self,slot):
+  '''Abre la conversación de un especialista o la principal. La usan los habitantes al traer un informe.'''
+  if self.hub.locked or not self.hub.windows:return
+  if slot in __import__('nimbo_equipo').TEAM:self.hub.open('agents');self.hub.windows[0].enter_building(slot)
+  else:self.hub.open('chat' if slot=='centro' else 'agents')
  @pyqtSlot(str)
  def Routine(self,name):self.hub.routines.request(name)
  @pyqtSlot(str,bool)
@@ -332,6 +338,9 @@ class Screen(QWidget):
  def make_routines(self):
   from rutinas import RoutinePanel
   return RoutinePanel(self)
+ def make_extras(self):
+  from extras import Extras
+  return Extras(self)
  def make_mine(self):
   from memoria import Mine
   return Mine(self)
@@ -366,7 +375,7 @@ class Screen(QWidget):
   brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
   self.nav={}
-  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('settings','Cuentas')]:
+  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('extras','Extras'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
@@ -898,7 +907,7 @@ class Hub:
    from rutinas import sync_microphone
    sync_microphone(self)
   self.refresh_connections();self.refresh_cloud();self.refresh_weather()
-  QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);self.warned={}
+  QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);QTimer.singleShot(4000,self.wake_extras);self.warned={}
   if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
  def setup_voice(self):
   import socket
@@ -980,6 +989,17 @@ class Hub:
  def net_done(self,data):
   self.state['network']=data;self.last_network.append(data['wan'] is not None)
   self.state['stability']=f'{100*sum(self.last_network)/len(self.last_network):.0f}% de sondeos correctos · {len(self.last_network)} muestras'
+ def remote(self):
+  if not hasattr(self,'_remote'):
+   from movil import Remote
+   self._remote=Remote(self)
+  return self._remote
+ def wake_extras(self):
+  '''El mando del móvil vive dentro de Centro; si estaba encendido, vuelve con él.'''
+  import nimbo_extras
+  if nimbo_extras.on('movil'):
+   try:self.remote().start()
+   except RuntimeError as error:print('Nimbo: móvil',str(error)[:120],flush=True)
  def sesion(self,slot='centro'):
   '''Conversación única por canal, compartida por todas las pantallas.'''
   if slot not in self.sesiones:
