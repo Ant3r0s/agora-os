@@ -235,6 +235,9 @@ return {{screen: output.name, desk: index + 1}};
 def gui():
     from PyQt6.QtWidgets import (QApplication,QComboBox,QGridLayout,QLabel,QLineEdit,QPushButton,QWidget)
     app = QApplication(sys.argv[:1])
+    sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+    from estilo import install as nimbo_style
+    nimbo_style(app)
     app.setDesktopFileName("taller-mesas")
     win = QWidget()
     win.setWindowTitle("Mesas guardadas · Nimbo")

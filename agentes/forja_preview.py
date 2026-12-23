@@ -56,7 +56,10 @@ def server_for(directory):
 
 def main():
     server, url = server_for(sys.argv[1])
-    process = subprocess.Popen(["/usr/bin/xdg-open", url], stdin=subprocess.DEVNULL,
+    sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+    from enlace import send
+    opened=send('OpenWeb',url)
+    process = subprocess.Popen(['/usr/bin/true'] if opened else ["/usr/bin/xdg-open", url], stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         if process.wait(timeout=.65):

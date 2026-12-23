@@ -77,6 +77,8 @@ def suggest(im,goal):
 
 class Portal:
     def __init__(self):
+        from nimbo_permisos import require
+        require('pantalla','Portal de pantalla / ratón')
         self.bus=dbus.SessionBus(private=True)
         self.obj=self.bus.get_object(BUS,PATH,introspect=False)
         self.rd=dbus.Interface(self.obj,P+'RemoteDesktop')
@@ -124,6 +126,8 @@ class Portal:
         self.pipe.set_state(Gst.State.PLAYING)
     def lost(self,*args):self.dead=True
     def frame(self):
+        from nimbo_permisos import require
+        require('pantalla','Portal de pantalla / ratón')
         sample=self.sink.get_property('last-sample') or self.sink.try_pull_sample(3500*Gst.MSECOND)
         if not sample or self.dead:raise RuntimeError('No llegó imagen. Vuelve a compartir la pantalla.')
         caps=sample.get_caps().get_structure(0)
@@ -132,6 +136,8 @@ class Portal:
         if b.get_size()%h:raise RuntimeError('Formato de pantalla incompatible.')
         return Image.frombytes('RGB',(w,h),b.extract_dup(0,b.get_size()),'raw','RGB',b.get_size()//h,1)
     def notify(self,name,sig,*args):
+        from nimbo_permisos import require
+        require('pantalla','Portal de pantalla / ratón')
         if self.dead:raise RuntimeError('KDE cerró el permiso.')
         getattr(self.rd,'Notify'+name)(self.session,{},*args,signature='oa{sv}'+sig,timeout=2)
     def move(self,x,y):
@@ -452,6 +458,9 @@ if __name__=='__main__':
         print(json.dumps(suggest(Image.open(io.BytesIO(sys.stdin.buffer.read())),goal)));sys.exit(0)
     DBusGMainLoop(set_as_default=True);Gst.init(None)
     app=QApplication(sys.argv[:1]);app.setDesktopFileName("nimbo-piloto")
+    sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+    from estilo import install as nimbo_style
+    nimbo_style(app)
     from PyQt6.QtNetwork import QLocalSocket,QLocalServer
     import json
     goal=sys.stdin.readline(800).strip() if '--goal' in sys.argv else ''

@@ -1,6 +1,6 @@
 """Envía amplitudes y, al minimizar, el fragmento hablado al avatar. El reloj de salida lo da GStreamer."""
 from array import array
-import os,math,socket,time,wave
+import os,math,socket,time,wave,json
 from pathlib import Path
 ADDRESS=str(Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-boca.sock')
 
@@ -41,7 +41,12 @@ def play(path,stop,text='',minimized=None):
     heard=False
     with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
         sock.setblocking(False)
+        mark=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-audio-activo'
+        last=0
         def send(v,msg=b""):
+            nonlocal last
+            if time.monotonic()-last>.16:
+                tmp=mark.with_suffix('.'+str(os.getpid()));tmp.write_text(json.dumps({'at':time.time()}));tmp.replace(mark);last=time.monotonic()
             try:sock.sendto(bytes([v])+msg,ADDRESS)
             except OSError:pass
         try:
@@ -60,3 +65,4 @@ def play(path,stop,text='',minimized=None):
         finally:
             pipe.set_state(Gst.State.NULL)
             send(0)
+            mark.unlink(missing_ok=True)

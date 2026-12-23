@@ -9,6 +9,7 @@ palabras reales parecidas), así que la comprobación es por distancia de edici�
 por coincidencia exacta.
 """
 import os
+import json,socket
 import re
 import select
 import subprocess
@@ -24,7 +25,7 @@ ASSETS = HOME / ".local/share/neon-jarvis"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 MODEL = ASSETS / "models/ggml-tiny.bin"
 WHISPER = HOME / ".local/bin/whisper-cli"
-WAKE_COOLDOWN = 20.0   # tras despertar a Nimbo, calla mientras dura la conversación
+WAKE_COOLDOWN = 7.0   # evita duplicar una misma llamada
 IDLE_COOLDOWN = 0.6    # respiro normal entre ráfagas, para no saturar la CPU
 
 
@@ -45,17 +46,44 @@ def levenshtein(a, b):
     return prev[-1]
 
 
-def hears_nimbo(text):
-    words = re.findall(r"[a-z]+", fold(text))
-    return any(len(w) >= 4 and levenshtein(w, "nimbo") <= 1 for w in words[:4])
+def wake_parts(text):
+    original=re.findall(r"[\w]+",text,flags=re.UNICODE)
+    words=[fold(w) for w in original]
+    fillers={'voy','ola','ey','buenas','buenos','dias','tardes','noches','oye','oiga','escucha','escuchame','eh','hey','hola','ok','okay','vale','por','favor','a','ver'}
+    for i,w in enumerate(words[:5]):
+        if w=='nimbo' or w in ('mimbo','ninbo','limbo','nimbu'):
+            if i==0 or all(v in fillers for v in words[:i]):
+                # Solo el prefijo despierta. Una mención en medio de una frase se ignora.
+                return True,' '.join(original[i+1:])
+    return False,''
+def hears_nimbo(text):return wake_parts(text)[0]
 
 
-def speaking():
+def audio_busy():
     """Nimbo está hablando por Piper ahora mismo: ignora el micro para no autoactivarse."""
+    try:
+        state=json.loads((RUNTIME/'nimbo-sesion').read_text())
+        if state.get('busy') and time.time()-state.get('at',0)<2:return True
+    except (OSError,ValueError):pass
+    for filename in ('nimbo-voz','nimbo-audio-activo'):
+        try:
+            d=json.loads((RUNTIME/filename).read_text())
+            if time.time()-d.get('at',0)<.6:return True
+            if time.time()*1000-d.get('time',0)<2600 and d.get('mode')=='listen':return True
+        except (OSError,ValueError):pass
     return subprocess.run(["pgrep", "-f", "venv/bin/piper"], stdout=subprocess.DEVNULL).returncode == 0
 
 
+_last_busy=0.0
+def speaking():
+    global _last_busy
+    if audio_busy():_last_busy=time.monotonic();return True
+    return time.monotonic()-_last_busy<1.6
+
+
 def capture():
+    from nimbo_permisos import policy
+    if not policy()['microfono']:return None
     """Ráfaga de voz por energía, igual que Engine.capture() en assistant.py, pero con
     tope corto (6 s) porque aquí solo nos interesa si empieza por «Nimbo», no la orden entera."""
     proc = subprocess.Popen(["pw-record", "--raw", "--rate", "16000", "--channels", "1",
@@ -68,7 +96,10 @@ def capture():
         voiced = 0
         quiet = 0
         heard = False
-        while True:
+        until=time.monotonic()+8
+        while time.monotonic()<until:
+            if not policy()['microfono']:return None
+            if speaking():return None
             if not select.select([proc.stdout], [], [], 0.5)[0]:
                 continue
             piece = os.read(proc.stdout.fileno(), 4096)
@@ -100,7 +131,7 @@ def capture():
                 proc.kill()
 
 
-def transcribe(pcm):
+def transcribe(pcm,verify=False):
     if len(pcm) < 8000:
         return ""
     with tempfile.TemporaryDirectory(prefix="taller-oido-", dir=RUNTIME) as directory:
@@ -109,21 +140,26 @@ def transcribe(pcm):
             track.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
             track.writeframes(pcm)
         try:
-            result = subprocess.run([str(WHISPER), "-m", str(MODEL), "-f", str(filename),
-                                     "-l", "es", "-t", "4", "-nt", "-np"],
-                                     capture_output=True, text=True, timeout=12)
+            model=ASSETS/'models/ggml-small.bin' if verify else MODEL
+            result = subprocess.run([str(WHISPER), "-m", str(model), "-f", str(filename),
+                                     "-l", "es", "-t", "2", "-nt", "-np"] + (["--prompt","Nombre propio del asistente: Nimbo."] if verify else ["--prompt","Nimbo. Oye Nimbo. Escucha Nimbo."]),
+                                     capture_output=True, text=True, timeout=22)
         except subprocess.SubprocessError:
             return ""
     return re.sub(r"^\[[^]]+\]\s*", "", result.stdout.strip())
 
 
-def wake():
-    subprocess.run(["/usr/bin/systemctl", "--user", "start", "taller-hablar.service"])
+def wake(command=''):
+    from voz_mascota import invoke
+    return invoke(command,explicit=False)
 
 
 def main():
     last_wake = 0.0
     while True:
+        from nimbo_permisos import policy
+        if not policy()['microfono']:
+            time.sleep(2);continue
         if speaking():
             time.sleep(1)
             continue
@@ -134,9 +170,14 @@ def main():
         if time.monotonic() - last_wake < WAKE_COOLDOWN:
             continue
         text = transcribe(pcm)
-        if text and hears_nimbo(text):
+        heard,command=wake_parts(text)
+        if text and heard:
+            # Una segunda transcripción sin prompt verifica el nombre y evita arranques por ruido.
+            verified=transcribe(pcm,verify=True)
+            heard,command=wake_parts(verified)
+            if not heard:continue
             last_wake = time.monotonic()
-            wake()
+            wake(command)
         else:
             time.sleep(IDLE_COOLDOWN)
 

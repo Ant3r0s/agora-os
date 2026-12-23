@@ -96,7 +96,7 @@ class Wheel(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         disk = QRectF(1,1,self.width()-2,self.height()-2)
         painter.setPen(QPen(QColor("#99bdcd"),1))
-        painter.setBrush(QColor(246,252,255,231 if self.underMouse() else 207))
+        painter.setBrush(QColor(5,20,33,246 if self.underMouse() else 235))
         painter.drawRoundedRect(disk,16,16)
         cx,cy = self.width()/2,self.height()/2-11
         def font(size,bold=False):
@@ -109,26 +109,26 @@ class Wheel(QWidget):
             painter.drawText(rect,Qt.AlignmentFlag.AlignCenter,name)
         for radius in (34,30):
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor("#95c0d0" if radius==34 else "#d2e8ee"),1))
+            painter.setPen(QPen(QColor("#95c0d0" if radius==34 else "#164e67"),1))
             painter.drawEllipse(QPointF(cx,cy),float(radius),float(radius))
         self.icons["voz"].paint(painter,int(cx-14),int(cy-24),28,28)
         font(11,True)
-        label(QRectF(cx-40,cy+3,80,18),GROUPS[self.group][0],"#125267")
+        label(QRectF(cx-40,cy+3,80,18),GROUPS[self.group][0],"#a8eeff")
         for index,(text,icon,_) in enumerate(self.elements):
             rect = self.button(index)
             picked = index == self.selected
-            painter.setPen(QPen(QColor("#168999" if picked else "#c1dce7"),1))
-            painter.setBrush(QColor("#d4f5f6" if picked else "#f9fdff"))
+            painter.setPen(QPen(QColor("#168999" if picked else "#245369"),1))
+            painter.setBrush(QColor("#17485b" if picked else "#0a2335"))
             painter.drawRoundedRect(rect,11,11)
             size = 25 if self.height()<300 else 30
             self.icons[icon].paint(painter,int(rect.center().x()-size/2),int(rect.center().y()-size/2-9),size,size)
             font(10,True)
-            label(QRectF(rect.x()+5,rect.y()+4,15,14),str(index+1),"#317388")
+            label(QRectF(rect.x()+5,rect.y()+4,15,14),str(index+1),"#6bdced")
             font(11,True)
-            label(QRectF(rect.x(),rect.center().y()+7,rect.width(),19),text,"#15394d")
+            label(QRectF(rect.x(),rect.center().y()+7,rect.width(),19),text,"#d4f6ff")
         font(11)
         label(QRectF(8,self.height()-30,self.width()-16,22),
-              ("Órbita   ·   " if self.group=="root" else "") + "1–"+str(len(self.elements))+"   ·   Flechas y retorno   ·   Esc","#315a70")
+              ("Órbita   ·   " if self.group=="root" else "") + "1–"+str(len(self.elements))+"   ·   Flechas y retorno   ·   Esc","#7ac1d1")
         painter.end()
         if self.benchmark and not self.first_paint:
             self.first_paint = True
@@ -208,6 +208,9 @@ def main():
     parser.add_argument("--benchmark", action="store_true")
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
+    sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+    from estilo import install as nimbo_style
+    nimbo_style(app)
     app.setDesktopFileName("taller-rueda")
     try:
         target = context()

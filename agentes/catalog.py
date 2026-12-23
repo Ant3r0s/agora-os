@@ -19,6 +19,7 @@ for root in roots:
     base = root / "applications"
     for path in base.rglob("*.desktop"):
         app_id = str(path.relative_to(base)).replace("/", "-")
+        if app_id in {"taller-rueda.desktop"}:continue
         if app_id in seen or not re.fullmatch(r"[a-zA-Z0-9._+\-]+\.desktop", app_id):
             continue
         seen.add(app_id)

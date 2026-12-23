@@ -31,6 +31,16 @@ SCRIPTING = ["qdbus6", "org.kde.KWin", "/Scripting"]
 
 
 def kwin(code):
+    import fcntl
+    lockpath=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))/'nimbo-kwin.lock'
+    with lockpath.open('a') as lock:
+        lockpath.chmod(0o600)
+        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+        try:return _kwin_serial(code)
+        finally:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
+
+
+def _kwin_serial(code):
     label = "taller-" + uuid4().hex
     with tempfile.NamedTemporaryFile(mode="w", suffix=".js", encoding="utf-8") as script:
         script.write(code)
@@ -41,8 +51,12 @@ def kwin(code):
         if number < 0:
             raise RuntimeError("KWin no cargó el ajuste.")
         try:
-            subprocess.run(["qdbus6", "org.kde.KWin", f"/Scripting/Script{number}",
-                            "org.kde.kwin.Script.run"], timeout=5, check=True)
+            for attempt in range(4):
+                result = subprocess.run(["qdbus6", "org.kde.KWin", f"/Scripting/Script{number}",
+                            "org.kde.kwin.Script.run"], timeout=5, capture_output=True)
+                if result.returncode == 0:break
+                if attempt == 3:result.check_returncode()
+                time.sleep(.05)
         finally:
             subprocess.run([*SCRIPTING, "org.kde.kwin.Scripting.unloadScript", label],
                            timeout=5, stdout=subprocess.DEVNULL, check=False)

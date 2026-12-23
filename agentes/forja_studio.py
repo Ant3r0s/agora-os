@@ -195,7 +195,11 @@ def complete(engine, model, system, prompt, schema, budget):
         "response_format": {"type": "json_schema", "json_schema": {"name": "forja", "schema": schema}},
     })
     with urlopen(request, timeout=220) as response:
-        result = json.load(response)["choices"][0]
+        packet = json.load(response)
+        result = packet["choices"][0]
+        if packet.get("model"):
+            if not hasattr(engine,"models_used"):engine.models_used=[]
+            if packet["model"] not in engine.models_used:engine.models_used.append(packet["model"])
     engine.check()
     if result.get("finish_reason") == "length":
         raise ValueError("La propuesta del modelo quedó incompleta. Divide el encargo en una entrega más pequeña.")
@@ -656,6 +660,8 @@ def repair_files(folder,files,checks,failures,operations,request,progress,genera
     return checks,failures,attempts
 
 def build(engine, model, request, progress, *, lookup=research, opener=preview):
+    from nimbo_permisos import require
+    require('encargos','Crear proyecto');require('archivos','Guardar y probar proyecto')
     root = project_path(request.name)
     resolve_request(request)
     old, meta, current = edit_snapshot(root) if request.operation == "edit" else (None, {}, {})
@@ -721,7 +727,7 @@ def build(engine, model, request, progress, *, lookup=research, opener=preview):
         if failures and not incomplete:
             checks,failures,attempts=repair_files(folder,files,checks,failures,operations,request,progress,
                 lambda req,name:generate_source(engine,model,req,layout,files,name,operations[name],sources,repair=True))
-        header = [f"Proyecto: {root.name}", f"Modelo local: {model}", f"Archivos: {len(files)}", "",
+        header = [f"Proyecto: {root.name}", "Motor: "+", ".join(getattr(engine,"models_used",[]) or [model]), f"Archivos: {len(files)}", "",
                   *attempts, *checks, *[f"FALLO {name}: {error}" for name, error in failures.items()]]
         if request.research:
             header.extend(["", f"Consulta pública: {query or 'sin consulta válida'}",
@@ -734,6 +740,7 @@ def build(engine, model, request, progress, *, lookup=research, opener=preview):
         if old is not None and (revision(root) != old or
                                  {name: file_digest(source) for name, source in read_files(old).items()} != baseline):
             raise RuntimeError("El proyecto cambió mientras trabajaba. Repite el encargo para incluir los cambios.")
+        progress("Guardando la versión y sus comprobaciones")
         version = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         if old is None:
             publish = Path(staging) / "proyecto"
@@ -762,6 +769,7 @@ def build(engine, model, request, progress, *, lookup=research, opener=preview):
     opened = ""
     if request.preview or (root / "actual/index.html").is_file():
         try:
+            progress("Abriendo la tienda en el navegador")
             opened = " " + opener(revision(root))
         except (OSError, RuntimeError) as error:
             opened = f" El proyecto quedó disponible. Apertura pendiente: {error}"

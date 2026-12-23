@@ -64,9 +64,9 @@ class Comic:
             c.arc(x+r,bottom-r,r,math.pi/2,math.pi)
             c.arc(x+r,y+r,r,math.pi,math.pi*1.5);c.close_path()
         c.save();c.translate(0,3);outline();c.set_source_rgba(.12,.21,.45,.2);c.fill();c.restore()
-        outline();c.set_source_rgba(.99,1,1,.985);c.fill_preserve()
-        c.set_source_rgb(.23,.36,.65);c.set_line_width(2);c.stroke()
-        c.move_to(22,y+12);c.set_source_rgb(.075,.15,.3);PangoCairo.show_layout(c,self.layout)
+        outline();c.set_source_rgba(.025,.075,.12,.985);c.fill_preserve()
+        c.set_source_rgb(.16,.68,.78);c.set_line_width(2);c.stroke()
+        c.move_to(22,y+12);c.set_source_rgb(.82,.96,1);PangoCairo.show_layout(c,self.layout)
         return True
 
 def within(g,x,y):

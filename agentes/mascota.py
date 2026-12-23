@@ -34,7 +34,7 @@ def paint(c,t,walk,mood,look,voice,hover):
     worried=mood in ('error','wait')
     active=mood in ('work','listen','eye')
     accent='ffb961' if worried else 'c5adff' if active else '50f1e4'
-    shell=['ffffff','e4f7ff','9bb8fa']
+    shell=['1e4c66','102c48','061728']
     oval(60,113,35,5,'19316c',.19)
     step=sin(t*12) if walk else 0
     for side in (-1,1):
@@ -50,7 +50,7 @@ def paint(c,t,walk,mood,look,voice,hover):
         x=60+side*(42+(4*sin(t*8) if wave else -3))
         y=(51+6*sin(9*t)) if wave and side==1 else 80+side*step*8+(5*sin(t*6+side) if active else 0)
         line(60+side*19,79,x,y,8,'6581c8')
-        oval(x,y,10,10,'edf7ff',1,'6988cf')
+        oval(x,y,10,10,'42b9ce',1,'6988cf')
         oval(x-side*7,y-3,4,5,'c5dcff')
     line(60,27,60,11,4,'5e7cc8')
     oval(60,10,9+sin(t*4),9+sin(t*4),accent,.22)
@@ -74,7 +74,7 @@ def paint(c,t,walk,mood,look,voice,hover):
     else:
         color(accent);c.set_line_width(2.8);c.move_to(54,63 if worried else 59);c.curve_to(57,57 if worried else 65,63,57 if worried else 65,66,63 if worried else 59);c.stroke()
 
-ITEMS=[('Chat','taller-voz','mail-message-new'),('Hablar','taller-hablar','audio-input-microphone'),('Pantalla','nimbo-piloto','video-display'),('Órbita','taller-rueda','view-grid'),('Actividad','taller-agentes','utilities-system-monitor'),('Guía','taller-cuaderno','help-contents'),('Más',None,'applications-utilities')]
+ITEMS=[('Chat','taller-voz','mail-message-new'),('Hablar','taller-hablar','audio-input-microphone'),('Pantalla','nimbo-piloto','video-display'),('Órbita','taller-rueda','view-grid'),('Actividad','taller-agentes','utilities-system-monitor'),('Guía','taller-cuaderno','help-contents'),('Más',None,'applications-utilities'),('Silencio · parar voz','nimbo-stop','media-playback-stop')]
 class Pet:
     def __init__(self):
         self.display=Gdk.Display.get_default()
@@ -115,7 +115,7 @@ class Pet:
         if not monitors:return False
         monitors.sort(key=lambda m:m.get_geometry().x)
         self.dual=len(monitors)>1
-        self.size=108 if self.dual else 74
+        self.size=82 if self.dual else 58
         self.s=self.size
         for m in monitors:
             w=surface(m,'nimbo-avatar',self.s,self.s)
@@ -234,6 +234,16 @@ class Pet:
         if t>self.until:self.joke=''
         self.wonder(t)
         text=self.caption or self.joke
+        try:
+            session=json.loads((R/'nimbo-sesion').read_text())
+            if session.get('busy') and time.time()-session.get('at',0)<2:
+                self.mood=session.get('mode','work')
+                text=self.caption or session.get('label','')[:63]
+        except (OSError,ValueError):pass
+        try:
+            if time.time()-json.loads((R/'nimbo-invocado.json').read_text())['at']<3.8:
+                text='Te escucho…';self.mood='listen'
+        except (OSError,ValueError,KeyError):pass
         if self.drag or self.menu or self.silence:text=''
         owner=nearest(self.windows,self.x+self.s/2,self.y+self.s/2)
         for w in self.windows:
@@ -291,6 +301,13 @@ class Pet:
         self.menu=None;self.hover=False;self.pause=now()+15
     def run(self,i):
         key=ITEMS[i][1]
+        if i==0:
+            subprocess.Popen(['qdbus6','org.nimbo.Centro','/Centro','org.nimbo.Centro.Open','chat'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            return
+        if i==1 or key=='nimbo-stop':
+            command=[sys.executable,str(Path(__file__).with_name('voz_mascota.py')),'--parar' if key=='nimbo-stop' else '--invocar']
+            subprocess.Popen(command,start_new_session=True)
+            return
         subprocess.Popen(['gtk-launch',key+'.desktop'] if key else [sys.executable,str(Path(__file__).with_name('cuaderno.py')),'--herramientas'],start_new_session=True)
     def state(self,t):
         self.laststate=t
@@ -332,7 +349,7 @@ class Pet:
             self.look=clamp(dx/20,-1,1)
             if d<5:self.index=(self.index+1)%len(self.route);self.pause=t+14;self.walk=False
             else:
-                speed=min(115*dt,d);self.x+=dx*speed/d;self.y+=dy*speed/d;self.place()
+                speed=min(70*dt,d);self.x+=dx*speed/d;self.y+=dy*speed/d;self.place()
         elif self.hover or self.mouth>.01 or int(t*10)!=int((t-dt)*10):
             for w in self.windows:
                 if w.get_visible():w.queue_draw()

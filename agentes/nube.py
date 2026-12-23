@@ -1,5 +1,6 @@
 """Consulta externa explícita. No lee chats, memoria, documentos ni credenciales de otras aplicaciones."""
-import json,re,sys,subprocess,threading,os,urllib.request
+import json,re,sys,subprocess,threading,os,urllib.request,time
+import rendimiento
 from pathlib import Path
 from PyQt6.QtWidgets import (QApplication,QWidget,QLabel,QLineEdit,QComboBox,QVBoxLayout,QHBoxLayout,QPushButton,QPlainTextEdit,QMessageBox,QCheckBox)
 from PyQt6.QtCore import Qt,pyqtSignal
@@ -38,22 +39,14 @@ def task_kind(text):
 def chain_for(text,key):
     available=free_models(key)
     chain=[model for model in PREFERENCE[task_kind(text)] if model in available]
-    return chain or ['openrouter/free']
+    return rendimiento.ranking(task_kind(text),chain or ['openrouter/free'])
 def recommend(text,key):
     kind=task_kind(text);chain=chain_for(text,key)
-    return 'OpenRouter',chain[0],f'elegido para una tarea de tipo "{kind}"'
-def local_fallback(body,max_tokens=1700):
-    from assistant import Signals,Engine,preferred_model
-    e=Engine(Signals())
-    try:
-        e.load_model(preferred_model())
-        req=e.request({'messages':[{'role':'user','content':body[:3500]}],'max_tokens':max_tokens,'temperature':.35})
-        with urllib.request.urlopen(req,timeout=300) as r:
-            reply=json.load(r)['choices'][0]['message']['content']
-        if not reply.strip():raise ValueError('El modelo local no devolvió texto.')
-        return reply.strip()
-    finally:e.terminate(e.server)
-def consult(text,plan=False,auto=True,provider='OpenRouter',key=None,pinned=None):
+    return 'OpenRouter',chain[0],f'elegido para {kind} · {rendimiento.score(chain[0],kind,1)[1]}'
+def local_fallback(body,max_tokens=1700,history=None):
+    from nimbo_codex import Client
+    with Client() as client:return ''.join(client.stream(json.dumps({'historial':history or [],'peticion':body},ensure_ascii=False)))
+def consult(text,plan=False,auto=True,provider='OpenRouter',key=None,pinned=None,history=None):
     """Punto de entrada único para el chat: prueba modelos gratis adecuados a la tarea y cae al motor
     local si ninguno responde (cuota, crédito o un modelo concreto caído). pinned fija un modelo exacto."""
     key=key or wallet(provider,'lookup')
@@ -64,13 +57,14 @@ def consult(text,plan=False,auto=True,provider='OpenRouter',key=None,pinned=None
     # va cargado, mejor saltar pronto al siguiente (o al local) que esperar el límite completo tres veces.
     per_attempt=(8,45) if len(chain)>1 else (8,115)
     for model in chain:
+        begin=time.monotonic()
         try:
-            name,answer=request(provider,model,text,key,plan,timeout=per_attempt)
-            return answer,f'Respondido por {name} en la nube.'
+            name,answer=request(provider,model,text,key,plan,timeout=per_attempt,history=history)
+            return answer,f'Respondido por {name} · {time.monotonic()-begin:.1f} s · {rendimiento.score(model,task_kind(text),1)[1]}.'
         except ValueError as e:
             last=e
     if plan:raise last or ValueError('No hay modelos gratis disponibles ahora mismo.')
-    return local_fallback(text),'Ningún modelo gratis de la nube respondió ahora mismo. Respondido por el modelo local.'
+    return local_fallback(text,history=history),'Ningún modelo gratis de la nube respondió ahora mismo. Respondido por Codex.'
 def report(provider='OpenRouter',key=None):
     key=key or wallet(provider,'lookup')
     if not key:return 'No hay clave guardada para '+provider+'. Abre Potencia externa y guárdala en el llavero.'
@@ -83,6 +77,8 @@ def report(provider='OpenRouter',key=None):
         f'OpenRouter · cuenta {"gratuita" if data.get("is_free_tier") else "de pago"}.',
         f'Peticiones gratis hoy: {quota.get("used","?")} usadas, {quota.get("remaining","?")} restantes de {quota.get("limit","?")}.',
         f'Modelos gratis visibles ahora: {len(available)}.',
+        'Tokens restantes: el proveedor no ofrece un saldo global de tokens gratis.',
+        rendimiento.report(),
     ])
 def wallet(provider,op,secret=None):
     cmd=['/usr/bin/secret-tool',op]
@@ -90,10 +86,20 @@ def wallet(provider,op,secret=None):
     r=subprocess.run(cmd+['application','nimbo','proveedor',provider],input=secret,text=True,capture_output=True,timeout=22)
     if op=='store' and r.returncode:raise ValueError('No se pudo guardar en el llavero.')
     return r.stdout.strip()
-def request(provider,model,body,key,planning=False,post=None,timeout=(8,115)):
+def request(provider,model,body,key,planning=False,post=None,timeout=(8,115),history=None):
+    started=time.monotonic()
+    try:return _request(provider,model,body,key,planning,post,timeout,history)
+    except (ValueError,KeyError,TypeError) as error:
+        rendimiento.record(model,task_kind(body),False,time.monotonic()-started,why=str(error)[:45])
+        raise ValueError(str(error)) from None
+
+def _request(provider,model,body,key,planning=False,post=None,timeout=(8,115),history=None):
+    from nimbo_permisos import require
+    require('nube','Consulta externa')
+    began=time.monotonic()
     import requests
     if (provider,model) not in MODELS or not key or not 1<=len(body)<=8500:raise ValueError('Revisa el modelo, la clave y la longitud.')
-    messages=[{'role':'user','content':body}] if planning else [{'role':'system','content':SYSTEM},{'role':'user','content':body}]
+    messages=[{'role':'user','content':body}] if planning else [{'role':'system','content':SYSTEM}]+rendimiento.history_messages(history)+[{'role':'user','content':body}]
     data=dict(model=model,messages=messages,temperature=.2)
     if provider=='OpenRouter':
         data.update(max_tokens=2100,provider={'data_collection':'deny','max_price':{'prompt':0,'completion':0,'request':0}})
@@ -116,6 +122,12 @@ def request(provider,model,body,key,planning=False,post=None,timeout=(8,115)):
     if choice.get('finish_reason')=='length':
         if planning:raise ValueError('El plan se cortó. No se ejecutó nada.')
         content+='\n[Respuesta truncada por el proveedor]'
+    usage=result.get('usage',{})
+    quality=.35 if choice.get('finish_reason')=='length' else .7
+    if planning:
+        try:commands_from_plan(json.loads(content));quality=1
+        except Exception:quality=0
+    rendimiento.record(model,task_kind(body),quality>0,time.monotonic()-began,usage.get('total_tokens',0),usage.get('cost') or 0,quality,choice.get('finish_reason') or '')
     return str(result.get('model') or model)[:100],content[:24000]
 class Cloud(QWidget):
     ready=pyqtSignal(object)
@@ -188,7 +200,7 @@ class Cloud(QWidget):
                     note='Respondió '+name+(f' · elegido para esta tarea' if auto else '')
                 elif plan:raise last
                 else:
-                    answer=local_fallback(body);note='Ningún modelo gratis respondió. Respondió el modelo local.'
+                    answer=local_fallback(body);note='Ningún modelo gratis respondió. Respondió Codex.'
                 if key and store:
                     try:wallet(p,'store',key)
                     except Exception:note+=' · no se guardó la clave'
@@ -225,4 +237,7 @@ if __name__=='__main__':
         print(report())
     else:
         app=QApplication([])
+        sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+        from estilo import install as nimbo_style
+        nimbo_style(app)
         win=Cloud(sys.stdin.readline(6000).strip() if '--texto' in sys.argv else '');win.show();app.exec()

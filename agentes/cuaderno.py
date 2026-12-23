@@ -188,6 +188,9 @@ class Notebook(QMainWindow):
 
 def main():
     app = QApplication(sys.argv[:1])
+    sys.path.insert(0,str(Path.home()/'.local/share/nimbo-centro'))
+    from estilo import install as nimbo_style
+    nimbo_style(app)
     app.setDesktopFileName("taller-cuaderno")
     app.setStyleSheet(PALETTE)
     tab = 2 if "--ventanas" in sys.argv else 1 if "--herramientas" in sys.argv else 0

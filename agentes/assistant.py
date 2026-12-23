@@ -37,7 +37,9 @@ SOCKET = RUNTIME / "taller-agentes.sock"
 VOICE_SOCKET = RUNTIME / "taller-voz.sock"
 PIPER = ASSETS / "venv/bin/piper"
 MODELS = {
+    "codex": ("Codex · ChatGPT", "", 0),
     "gemma4e2": ("Gemma 4 E2B", "gemma-4-E2B-it-Q4_0.gguf", 3100),
+    "lfm3": ("LFM3 1.7B · Texto", "LFM3-1.7B-Q4_K_M.gguf", 1400),
     "qwen2": ("Qwen 2B · Rápido", "Qwen3.5-2B-Q4_K_M.gguf", 1400),
     "qwen4": ("Qwen 3.5 · 4B", "Qwen3.5-4B-Q4_K_M.gguf", 2780),
 }
@@ -48,7 +50,7 @@ VOICES = {
 }
 GREETING = "Hola, David. Soy Nimbo. ¿Qué hacemos hoy?"
 IDENTITY = (
-    "Soy Nimbo, tu asistente local. Puedes conversar conmigo por escrito o por voz "
+    "Soy Nimbo, tu asistente del PC con Codex. Puedes conversar conmigo por escrito o por voz "
     "y encargarme cosas en este ordenador. El Centro de agentes es el tablero donde ves "
     "qué agente trabaja y el resultado de cada tarea."
 )
@@ -56,12 +58,13 @@ CAPABILITIES = (
     "Puedo guardar preferencias si activas la memoria, aprender rutinas, contrastar fuentes públicas, llevar calendario editorial y abrir Potencia externa con aprobación por consulta. "
     "Puedo preparar posts de LinkedIn o Instagram con portada y etiquetas, abrir su revisión y publicar solo con autorización y API configurada. También puedo preparar ejemplos de PowerShell 7 aislados y formularios HTTPS con campos indicados, sin enviarlos. "
     "Puedo reproducir el primer vídeo en YouTube, crear gráficas con datos, esquemas, comparativas e informes PDF, e ilustraciones y clips vectoriales de montaña o ciudad. "
-    "Con Pantalla y Navegar solo puedo buscar controles visibles dentro de una ventana y revisar el resultado hasta cinco clics. Puedo ayudarte a mover el puntero, pulsar y escribir con el botón Pantalla y tu permiso. Puedo abrir aplicaciones, cambiar el brillo y el volumen por porcentaje, leer la batería, abrir Chrome, buscar en YouTube o en la web, leer documentos de las carpetas "
+    "Di «mira la pantalla» o «qué ves» y te describo lo que hay en ella con Codex, bajo petición y con los permisos de pantalla y nube activados. "
+    "Con Encargos puedo controlar aplicaciones con accesibilidad, leer controles reales, actuar y verificar; algunos controles requieren el portal de KDE. Puedo ayudarte a mover el puntero, pulsar y escribir con el botón Pantalla y tu permiso. Puedo abrir aplicaciones, cambiar el brillo y el volumen por porcentaje, leer la batería, abrir Chrome, buscar en YouTube o en la web, leer documentos de las carpetas "
     "configuradas, consultar el Wi-Fi o el disco, controlar la reproducción, gestionar "
     "contenedores y mover ventanas o recuperar mesas. Código crea y modifica proyectos de varios archivos "
     "en tu carpeta de proyectos. Lupa revisa fallos, pantallas, consumo y proyectos. Di «parte de Nimbo» para una revisión. Algunas acciones requieren tu "
     "confirmación. Di «prepara un encargo» y tu objetivo para que convierta la petición "
-    "en pasos que puedes revisar en la Mesa."
+    "en pasos que puedes revisar en Actividad. Puedes pedir un encargo largo a Hermes desde Encargos y seguir conversando mientras trabaja."
 )
 PROMPT = (
     f"{IDENTITY} {CAPABILITIES} Habla en español natural. Sigue el hilo, adapta el detalle a la pregunta y usa ejemplos concretos. "
@@ -74,6 +77,11 @@ PROMPT = (
     "para que lo haga el agente correspondiente. Si te preguntan por subir o mostrar una imagen suya, entonces sí "
     "aclara que esta ventana solo recibe texto y voz."
 )
+
+
+VISION = re.compile(
+    r"^[¿ ]*(?:(?:oye[, ]+)?nimbo[, ]+)?(?:mira la pantalla|mira esto|(?:dime )?qu[eé] ves(?: en la pantalla)?|"
+    r"describe la pantalla|qu[eé] hay en (?:la )?pantalla)\b[:,.!?]*\s*(.*)$", re.I)
 
 
 def calculo_reciente(text,history):
@@ -112,6 +120,8 @@ def describe_taller(text, model):
                     if not unicodedata.combining(char))
     plain = " ".join(re.sub(r"[¿?¡!,.;:]", " ", plain).split())
     plain = re.sub(r"^(?:(?:oye|taller|nimbo) |(?:me )?puedes decir |(?:me )?podrias decir |dime )+", "", plain)
+    if model=='hybrid:auto' and re.fullmatch(r'(?:que|cual es el) modelo (?:eres|usas|utilizas|hay|estas usando)',plain):
+        return 'Uso el núcleo local Qwen 3.5 2B para lo cotidiano y OpenRouter gratuito para los encargos complejos.'
     if re.fullmatch(r"(?:que|cual es el) modelo (?:eres|usas|utilizas|hay|estas usando)", plain):
         if model.startswith("cloud:"):
             parts = model.split(":", 2)
@@ -182,12 +192,7 @@ def active_context():
 
 
 def preferred_model(requested=None):
-    if requested not in MODELS:
-        requested = QSettings("Taller", "Voz").value("modelo", "gemma4e2")
-    for size in (requested, "gemma4e2", "qwen2", "qwen4"):
-        if size in MODELS and (ASSETS / "models" / MODELS[size][1]).is_file():
-            return size
-    raise ValueError("No hay ningún modelo local instalado.")
+    return 'codex'
 
 
 def available_mib():
@@ -222,6 +227,9 @@ class Engine:
         self.speech = queue.Queue()
 
     def check(self):
+        if getattr(self,'permission_cloud',False):
+            from nimbo_permisos import require
+            require('nube','Respuesta externa en curso')
         if self.stop_event.is_set():
             raise Cancelled
 
@@ -259,6 +267,8 @@ class Engine:
             self.processes.discard(process)
 
     def capture(self):
+        from nimbo_permisos import require
+        require('microfono','Escuchar una petición')
         self.signals.status.emit("Escuchando… Habla y haz una pausa.")
         proc = self.start(["pw-record", "--raw", "--rate", "16000", "--channels", "1",
                            "--format", "s16", "-"], stdout=subprocess.PIPE)
@@ -270,8 +280,9 @@ class Engine:
             voiced = 0
             quiet = 0
             heard = False
-            until = time.monotonic() + 16
+            until = time.monotonic() + getattr(self,"capture_timeout",12)
             while time.monotonic() < until:
+                require('microfono','Escucha en curso')
                 self.check()
                 if not select.select([proc.stdout], [], [], 0.10)[0]:
                     continue
@@ -311,8 +322,7 @@ class Engine:
                 track.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
                 track.writeframes(pcm)
             proc = self.start([str(HOME / ".local/bin/whisper-cli"), "-m", str(ASSETS / "models/ggml-small.bin"),
-                               "-f", str(filename), "-l", "es", "-t", "4", "-nt", "-np",
-                               "--prompt", "Nimbo, Chrome, YouTube, Docker, escritorio, Curro, Sofá."],
+                               "-f", str(filename), "-l", "es", "-t", "4", "-nt", "-np"],
                               stdout=subprocess.PIPE)
             try:
                 raw, _ = proc.communicate(timeout=80)
@@ -326,51 +336,16 @@ class Engine:
             raise ValueError("La transcripción está vacía.")
         return text
 
-    def load_model(self, size):
-        if self.server and self.server.poll() is None and size == self.size:
-            return
+    def load_model(self,size):
+        from nimbo_largo import ModelProxy
+        from nimbo_routing import selected
+        route=getattr(self,'route',None) or selected()
+        if route!='codex' and not str(route).startswith('cloud:'):route='codex'
+        if getattr(self,'_remote_proxy',None) and self._remote_proxy.poll() is None and self.size==route:return
         self.terminate(self.server)
-        name, filename, needed = MODELS[size]
-        free = available_mib()
-        if size == "qwen4" and free < needed:
-            self.signals.status.emit("Memoria justa · pasando a Qwen 2B")
-            return self.load_model("qwen2")
-        if free < needed:
-            raise RuntimeError(f"Hay {free} MiB de RAM disponibles. Las órdenes siguen funcionando. "
-                               "Para conversar, prueba Rápido o cierra alguna aplicación.")
-        with socket.socket(socket.AF_INET) as listener:
-            listener.bind(("127.0.0.1", 0))
-            self.port = listener.getsockname()[1]
-        model = ASSETS / "models" / filename
-        self.signals.status.emit(f"Cargando {name}…")
-        gemma = size == "gemma4e2"
-        cpu = gemma or size == "qwen4"
-        binary = ["/usr/bin/llama-server"] if cpu else [str(HOME / ".local/bin/llama"), "serve"]
-        args = [*binary, "-m", str(model), "--host", "127.0.0.1", "--port", str(self.port),
-                "--api-key", self.key, "-ngl", "0", "-c", "4096" if cpu else "3072",
-                "-np", "1", "-t", "4", "-ctk", "q8_0", "-ctv", "q8_0", "--reasoning", "off",
-                "--sleep-idle-seconds", "45"]
-        environment = None
-        if cpu:
-            args += ["--device", "none", "--no-op-offload", "--no-repack",
-                     "--fit", "off", "--lazy-mode", "on", "-b", "192", "-ub", "128"]
-            environment = {**os.environ, "ROCR_VISIBLE_DEVICES": "", "HIP_VISIBLE_DEVICES": ""}
-        self.server = subprocess.Popen(args, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.size = size
-        deadline = time.monotonic() + 80
-        while time.monotonic() < deadline:
-            self.check()
-            if self.server.poll() is not None:
-                raise RuntimeError("El motor local no pudo cargar el modelo.")
-            try:
-                health = urllib.request.Request(f"http://127.0.0.1:{self.port}/health",
-                                                headers={"Authorization": f"Bearer {self.key}"})
-                with urllib.request.urlopen(health, timeout=1) as response:
-                    if response.status == 200:
-                        return
-            except (OSError, urllib.error.URLError):
-                self.stop_event.wait(.3)
-        raise RuntimeError("El modelo tardó demasiado en responder.")
+        self.key=secrets.token_urlsafe(24)
+        self._remote_proxy=ModelProxy(route,self.key,self.signals.status.emit);self.server=self._remote_proxy
+        self.port=self._remote_proxy.server.server_address[1];self.size='codex'
 
     def request(self, parameters):
         return urllib.request.Request(
@@ -380,22 +355,21 @@ class Engine:
         )
 
     def cloud_answer(self, text, size):
-        from nube import consult
-        parts = size.split(":", 2)
-        self.signals.status.emit("Consultando la nube…")
-        try:
-            if parts[1] == "auto":
-                answer, note = consult(text)
-            else:
-                answer, note = consult(text, auto=False, provider=parts[1], pinned=parts[2])
-        except ValueError as e:
-            yield str(e)
-            return
-        self.check()
-        self.signals.status.emit(note)
-        yield answer
+        from nimbo_routing import cloud_answer
+        yield from cloud_answer(self,text,size)
 
-    def answer(self, text, size):
+    def answer(self,text,size):
+        if size in ('codex','local:active','hybrid:auto','qwen2','qwen4','gemma4e2','lfm3'):
+            from nimbo_codex import answer
+            yield from answer(self,text)
+            return
+        if size=='hybrid:auto':
+            complex_task=len(text)>360 or re.search(r'compara|analiza|planifica|razona|investiga|detallad|arquitectura|c[oó]digo|programa|proyecto',text,re.I)
+            if complex_task:
+                self.signals.status.emit('Encargo complejo · OpenRouter')
+                yield from self.cloud_answer(text,'cloud:auto')
+                return
+            size='qwen2'
         if size.startswith("cloud:"):
             yield from self.cloud_answer(text, size)
             return
@@ -440,7 +414,7 @@ class Engine:
             model = "qwen2"
         self.load_model(model)
         model = self.size
-        self.signals.status.emit(f"Preparando los pasos · {MODELS[model][0]}")
+        self.signals.status.emit("Preparando los pasos · motor remoto seleccionado")
         request = self.request({
             "messages": [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": goal}],
             "max_tokens": 450, "temperature": 0,
@@ -569,6 +543,9 @@ class Engine:
         try:
             if text is None:
                 text = self.transcribe()
+            from voz_mascota import stop_words,PAUSED,clear_bubble
+            if stop_words(text):
+                self.interrupt(unload=True);clear_bubble();subprocess.Popen(['systemctl','--user','stop','nimbo-voz.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);return
             self.signals.transcript.emit(text)
             description = None if re.match(r"^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:memoria|qu[eé] recuerdas|aprende|recuerda|consulta en la nube|investiga a fondo|contrasta fuentes)",text,re.I) else describe_taller(text,size)
             if description:
@@ -577,6 +554,21 @@ class Engine:
                     self.speech.put(description)
                 self.history.extend([{"role": "user", "content": text},
                                      {"role": "assistant", "content": description}])
+                self.history[:] = self.history[-8:]
+                return
+            mirada = VISION.match(text)
+            if mirada:
+                self.signals.status.emit("Mirando la pantalla…")
+                try:
+                    import vision
+                    reply = vision.describe(mirada[1].strip(), self)
+                except Exception as error:
+                    raise ValueError(f"No pude mirar la pantalla: {error}") from error
+                self.signals.piece.emit(reply)
+                if speak:
+                    self.speech.put(reply[:600])
+                self.history.extend([{"role": "user", "content": text},
+                                     {"role": "assistant", "content": reply[:650]}])
                 self.history[:] = self.history[-8:]
                 return
             if re.match(r"^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:contrasta fuentes|lee estas fuentes|sube|publica|escribe|redacta|en pantalla|pantalla|modo visual|control visual|haz|genera|crea|prepara|dibuja|diseña)",text,re.I) or studio_request(text) or project_request(text) or plan_request(text) is not None or re.match(r"^(comprueba|revisa|consulta|busca|abre|mira|averigua|ens[eé]ñame|mu[eé]strame|lista|ponme|investiga)\b",text,re.I):
@@ -597,7 +589,7 @@ class Engine:
                 if approval:
                     self.pending_plan = approval[1]
                 task_label = re.match(r"(?:(?:\w+ )?recibió la tarea|Cadena|Tarea)\s+(\d+)", reply)
-                waiting = bool(task_label) and ("recibió la tarea" in reply or
+                waiting = "Codex + Hermes" not in reply and bool(task_label) and ("recibió la tarea" in reply or
                           reply.startswith("Cadena ") or "preparando propuesta" in reply or " autorizada." in reply)
                 if speak:
                     if waiting:
@@ -666,10 +658,15 @@ class Engine:
                 if speak and isinstance(error, ValueError):
                     self.speech.put(str(error))
         finally:
+            if getattr(self,'_remote_proxy',None):
+                self._remote_proxy.close();self.server=None
             self.speech.put(None)
             speaker.join()
             self.signals.finished.emit()
 
+
+from nimbo_visuales import RichBubble,VISUAL_PROMPT
+PROMPT += VISUAL_PROMPT
 
 class Chat(QScrollArea):
     def __init__(self):
@@ -702,7 +699,7 @@ class Chat(QScrollArea):
             label.setFixedWidth(width)
             document = label.document()
             document.setTextWidth(width - 26)
-            label.setFixedHeight(min(620, max(34, int(document.size().height()) + 18)))
+            label.setFixedHeight(min(1600 if getattr(label,"visuals",[]) else 620, max(34, int(document.size().height()) + 18)))
         else:
             metrics = label.fontMetrics()
             widest = max((metrics.horizontalAdvance(line) for line in label.text().splitlines()), default=0)
@@ -729,13 +726,13 @@ class Chat(QScrollArea):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
         else:
-            label = QTextBrowser()
+            label = RichBubble()
             label.setFrameShape(QTextBrowser.Shape.NoFrame)
             label.setOpenExternalLinks(True)
             label.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             label.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             label.raw = text
-            label.setMarkdown(text)
+            label.set_reply(text)
         label.setObjectName("ownBubble" if own else "tallerBubble")
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(label, alignment=alignment)
@@ -760,7 +757,7 @@ class Chat(QScrollArea):
         scrollbar = self.verticalScrollBar()
         follow = scrollbar.maximum() - scrollbar.value() < 45
         self.reply.raw += text
-        self.reply.setMarkdown(self.reply.raw)
+        self.reply.set_reply(self.reply.raw)
         self.size_bubble(self.reply)
         if follow:
             QTimer.singleShot(0,self.to_bottom)
@@ -812,6 +809,8 @@ class Companion(QMainWindow):
         for label, app in [("◎  Actividad y permisos", "taller-agentes"), ("◉  Órbita", "taller-rueda"),
                             ("❖  Guía de Nimbo", "taller-cuaderno"), ("⌕  Localizar ventanas", "taller-localizar")]:
             menu.addAction(label).triggered.connect(lambda checked=False, a=app: subprocess.Popen(["gtk-launch", a + ".desktop"]))
+        menu.addAction("La última respuesta de nube fue útil").triggered.connect(lambda:self.rate_cloud(True))
+        menu.addAction("La última respuesta de nube fue incorrecta").triggered.connect(lambda:self.rate_cloud(False))
         more.setMenu(menu)
         heading.addWidget(more)
         heading.addWidget(self.reset_button)
@@ -824,9 +823,7 @@ class Companion(QMainWindow):
         self.model = QComboBox()
         self.model.setObjectName("modelPicker")
         self.model.setToolTip("Modelo para la conversación. Los encargos a los agentes no dependen de esta elección.")
-        for key, (title, filename, _) in MODELS.items():
-            if (ASSETS / "models" / filename).is_file():
-                self.model.addItem("💻 " + title, key)
+        self.model.addItem('Codex · tu cuenta ChatGPT','codex')
         try:
             from nube import MODELS as CLOUD_MODELS
             if self.model.count():
@@ -968,6 +965,11 @@ class Companion(QMainWindow):
         self.status.setText("Conversación nueva · escribe o pulsa Escuchar")
         self.input.setFocus()
 
+    def rate_cloud(self,good):
+        import rendimiento
+        ok=rendimiento.feedback(getattr(self.engine,'last_cloud_id',None),good)
+        self.status.setText('Valoración guardada para elegir mejor el modelo.' if ok else 'No hay una respuesta de nube en esta sesión para valorar.')
+
     def heartbeat(self):
         if not self.worker or not self.worker.is_alive():return
         from mirada import pulse
@@ -1027,10 +1029,9 @@ class Companion(QMainWindow):
             self.start(text if plan_request(text) is not None else f"Prepara un encargo: {text}")
 
     def listen(self):
-        self.showNormal()
-        self.raise_()
-        self.activateWindow()
-        self.start(None)
+        from voz_mascota import invoke
+        self.conceal()
+        invoke()
 
     def interrupt(self):
         self.interrupted = True
@@ -1044,6 +1045,7 @@ class Companion(QMainWindow):
         self.preview_button.setEnabled(True)
         if self.resetting:
             return
+        self.engine.terminate(self.engine.server);self.engine.server=None
         self.status.setText("Interrumpido" if self.interrupted else "Listo")
         if self.turn_voice and self.continuous.isChecked() and not self.interrupted and not self.closed:
             QTimer.singleShot(420, lambda: self.listen() if not self.interrupted and not self.resetting else None)
@@ -1052,7 +1054,12 @@ class Companion(QMainWindow):
         self.engine.minimized.clear()
         self.closed = True
         self.interrupt()
+        self.engine.terminate(self.engine.server);self.engine.server=None
+        for process in tuple(self.engine.processes):self.engine.forget_process(process)
         self.engine.history.clear()
+        from voz_mascota import PAUSED,clear_bubble
+        PAUSED.unlink(missing_ok=True);clear_bubble()
+        subprocess.Popen(['systemctl','--user','stop','nimbo-voz.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         event.accept()
 
 
@@ -1060,6 +1067,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--listen", action="store_true")
     args = parser.parse_args()
+    if args.listen:
+        from voz_mascota import invoke
+        invoke();return 0
+    try:
+        from PyQt6.QtDBus import QDBusConnection,QDBusMessage
+        bus=QDBusConnection.sessionBus()
+        if bus.interface().isServiceRegistered('org.nimbo.Centro').value():
+            msg=QDBusMessage.createMethodCall('org.nimbo.Centro','/Centro','org.nimbo.Centro','Open');msg.setArguments(['chat']);bus.call(msg);return 0
+    except Exception:pass
     app = QApplication(sys.argv[:1])
     app.setDesktopFileName("taller-voz")
     target = active_context()
@@ -1087,8 +1103,15 @@ def main():
             request = {}
         window.target = request.get("window", "no-context")
         window.reveal()
-        if request.get("listen"):
-            window.listen()
+        if request.get("wake_text") or request.get("listen"):
+            if window.worker and window.worker.is_alive():window.interrupt()
+            def resume(tries=0):
+                if window.worker and window.worker.is_alive():
+                    if tries<40:QTimer.singleShot(100,lambda:resume(tries+1))
+                    return
+                if request.get('wake_text'):window.start(str(request['wake_text'])[:1200])
+                else:window.listen()
+            resume()
         handle.disconnectFromServer()
 
     server.newConnection.connect(action)
