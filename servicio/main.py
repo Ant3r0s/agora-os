@@ -264,7 +264,7 @@ def desktop(show):
         from nimbo_routing import label
         return label(route)
 
-    def queue_chat(text, history, model, image=None, slot='telegram'):
+    def queue_chat(text, history, model, image=None, slot='telegram', context=''):
         nonlocal next_id
         if len(actions) + len(approvals) >= 20:
             return "La cola está llena."
@@ -298,7 +298,7 @@ def desktop(show):
             engine = make_engine(Signals(), route)
             engine.history[:] = [{'role': m['role'], 'content': str(m['content'])[:3000]} for m in (history or [])[-8:]
                                  if isinstance(m, dict) and m.get('role') in ('user', 'assistant')]
-            engine.slot, engine.files = slot, [image] if image else []
+            engine.slot, engine.files, engine.context = slot, [image] if image else [], context
             try:
                 return ''.join(engine.answer(text, route))
             finally:
@@ -723,6 +723,18 @@ def desktop(show):
             observation = None
         publish()
 
+    timed_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+
+    def timed():
+        """Tareas programadas que ya tocan. Mirarlo no gasta nada; ejecutarlas, sí, y por eso las aprobó la persona."""
+        try:
+            import nimbo_programadas
+            for row in nimbo_programadas.take():
+                event("Nimbo", "Tarea programada: " + row['texto'][:120])
+                timed_pool.submit(nimbo_programadas.run, row)
+        except (OSError, ValueError) as error:
+            print('programadas:', error, flush=True)
+
     def observe():
         nonlocal observation, known_inbox
         if observation is None:
@@ -775,7 +787,7 @@ def desktop(show):
                         from nimbo_equipo import TEAM
                         if slot != 'telegram' and slot not in TEAM:
                             raise ValueError("Conversación no válida.")
-                        result = queue_chat(text, request.get('history'), request.get('model'), image, slot)
+                        result = queue_chat(text, request.get('history'), request.get('model'), image, slot, str(request.get('context') or '')[:8000])
                     elif 'integration' in request:
                         result=queue_hermes(request['integration'],request.get('model'))
                     elif "project" in request:
@@ -808,6 +820,9 @@ def desktop(show):
     pulse = QTimer(app)
     pulse.timeout.connect(poll)
     pulse.start(750)
+    alarm = QTimer(app)
+    alarm.timeout.connect(timed)
+    alarm.start(20000)
     watch = QTimer(app)
     watch.timeout.connect(observe)
     watch.start(15000)
