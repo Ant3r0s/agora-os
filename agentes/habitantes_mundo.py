@@ -21,6 +21,22 @@ def ledges(boxes, area):
     return found
 
 
+def walls(boxes, area):
+    """Cantos laterales donde esconderse: [(x, y1, y2, lado, índice de ventana)]. lado 1: asoma por la derecha."""
+    ax, ay, aw, ah = area
+    found = []
+    for i, (x, y, w, h, *_) in enumerate(boxes):
+        for side, edge in ((-1, x), (1, x + w)):
+            if not ax + 44 < edge < ax + aw - 44:
+                continue
+            parts = [(max(y + 40, ay + SIZE), min(y + h - 30, ay + ah - 40))]
+            for bx, by, bw, bh, *_ in boxes[i + 1:]:
+                if bx < max(edge, edge + side * 34) and bx + bw > min(edge, edge + side * 34):
+                    parts = [p for a, b in parts for p in ((a, min(b, by)), (max(a, by + bh), b)) if p[1] - p[0] > 0]
+            found += [(edge, a, b, side, i) for a, b in parts if b - a > 60]
+    return found
+
+
 class Dweller:
     """state: anda, quieto, sienta, duerme, pesca, lee, mira, mareado, cae, sube, vuela, lleva, saluda, agarrado; en una escena, la postura que ella mande."""
 
@@ -37,10 +53,33 @@ class Dweller:
         self.message, self.talk = text, seconds
 
     talk, crashed, trek, cross = 0.0, False, 0, 0
+    trick, trick_t, trick_len = '', 0.0, 1.0            # voltereta, doble o chilena, en el aire
+    sink, low, wall, going, rest, to = 0.0, 0.0, 0, False, 1.0, None      # sink: cuánto está metido detrás de una ventana
+
+    def stunt(self, name, vx=0, vy=-470):
+        """Salto con giro. Dura justo lo que el salto."""
+        if self.on_ground:
+            self.state, self.vx, self.vy, self.support = 'cae', vx, vy, None
+            self.trick, self.trick_t, self.trick_len = name, 0.0, 2 * abs(vy) / GRAVITY
+
+    def pop(self):
+        """Sale de detrás de un canto."""
+        if self.state == 'pared':
+            self.state, self.vx, self.vy, self.wall, self.sink, self.support = 'cae', self.wall * 130, -260, 0, 0.0, None
 
     def choose(self):
-        roll = self.rng.random()
         up = self.support and self.support[3] >= 0
+        extra = self.rng.random()
+        if extra < .07:
+            self.stunt(self.rng.choice(('voltereta', 'voltereta', 'doble')), self.rng.choice((-60, 0, 60)), self.rng.uniform(-560, -470))
+            return
+        if extra < .12:
+            self.state, self.left = 'pino', self.rng.uniform(2.5, 5)
+            return
+        if extra < .24 and up:
+            self.state, self.left = 'asoma', self.rng.uniform(6, 12)
+            return
+        roll = self.rng.random()
         self.state, self.left = (('anda', self.rng.uniform(2, 6)) if roll < .4 else ('quieto', self.rng.uniform(1, 3)) if roll < .52 else ('sienta', self.rng.uniform(4, 10)) if roll < .62 else
                                  ('pesca' if up else 'mira', self.rng.uniform(6, 13)) if roll < .72 else ('lee', self.rng.uniform(6, 14)) if roll < .81 else
                                  ('mira', self.rng.uniform(2, 5)) if roll < .87 else ('duerme', self.rng.uniform(8, 18)) if roll < .91 else ('sube', 0))
@@ -55,11 +94,11 @@ class Dweller:
         if self.on_ground:
             self.state, self.vx, self.vy, self.support = 'cae', vx, -330, None
 
-    def fly(self, x, place):
-        """Vuelo corto hasta otro borde."""
+    def fly(self, x, place, hold=0):
+        """Vuelo corto hasta otro borde. hold: se queda detrás del canto de ese lado."""
         if self.on_ground:
             far = ((x - self.x) ** 2 + (place[2] - self.y) ** 2) ** .5
-            self.trip = [self.x, self.y, x, place[2], 0.0, max(.7, far / 330)]
+            self.trip = [self.x, self.y, x, place[2], 0.0, max(.7, far / 330), hold]
             self.state, self.flip, self.support, self.target = 'vuela', x < self.x, None, None
 
     def stand_on(self, places):
@@ -82,16 +121,32 @@ class Dweller:
         if not self.talk:
             self.message = '' if self.goal is None else self.message
         self.hit = max(0, self.hit - dt)
+        self.trick_t += dt
+        if self.trick and self.state != 'cae':
+            self.trick = ''
+        if self.state in ('cae', 'vuela', 'sube', 'agarrado'):
+            self.sink = 0.0
+        else:
+            if self.state == 'asoma' and self.scene is None:      # se mete, asoma los ojos y se vuelve a meter
+                self.low = .44 if self.age * .4 % 1 < .6 else 1.0
+            aim = self.low if self.state in ('asoma', 'pared') else 0.0
+            self.sink += min(max(aim - self.sink, -3 * dt), 3 * dt)
+        if self.state == 'pared':
+            if self.scene is None:
+                self.pop()
+            return
         if self.state == 'agarrado':
             return
         if self.state == 'vuela':
-            x, y, tx, ty, t, whole = self.trip
+            x, y, tx, ty, t, whole, hold = self.trip
             t = self.trip[4] = min(whole, t + dt)
             k = t / whole
             k = k * k * (3 - 2 * k)
             self.x, self.y = x + (tx - x) * k, y + (ty - y) * k - 4 * k * (1 - k) * min(120, 40 + abs(tx - x) * .2)
             self.y = max(area[1] + SIZE, self.y)
-            if t >= whole:
+            if t >= whole and hold:
+                self.x, self.y, self.state, self.wall, self.sink, self.low = tx, ty, 'pared', hold, 1.0, 1.0
+            elif t >= whole:
                 self.y, self.state, self.vx, self.vy = ty - 1, 'cae', 0, 0
             return
         if self.state == 'sube':                       # globo hasta el borde que tenga encima
@@ -133,7 +188,7 @@ class Dweller:
             elif not place[0] <= self.x <= place[1]:
                 self.state, self.vx, self.vy = 'cae', (-60 if self.flip else 60), -120
             return
-        if self.trek and self.scene is None and self.goal is None:      # se muda de pantalla, corriendo hacia ese lado
+        if self.trek and self.goal is None:      # se muda de pantalla, corriendo hacia ese lado
             self.state, self.flip = 'corre', self.trek < 0
             self.x += self.trek * SPEED * 2.3 * dt
             if self.x <= area[0] + SIZE / 2 or self.x >= area[0] + area[2] - SIZE / 2:
@@ -153,8 +208,13 @@ class Dweller:
             return
         if self.scene is not None:                     # manda la escena
             gap = 0 if self.target is None else min(max(self.target, place[0]), place[1]) - self.x
-            if abs(gap) > 4:
-                self.state, self.flip = 'corre' if self.speed > 1.8 else 'anda', gap < 0
+            slack = getattr(self.scene, 'slack', 4)      # arranca tarde y para pronto: sin temblores si el objetivo se mueve
+            self.rest = 0.0 if self.going else self.rest + dt
+            self.going = abs(gap) > 4 if self.going else abs(gap) > slack and (slack == 4 or self.rest > .3)
+            if self.going:
+                self.state = 'corre' if self.speed > 1.8 else 'anda'
+                if slack == 4:
+                    self.flip = gap < 0
                 self.x += (1 if gap > 0 else -1) * min(abs(gap), SPEED * self.speed * dt)
             else:
                 self.state = self.pose
@@ -178,7 +238,7 @@ class Dweller:
 
     @property
     def moving(self):
-        return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla') or self.hit > 0
+        return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla', 'pino') or self.hit > 0 or (self.sink > 0 and abs(self.sink - self.low) > .03)
 
 
 def cast(talks, jobs, engine, residents=3):

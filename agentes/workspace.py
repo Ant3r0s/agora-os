@@ -47,6 +47,18 @@ def _turn():
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
+def screens_off(base='/sys/class/drm'):
+    """¿Están apagadas todas las pantallas conectadas? Se lee del núcleo: ni una pregunta a KWin."""
+    states = []
+    for card in Path(base).glob('card*-*'):
+        try:
+            if (card / 'status').read_text().strip() == 'connected' and (card / 'enabled').read_text().strip() == 'enabled':
+                states.append((card / 'dpms').read_text().strip())
+        except OSError:
+            pass
+    return bool(states) and all(s == 'Off' for s in states)
+
+
 def _scripting(method, *args, timeout=5):
     return subprocess.run([*SCRIPTING, 'org.kde.kwin.Scripting.' + method, *args], capture_output=True, text=True, timeout=timeout)
 

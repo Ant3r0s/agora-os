@@ -88,11 +88,25 @@ def act(name):
 
 
 def locked():
-    out = subprocess.run(['qdbus6', 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver.GetActive'], capture_output=True, text=True, timeout=4)
+    try:
+        out = subprocess.run(['qdbus6', 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver.GetActive'], capture_output=True, text=True, timeout=4)
+    except (OSError, subprocess.TimeoutExpired):
+        return True                                  # el escritorio no contesta: cámara fuera y a esperar
     return out.stdout.strip() == 'true'
 
 
+def no_camera():
+    """Se apaga del todo. Reintentar sin fin cargaba el modelo entero cada 45 segundos."""
+    import nimbo_extras
+    nimbo_extras.files._atomic(nimbo_extras.PATH, {**nimbo_extras.read(), 'gestos': False})
+    subprocess.run(['notify-send', '-a', 'Nimbo', 'Gestos apagados', 'No encuentro la cámara o la está usando otro programa. Cuando esté lista, vuelve a encenderlos en Extras.'], check=False)
+    subprocess.Popen(['systemctl', '--user', 'disable', '--now', 'nimbo-gestos'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sys.exit(0)
+
+
 def serve():
+    if not list(Path('/dev').glob('video*')):
+        no_camera()
     import cv2
     import mediapipe
     sys.path.insert(0, str(Path(__file__).parent))
@@ -121,7 +135,7 @@ def serve():
             camera.release()
             camera = None
             if fails > 5:
-                sys.exit('No encuentro la cámara o la está usando otro programa')
+                no_camera()
             time.sleep(2)
             continue
         fails = 0

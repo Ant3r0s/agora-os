@@ -14,6 +14,7 @@ import nimbo_permisos as files
 
 HOME = Path.home()
 CONFIG, ROOT = HOME / '.config/nimbo/juegos.json', HOME / '.local/share/nimbo-juegos'
+LOG = HOME / '.local/state/nimbo/juego-error.log'
 R = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
 
 
@@ -104,9 +105,12 @@ def prefix(ident):
 
 
 def command(row, env=None, exists=os.path.exists, program=None):
-    """La burbuja: sistema de solo lectura, carpeta personal vacía, y solo pantalla, sonido y mandos."""
+    """La burbuja: sistema de solo lectura, carpeta personal vacía, y solo pantalla, sonido y mandos.
+
+    Sin --unshare-ipc: X11 pasa las imágenes por memoria compartida y, aislada, el juego muere con «BadAccess … X_ShmAttach».
+    """
     env, exe, wine = env or os.environ, Path(row['ruta']), prefix(row['id'])
-    argv = ['bwrap', '--die-with-parent', '--unshare-pid', '--unshare-ipc', '--unshare-uts', *([] if row.get('red') else ['--unshare-net']),
+    argv = ['bwrap', '--die-with-parent', '--unshare-pid', '--unshare-uts', *([] if row.get('red') else ['--unshare-net']),
             '--ro-bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--ro-bind-try', '/tmp/.X11-unix', '/tmp/.X11-unix', '--tmpfs', '/run/user', '--perms', '0700', '--dir', str(R)]
     for base in ('/home', '/root', '/mnt', '/media', '/run/media', '/srv'):
         if exists(base):
@@ -133,5 +137,7 @@ def prepare(row):
         place.mkdir(mode=0o700, parents=True, exist_ok=True)
         done = subprocess.run(command(row, program=['sh', '-c', 'wineboot -i && wineserver -w']), capture_output=True, text=True, timeout=240)
         if not (place / 'windows/system.reg').exists():
-            raise RuntimeError('Wine no pudo prepararse. ' + done.stderr.strip()[-160:])
+            LOG.parent.mkdir(parents=True, exist_ok=True)
+            LOG.write_text(done.stdout + done.stderr)
+            raise RuntimeError('Wine no pudo prepararse. Detalle en ' + str(LOG).replace(str(HOME), '~') + '. ' + done.stderr.strip()[-160:])
     return command(row)

@@ -74,6 +74,84 @@ class Vida(unittest.TestCase):
         self.fail('no fue a verla')
 
 
+class Trucos(unittest.TestCase):
+    def match(self, seed, areas, seconds=45):
+        rng = random.Random(seed)
+        people, life = [mundo.Dweller(str(i), 'robot', AREA, rng) for i in range(2)], vida.Life(rng)
+        life.areas, life.wait = areas, 999
+        places = lambda area: mundo.ledges([], area)  # noqa: E731
+        for _ in range(100):
+            for p in people:
+                p.step(.04, places(p.area), p.area)
+        for p in people:
+            p.state, p.left, p.sink, p.trick = 'quieto', 99, 0, ''
+        scene, seen, flips, last = life.start(vida.Football(life, people)), set(), 0, {}
+        for tick in range(int(seconds / .04)):
+            for p in people:
+                p.step(.04, places(p.area), p.area)
+                if p.cross:
+                    p.area, side, p.cross = p.to, p.cross, 0
+                    p.x, p.y, p.state, p.support = (p.area[0] + 40 if side > 0 else p.area[0] + p.area[2] - 40), p.area[1] + 200, 'cae', None
+            life.step(.04, people, places)
+            for p in people:
+                seen |= {p.trick, 'fuera' if p.area != AREA else ''}
+                if scene.turn and p.flip != last.get(p, (p.flip, 0))[0]:
+                    flips += tick - last[p][1] < 5
+                    last[p] = (p.flip, tick)
+                last.setdefault(p, (p.flip, tick))
+            if scene.over:
+                break
+        return seen, flips
+
+    def test_chilenas_sin_temblar(self):
+        runs = [self.match(seed, [AREA]) for seed in range(12)]
+        self.assertTrue(any('chilena' in seen for seen, _ in runs))
+        self.assertLess(sum(flips for _, flips in runs), 12)          # antes: cientos de giros de un fotograma
+
+    def test_el_partido_sigue_en_la_otra_pantalla(self):
+        other = (AREA[0] + AREA[2], 0, 1366, 768)
+        self.assertTrue(any('fuera' in self.match(seed, [AREA, other])[0] for seed in range(12)))
+
+    def test_escondite(self):
+        rng, box = random.Random(4), [AREA[0] + 200, AREA[1] + 250, 700, 400, 0]
+        self.assertEqual([(w[0], w[3]) for w in mundo.walls([box], AREA)], [(box[0], -1), (box[0] + 700, 1)])
+        cover = [box[0] - 60, box[1] - 60, 200, 700, 0]
+        self.assertEqual([w[3] for w in mundo.walls([box, cover], AREA) if w[4] == 0], [1])      # el canto tapado no vale
+        people, life = [mundo.Dweller(str(i), 'robot', AREA, rng) for i in range(3)], vida.Life(rng)
+        places, life.walls_of, life.wait = lambda area: mundo.ledges([box], area), lambda area: mundo.walls([box], area), 999
+        for _ in range(100):
+            for p in people:
+                p.step(.04, places(AREA), AREA)
+        for p in people:
+            p.state, p.left, p.trick = 'quieto', 99, ''
+        scene, deep = life.start(vida.Hide(life, people, vida.Hide.spots(places(AREA), life.walls_of(AREA)))), 0
+        while not scene.over:
+            for p in people:
+                p.step(.04, places(AREA), AREA)
+            life.step(.04, people, places)
+            deep = max(deep, *(p.sink for p in people))
+        self.assertEqual((scene.phase, len(scene.hidden), deep), ('fin', 2, 1.0))
+        for _ in range(60):
+            for p in people:
+                p.step(.04, places(AREA), AREA)
+        self.assertFalse(any(p.state == 'pared' or p.wall for p in people))
+
+
+class Pantallas(unittest.TestCase):
+    def test_apagadas(self):
+        import workspace
+        with tempfile.TemporaryDirectory() as base:
+            for name, status, dpms in (('card1-eDP-1', 'connected', 'Off'), ('card1-HDMI-A-1', 'connected', 'On'), ('card1-DP-1', 'disconnected', 'On')):
+                card = Path(base) / name
+                card.mkdir()
+                for key, value in (('status', status), ('enabled', 'enabled'), ('dpms', dpms)):
+                    (card / key).write_text(value + '\n')
+            self.assertFalse(workspace.screens_off(base))
+            (Path(base) / 'card1-HDMI-A-1/dpms').write_text('Off\n')
+            self.assertTrue(workspace.screens_off(base))
+        self.assertFalse(workspace.screens_off('/no/existe'))
+
+
 class Sofa(unittest.TestCase):
     def test_enlaces(self):
         for url in ('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3', 'https://youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/shorts/dQw4w9WgXcQ'):
