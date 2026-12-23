@@ -59,6 +59,12 @@ LABS = {
               'nivel': 'Principiante → medio', 'sobre': 'Buggy Web App: más de 100 fallos web distintos para cacharrear.'},
     'vapi': {'nombre': 'VAmPI (API REST)', 'imagen': 'erev0s/vampi', 'puerto_host': 5001, 'puerto': 5000, 'ram': 120,
              'nivel': 'Medio', 'sobre': 'API vulnerable aposta: para aprender a auditar APIs, no solo webs.'},
+    'dvga': {'nombre': 'Damn Vulnerable GraphQL', 'imagen': 'dolevf/dvga', 'puerto_host': 5013, 'puerto': 5013, 'ram': 180,
+             'nivel': 'Medio', 'sobre': 'API GraphQL vulnerable a propósito: inyección, batching, DoS, introspección… lo moderno que ni Kali te explica.'},
+    'mutillidae': {'nombre': 'OWASP Mutillidae II', 'imagen': 'webpwnized/mutillidae', 'puerto_host': 8083, 'puerto': 80, 'ram': 300,
+                   'nivel': 'Principiante → medio', 'sobre': 'El clásico de OWASP: decenas de fallos con pistas y vídeos integrados. Trae su propia base de datos.'},
+    'securedojo': {'nombre': 'OWASP Security Shepherd', 'imagen': 'ismisepaul/securityshepherd', 'puerto_host': 8085, 'puerto': 80, 'ram': 400,
+                   'nivel': 'Medio → avanzado', 'sobre': 'Plataforma de retos de OWASP con marcador y niveles. Más gamificado que DVWA.'},
 }
 
 # ---- herramientas, al estilo del menú de Kali ----
@@ -463,29 +469,114 @@ def aur_helper():
     return ''
 
 
-def install_argv(pkg):
-    """La orden real de instalación: con ayudante de AUR si lo tienes, si no pacman + sudo."""
+# herramientas que NO están en pacman/AUR y se instalan con pipx (desde PyPI, con sus dependencias resueltas)
+PIPX_TOOLS = {'theHarvester': 'theHarvester', 'dnsrecon': 'dnsrecon', 'recon-ng': 'recon-ng', 'sherlock': 'sherlock-project'}
+# herramientas que son webs: no se instalan, se abren
+WEB_TOOLS = {'cyberchef': 'https://gchq.github.io/CyberChef/'}
+
+
+def _pm():
+    """El prefijo del gestor de paquetes: yay/paru si están, si no sudo pacman."""
     helper = aur_helper()
-    return [helper, '-S', '--needed', '--noconfirm', pkg] if helper else ['sudo', 'pacman', '-S', '--needed', '--noconfirm', pkg]
+    return [helper] if helper else ['sudo', 'pacman']
+
+
+def install_argv(pkg):
+    """La orden real de instalación de un paquete de pacman/AUR."""
+    return [*_pm(), '-S', '--needed', '--noconfirm', pkg]
+
+
+def install_one_argv(exe, pkg):
+    """Instala UNA herramienta por el método que le toca: pipx, web (no instala) o pacman/AUR."""
+    if exe in WEB_TOOLS:
+        return None                                                                # es una web: se abre, no se instala
+    if exe in PIPX_TOOLS:
+        name = PIPX_TOOLS[exe]
+        return ['bash', '-lc', f'command -v pipx >/dev/null || sudo pacman -S --needed --noconfirm python-pipx; '
+                               f'pipx install {name} || pipx upgrade {name}; pipx ensurepath']
+    return install_argv(pkg)
 
 
 def missing_packages():
-    """Paquetes de las herramientas que aún no tienes (sin repetir)."""
+    """Paquetes pacman/AUR de las herramientas que aún no tienes (sin pipx, sin web, sin repetir)."""
     pkgs = []
     for items in TOOLS.values():
         for e, n, pkg, *_ in items:
-            if not have(e) and pkg not in pkgs:
+            if not have(e) and e not in PIPX_TOOLS and e not in WEB_TOOLS and pkg not in pkgs:
                 pkgs.append(pkg)
     return pkgs
 
 
+def missing_pipx():
+    """Herramientas Python que faltan y se bajan con pipx."""
+    return [PIPX_TOOLS[e] for e in PIPX_TOOLS if not have(e)]
+
+
 def install_all_argv():
-    """Una sola orden para instalar de golpe todo lo que falte. [] si no falta nada."""
-    pkgs = missing_packages()
-    if not pkgs:
+    """Un script resiliente que instala TODO lo que falte sin abortar si uno falla.
+
+    Cada paquete va por su lado (continúa aunque uno no exista), los de Python por pipx, y avisa de lo
+    que no entró (suele estar en BlackArch). [] si no falta nada.
+    """
+    pac, pipx = missing_packages(), missing_pipx()
+    if not pac and not pipx:
         return []
-    helper = aur_helper()
-    return [helper, '-S', '--needed', '--noconfirm', *pkgs] if helper else ['sudo', 'pacman', '-S', '--needed', '--noconfirm', *pkgs]
+    pm = ' '.join(_pm())
+    lines = ['echo "Instalo lo que falte; si uno falla, sigo con el resto."', 'fallos=""']
+    if pipx:
+        lines.append('command -v pipx >/dev/null || sudo pacman -S --needed --noconfirm python-pipx')
+    for pkg in pac:
+        lines.append(f'echo; echo "· {pkg}"; {pm} -S --needed --noconfirm {pkg} || fallos="$fallos {pkg}"')
+    for name in pipx:
+        lines.append(f'echo; echo "· {name} (pipx)"; pipx install {name} || pipx upgrade {name} || fallos="$fallos {name}"')
+    lines.append('echo; if [ -n "$fallos" ]; then echo "⚠ No entraron:$fallos"; echo "   Suelen estar en BlackArch: míralo en «Preparar el campo» → Instalar BlackArch."; else echo "✓ Todo instalado."; fi')
+    return ['bash', '-lc', '; '.join(lines)]
+
+
+# ================= BlackArch: el «Kali» de Arch (repo con 2800+ herramientas) =================
+BLACKARCH_DOWNLOADS = 'https://blackarch.org/downloads.html'
+# categorías de BlackArch, el equivalente al menú de Kali. Instalar una entera baja MUCHO: avisar.
+BLACKARCH_GROUPS = [
+    ('blackarch-scanner', 'Escáneres', 'Decenas de escáneres de red y web (nmap, masscan y mucho más).'),
+    ('blackarch-recon', 'Reconocimiento', 'OSINT y enumeración: amass, recon-ng, theHarvester, sublist3r…'),
+    ('blackarch-webapp', 'Web', 'Todo lo de webs: sqlmap, nikto, wpscan, gobuster, nuclei…'),
+    ('blackarch-cracker', 'Contraseñas', 'john, hashcat, hydra, medusa y crackers de hashes.'),
+    ('blackarch-fuzzer', 'Fuzzing', 'ffuf, wfuzz, feroxbuster y otros fuzzers.'),
+    ('blackarch-exploitation', 'Explotación', 'metasploit, frameworks y colecciones de exploits.'),
+    ('blackarch-sniffer', 'Red y sniffing', 'wireshark, bettercap, captura y MITM.'),
+    ('blackarch-crypto', 'Cripto', 'Herramientas de cifrado, hashes y esteganografía.'),
+]
+
+
+_blackarch_cache = [0.0, False]
+
+
+def blackarch_ready():
+    """¿Está el repo de BlackArch configurado en pacman? (rápido, con caché de 30 s)."""
+    now = time.time()
+    if now - _blackarch_cache[0] < 30:
+        return _blackarch_cache[1]
+    out = _run(['pacman-conf', '--repo-list'], timeout=5)
+    ready = 'blackarch' in out.stdout.split() if out.returncode == 0 else ('blackarch' in _run(['grep', '-l', 'blackarch', '/etc/pacman.conf'], timeout=3).stdout)
+    _blackarch_cache[0], _blackarch_cache[1] = now, ready
+    return ready
+
+
+def blackarch_setup_argv():
+    """Añade el repo de BlackArch, con verificación del strap.sh (paso de seguridad incluido)."""
+    script = ('set -e; cd /tmp; echo "Bajando strap.sh de BlackArch…"; '
+              'curl -fsSLO https://blackarch.org/strap.sh; '
+              'echo; echo "SHA1 del fichero que has bajado:"; sha1sum strap.sh; '
+              f'echo; echo "Compáralo con el que publica BlackArch en {BLACKARCH_DOWNLOADS} ANTES de seguir."; '
+              'read -p "¿Coincide? Pulsa Enter para continuar, o Ctrl-C para abortar. "; '
+              'chmod +x strap.sh; sudo ./strap.sh; sudo pacman -Syu --noconfirm; '
+              'echo; echo "✓ BlackArch listo. Ya puedes instalar sus herramientas y grupos."')
+    return ['bash', '-lc', script]
+
+
+def blackarch_group_argv(group):
+    """Instala una categoría entera de BlackArch (¡baja mucho!)."""
+    return ['sudo', 'pacman', '-S', '--needed', '--noconfirm', group]
 
 
 # ================= auditorías orquestadas (con candado) =================
@@ -639,6 +730,12 @@ def setup_steps():
     if not have('nmap'):
         steps.append({'clave': 'nmap', 'estado': 'falta', 'titulo': 'Nmap, la herramienta base', 'detalle': 'Para descubrir y escanear:', 'orden': 'sudo pacman -S --needed nmap'})
     steps.append({'clave': 'engine', 'estado': 'ok' if eng else 'falta', 'titulo': 'Motor de contenedores', 'detalle': ('Usando ' + eng + '.') if eng else 'Sin Docker ni Podman no puedo levantar laboratorios todavía.', 'orden': ''})
+    ba = blackarch_ready()
+    steps.append({'clave': 'blackarch', 'estado': 'ok' if ba else 'opcional',
+                  'titulo': 'BlackArch — el «Kali» de Arch' + (' (instalado)' if ba else ''),
+                  'detalle': ('Repo con 2800+ herramientas disponible. Úsalo desde Herramientas.' if ba else
+                              'El repositorio que te pone al nivel de Kali/Parrot: 2800+ herramientas para pacman. Se añade con su verificación de seguridad desde el botón de Herramientas.'),
+                  'orden': ''})
     return steps
 
 
@@ -649,7 +746,10 @@ def lab_help(lab_id):
              'juice-shop': 'No hace falta login: regístrate tú o empieza a trastear directamente. El panel de retos está en /#/score-board.',
              'bwapp': 'Regístrate la primera vez en /install.php, luego entra con bee / bug.',
              'webgoat': 'Regístrate con cualquier usuario; las lecciones van dentro.',
-             'vapi': 'Es una API: pruébala con curl o Postman contra /createUser, /users/v1, etc.'}
+             'vapi': 'Es una API: pruébala con curl o Postman contra /createUser, /users/v1, etc.',
+             'dvga': 'Entra directo. Prueba el endpoint /graphql y su interfaz GraphiQL para lanzar consultas.',
+             'mutillidae': 'Entra directo. La primera vez ve a «Setup/reset the DB». Ajusta la dificultad arriba (Security Level).',
+             'securedojo': 'Regístrate como jugador la primera vez. El panel de retos y el marcador van dentro.'}
     return {'url': _lab_url(lab) if lab else '', 'credenciales': creds.get(lab_id, ''),
             'conexion': 'Está atado a 127.0.0.1, así que solo se ve desde este PC. Eso es lo que quieres: nunca expongas un laboratorio vulnerable a la red.'}
 

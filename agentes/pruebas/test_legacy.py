@@ -358,17 +358,46 @@ class Masivo(unittest.TestCase):
     def test_instalar_todas(self):
         S.have = lambda e: e == 'nmap'                                              # solo nmap instalado
         faltan = S.missing_packages()
-        self.assertNotIn('whatweb', faltan[:0])                                     # lista de paquetes, no vacía
         self.assertIn('tor', faltan)
         self.assertIn('rustscan', faltan)
         self.assertEqual(len(faltan), len(set(faltan)))                             # sin paquetes repetidos
+        self.assertNotIn('dnsrecon', faltan)                                        # ese va por pipx, no pacman
         argv = S.install_all_argv()
-        self.assertTrue(argv)
-        self.assertIn('--noconfirm', argv)
-        self.assertIn('tor', argv)
+        self.assertEqual(argv[0], 'bash')                                           # script resiliente
+        script = argv[-1]
+        self.assertIn('--noconfirm', script)
+        self.assertIn('tor', script)
+        self.assertIn('fallos', script)                                             # acumula lo que no entró
+        self.assertIn('pipx', script)                                              # instala los de Python
         S.have = lambda e: True                                                     # todo instalado
         self.assertEqual(S.missing_packages(), [])
         self.assertEqual(S.install_all_argv(), [])
+
+    def test_rutas_de_instalacion(self):
+        # pipx para los que no están en pacman/AUR
+        self.assertIsNotNone(S.install_one_argv('theHarvester', 'theharvester'))
+        self.assertIn('pipx', S.install_one_argv('dnsrecon', 'dnsrecon')[-1])
+        # web para cyberchef: no se instala
+        self.assertIsNone(S.install_one_argv('cyberchef', 'cyberchef'))
+        # normal por pacman/AUR
+        self.assertIn('--noconfirm', S.install_one_argv('nikto', 'nikto'))
+
+    def test_blackarch(self):
+        import types as T
+        S._run = lambda *a, **k: T.SimpleNamespace(returncode=0, stdout='core extra blackarch', stderr='')
+        S._blackarch_cache[0] = 0                                                   # saltar caché
+        self.assertTrue(S.blackarch_ready())
+        setup = S.blackarch_setup_argv()
+        self.assertEqual(setup[0], 'bash')
+        self.assertIn('strap.sh', setup[-1])
+        self.assertIn('sha1sum', setup[-1])                                         # verificación de seguridad
+        self.assertTrue(S.BLACKARCH_GROUPS)
+        self.assertIn('--noconfirm', S.blackarch_group_argv('blackarch-webapp'))
+
+    def test_mas_labs(self):
+        for lab in ('dvga', 'mutillidae', 'securedojo'):
+            self.assertIn(lab, S.LABS)
+            self.assertTrue(S.lab_help(lab)['credenciales'])
 
     def test_nuevas_herramientas_y_tor(self):
         self.assertIn('Anonimato · Tor · Deep Web', S.TOOLS)
