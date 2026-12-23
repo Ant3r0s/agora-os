@@ -1,0 +1,625 @@
+"""Modo Legacy: motor de aprendizaje de auditoría. Todo gira en torno a un candado de alcance.
+
+Solo se puede escanear o atacar: tu propia máquina (localhost), tu red local, los laboratorios
+vulnerables que levantas tú mismo, y un puñado de objetivos públicos cuyos dueños publican que
+autorizan pruebas. Cualquier otra cosa se bloquea con un aviso. Esto no es un arma: es un campo
+de tiro para aprender, como Kali o Parrot, pero con las barandillas puestas.
+"""
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.parse
+from pathlib import Path
+
+import nimbo_permisos as files
+
+CONFIG = Path.home() / '.config/nimbo/seguridad.json'
+STATE = Path.home() / '.local/state/nimbo/seguridad'
+LAB_PREFIX = 'nimbo-lab-'
+
+# ---- objetivos públicos que SÍ autorizan pruebas, según sus propios dueños ----
+# scope: 'scan' = solo escaneo de puertos, nunca exploits ni DoS (regla de nmap).
+#        'full' = su dueño lo publica como campo de pruebas de ataques web.
+AUTHORIZED = {
+    'scanme.nmap.org': ('scan', 'El proyecto Nmap autoriza escanearlo. Sin exploits ni DoS, y máximo una docena de escaneos al día.'),
+    'scanme2.nmap.org': ('scan', 'Reservado por Nmap para lo mismo que scanme.nmap.org.'),
+    'scanme3.nmap.org': ('scan', 'Reservado por Nmap para lo mismo que scanme.nmap.org.'),
+    'testphp.vulnweb.com': ('full', 'Acunetix lo publica como web vulnerable de prueba (PHP/MySQL).'),
+    'testasp.vulnweb.com': ('full', 'Acunetix lo publica como web vulnerable de prueba (ASP).'),
+    'testaspnet.vulnweb.com': ('full', 'Acunetix lo publica como web vulnerable de prueba (ASP.NET).'),
+    'testhtml5.vulnweb.com': ('full', 'Acunetix lo publica como web vulnerable de prueba (HTML5).'),
+    'google-gruyere.appspot.com': ('full', 'Google lo ofrece como entrenamiento de ataques web (Gruyere).'),
+    'zero.webappsecurity.com': ('full', 'Banca de prueba vulnerable, publicada para practicar.'),
+}
+# Plataformas de entrenamiento: autorizadas dentro de su propia cuenta/VPN. Solo enlazamos.
+PLATFORMS = [
+    ('PortSwigger Web Security Academy', 'https://portswigger.net/web-security', 'Laboratorios web gratis, cada uno con su instancia propia. El mejor sitio para empezar en web.'),
+    ('TryHackMe', 'https://tryhackme.com', 'Salas guiadas de principiante a avanzado, con máquinas por VPN.'),
+    ('Hack The Box', 'https://www.hackthebox.com', 'Máquinas y retos; autorizado dentro de su plataforma y su VPN.'),
+    ('OverTheWire', 'https://overthewire.org/wargames/', 'Wargames por SSH para aprender lo básico de Linux y redes.'),
+    ('PicoCTF', 'https://picoctf.org', 'CTF educativo, pensado para empezar.'),
+    ('VulnHub', 'https://www.vulnhub.com', 'Máquinas virtuales vulnerables para descargar y montar en tu PC.'),
+    ('HackerOne', 'https://hackerone.com/directory/programs', 'Programas de bug bounty reales: solo dentro del alcance que cada empresa publica.'),
+]
+
+# ---- laboratorios que levantas en tu propio PC (autorizados por ser tuyos) ----
+# Se atan a 127.0.0.1 a propósito: nunca deben quedar expuestos a la red.
+LABS = {
+    'juice-shop': {'nombre': 'OWASP Juice Shop', 'imagen': 'bkimminich/juice-shop', 'puerto_host': 3000, 'puerto': 3000, 'ram': 400,
+                   'nivel': 'Principiante → experto', 'sobre': 'La referencia de 2026. Más de 100 retos web: inyección, XSS, control de acceso, criptografía… Empieza por aquí.'},
+    'dvwa': {'nombre': 'DVWA', 'imagen': 'vulnerables/web-dvwa', 'puerto_host': 8080, 'puerto': 80, 'ram': 200,
+             'nivel': 'Principiante', 'sobre': 'Damn Vulnerable Web App. El clásico, con dificultad ajustable. SQLi y XSS de manual. Entra con admin / password.'},
+    'webgoat': {'nombre': 'WebGoat', 'imagen': 'webgoat/webgoat', 'puerto_host': 8081, 'puerto': 8080, 'ram': 350,
+                'nivel': 'Principiante → medio', 'sobre': 'Lecciones guiadas de OWASP, paso a paso, dentro de la propia web.'},
+    'bwapp': {'nombre': 'bWAPP', 'imagen': 'raesene/bwapp', 'puerto_host': 8082, 'puerto': 80, 'ram': 200,
+              'nivel': 'Principiante → medio', 'sobre': 'Buggy Web App: más de 100 fallos web distintos para cacharrear.'},
+    'vapi': {'nombre': 'VAmPI (API REST)', 'imagen': 'erev0s/vampi', 'puerto_host': 5001, 'puerto': 5000, 'ram': 120,
+             'nivel': 'Medio', 'sobre': 'API vulnerable aposta: para aprender a auditar APIs, no solo webs.'},
+}
+
+# ---- herramientas, al estilo del menú de Kali ----
+# categoría -> [(ejecutable, nombre, paquete arch, para qué, con qué practicar)]
+TOOLS = {
+    'Reconocimiento': [
+        ('nmap', 'Nmap', 'nmap', 'Descubre hosts, puertos y servicios de una red.', 'scanme.nmap.org o tu propia LAN'),
+        ('whatweb', 'WhatWeb', 'whatweb', 'Identifica qué tecnologías usa una web.', 'tus laboratorios'),
+        ('dnsrecon', 'DNSRecon', 'dnsrecon', 'Enumera registros DNS de un dominio.', 'tu propio dominio'),
+        ('whois', 'whois', 'whois', 'Consulta a quién pertenece un dominio o IP.', 'cualquier dominio público'),
+        ('masscan', 'masscan', 'masscan', 'Escáner de puertos muy rápido para redes grandes.', 'tu propia LAN'),
+    ],
+    'Web': [
+        ('nikto', 'Nikto', 'nikto', 'Busca configuraciones y archivos peligrosos en un servidor web.', 'tus laboratorios'),
+        ('zaproxy', 'OWASP ZAP', 'zaproxy', 'Proxy y escáner web completo, con interfaz. Alternativa libre a Burp.', 'Juice Shop'),
+        ('sqlmap', 'sqlmap', 'sqlmap', 'Automatiza la detección y explotación de inyección SQL.', 'DVWA o testphp.vulnweb.com'),
+        ('wpscan', 'WPScan', 'wpscan', 'Audita instalaciones de WordPress.', 'un WordPress tuyo'),
+        ('gobuster', 'Gobuster', 'gobuster', 'Descubre rutas y subdominios ocultos por fuerza bruta de diccionario.', 'tus laboratorios'),
+        ('ffuf', 'ffuf', 'ffuf', 'Fuzzing web muy rápido: rutas, parámetros, subdominios.', 'tus laboratorios'),
+    ],
+    'Contraseñas': [
+        ('hydra', 'Hydra', 'hydra', 'Prueba credenciales contra servicios de red (SSH, FTP, formularios…).', 'DVWA'),
+        ('john', 'John the Ripper', 'john', 'Rompe hashes de contraseñas que ya tengas.', 'hashes de prueba propios'),
+        ('hashcat', 'hashcat', 'hashcat', 'Rompe hashes aprovechando la GPU.', 'hashes de prueba propios'),
+    ],
+    'Redes': [
+        ('wireshark', 'Wireshark', 'wireshark-qt', 'Captura y analiza el tráfico de tu red.', 'tu propia red'),
+        ('tcpdump', 'tcpdump', 'tcpdump', 'Captura de paquetes desde la terminal.', 'tu propia red'),
+        ('bettercap', 'bettercap', 'bettercap', 'Navaja suiza para redes: sniffing, MITM… solo en tu red.', 'tu propia LAN'),
+    ],
+    'Explotación': [
+        ('msfconsole', 'Metasploit', 'metasploit', 'Marco de explotación. Aquí, para lanzar módulos contra tus laboratorios.', 'tus laboratorios o VulnHub'),
+        ('searchsploit', 'SearchSploit', 'exploitdb', 'Busca exploits conocidos en la base Exploit-DB, sin conexión.', '—'),
+    ],
+    'Pistas y notas': [
+        ('cyberchef', 'CyberChef', 'cyberchef', 'Codifica, descodifica y transforma datos (base64, cifrados…).', '—'),
+    ],
+}
+
+
+def _run(args, timeout=6, **kw):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                              env={**os.environ, 'LC_ALL': 'C.UTF-8', 'LANG': 'C.UTF-8'}, **kw)
+    except (OSError, subprocess.SubprocessError):
+        class Fail:
+            returncode, stdout, stderr = 1, '', ''
+        return Fail()
+
+
+# ================= candado de alcance =================
+def host_of(target):
+    """Saca el host de una URL, un host:puerto, una IP o una red. '' si no hay."""
+    target = (target or '').strip()
+    if not target:
+        return ''
+    if '://' in target:
+        target = urllib.parse.urlsplit(target).hostname or ''
+    elif target.startswith('[') and ']' in target:                 # [IPv6]:puerto
+        return target[1:target.index(']')]
+    elif target.count(':') == 1 and '/' not in target:             # host:puerto
+        target = target.split(':', 1)[0]
+    elif '/' in target and not target.replace('.', '').replace('/', '').isdigit():
+        target = target.split('/', 1)[0]                           # host/ruta (no una red x.x.x.x/24)
+    return target.strip('/').lower()
+
+
+def _private(host):
+    try:
+        net = ipaddress.ip_network(host, strict=False)
+        return net.is_private or net.is_loopback or net.is_link_local
+    except ValueError:
+        return host in ('localhost', 'localhost.localdomain', 'ip6-localhost') or host.endswith('.local') or host.endswith('.lab') or host.endswith('.home') or host.endswith('.arpa')
+
+
+def extra():
+    """Objetivos que el propio usuario ha marcado como suyos o con permiso por escrito."""
+    try:
+        data = json.loads(CONFIG.read_text())
+        return {h: d for h, d in data.get('objetivos', {}).items() if isinstance(d, dict)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def classify(target):
+    """('mia'|'lab'|'autor-scan'|'autor-full'|'propia'|'desconocido', explicación)."""
+    host = host_of(target)
+    if not host:
+        return 'desconocido', 'No reconozco ningún objetivo ahí.'
+    if _private(host):
+        kind = 'lab' if host in ('localhost', '127.0.0.1', '::1') else 'mia'
+        return kind, 'Tu propia máquina.' if kind == 'lab' else 'Tu red local: es tuya, puedes auditarla.'
+    if host in AUTHORIZED:
+        scope, why = AUTHORIZED[host]
+        return ('autor-scan' if scope == 'scan' else 'autor-full'), why
+    mine = extra()
+    if host in mine:
+        return 'propia', mine[host].get('nota') or 'La marcaste como tuya o con permiso por escrito.'
+    for h, d in mine.items():
+        if host == h or host.endswith('.' + h):
+            return 'propia', d.get('nota') or 'Dentro de un objetivo que marcaste como tuyo.'
+    return 'desconocido', 'No es tuyo ni está en la lista de objetivos que autorizan pruebas.'
+
+
+def allowed(target, action='scan'):
+    """¿Se puede? action: 'scan' | 'web' | 'exploit' | 'auditar'. Devuelve (sí, motivo)."""
+    kind, why = classify(target)
+    if kind in ('mia', 'lab', 'propia', 'autor-full'):
+        return True, why
+    if kind == 'autor-scan':
+        if action in ('scan', 'auditar'):
+            return True, why + ' (solo reconocimiento).'
+        return False, 'Ese objetivo solo autoriza escaneo de puertos, no ' + ('exploits' if action == 'exploit' else 'ataques web') + '. ' + why
+    return False, why + ' Practica contra un laboratorio tuyo, tu LAN, o un sitio que autorice pruebas. Si es tuyo o tienes permiso por escrito, añádelo en Objetivos.'
+
+
+def remember_target(host, nota='', mine=True):
+    host = host_of(host)
+    if not host or _private(host) or host in AUTHORIZED:
+        raise ValueError('Ese objetivo ya está cubierto o no es válido')
+    data = extra()
+    data[host] = {'nota': ' '.join(nota.split())[:160] or 'Marcado por mí como propio o con permiso.', 'mío': bool(mine), 'at': time.time()}
+    _save({'objetivos': data})
+    return host
+
+
+def forget_target(host):
+    data = extra()
+    data.pop(host_of(host), None)
+    _save({'objetivos': data})
+
+
+def _save(patch):
+    try:
+        data = json.loads(CONFIG.read_text())
+    except (OSError, ValueError):
+        data = {}
+    data.update(patch)
+    files._atomic(CONFIG, data)
+
+
+def targets():
+    """Lista para la pestaña Objetivos: lo tuyo, los labs activos y los públicos autorizados."""
+    rows = [{'host': 'localhost / 127.0.0.1', 'tipo': 'mia', 'nota': 'Tu propia máquina. Vía libre.'},
+            {'host': 'Tu red local (LAN)', 'tipo': 'mia', 'nota': 'Las IP privadas de tu casa. Vía libre.'}]
+    for lab in running_labs().values():
+        rows.append({'host': lab['url'], 'tipo': 'lab', 'nota': lab['nombre'] + ' — laboratorio tuyo en marcha.'})
+    for host, (scope, why) in AUTHORIZED.items():
+        rows.append({'host': host, 'tipo': 'autor-scan' if scope == 'scan' else 'autor-full', 'nota': why})
+    for host, d in extra().items():
+        rows.append({'host': host, 'tipo': 'propia', 'nota': d.get('nota', ''), 'tuyo': True})
+    return rows
+
+
+# ================= tu propia máquina (solo lectura) =================
+def listening():
+    """Puertos a la escucha en tu máquina: [(proto, dirección:puerto, programa)]."""
+    out = _run(['ss', '-tulpnH']).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        proto, local = parts[0], parts[4]
+        prog = re.search(r'users:\(\("([^"]+)"', line)
+        rows.append((proto, local, prog.group(1) if prog else '—'))
+    seen, uniq = set(), []
+    for r in rows:
+        if r[1] not in seen:
+            seen.add(r[1])
+            uniq.append(r)
+    return sorted(uniq, key=lambda r: _portnum(r[1]))
+
+
+def _portnum(addr):
+    m = re.search(r':(\d+)$', addr)
+    return int(m.group(1)) if m else 0
+
+
+def connections():
+    """Conexiones establecidas ahora mismo: [(local, remoto, programa)]."""
+    out = _run(['ss', '-tunpH', 'state', 'established']).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        prog = re.search(r'users:\(\("([^"]+)"', line)
+        rows.append((parts[3], parts[4], prog.group(1) if prog else '—'))
+    return rows[:60]
+
+
+def firewall():
+    """Estado del cortafuegos, con lo que se pueda leer sin ser root."""
+    bits = []
+    for unit, name in (('ufw', 'UFW'), ('firewalld', 'firewalld'), ('nftables', 'nftables')):
+        state = _run(['systemctl', 'is-active', unit]).stdout.strip()
+        if state == 'active':
+            bits.append(name + ' activo')
+    nft = _run(['nft', 'list', 'ruleset']).stdout
+    rules = len(re.findall(r'\b(drop|reject|accept)\b', nft))
+    if rules:
+        bits.append(f'{rules} reglas nftables')
+    if not bits:
+        return 'Sin cortafuegos activo que yo pueda ver. En Arch puedes activar UFW: sudo pacman -S ufw && sudo ufw enable'
+    return ' · '.join(bits)
+
+
+def auth_events(limit=14):
+    """Entradas y intentos de acceso recientes, de lo que el registro deje leer."""
+    out = _run(['journalctl', '-q', '-n', '400', '--no-pager', '-o', 'short-iso',
+                '_COMM=sshd', '+', '_COMM=sudo', '+', 'SYSLOG_FACILITY=10']).stdout
+    rows = []
+    for line in out.splitlines():
+        low = line.lower()
+        if 'failed password' in low or 'authentication failure' in low or 'invalid user' in low:
+            rows.append(('fallo', line[:160]))
+        elif 'accepted' in low or 'session opened' in low or 'new session' in low:
+            rows.append(('ok', line[:160]))
+    if not rows:
+        last = _run(['last', '-n', str(limit), '-w']).stdout.splitlines()
+        rows = [('ok', l[:160]) for l in last if l and not l.startswith('wtmp')]
+    if not rows:
+        return [('info', 'No puedo leer el registro de accesos. Para verlo: sudo usermod -aG systemd-journal $USER (y vuelve a entrar).')]
+    return rows[-limit:]
+
+
+# ================= tu red (sin escanear: solo lo ya conocido) =================
+def own_ips():
+    out = _run(['ip', '-j', 'addr']).stdout
+    ips = []
+    try:
+        for dev in json.loads(out):
+            for a in dev.get('addr_info', []):
+                if a.get('family') == 'inet' and not a['local'].startswith('127.'):
+                    ips.append((dev.get('ifname', '?'), a['local'] + '/' + str(a.get('prefixlen', 24))))
+    except (ValueError, KeyError):
+        pass
+    return ips
+
+
+def gateway():
+    out = _run(['ip', '-j', 'route', 'show', 'default']).stdout
+    try:
+        return json.loads(out)[0].get('gateway', '')
+    except (ValueError, KeyError, IndexError):
+        return ''
+
+
+def neighbors():
+    """Vecinos ya conocidos de tu LAN (caché ARP), sin lanzar ningún escaneo. [(ip, mac, estado)]."""
+    out = _run(['ip', '-j', 'neigh']).stdout
+    rows = []
+    try:
+        for n in json.loads(out):
+            ip = n.get('dst', '')
+            if ip and ':' not in ip and n.get('lladdr'):
+                rows.append((ip, n.get('lladdr', ''), (n.get('state') or ['?'])[0] if isinstance(n.get('state'), list) else n.get('state', '?')))
+    except (ValueError, KeyError):
+        pass
+    return sorted(rows, key=lambda r: tuple(int(x) for x in r[0].split('.')) if r[0].count('.') == 3 else (0,))
+
+
+def sweep(timeout=40):
+    """Barrido suave de TU LAN para descubrir qué hay vivo. Usa nmap si está; si no, el ARP de siempre."""
+    ips = own_ips()
+    if not ips:
+        return [], 'No veo ninguna IP de red local.'
+    net = ipaddress.ip_interface(ips[0][1]).network
+    if net.prefixlen < 22:                                         # redes enormes: no barremos a lo bestia
+        return neighbors(), 'Tu red es muy grande; te muestro solo los vecinos ya conocidos.'
+    if not shutil.which('nmap'):
+        return neighbors(), 'Instala nmap para un barrido completo (sudo pacman -S nmap). De momento, los vecinos conocidos.'
+    out = _run(['nmap', '-sn', '-T4', '--max-retries', '1', str(net)], timeout=timeout).stdout
+    found = []
+    ip = None
+    for line in out.splitlines():
+        m = re.search(r'Nmap scan report for (?:(\S+) \()?([\d.]+)\)?', line)
+        if m:
+            ip = m.group(2)
+            found.append([ip, '', m.group(1) or ''])
+        elif 'MAC Address' in line and ip:
+            mac = re.search(r'MAC Address: (\S+) \((.*)\)', line)
+            if mac:
+                found[-1][1] = mac.group(1) + ' · ' + mac.group(2)
+    return [(f[0], f[1], f[2]) for f in found], f'{len(found)} equipos vivos en {net}.'
+
+
+# ================= laboratorios (Docker/Podman, atados a 127.0.0.1) =================
+def engine():
+    for e in ('docker', 'podman'):
+        if shutil.which(e):
+            return e
+    return ''
+
+
+def _lab_url(lab):
+    return f'http://127.0.0.1:{lab["puerto_host"]}'
+
+
+def lab_run_cmd(eng, lab_id):
+    """La orden exacta. El puerto se ata a 127.0.0.1 a propósito: el laboratorio NO debe salir a la red."""
+    lab = LABS[lab_id]
+    return [eng, 'run', '-d', '--rm', '--name', LAB_PREFIX + lab_id,
+            '-p', f'127.0.0.1:{lab["puerto_host"]}:{lab["puerto"]}', lab['imagen']]
+
+
+def running_labs():
+    eng = engine()
+    if not eng:
+        return {}
+    out = _run([eng, 'ps', '--filter', f'name={LAB_PREFIX}', '--format', '{{.Names}}']).stdout
+    live = {}
+    for name in out.split():
+        lab_id = name[len(LAB_PREFIX):]
+        if lab_id in LABS:
+            live[lab_id] = {**LABS[lab_id], 'id': lab_id, 'url': _lab_url(LABS[lab_id])}
+    return live
+
+
+def start_lab(lab_id, solo=True):
+    """Levanta un laboratorio. solo=True para antes los demás (cuida la RAM)."""
+    eng = engine()
+    if not eng:
+        raise RuntimeError('Necesitas Docker o Podman. En Arch: sudo pacman -S docker && sudo systemctl enable --now docker (y añádete al grupo docker).')
+    if lab_id not in LABS:
+        raise ValueError('Ese laboratorio no existe')
+    if solo:
+        for other in running_labs():
+            if other != lab_id:
+                stop_lab(other)
+    done = _run(lab_run_cmd(eng, lab_id), timeout=25)
+    if done.returncode:
+        err = done.stderr.strip()
+        if 'Unable to find image' in err or 'manifest' in err.lower() or not err:
+            raise RuntimeError('Descargando la imagen por primera vez; puede tardar un par de minutos. Vuelve a darle en cuanto baje.')
+        if 'permission denied' in err.lower() or 'cannot connect' in err.lower():
+            raise RuntimeError('Docker no responde. Arráncalo (sudo systemctl start docker) y añádete al grupo: sudo usermod -aG docker $USER.')
+        if 'port is already allocated' in err.lower() or 'address already in use' in err.lower():
+            raise RuntimeError(f'El puerto {LABS[lab_id]["puerto_host"]} ya está ocupado. Para lo que lo use y reintenta.')
+        raise RuntimeError(err[:200])
+    return _lab_url(LABS[lab_id])
+
+
+def stop_lab(lab_id):
+    eng = engine()
+    if eng:
+        _run([eng, 'rm', '-f', LAB_PREFIX + lab_id], timeout=20)
+
+
+def pulling():
+    """Imágenes que se están descargando ahora (para avisar en la interfaz)."""
+    eng = engine()
+    if not eng:
+        return False
+    return bool(_run([eng, 'ps', '--filter', f'name={LAB_PREFIX}', '--filter', 'status=created', '--format', '{{.Names}}']).stdout.strip())
+
+
+# ================= herramientas instaladas =================
+def have(exe):
+    return bool(shutil.which(exe))
+
+
+def tool_rack():
+    """El menú de herramientas, marcando lo que tienes instalado."""
+    rack = {}
+    for group, items in TOOLS.items():
+        rack[group] = [{'exe': e, 'nombre': n, 'paquete': p, 'para': d, 'practica': pr, 'instalado': have(e)} for e, n, p, d, pr in items]
+    return rack
+
+
+def installed_count():
+    return sum(have(e) for items in TOOLS.values() for e, *_ in items)
+
+
+# ================= auditorías orquestadas (con candado) =================
+AUDITS = {
+    'puertos': ('Puertos abiertos', 'Mira rápido qué puertos están abiertos.'),
+    'servicios': ('Servicios y versiones', 'Identifica qué programa y versión escucha en cada puerto.'),
+    'web': ('Revisión web', 'Busca configuraciones y archivos peligrosos en una web.'),
+    'cabeceras': ('Cabeceras de seguridad', 'Comprueba las cabeceras HTTP de defensa de una web.'),
+    'tls': ('Cifrado TLS', 'Revisa qué cifrados admite el HTTPS.'),
+}
+
+
+def audit_cmd(kind, target):
+    host = host_of(target)
+    if kind == 'puertos':
+        return ['nmap', '-T4', '-F', host]
+    if kind == 'servicios':
+        return ['nmap', '-sV', '-T4', '--version-light', host]
+    if kind == 'web':
+        return ['nikto', '-host', target if '://' in target else 'http://' + host] if have('nikto') else ['whatweb', '-a', '3', target]
+    if kind == 'tls':
+        return ['nmap', '--script', 'ssl-enum-ciphers', '-p', '443', host]
+    return []
+
+
+def audit(kind, target, timeout=120):
+    """Lanza una auditoría sobre un objetivo permitido. Esto es lo que Codex y Claude orquestan.
+
+    Devuelve {'ok', 'resumen', 'orden', 'salida', 'objetivo', 'tipo'}.
+    """
+    if kind not in AUDITS:
+        return {'ok': False, 'resumen': 'No sé hacer esa auditoría.', 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind}
+    ok, why = allowed(target, 'scan' if kind in ('puertos', 'servicios', 'tls') else 'web')
+    if not ok:
+        return {'ok': False, 'resumen': '🔒 Fuera de alcance: ' + why, 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind}
+    if kind == 'cabeceras':
+        return _headers(target, why)
+    cmd = audit_cmd(kind, target)
+    if not cmd or not have(cmd[0]):
+        return {'ok': False, 'resumen': f'Falta {cmd[0] if cmd else "la herramienta"}. Instálala para esta auditoría.', 'orden': ' '.join(cmd), 'salida': '', 'objetivo': target, 'tipo': kind}
+    done = _run(cmd, timeout=timeout)
+    STATE.mkdir(parents=True, exist_ok=True)
+    text = (done.stdout + done.stderr).strip()
+    return {'ok': done.returncode == 0 or bool(done.stdout), 'resumen': _summary(kind, text, why), 'orden': ' '.join(cmd), 'salida': text[:8000], 'objetivo': target, 'tipo': kind}
+
+
+def _headers(target, why):
+    import urllib.request
+    url = target if '://' in target else 'http://' + host_of(target)
+    want = {'content-security-policy': 'CSP (frena XSS e inyección de contenido)', 'strict-transport-security': 'HSTS (obliga a HTTPS)',
+            'x-frame-options': 'Anti-clickjacking', 'x-content-type-options': 'Evita adivinar el tipo de contenido', 'referrer-policy': 'Controla el Referer'}
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'Nimbo-Legacy/1.0'})
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            got = {k.lower(): v for k, v in resp.getheaders()}
+    except Exception as error:
+        return {'ok': False, 'resumen': 'No pude conectar: ' + str(error)[:120], 'orden': 'GET ' + url, 'salida': '', 'objetivo': target, 'tipo': 'cabeceras'}
+    lines, faltan = [], []
+    for h, desc in want.items():
+        if h in got:
+            lines.append(f'✓ {h}: {got[h][:80]}')
+        else:
+            lines.append(f'✗ falta {h} — {desc}')
+            faltan.append(h)
+    server = got.get('server', '')
+    resumen = ('Están todas las cabeceras de defensa. 👏' if not faltan else f'Faltan {len(faltan)} cabeceras de defensa.') + (f' Servidor: {server}.' if server else '')
+    return {'ok': True, 'resumen': resumen + ' ' + why, 'orden': 'GET ' + url, 'salida': '\n'.join(lines), 'objetivo': target, 'tipo': 'cabeceras'}
+
+
+def _summary(kind, text, why):
+    if kind in ('puertos', 'servicios'):
+        ports = re.findall(r'^(\d+)/(tcp|udp)\s+open\s+(\S+)(?:[ \t]+(.*))?$', text, re.M)
+        if not ports:
+            return 'No veo puertos abiertos (o el objetivo no respondió). ' + why
+        shown = ', '.join(f'{p}/{proto} {svc}' + (f' ({ver.strip()})' if ver and kind == "servicios" else '') for p, proto, svc, ver in ports[:12])
+        return f'{len(ports)} puertos abiertos: {shown}.'
+    if kind == 'tls':
+        weak = re.findall(r'(SSLv3|TLSv1\.0|RC4|NULL|EXPORT|DES|MD5)', text)
+        grade = re.search(r'least strength: (\w)', text)
+        return ('Cifrado correcto.' if not weak else f'⚠ Cifrados débiles: {", ".join(sorted(set(weak)))}.') + (f' Nota mínima: {grade.group(1)}.' if grade else '')
+    if kind == 'web':
+        osvdb = len(re.findall(r'OSVDB|\+ ', text))
+        return f'Revisión web terminada ({osvdb} hallazgos marcados con +). Mira el detalle abajo.'
+    return 'Auditoría terminada.'
+
+
+# ================= montar laboratorios y conexiones =================
+def in_group(group):
+    return group in _run(['id', '-nG']).stdout.split()
+
+
+def setup_steps():
+    """Checklist para dejar el campo de tiro listo. Lo que pide root se da como orden para copiar."""
+    eng = engine()
+    steps = []
+    docker = shutil.which('docker')
+    if docker:
+        up = _run(['docker', 'info'], timeout=8).returncode == 0
+        if up:
+            steps.append({'clave': 'docker', 'estado': 'ok', 'titulo': 'Docker funcionando', 'detalle': 'Listo para levantar laboratorios.', 'orden': ''})
+        else:
+            steps.append({'clave': 'docker', 'estado': 'parcial', 'titulo': 'Docker instalado pero parado', 'detalle': 'Arráncalo y que empiece solo al encender:', 'orden': 'sudo systemctl enable --now docker'})
+        if not up or not in_group('docker'):
+            steps.append({'clave': 'grupo', 'estado': 'ok' if in_group('docker') else 'falta', 'titulo': 'Usar Docker sin sudo', 'detalle': 'Añádete al grupo docker y vuelve a iniciar sesión:', 'orden': 'sudo usermod -aG docker $USER'})
+    elif shutil.which('podman'):
+        steps.append({'clave': 'podman', 'estado': 'ok', 'titulo': 'Podman funcionando', 'detalle': 'Sirve igual que Docker, y sin demonio.', 'orden': ''})
+    else:
+        steps.append({'clave': 'docker', 'estado': 'falta', 'titulo': 'Falta Docker (o Podman)', 'detalle': 'Es la vía rápida para los laboratorios, ligera para tu RAM:', 'orden': 'sudo pacman -S --needed docker && sudo systemctl enable --now docker && sudo usermod -aG docker $USER'})
+    vms = shutil.which('virt-manager') or shutil.which('VBoxManage')
+    steps.append({'clave': 'vm', 'estado': 'ok' if vms else 'opcional', 'titulo': 'Máquinas virtuales (opcional)', 'detalle': 'Para máquinas enteras de VulnHub. Pesa más que Docker; con 7 GB, una cada vez:',
+                  'orden': '' if vms else 'sudo pacman -S --needed virt-manager qemu-full libvirt dnsmasq && sudo systemctl enable --now libvirtd && sudo usermod -aG libvirt $USER'})
+    if not have('nmap'):
+        steps.append({'clave': 'nmap', 'estado': 'falta', 'titulo': 'Nmap, la herramienta base', 'detalle': 'Para descubrir y escanear:', 'orden': 'sudo pacman -S --needed nmap'})
+    steps.append({'clave': 'engine', 'estado': 'ok' if eng else 'falta', 'titulo': 'Motor de contenedores', 'detalle': ('Usando ' + eng + '.') if eng else 'Sin Docker ni Podman no puedo levantar laboratorios todavía.', 'orden': ''})
+    return steps
+
+
+def lab_help(lab_id):
+    """Cómo entrar a un laboratorio y con qué credenciales."""
+    lab = LABS.get(lab_id, {})
+    creds = {'dvwa': 'Entra con admin / password, y pulsa «Create / Reset Database» la primera vez.',
+             'juice-shop': 'No hace falta login: regístrate tú o empieza a trastear directamente. El panel de retos está en /#/score-board.',
+             'bwapp': 'Regístrate la primera vez en /install.php, luego entra con bee / bug.',
+             'webgoat': 'Regístrate con cualquier usuario; las lecciones van dentro.',
+             'vapi': 'Es una API: pruébala con curl o Postman contra /createUser, /users/v1, etc.'}
+    return {'url': _lab_url(lab) if lab else '', 'credenciales': creds.get(lab_id, ''),
+            'conexion': 'Está atado a 127.0.0.1, así que solo se ve desde este PC. Eso es lo que quieres: nunca expongas un laboratorio vulnerable a la red.'}
+
+
+def starter(exe, target):
+    """Una orden de arranque razonable para una herramienta contra un objetivo permitido."""
+    host = host_of(target)
+    url = target if '://' in target else ('http://' + host if host else '')
+    table = {
+        'nmap': ['nmap', '-A', '-T4', host or 'scanme.nmap.org'],
+        'masscan': ['sudo', 'masscan', host or '127.0.0.1', '-p1-1000', '--rate', '1000'],
+        'whatweb': ['whatweb', '-a', '3', url or 'http://127.0.0.1:3000'],
+        'nikto': ['nikto', '-host', url or 'http://127.0.0.1:3000'],
+        'sqlmap': ['sqlmap', '-u', (url or 'http://127.0.0.1:8080') + '/vulnerabilities/sqli/?id=1&Submit=Submit', '--batch', '--banner'],
+        'gobuster': ['gobuster', 'dir', '-u', url or 'http://127.0.0.1:3000', '-w', '/usr/share/wordlists/dirb/common.txt'],
+        'ffuf': ['ffuf', '-u', (url or 'http://127.0.0.1:3000') + '/FUZZ', '-w', '/usr/share/wordlists/dirb/common.txt'],
+        'hydra': ['hydra', '-h'],
+        'dnsrecon': ['dnsrecon', '-d', host or 'example.com'],
+        'whois': ['whois', host or 'example.com'],
+        'searchsploit': ['searchsploit', 'apache'],
+        'john': ['john', '--help'],
+        'hashcat': ['hashcat', '--help'],
+        'tcpdump': ['sudo', 'tcpdump', '-i', 'any', '-c', '50'],
+    }
+    return table.get(exe, [exe])
+
+
+GUI_TOOLS = {'zaproxy', 'wireshark', 'msfconsole', 'bettercap', 'cyberchef'}
+
+
+def terminal_argv(cmd, keep=True):
+    """Konsole con la orden ya escrita y lista. keep deja una shell viva después para que sigas."""
+    import shlex
+    pretty = ' '.join(shlex.quote(c) for c in cmd)
+    banner = 'printf "\\033[1;31m[ NIMBO · MODO LEGACY ]\\033[0m %s\\n\\n" ' + shlex.quote(pretty)
+    tail = '; echo; echo "— fin —"; exec bash' if keep else ''
+    return ['konsole', '--hold', '-p', 'colors=Linux', '-e', 'bash', '-lc', banner + '; ' + pretty + tail]
+
+
+def prepare(exe, target):
+    """Lo que Codex y Claude usan para proponer un ataque: comprueba el alcance y devuelve la orden.
+
+    {'ok', 'motivo', 'orden', 'argv'(konsole), 'gui'}.
+    """
+    gui = exe in GUI_TOOLS
+    cmd = [exe] if gui else starter(exe, target)
+    if not have(exe):
+        return {'ok': False, 'motivo': f'{exe} no está instalado.', 'orden': ' '.join(cmd), 'argv': None, 'gui': gui}
+    if target and not gui:
+        ok, why = allowed(target, 'exploit' if exe in ('sqlmap', 'hydra', 'msfconsole', 'metasploit') else 'scan')
+        if not ok:
+            return {'ok': False, 'motivo': '🔒 ' + why, 'orden': ' '.join(cmd), 'argv': None, 'gui': gui}
+    return {'ok': True, 'motivo': 'Listo. Revisa la orden antes de darle a Enter.', 'orden': ' '.join(cmd), 'argv': None if gui else terminal_argv(cmd), 'gui': gui}
+
+
+def for_agents():
+    """Resumen que leen Codex y Claude para orquestar sin salirse del alcance."""
+    labs = running_labs()
+    lines = ['MODO LEGACY · campo de tiro de auditoría de Nimbo.',
+             'REGLA DE ORO: solo se escanea/ataca lo propio (localhost, tu LAN), tus laboratorios locales, o objetivos que publican que autorizan pruebas. Todo lo demás se rechaza.',
+             'Motor de contenedores: ' + (engine() or 'ninguno (hace falta Docker/Podman)') + '.',
+             'Laboratorios en marcha: ' + (', '.join(f'{v["nombre"]} ({v["url"]})' for v in labs.values()) if labs else 'ninguno.'),
+             'Herramientas instaladas: ' + str(installed_count()) + '.',
+             'Para auditar: nimbo_seguridad.audit(tipo, objetivo) con tipo en ' + ', '.join(AUDITS) + '.',
+             'Objetivos públicos autorizados: ' + ', '.join(AUTHORIZED) + ' (scanme.nmap.org solo escaneo de puertos).']
+    return '\n'.join(lines)

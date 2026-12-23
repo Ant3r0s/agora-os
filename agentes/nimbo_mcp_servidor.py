@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 import nimbo_largo
+import nimbo_seguridad as segm
 import nimbo_permisos
 import nimbo_routing
 from nimbo_telegram import quota, send_agent
@@ -62,6 +63,35 @@ def motor(args):
     return 'Motor: ' + nimbo_routing.label(args['motor'])
 
 
+def seg_estado(_):
+    return {'resumen': segm.for_agents(), 'laboratorios_en_marcha': {k: v['url'] for k, v in segm.running_labs().items()},
+            'laboratorios': {k: v['nombre'] for k, v in segm.LABS.items()}, 'herramientas': [e for g in segm.TOOLS.values() for e, *_ in g if segm.have(e)],
+            'motor_contenedores': segm.engine(), 'regla': 'Solo lo propio, tu LAN, tus laboratorios o sitios que autorizan pruebas. Lo demás se rechaza.'}
+
+
+def seg_auditar(args):
+    return segm.audit(args['tipo'], args['objetivo'])
+
+
+def seg_lab(args):
+    op = args['op']
+    if op == 'listar':
+        return {'en_marcha': {k: v['url'] for k, v in segm.running_labs().items()}, 'disponibles': {k: v['nombre'] for k, v in segm.LABS.items()}, 'motor': segm.engine(), 'preparar': segm.setup_steps()}
+    if op == 'arrancar':
+        return {'url': segm.start_lab(args['lab']), 'ayuda': segm.lab_help(args['lab'])}
+    if op == 'parar':
+        segm.stop_lab(args['lab'])
+        return 'Parado: ' + args['lab']
+    raise ValueError('op debe ser listar, arrancar o parar')
+
+
+def seg_preparar(args):
+    prep = segm.prepare(args['herramienta'], args.get('objetivo', ''))
+    if not prep['ok']:
+        return {'permitido': False, 'motivo': prep['motivo'], 'orden': prep['orden']}
+    return {'permitido': True, 'orden': prep['orden'], 'nota': 'Puedes ejecutar esta orden en tu terminal. El objetivo ya pasó el candado de alcance.', 'gui': prep['gui']}
+
+
 text = {'type': 'string'}
 TOOLS = {
     'nimbo_estado': ('Motor activo, permisos, límites y encargos recientes de Nimbo.', {}, [], estado),
@@ -74,6 +104,13 @@ TOOLS = {
     'nimbo_pagina': ('Muestra una página de Nimbo Centro.', {'pagina': {'type': 'string', 'enum': PAGES}}, ['pagina'],
                      lambda a: centro('Open', a['pagina']) or 'Abierta'),
     'nimbo_motor': ('Cambia el motor de Nimbo.', {'motor': {'type': 'string', 'enum': ['codex', 'claude']}}, ['motor'], motor),
+    'nimbo_seguridad': ('Modo Legacy: estado del campo de tiro de auditoría (laboratorios, herramientas, motor) y la regla de alcance. Míralo antes de proponer ningún ataque.', {}, [], seg_estado),
+    'nimbo_auditar': ('Lanza una auditoría con el candado de alcance puesto. Solo funciona sobre objetivos permitidos (tu máquina, tu LAN, tus laboratorios, o sitios que autorizan pruebas como scanme.nmap.org). Devuelve resumen y salida.',
+                      {'tipo': {'type': 'string', 'enum': list(segm.AUDITS)}, 'objetivo': text}, ['tipo', 'objetivo'], seg_auditar),
+    'nimbo_laboratorio': ('Monta y maneja laboratorios vulnerables en el propio PC (Docker/Podman, atados a 127.0.0.1). op=listar para ver estado y cómo prepararlo; arrancar/parar necesitan lab.',
+                          {'op': {'type': 'string', 'enum': ['listar', 'arrancar', 'parar']}, 'lab': {'type': 'string', 'enum': list(segm.LABS)}}, ['op'], seg_lab),
+    'nimbo_preparar_ataque': ('Devuelve una orden lista para lanzar un ataque/escaneo con una herramienta contra un objetivo, SOLO si pasa el candado de alcance. Si no, explica por qué. Tú ejecutas la orden en tu terminal.',
+                              {'herramienta': text, 'objetivo': text}, ['herramienta'], seg_preparar),
 }
 
 
