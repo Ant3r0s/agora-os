@@ -154,7 +154,7 @@ def desktop(show):
     completed = collections.OrderedDict()
     chain_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     model_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    chat_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    chat_pool = concurrent.futures.ThreadPoolExecutor(max_workers=3)
     asks = {}
     last_agent = ""
     last_state = ""
@@ -264,7 +264,7 @@ def desktop(show):
         from nimbo_routing import label
         return label(route)
 
-    def queue_chat(text, history, model, image=None):
+    def queue_chat(text, history, model, image=None, slot='telegram'):
         nonlocal next_id
         if len(actions) + len(approvals) >= 20:
             return "La cola está llena."
@@ -290,17 +290,21 @@ def desktop(show):
                 image.unlink(missing_ok=True)
 
         def work():
-            if image:
-                return look()
             from assistant import Signals
-            from nimbo_routing import make_engine
+            from nimbo_routing import full_session, make_engine
+            full = full_session(route)
+            if image and not full:
+                return look()
             engine = make_engine(Signals(), route)
             engine.history[:] = [{'role': m['role'], 'content': str(m['content'])[:3000]} for m in (history or [])[-8:]
                                  if isinstance(m, dict) and m.get('role') in ('user', 'assistant')]
+            engine.slot, engine.files = slot, [image] if image else []
             try:
                 return ''.join(engine.answer(text, route))
             finally:
                 engine.terminate(engine.server)
+                if image:
+                    image.unlink(missing_ok=True)
 
         actions[next_id] = 'system', 'conversación', chat_pool.submit(work)
         return f"Tarea {next_id} · {brain_name(route)} está pensando."
@@ -767,7 +771,11 @@ def desktop(show):
                             image = Path(str(image)).resolve()
                             if image.parent != RUNTIME.resolve() or not re.fullmatch(r'nimbo-telegram-[0-9a-f]{16}\.jpg', image.name) or not image.is_file():
                                 raise ValueError("Imagen no válida.")
-                        result = queue_chat(text, request.get('history'), request.get('model'), image)
+                        slot = str(request.get('slot') or 'telegram')
+                        from nimbo_equipo import TEAM
+                        if slot != 'telegram' and slot not in TEAM:
+                            raise ValueError("Conversación no válida.")
+                        result = queue_chat(text, request.get('history'), request.get('model'), image, slot)
                     elif 'integration' in request:
                         result=queue_hermes(request['integration'],request.get('model'))
                     elif "project" in request:
