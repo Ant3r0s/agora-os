@@ -137,7 +137,7 @@ class Bridge(QObject):
   if name in names and self.hub.windows:self.hub.native.launch({'id':names[name]+'.desktop','argv':['/usr/bin/python',str(DATA/name)],'any_new':True},self.hub.windows[0])
  @pyqtSlot(str,str)
  def PageOn(self,screen,page):
-  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine','extras'):return
+  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine','extras','taller'):return
   window=next((w for w in self.hub.windows if w.output_name==screen),None)
   if window and not self.hub.locked:
    self.hub.foreground=True;window.page(page);self.hub.place()
@@ -338,6 +338,9 @@ class Screen(QWidget):
  def make_routines(self):
   from rutinas import RoutinePanel
   return RoutinePanel(self)
+ def make_taller(self):
+  from taller_vista import Workshop
+  return Workshop(self)
  def make_extras(self):
   from extras import Extras
   return Extras(self)
@@ -375,7 +378,7 @@ class Screen(QWidget):
   brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
   self.nav={}
-  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('extras','Extras'),('settings','Cuentas')]:
+  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('extras','Extras'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
@@ -582,6 +585,7 @@ class Screen(QWidget):
  def enter_building(self,key,agent=None):
   '''Dentro del edificio: qué sabe hacer su especialista y la conversación con él.'''
   if key=='hq':return self.page('chat')
+  if key=='museo':self.page('taller');return self.pages['taller'].show_tab('museo')
   if 'building' not in self.pages:self.page('building')
   self.pages['building'].enter(key,agent);self.page('building')
  def make_building(self):
@@ -866,6 +870,8 @@ class Screen(QWidget):
    self.net_plot.add(min(100,net['wan'] or 100))
   w=data.get('weather')
   if w:
+   if time.time()-getattr(self.hub,'air_at',0)>600:
+    self.hub.air_at=time.time();__import__('temporada').share(w)
    self.sky.saving=self.hub.routines.saving;self.sky.set_data(w);self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}° · Humedad {w["humidity"]}%')
    if self.compact:self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}°')
   failed=data.get('failed',{})

@@ -14,6 +14,7 @@ from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, 
 from PyQt6.QtWidgets import QMenu, QWidget
 
 import pluma
+import temporada
 from nimbo_equipo import ORDER, TEAM
 from nimbo_habilidades import levels
 
@@ -207,7 +208,7 @@ class City(QWidget):
         self.actors, self.lots, self.hits, self.sparks = {}, {}, [], []
         self.clock, self.last, self.scene, self.scene_key = 0.0, time.monotonic(), None, None
         self.zoom, self.offset, self.grab_at, self.dragged = 1.0, QPointF(0, 0), None, False
-        self.finished = None
+        self.finished, self.fall, self.feast = None, '', ''
         self.clouds = [(random.random(), .05 + random.random() * .16, .6 + random.random() * .7) for _ in range(5)]
         self.motion = QSettings('Nimbo', 'Apariencia').value('animar_ciudad', True, type=bool)
         self.setMouseTracking(True)
@@ -473,6 +474,27 @@ class City(QWidget):
                     p.setBrush(c)
                     p.drawEllipse(QPointF(x, street - 52 * u), 13 * u, 13 * u)
 
+    # ---------- tiempo y fiestas ----------
+    def season(self):
+        now = time.monotonic()
+        if now - getattr(self, 'season_at', -99) > 20:
+            self.season_at, self.fall, self.feast = now, temporada.falling(), temporada.feast()
+            try:
+                import taller_vista
+                self.works = len(taller_vista.works()) if self.window() is not self else 0
+            except Exception:
+                self.works = 0
+
+    def paint_corners(self, p):
+        """El museo, a la izquierda de la avenida; el árbol, a la derecha en Navidad."""
+        box = temporada.corner(self, -1)
+        if box:
+            temporada.paint_museum(p, self, box, getattr(self, 'works', 0))
+            self.hits.append((box, 'museo', 'museo'))
+        box = temporada.corner(self, 1) if self.feast == 'navidad' else None
+        if box:
+            temporada.paint_tree(p, self, box)
+
     # ---------- animación ----------
     def animate(self):
         now = time.monotonic()
@@ -485,9 +507,10 @@ class City(QWidget):
             if actor.gone is not None and not actor.walking:
                 del self.actors[actor.id]
         dancing = self.listen()
+        self.season()
         busy = bool(self.actors or self.sparks or self.state.get('_nimbo_busy')) or dancing
         self.sparks = [s for s in self.sparks if self.clock - s[5] < 2.4]
-        wanted = 50 if busy else 160
+        wanted = 50 if busy else 90 if self.fall or self.feast == 'año' else 160
         if self.timer.interval() != wanted:
             self.timer.setInterval(wanted)
         self.update()
@@ -528,6 +551,8 @@ class City(QWidget):
             if loud:
                 self.paint_dance(p)
                 p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            self.season()
+            self.paint_corners(p)
             self.paint_links(p)
             for n, role in enumerate(ORDER):
                 p.save()
@@ -537,9 +562,17 @@ class City(QWidget):
                 self.paint_life(p, role)
                 p.restore()
             self.paint_hq(p)
+            if self.fall == 'nieve':
+                temporada.paint_snow(p, self)
+            if self.feast:
+                temporada.paint_lights(p, self)
+            if self.feast == 'año':
+                temporada.paint_fireworks(p, self)
             people = sorted(self.actors.values(), key=lambda a: a.pos.y())
             for actor in people:
                 self.paint_actor(p, actor)
+            if self.fall:
+                temporada.paint_fall(p, self, self.fall)
             self.paint_bubbles(p, people)
             for x, y, vx, vy, color, born in self.sparks:
                 age = self.clock - born
@@ -1103,6 +1136,8 @@ class City(QWidget):
             name, detail = next((n, d) for k, n, d in ROLES if k == key)
             label = self.state.get('_labels', {}).get(key, '◌ EN ESPERA').replace('◌ EN ESPERA', 'Libre')
             return f'{PLACES[key]} · {name} · {detail}\n{label}\nClic: entrar y hablar con su especialista'
+        if kind == 'museo':
+            return 'Museo · los trabajos terminados\nClic: visitar la sala'
         actor = self.actors.get(key)
         return f'{actor.name} · {getattr(actor, "title", "") or PLACES.get(actor.role, "")}\n{actor.text}' + (f'\nObjetivo: {actor.goal[:140]}' if actor.goal else '') if actor else ''
 
@@ -1119,6 +1154,8 @@ class City(QWidget):
             self.agentSelected.emit(key)
         elif kind == 'role':
             self.agentSelected.emit('hq')
+        elif kind == 'museo':
+            self.agentSelected.emit('museo')
         elif kind != 'role' and key in self.actors:
             actor = self.actors[key]
             if kind == 'ask' and actor.task:

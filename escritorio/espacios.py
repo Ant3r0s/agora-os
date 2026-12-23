@@ -161,7 +161,7 @@ class Native:
   self.hub.submit('native-scan',native_info,callback=found)
  def event(self,data):
   if self.paused() or not self.presence.ready():return
-  if data.get('klass') in ('kwin_wayland','plasmashell') or data.get('app')=='nimbo-centro':return
+  if data.get('klass') in ('kwin_wayland','plasmashell') or data.get('app') in ('nimbo-centro','nimbo-sofa'):return
   key=data.get('id');now=time.monotonic();self.pending=[p for p in self.pending if p['until']>now]
   if key in self.ignored:return
   if key in self.clients:

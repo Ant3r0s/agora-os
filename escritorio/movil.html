@@ -9,10 +9,12 @@ h1{font-size:19px;letter-spacing:.24em;flex:1}
 #dato{color:var(--soft);font-size:12.5px;text-align:right}
 main{flex:1;min-height:0;padding:6px 14px;display:none;flex-direction:column;gap:10px}
 main.on{display:flex}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 14px 10px}
+nav{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;padding:8px 10px 10px}
+nav button{padding:6px 0 5px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:54px}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 button{font:600 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:48px;padding:8px 10px;touch-action:manipulation}
 button:active{transform:scale(.97);background:#d9ecfa}
-button:focus-visible,textarea:focus-visible{outline:3px solid #7cb8e4;outline-offset:1px}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7cb8e4;outline-offset:1px}
 nav button[aria-selected=true],.main{background:var(--blue);border-color:var(--blue);color:#fff}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
 .eyebrow{font-size:11.5px;font-weight:700;color:var(--soft);margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -35,6 +37,16 @@ textarea{flex:1;font:16px/1.35 inherit;font-family:inherit;border:1px solid var(
 #nota.on{opacity:1}
 @media (max-height:620px){button{min-height:42px}.card{padding:9px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+input[type=search],input[type=url],input[type=text],select{flex:1;min-width:0;width:100%;font:16px/1.3 inherit;font-family:inherit;border:1px solid var(--line);border-radius:14px;padding:12px;min-height:48px;color:var(--ink);background:#fff}
+.lista{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px}
+.lista button{text-align:left;font-weight:500;flex:none}.lista b{display:block}.lista span{color:var(--soft);font-size:13px}
+#pad{flex:1;min-height:0;border-radius:22px;border:1.5px dashed #9dbdd4;background:#ffffff80;touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center;text-align:center;color:var(--soft);padding:20px;font-size:14px}
+#pad.on{background:#ffffffc4;border-style:solid}
+.pico{display:flex;gap:8px}.wrap{display:flex;flex-direction:column;gap:9px}
+label.file{display:grid;place-items:center;min-height:92px;border:1.5px dashed #8db4cf;border-radius:18px;background:#ffffffa8;font-weight:600;text-align:center;padding:12px}
+label.file input{position:absolute;opacity:0;width:1px;height:1px}
+label.small{font-size:12.5px;font-weight:700;color:var(--soft)}
+[hidden]{display:none!important}
 table{border-collapse:collapse;margin:4px 0;font-size:.92em}td,th{text-align:left;padding:4px 14px 4px 0;border-bottom:1px solid #c9dbe8}
 </style></head><body>
 <header><h1>NIMBO</h1><div id="dato">Conectando…</div></header>
@@ -43,9 +55,16 @@ table{border-collapse:collapse;margin:4px 0;font-size:.92em}td,th{text-align:lef
 <div class="card"><p class="eyebrow">El PC</p><div class="row"><button data-b="menos" aria-label="Bajar volumen">Vol −</button><button data-b="mudo">Mudo</button><button data-b="mas" aria-label="Subir volumen">Vol +</button></div>
 <div class="row" style="margin-top:8px"><button data-b="mesa-" aria-label="Escritorio anterior">◀ Mesa</button><button data-b="bloquear">Bloquear</button><button data-b="mesa+" aria-label="Escritorio siguiente">Mesa ▶</button></div></div>
 <div class="card work"><p class="eyebrow">Trabajo en curso</p><div id="trabajo"></div></div></main>
+<main id="sofa"><form id="busca" class="pico"><input type="search" aria-label="Qué quieres ver" placeholder="¿Qué te apetece ver?" enterkeyhint="search"><button class="main">Buscar</button></form>
+<div class="card" id="viendo" hidden><p class="eyebrow">En la tele</p><b></b><p id="va" style="color:var(--soft);font-size:13px;margin:3px 0 9px"></p><div class="row"><button data-s="atras">−10 s</button><button data-s="pausa" class="main" aria-label="Pausar o seguir">Pausa</button><button data-s="adelante">+30 s</button></div><div class="row" style="margin-top:8px"><button data-s="subtitulos">Subtítulos</button><button data-s="cerrar">Quitar</button></div></div>
+<div class="lista" id="videos"><p style="color:var(--soft);margin:auto;text-align:center;padding:20px">Busca un vídeo o pega un enlace de YouTube.<br>Sale en la tele a pantalla completa.</p></div></main>
+<main id="raton"><div id="pad" aria-label="Panel táctil"><p>Desliza para mover · toca para clic<br>dos dedos para desplazar · dos dedos y toca para clic derecho<br>doble toque y arrastra para mover cosas</p></div><div class="row"><button data-c="izquierdo">Clic</button><button data-c="derecho">Clic derecho</button></div>
+<form id="teclas" class="pico"><input type="text" aria-label="Escribir en el PC" placeholder="Escribe en el PC…" autocapitalize="off" autocomplete="off"><button class="main">Escribir</button></form><div class="row"><button data-k="escape">Esc</button><button data-k="borrar">Borrar</button><button data-k="tab">Tab</button><button data-k="intro">Intro</button></div></main>
+<main id="enviar"><div class="wrap"><label class="file"><span id="elegido">Elige una foto, un vídeo o un archivo</span><input type="file"></label><p style="text-align:center;color:var(--soft);font-size:13px">o pega un enlace</p><input type="url" id="enlace" aria-label="Enlace" placeholder="https://…" autocapitalize="off">
+<label class="small" for="destino">¿Qué hago con ello?</label><select id="destino"></select><textarea id="encargo" aria-label="Qué quieres que haga" placeholder="¿Qué quieres que haga? (opcional)" style="height:84px" hidden></textarea><button class="main" id="manda">Enviar al PC</button></div></main>
 <main id="ciudad"><img alt="La ciudad de Nimbo en directo"></main>
-<main id="charla"><div id="filas" aria-live="polite"></div><button id="parar" hidden>Detener</button><form><textarea aria-label="Mensaje para Nimbo" placeholder="Escribe a Nimbo…"></textarea><button class="main">Enviar</button></form></main>
-<nav role="tablist"><button role="tab" data-t="mando" aria-selected="true">Mando</button><button role="tab" data-t="ciudad" aria-selected="false">Ciudad</button><button role="tab" data-t="charla" aria-selected="false">Charla</button></nav>
+<main id="charla"><div id="filas" aria-live="polite"></div><button id="parar" hidden>Detener</button><form id="habla"><textarea aria-label="Mensaje para Nimbo" placeholder="Escribe a Nimbo…"></textarea><button class="main">Enviar</button></form></main>
+<nav role="tablist"><button role="tab" data-t="mando" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="4"/><circle cx="12" cy="8" r="1.8"/><path d="M10 14h4M10 17h4"/></svg><span>Mando</span></button><button role="tab" data-t="sofa" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 12.5a2 2 0 0 1 4 0V15h10v-2.500a2 2 0 0 1 4 0V19H3zM6 19v2M18 19v2"/></svg><span>Sofá</span></button><button role="tab" data-t="raton" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.500" y="2.500" width="11" height="19" rx="5.500"/><path d="M12 2.500V10M6.500 10h11"/></svg><span>Ratón</span></button><button role="tab" data-t="enviar" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4 14v4a2.500 2.500 0 0 0 2.500 2.500h11A2.500 2.500 0 0 0 20 18v-4"/></svg><span>Enviar</span></button><button role="tab" data-t="charla" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v11H10l-4.500 4v-4H4z"/></svg><span>Charla</span></button><button role="tab" data-t="ciudad" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V10l6-3v14M9 21V3l7 3v15M16 21V11h5v10M2 21h20M12 9h1M12 13h1M12 17h1"/></svg><span>Ciudad</span></button></nav>
 <div id="nota" role="status"></div>
 <script>
 "use strict";
@@ -83,10 +102,40 @@ $("#trabajo").replaceChildren(...(s.trabajo.length?s.trabajo:[{name:"Todo en cal
 let old="";
 async function loop(now){clearTimeout(timer);if(document.hidden)return;let wait=1500;try{if(tab==="mando")paint(await api({que:"estado"}));
 else if(tab==="ciudad"){const r=await call("/ciudad",{que:"ciudad"}),u=URL.createObjectURL(await r.blob()),i=$("#ciudad img"),o=i.src;i.src=u;i.onload=()=>o.startsWith("blob:")&&URL.revokeObjectURL(o);wait=1000}
+else if(tab==="sofa")watching(await api({que:"sofa"}));
+else if(tab==="raton"||tab==="enviar"){wait=6000;if(tab==="enviar")await places()}
 else{const c=await api({que:"charla"}),k=JSON.stringify(c);if(k!==old){old=k;const f=$("#filas");f.replaceChildren(...c.filas.map(r=>rich(el("div",null,"m "+r.rol),r.text)));if(!c.filas.length)f.append(el("div","Conversación nueva. ¿Qué hacemos?","m"));if(c.trabajando)f.append(el("div","⏳ "+c.trabajando,"m"));f.scrollTop=f.scrollHeight;$("#parar").hidden=!c.trabajando}}
 }catch(e){$("#dato").textContent=key?(e.message==="Failed to fetch"?"Sin conexión con el PC":e.message):"Escanea el QR en Nimbo";wait=4000}timer=setTimeout(loop,wait)}
 $$("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));$$("main").forEach(m=>m.classList.toggle("on",m.id===tab));loop(true)});
 $$("[data-b]").forEach(b=>b.onclick=()=>run({que:"boton",cual:b.dataset.b}));$$("[data-motor]").forEach(b=>b.onclick=()=>run({que:"motor",cual:b.dataset.motor},"Ahora piensa "+b.dataset.motor));
-$("form").onsubmit=e=>{e.preventDefault();const t=$("textarea"),v=t.value.trim();if(!v)return;t.value="";run({que:"mensaje",texto:v})};$("textarea").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("form").requestSubmit()}};
+$("#habla").onsubmit=e=>{e.preventDefault();const t=$("#habla textarea"),v=t.value.trim();if(!v)return;t.value="";run({que:"mensaje",texto:v})};$("#habla textarea").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#habla").requestSubmit()}};
+
+// ----- sofá -----
+function watching(s){const n=s.ahora,c=$("#viendo");c.hidden=!n.titulo;if(n.titulo){c.querySelector("b").textContent=n.titulo;c.querySelector("[data-s=pausa]").textContent=n.pausa?"Seguir":"Pausa";$("#va").textContent=(n.pausa?"En pausa · ":"")+n.va+(n.dura?" de "+n.dura:"")}
+if(s.falta&&!$("#videos").dataset.falta){$("#videos").dataset.falta=1;$("#videos").replaceChildren(el("p","Antes instala esto en el PC:"),el("code",s.falta))}}
+$("#busca").onsubmit=async e=>{e.preventDefault();const i=$("#busca input"),v=i.value.trim();if(!v)return;i.blur();$("#videos").replaceChildren(el("p","Buscando…"));
+try{const r=await api({que:"sofa_buscar",texto:v});$("#videos").replaceChildren(...(r.filas.length?r.filas.map(f=>{const b=el("button");b.append(el("b",f.titulo),el("span",[f.canal,f.dura].filter(Boolean).join(" · ")));b.onclick=()=>{note("Poniéndolo en la tele…");run({que:"sofa_poner",id:f.id,titulo:f.titulo})};return b}):[el("p","No he encontrado nada con eso.")]))}catch(x){$("#videos").replaceChildren(el("p",x.message))}};
+$$("[data-s]").forEach(b=>b.onclick=()=>run({que:"sofa_boton",cual:b.dataset.s}));
+// ----- ratón: los gestos se juntan y salen como mucho cada 40 ms, de uno en uno -----
+let bag=[],flying=false;
+async function flush(){if(flying||!bag.length)return;flying=true;const g=bag.splice(0,40);try{await api({que:"raton",gestos:g})}catch(e){bag=[];note(e.message)}setTimeout(()=>{flying=false;flush()},40)}
+function push(g){const l=bag[bag.length-1];if(l&&l.t===g.t&&(g.t==="mueve"||g.t==="rueda")){l.x=(l.x||0)+(g.x||0);l.y+=g.y}else bag.push(g);flush()}
+const pad=$("#pad"),pts=new Map;let moved=0,most=0,t0=0,lastTap=0,drag=false;
+pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1){moved=0;most=1;t0=e.timeStamp;if(t0-lastTap<260){drag=true;push({t:"arrastra",on:true})}}most=Math.max(most,pts.size);pad.classList.add("on")};
+pad.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const x=e.clientX-p[0],y=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;moved+=Math.abs(x)+Math.abs(y);const f=1.3+Math.min(2.2,Math.hypot(x,y)/9);if(pts.size===1&&most===1)push({t:"mueve",x:x*f,y:y*f});else if(pts.size===2)push({t:"rueda",y:-y*1.6})};
+pad.onpointerup=pad.onpointercancel=e=>{if(!pts.delete(e.pointerId)||pts.size)return;pad.classList.remove("on");if(drag){drag=false;push({t:"arrastra",on:false});lastTap=0;return}if(moved<9&&e.timeStamp-t0<280&&e.type==="pointerup"){push({t:"clic",b:most>1?"derecho":"izquierdo"});lastTap=most>1?0:e.timeStamp;navigator.vibrate&&navigator.vibrate(8)}};
+$$("[data-c]").forEach(b=>b.onclick=()=>push({t:"clic",b:b.dataset.c}));$$("[data-k]").forEach(b=>b.onclick=()=>push({t:"tecla",k:b.dataset.k}));
+$("#teclas").onsubmit=e=>{e.preventDefault();const i=$("#teclas input");if(i.value)push({t:"texto",v:i.value});i.value=""};
+// ----- enviar -----
+async function places(){const s=$("#destino");if(s.length)return;const r=await api({que:"especialistas"}),o=(v,t)=>{const x=el("option",t);x.value=v;return x},g=el("optgroup");g.label="Dárselo a un especialista";s.append(o("guardar","Solo guardarlo en el PC"),o("tele","Verlo en la tele"),o("abrir","Abrir el enlace en el navegador"),o("centro","Dárselo a Nimbo"));g.append(...r.filas.map(f=>o(...f)));s.append(g)}
+$("#destino").onchange=e=>{$("#encargo").hidden=["guardar","tele","abrir"].includes(e.target.value)};
+$("#enviar input[type=file]").onchange=e=>{const f=e.target.files[0];$("#elegido").textContent=f?f.name+" · "+(f.size/1e6).toFixed(1).replace(".",",")+" MB":"Elige una foto, un vídeo o un archivo";if(f)$("#enlace").value=""};
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function upload(f){if(f.size>6e7)throw new Error("Pasa de 60 MB. Mándalo por cable o por Telegram.");const b=new Uint8Array(await f.arrayBuffer()),h=hex(sha(b)),t=String(Math.floor(Date.now()/1000)+skew),u=hex(crypto.getRandomValues(new Uint8Array(12)));
+const r=await fetch("/subir",{method:"POST",body:b,headers:{"X-Nombre":encodeURIComponent(f.name),"X-Huella":h,"X-Hora":t,"X-Uso":u,"X-Firma":mac(key,t+"."+u+"."+f.name.slice(0,200)+"."+h)}});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"No ha llegado");return j}
+$("#manda").onclick=async e=>{const b=e.target,f=$("#enviar input[type=file]").files[0],l=$("#enlace").value.trim(),d=$("#destino").value,t=$("#encargo").value;if(!f&&!l)return note("Elige un archivo o pega un enlace");b.disabled=true;b.textContent="Enviando…";
+try{if(f){if(d==="abrir")throw new Error("Eso es para enlaces");await new Promise(r=>setTimeout(r,30));const r=await upload(f);if(d==="tele"&&!r.video)throw new Error("Guardado, pero no es un vídeo ni un audio");if(d!=="guardar")await api({que:"archivo",nombre:r.nombre,destino:d,texto:t})}
+else{if(d==="guardar")throw new Error("Elige qué hago con el enlace");await api({que:"enlace",url:l,destino:d,texto:t})}
+note(d==="guardar"?"Guardado en Descargas, Desde el móvil":d==="tele"?"En la tele en unos segundos":d==="abrir"?"Abierto en el PC":"Ya está con ello. Míralo en la ciudad.");$("#enviar input[type=file]").value="";$("#elegido").textContent="Elige una foto, un vídeo o un archivo";$("#enlace").value=$("#encargo").value=""}catch(x){note(x.message)}b.disabled=false;b.textContent="Enviar al PC"};
 $("#parar").onclick=()=>run({que:"parar"},"Detenido");document.addEventListener("visibilitychange",()=>loop(true));loop(true);
 </script></body></html>

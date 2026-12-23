@@ -141,3 +141,18 @@ Ninguno de los cuatro gasta tokens por sí solo.
 - **La ciudad que baila.** Encendida. Escucha la salida de sonido (nunca el micrófono) solo mientras la ciudad está a la vista.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_extras.py`
+
+## Taller, sofá y vida nueva
+
+- **Duelo (Taller).** Codex y Claude hacen la misma tarea en copias separadas (`~/.local/state/nimbo/duelos`). Al elegir se aplican los cambios a tu proyecto, y se pueden deshacer mientras no toques esos archivos. Gasta cuota de los dos. Las copias no llevan dependencias instaladas.
+- **Reuniones (Taller).** Graba micrófono y sonido del PC, máximo 3 horas, y lo transcribe aquí con Whisper. Se guarda en `Documents/Taller/Reuniones`; el audio se borra al terminar. El resumen lo hace el motor elegido, solo si lo pulsas.
+- **Museo (Taller).** También se entra desde la ciudad. Reúne encargos, conversaciones con cambios y duelos.
+- **Modo sofá (Extras y móvil).** Necesita `mpv`, `yt-dlp` y `deno`. Si YouTube falla, actualiza `yt-dlp`.
+- **Ratón y teclado (móvil).** KDE pide permiso la primera vez. No escribe en terminales, gestores de claves ni ventanas de permisos.
+- **Enviar (móvil).** Hasta 60 MB, a la carpeta «Desde el móvil» de tus descargas. Nada se ejecuta solo.
+- **Gestos con la webcam (Extras).** Apagado. Entorno propio en `~/.local/share/nimbo-gestos`.
+- **Se bloquea al irte (Extras).** Apagado. Usa Bluetooth; solo bloquea, nunca desbloquea.
+- **Ciudad de temporada.** Nieva o llueve según el tiempo real; luces y árbol del 8 de diciembre al 6 de enero; fuegos en Nochevieja.
+- **Habitantes.** Escenas en `habitantes_vida.py`; las frases están al principio y se pueden cambiar.
+
+Pruebas: `python ~/.local/share/taller/pruebas/test_vida.py`

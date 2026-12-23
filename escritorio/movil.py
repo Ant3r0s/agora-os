@@ -14,12 +14,15 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from PyQt6.QtCore import QBuffer, QIODevice, QObject, pyqtSignal
 
 import nimbo_agente as agente
+import nimbo_buzon as buzon
 import nimbo_permisos as files
 import nimbo_routing
+import nimbo_sofa as sofa
 
 PORT = 17850
 CONFIG = Path.home() / '.config/nimbo/movil.json'
@@ -89,7 +92,7 @@ class Remote(QObject):
     def __init__(self, hub):
         super().__init__()
         self.hub, self.server, self.city, self.picture, self.drawn, self.app, self.app_at = hub, None, None, b'', 0.0, '', 0.0
-        self.host, self.phones, self.gate = '', {}, None
+        self.host, self.phones, self.gate, self._mouse = '', {}, None, None
         self.ask.connect(lambda job: job())
 
     @property
@@ -134,9 +137,24 @@ class Remote(QObject):
                     return self.reply(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
                 return self.reply(404, b'{}')
 
+            def upload(self, size):
+                """La firma cubre nombre y huella, y se comprueba antes de leer el archivo."""
+                name, mark = unquote(self.headers.get('X-Nombre') or '')[:200], self.headers.get('X-Huella') or ''
+                if self.outsider() or not 0 < size <= buzon.LIMIT:
+                    return self.reply(403, '{"error":"El archivo pasa de 60 MB"}'.encode())
+                if not remote.gate.check(self.headers.get('X-Hora'), self.headers.get('X-Uso') or '', name + '.' + mark, self.headers.get('X-Firma')):
+                    return self.reply(401, b'{"error":"Vuelve a escanear el QR de Nimbo"}')
+                data = self.rfile.read(size)
+                if len(data) != size or hashlib.sha256(data).hexdigest() != mark:
+                    return self.reply(400, '{"error":"El archivo ha llegado dañado"}'.encode())
+                path = buzon.keep(name, data)
+                return self.reply(200, json.dumps({'ok': True, 'nombre': path.name, 'video': path.suffix.lower() in buzon.VIDEO}, ensure_ascii=False).encode())
+
             def do_POST(self):
                 try:
                     size = int(self.headers.get('Content-Length') or 0)
+                    if self.path == '/subir':
+                        return self.upload(size)
                     if self.outsider() or not 0 < size < 20000:
                         return self.reply(403, b'{}')
                     body = self.rfile.read(size).decode()
@@ -148,7 +166,7 @@ class Remote(QObject):
                         return self.reply(200, remote.main(remote.draw_city), 'image/jpeg')
                     answer = remote.act(str(data.get('que')), data)
                     return self.reply(200, json.dumps(answer, ensure_ascii=False).encode())
-                except (ValueError, RuntimeError, KeyError, TypeError) as error:
+                except (ValueError, RuntimeError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
                     return self.reply(400, json.dumps({'error': str(error)[:200] or 'No se pudo'}, ensure_ascii=False).encode())
         try:
             self.server = ThreadingHTTPServer((self.host, PORT), Handler)
@@ -163,6 +181,8 @@ class Remote(QObject):
         if server:
             threading.Thread(target=lambda: (server.shutdown(), server.server_close()), daemon=True).start()
         self.phones.clear()
+        if self._mouse:
+            self._mouse.stop()
 
     def unlink(self):
         """Clave nueva: los móviles vinculados dejan de valer."""
@@ -270,4 +290,45 @@ class Remote(QObject):
         if what == 'parar':
             self.main(lambda: self.hub.sesion('centro').stop())
             return {'ok': True}
+        if what == 'sofa_buscar':
+            url = str(data['texto']).strip()
+            if sofa.video(url):
+                return {'filas': [{'id': sofa.video(url), 'titulo': 'Este enlace', 'canal': 'YouTube', 'dura': ''}]}
+            return {'filas': sofa.search(url)}
+        if what == 'sofa_poner':
+            if not sofa.video('https://youtu.be/' + str(data['id'])):
+                raise ValueError('Ese vídeo no vale')
+            return {'ok': sofa.play(str(data['id']), str(data.get('titulo', ''))[:140])}
+        if what == 'sofa_boton':
+            return {'ok': sofa.press(str(data['cual']))}
+        if what == 'sofa':
+            return {'ahora': sofa.status(), 'falta': sofa.missing()}
+        if what == 'raton':
+            if self._mouse is None:
+                from nimbo_raton import Mouse
+                self._mouse = Mouse()
+            return {'ok': self._mouse.do(data['gestos'])}
+        if what == 'especialistas':
+            from nimbo_equipo import TEAM
+            return {'filas': [[slot, role.title if len(role.title) < 4 else role.title.capitalize()] for slot, role in TEAM.items() if slot != 'nuevo']}
+        if what == 'enlace':
+            return self.deliver(str(data['destino']), str(data.get('texto', '')), url=buzon.link(data['url']))
+        if what == 'archivo':
+            return self.deliver(str(data['destino']), str(data.get('texto', '')), path=buzon.find(data['nombre']))
         raise ValueError('Acción no disponible')
+
+    def deliver(self, to, text, url='', path=None):
+        """Un enlace o un archivo del buzón: a la tele, al navegador o a un especialista."""
+        from nimbo_equipo import TEAM
+        if to == 'tele':
+            return {'ok': sofa.play(url or str(path), '' if url else path.name)}
+        if to == 'abrir' and url:
+            self.main(lambda: self.hub.bridge.OpenWeb(url))
+            return {'ok': True}
+        if to != 'centro' and to not in TEAM:
+            raise ValueError('Ese destino no existe')
+        if not nimbo_routing.full_session(self.hub.route):
+            raise ValueError('Elige Codex o Claude en Nimbo')
+        words = text.strip()[:3000] or 'Mira esto que te mando desde el móvil y dime qué ves útil.'
+        self.main(lambda: self.hub.sesion(to).send(words + ('\n\nEnlace: ' + url if url else ''), [path] if path else []))
+        return {'ok': True}
