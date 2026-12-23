@@ -183,3 +183,8 @@ Une notas, proyectos, temas, conversaciones, archivos cambiados, trabajos, reuni
 - Lo que borres en su sitio desaparece también del mapa. Los trabajos y sucesos se conservan.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_mapa.py`
+
+## Si algo se queda atascado
+
+- **Tecla de rescate: `Meta + Mayús + Esc`.** La ejecuta KWin, así que funciona aunque Centro no responda. Aparta Centro y los habitantes y devuelve todas las ventanas. Otra vez, y vuelve a encender Centro. No cierra ningún programa.
+- Si ni eso responde: `Ctrl + Alt + F3`, entra con tu usuario y escribe `systemctl --user stop nimbo-centro nimbo-habitantes`. Vuelve con `Ctrl + Alt + F2`.

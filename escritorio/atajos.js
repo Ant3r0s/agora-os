@@ -9,3 +9,17 @@ registerShortcut('NimboEspacios','Nimbo · Espacios de aplicaciones','Meta+E',()
 registerShortcut('NimboTexto','Nimbo · Copiar texto de la pantalla','Meta+Shift+T',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','CopyText'));
 
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));
+
+/* Rescate: funciona aunque Centro no responda, porque lo ejecuta KWin y habla con systemd.
+ * Primera vez, aparta Nimbo y devuelve todas las ventanas. Segunda vez, lo vuelve a encender. */
+let nimboApartado=false;
+function unidad(orden,nombre){callDBus('org.freedesktop.systemd1','/org/freedesktop/systemd1','org.freedesktop.systemd1.Manager',orden,nombre,'replace');}
+registerShortcut('NimboRescate','Nimbo · Rescate: apartar Nimbo y recuperar las ventanas','Meta+Shift+Esc',()=>{
+ nimboApartado=!nimboApartado;
+ if(!nimboApartado){unidad('StartUnit','nimbo-centro.service');return;}
+ unidad('StopUnit','nimbo-centro.service');unidad('StopUnit','nimbo-habitantes.service');
+ for(const w of workspace.windowList()){
+  if(!(w.normalWindow||w.dialog)||(w.skipTaskbar&&w.skipPager&&w.skipSwitcher))continue;
+  w.keepAbove=false;w.keepBelow=false;w.opacity=1;w.minimized=false;w.noBorder=false;
+ }
+});
