@@ -243,6 +243,11 @@ class Liga(unittest.TestCase):
         self.assertEqual([r['nombre'] for r in liga.table(liga.week(now))], ['Teo', 'Noa'])
         self.assertEqual((liga.crown(now), liga.crown(now)), ('Noa', ''))
         self.assertEqual(liga.house()[2], 6)
+        self.assertEqual(liga.house_pos(), (.42, 1.0))                         # por defecto, donde siempre
+        liga.move_house(.9, .3)
+        self.assertEqual(liga.house_pos(), (.9, .3))
+        liga.move_house(-1, 5)                                                 # se guarda siempre dentro de rango
+        self.assertEqual(liga.house_pos(), (0.0, 1.3))
         logros.mark('ovni')
         self.assertEqual(sorted(logros.check()), ['copa', 'ovni'])
         self.assertEqual(logros.check(), [])

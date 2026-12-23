@@ -12,12 +12,16 @@ PATH = Path.home() / '.local/state/nimbo/liga.json'
 HOUSE = ((0, 'Un solar con un cartel'), (25, 'Una tienda de campaña'), (90, 'Una cabaña'), (220, 'Una casa'), (450, 'Casa con jardín'), (900, 'Casa con torre'))
 
 
+def _fresh():
+    return {'partidos': [], 'campeones': {}, 'casa': True, 'casa_fx': .42, 'casa_fy': 1.0}
+
+
 def state():
     try:
         data = json.loads(PATH.read_text())
-        return {'partidos': [], 'campeones': {}, 'casa': True, **data} if isinstance(data, dict) else {'partidos': [], 'campeones': {}, 'casa': True}
+        return {**_fresh(), **data} if isinstance(data, dict) else _fresh()
     except (OSError, ValueError):
-        return {'partidos': [], 'campeones': {}, 'casa': True}
+        return _fresh()
 
 
 @contextlib.contextmanager
@@ -92,3 +96,15 @@ def house():
 def show_house(value):
     with book() as b:
         b['casa'] = bool(value)
+
+
+def house_pos():
+    """Fracción (x, y) del monitor donde va la casita. Por defecto: centrada, abajo."""
+    row = state()
+    return max(0.0, min(1.0, row['casa_fx'])), max(0.0, min(1.3, row['casa_fy']))
+
+
+def move_house(fx, fy):
+    with book() as b:
+        b['casa_fx'] = round(max(0.0, min(1.0, fx)), 4)
+        b['casa_fy'] = round(max(0.0, min(1.3, fy)), 4)

@@ -423,18 +423,41 @@ class Thing:
     def __init__(self, town, prop, monitor):
         self.town, self.prop, self.size, self.g, self.at = town, prop, Prop.WIDTH[prop.kind], monitor.get_geometry(), None
         self.home = prop.area
+        self.dragging = None
         self.w = surface(monitor, 'nimbo-habitante-cosa', self.size, self.size)
         self.w.connect('draw', self.paint)
         if prop.kind == 'balon':
             self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self.w.connect('button-press-event', self.kick)
+        elif prop.kind == 'casa':
+            self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+            self.w.connect('button-press-event', self.grab)
+            self.w.connect('button-release-event', self.drop)
+            self.w.connect('motion-notify-event', self.drag)
         self.place()
         self.w.show_all()
-        if prop.kind != 'balon':
+        if prop.kind not in ('balon', 'casa'):
             self.w.input_shape_combine_region(cairo.Region())
 
     def kick(self, _, event):
         self.prop.vx, self.prop.vy, self.prop.life = (self.size / 2 - event.x) * 34, -520, max(self.prop.life, 12)
+        return True
+
+    def grab(self, _, event):
+        self.dragging = (event.x, event.y)
+        return True
+
+    def drag(self, _, event):
+        if self.dragging:
+            self.prop.x += event.x - self.dragging[0]
+            self.prop.y += event.y - self.dragging[1]
+            self.place()
+        return True
+
+    def drop(self, _, event):
+        if self.dragging:
+            self.dragging = None
+            liga.move_house((self.prop.x - self.g.x) / self.g.width, (self.prop.y - self.g.y) / self.g.height)
         return True
 
     def place(self):
@@ -723,7 +746,8 @@ class Town:
         if self.life.home and self.life.home.area != area:
             self.life.home.life, self.life.home = 0, None
         if self.life.home is None:
-            home = self.life.home = Prop('casa', area[0] + area[2] * .42, area[1] + area[3], life=9e9)
+            fx, fy = liga.house_pos()
+            home = self.life.home = Prop('casa', area[0] + area[2] * fx, area[1] + area[3] * fy, life=9e9)
             home.area = area
             self.life.props.append(home)
         if self.counter % 40 == 1 or not self.life.home.level:
@@ -731,6 +755,13 @@ class Town:
             if level > self.life.home.level > 0:
                 next(iter(self.skins.values())).who.say('¡Hemos ampliado la casa!', 4)
             self.life.home.level = level
+
+    def recenter_home(self):
+        """Lleva la casita a donde diga liga.house_pos(), sin tocar su nivel."""
+        if self.life.home and self.life.home.area:
+            area = self.life.home.area
+            fx, fy = liga.house_pos()
+            self.life.home.x, self.life.home.y = area[0] + area[2] * fx, area[1] + area[3] * fy
 
     def sky(self):
         """El 24 y el 25 pasa Papá Noel, cada veinte minutos."""
@@ -1113,6 +1144,7 @@ class Town:
     def menu(self, skin, event):
         menu = Gtk.Menu()
         for title, action in (('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('Quitar la casita' if liga.state()['casa'] else 'Poner la casita', lambda: (liga.show_house(not liga.state()['casa']), self.settle_home())),
+                              ('Centrar la casita', lambda: (liga.move_house(.42, 1.0), self.recenter_home())),
                               ('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
                               ('Todos a casa', self.home)):
             item = Gtk.MenuItem(label=title)
