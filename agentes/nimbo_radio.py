@@ -14,6 +14,7 @@ SONG = ('Y ahora, {quien}, con {que}. Esto es Radio Nimbo.', 'Suena {que}, de {q
 VIDEO = ('Atención, que empieza {que}.', 'En pantalla, {que}. Yo miro de reojo.', 'Cambiamos de tema: {que}.')
 QUIPS = ('Recuerden: guardar a menudo es querer mucho.', 'El vecino de la ventana de arriba dice que bajen la voz. Es un robot, ni caso.', 'Llevamos la mañana sin errores. Voy a tocar madera.', 'Si lleva dos horas sentado, estire las piernas. Yo no puedo, no tengo.', 'Pregunta del oyente: cuántas pestañas son demasiadas. Respuesta: esas.')
 GAP = 240
+LOW = R / 'nimbo-volumen.json'
 
 
 def clean(text, most=70):
@@ -42,26 +43,63 @@ def script(title, weather=None, tasks=0, now=None, rng=random):
     return text
 
 
-def quieter(factor=.35):
-    """Baja lo que suena mientras habla. Devuelve cómo dejarlo igual."""
+def streams():
+    """Lo que suena ahora: [(número, quién es, volumen)]."""
     try:
-        rows = json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True, timeout=4, env={**os.environ, 'LC_ALL': 'C'}).stdout or '[]')
+        rows = json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True, timeout=4, env={**os.environ, 'LC_ALL': 'C.UTF-8'}).stdout or '[]')
     except (OSError, ValueError, subprocess.SubprocessError):
-        rows = []
-    old = []
+        return []
+    out = []
     for r in rows:
-        levels = [v['value'] for v in (r.get('volume') or {}).values()]
-        if levels and not r.get('corked'):
-            old.append((str(r['index']), str(max(levels))))
-            subprocess.run(['pactl', 'set-sink-input-volume', str(r['index']), str(round(max(levels) * factor))], timeout=4, check=False)
+        info, levels = r.get('properties') or {}, [v['value'] for v in (r.get('volume') or {}).values()]
+        if levels:
+            out.append((str(r['index']), f"{info.get('application.name', '')}|{info.get('application.process.id', '')}", max(levels)))
+    return out
 
-    def restore():
-        for index, level in old:
-            subprocess.run(['pactl', 'set-sink-input-volume', index, level], timeout=4, check=False, stderr=subprocess.DEVNULL)
-    return restore
+
+def _set(index, level):
+    subprocess.run(['pactl', 'set-sink-input-volume', index, str(level)], timeout=4, check=False, stderr=subprocess.DEVNULL)
+
+
+def quieter(factor=.6):
+    """Baja lo que suena mientras habla. Lo de antes se apunta en un fichero: si algo falla, se recupera igual."""
+    repair()                                               # nunca partir de un volumen ya bajado
+    row = {}
+    for index, who, level in streams():
+        row.setdefault(who, [level, round(level * factor)])
+        _set(index, round(level * factor))
+    LOW.write_text(json.dumps(row))
+    return repair
+
+
+def repair():
+    """Devuelve el volumen a cada programa, aunque haya abierto otro canal de sonido. Si lo has cambiado tú, se respeta."""
+    try:
+        row = json.loads(LOW.read_text())
+    except (OSError, ValueError):
+        return False
+    for index, who, level in streams():
+        before = row.get(who)
+        if before and abs(level - before[1]) <= max(700, before[1] * .02):
+            _set(index, before[0])
+    LOW.unlink(missing_ok=True)
+    return True
+
+
+VOICE = threading.Lock()
 
 
 def speak(text):
+    """Una voz cada vez: la prueba y la radio no se pisan."""
+    if not VOICE.acquire(blocking=False):
+        return
+    try:
+        _speak(text)
+    finally:
+        VOICE.release()
+
+
+def _speak(text):
     from assistant import ASSETS, PIPER, VOICES
     _, filename, speaker, speed = VOICES['cobre']
     with tempfile.TemporaryDirectory(prefix='nimbo-radio-', dir=R) as folder:

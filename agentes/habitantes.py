@@ -19,7 +19,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
 import nimbo_agente  # noqa: E402
 import nimbo_juegos as juegos  # noqa: E402
@@ -415,6 +415,19 @@ class Skin:
         self.w.show_all()
         self.w.input_shape_combine_region(cairo.Region(cairo.RectangleInt(14, 10, SIZE - 28, SIZE - 10)))      # solo el cuerpo recibe clics
 
+    def settle(self, monitor):
+        """Las dos superficies se van a otra pantalla."""
+        self.monitor, self.g, self.at = monitor, monitor.get_geometry(), None
+        for w in (self.w, self.b):
+            shown = w.get_visible()
+            w.hide()
+            GtkLayerShell.set_monitor(w, monitor)
+            if shown:
+                w.show_all()
+        self.w.input_shape_combine_region(cairo.Region(cairo.RectangleInt(14, 10, SIZE - 28, SIZE - 10)))
+        self.b.input_shape_combine_region(cairo.Region())
+        self.place()
+
     def place(self):
         # Siempre dentro de la pantalla: una superficie fuera de ella deja de recibir fotogramas y se congela.
         at = (round(min(max(0, self.who.x - self.g.x - SIZE / 2), self.g.width - SIZE)), round(min(max(0, self.who.y - self.g.y - SIZE + FOOT), self.g.height - SIZE)))
@@ -505,7 +518,7 @@ class Town:
 
     def __init__(self):
         self.display = Gdk.Display.get_default()
-        self.boxes, self.skins, self.seen, self.news, self.quiet = [], {}, {}, [], False
+        self.boxes, self.skins, self.seen, self.news, self.quiet, self.taken = [], {}, {}, [], False, set()
         self.life, self.things, self.sound = Life(), {}, None
         self.last, self.counter, self.rate = time.monotonic(), 0, 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
@@ -569,6 +582,7 @@ class Town:
                 self.jobs = list_jobs()[:6]
             jobs = getattr(self, 'jobs', [])
             self.counter += 1
+            self.taken = self.busy_screens()
             self.quiet = self.should_hide()
             self.feel(any(t.get('status') == 'ejecutando' for t in talks + jobs))
             if self.quiet:
@@ -590,10 +604,61 @@ class Town:
             for ident, skin in self.skins.items():
                 if ident not in wanted and not ident.startswith('informe-') and not getattr(skin, 'beam', 0):
                     skin.who.leaving = True
+            self.move_house()
             self.race(engine)
         except Exception as error:
             print('habitantes:', type(error).__name__, str(error)[:160], flush=True)
         return True
+
+    # ----- pantallas -----
+    @staticmethod
+    def rect(monitor):
+        g = monitor.get_geometry()
+        return g.x, g.y, g.width, g.height
+
+    def busy_screens(self):
+        """Pantallas con algo a pantalla completa: ahí no se molesta."""
+        full = [(b[0] + b[2] / 2, b[1] + b[3] / 2) for b in self.boxes if b[4]]
+        return {r for r in map(self.rect, self.monitors()) if any(r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3] for x, y in full)}
+
+    def relocate(self, skin, monitor, side=0):
+        """Pasa a otra pantalla. side: hacia dónde iba, para entrar por el borde contrario; 0, cae desde arriba."""
+        who, area = skin.who, self.rect(monitor)
+        if who.scene:
+            who.scene.end()
+        high = min(max(who.y - who.area[1], SIZE + 30), area[3] - 40)
+        who.area = area
+        who.x = area[0] + SIZE / 2 + 2 if side > 0 else area[0] + area[2] - SIZE / 2 - 2 if side < 0 else area[0] + area[2] * self.life.rng.uniform(.25, .75)
+        who.y = area[1] + (high if side else SIZE + 2)
+        who.state, who.vx, who.vy, who.support, who.trek, who.cross, who.trip = 'cae', side * 120, -160 if side else 0, None, 0, 0, None
+        skin.settle(monitor)
+
+    def move_house(self):
+        """De vez en cuando alguien se va a la otra pantalla, y los que se quedan atrás van a buscarlo."""
+        screens = {self.rect(m): m for m in self.monitors()}
+        free = {r: m for r, m in screens.items() if r not in self.taken}
+        for skin in self.skins.values():
+            if skin.who.area not in free and free:
+                self.relocate(skin, next(iter(free.values())))
+        if len(free) < 2 or any(s.kind == 'carrera' for s in self.life.scenes):
+            return
+        home = [s for i, s in self.skins.items() if i.startswith('vecino')]
+        ready = [s for s in home if s.who in self.life.free([s.who]) and not getattr(s, 'beam', 0)]
+        apart = len({s.who.area for s in home}) > 1
+        if not ready or any(s.who.trek for s in home) or self.life.rng.random() > (.09 if apart else .035):
+            return
+        skin = self.life.rng.choice(ready)
+        others = [s.who.area for s in home if s.who.area != skin.who.area and s.who.area in free] if apart else [r for r in free if r != skin.who.area]
+        if not others:
+            return
+        there, here = self.life.rng.choice(others), skin.who.area
+        gap = (there[0] + there[2] / 2) - (here[0] + here[2] / 2)
+        skin.to = free[there]
+        skin.who.say(self.life.rng.choice(('¡Esperadme!', '¿Dónde os habéis metido?') if apart else ('Me voy a la otra pantalla.', 'A ver qué ponen allí.', '¡Mudanza!')), 2.5)
+        if abs(gap) > 200:
+            skin.who.trek = 1 if gap > 0 else -1
+        else:                                          # una encima de otra: sale volando
+            skin.who.state, skin.beam, skin.hop = 'agarrado', time.monotonic() + .8, True
 
     # ----- móvil y carreras -----
     def travellers(self, wanted):
@@ -633,9 +698,14 @@ class Town:
         if row.get('estado') != 'pedida' or time.time() - row.get('at', 0) > 60:
             return None
         cast_ = [s.who for name in row['corren'] for s in self.skins.values() if s.who.name == name]
-        if len(cast_) != len(row['corren']) or len({w.area for w in cast_}) != 1 or any(w.leaving or w.goal is not None for w in cast_):
+        if len(cast_) != len(row['corren']) or any(w.leaving or w.goal is not None for w in cast_):
             return None
+        track = next((s.monitor for s in self.skins.values() if s.who is cast_[0]), None)
+        for s in list(self.skins.values()):
+            if s.who in cast_ and s.who.area != cast_[0].area:
+                self.relocate(s, track)
         for w in cast_:
+            w.trek = 0
             if w.scene:
                 w.scene.end()
             w.state, w.left = ('quieto', 1) if w.on_ground else (w.state, w.left)
@@ -665,7 +735,7 @@ class Town:
                           'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working}
 
     def should_hide(self):
-        if any(b[4] for b in self.boxes):
+        if len(self.taken) == len(self.monitors()):
             return True
         try:
             if json.loads((Path.home() / '.config/nimbo/rutina.json').read_text()).get('active') in ('ahorro', 'presentacion'):
@@ -688,8 +758,9 @@ class Town:
                 skin.slot, skin.until = row.get('slot') or 'agents', time.monotonic() + 90
 
     def spawn(self, ident, info):
-        monitors = self.monitors()
-        monitor = monitors[0 if ident.startswith('vecino') else len(self.skins) % len(monitors)]      # los vecinos, juntos: si no, no se encuentran
+        free = [m for m in self.monitors() if self.rect(m) not in self.taken] or self.monitors()
+        mates = [s.monitor for i, s in self.skins.items() if i.startswith('vecino') and s.monitor in free]
+        monitor = (mates[0] if mates else free[0]) if ident.startswith('vecino') else free[len(self.skins) % len(free)]      # los vecinos salen juntos y luego se mudan
         g = monitor.get_geometry()
         skin = self.skins[ident] = Skin(self, Dweller(ident, info['kind'], (g.x, g.y, g.width, g.height), color=info['color'], name=info['name']), monitor)
         return skin
@@ -721,7 +792,14 @@ class Town:
             if getattr(skin, 'beam', 0) and now > skin.beam:
                 skin.who.state, skin.who.support = 'agarrado', None
                 skin.who.y -= 800 * dt
-                skin.who.gone = skin.who.y < skin.g.y + 10
+                if skin.who.y < skin.g.y + 10:
+                    if getattr(skin, 'hop', False):
+                        skin.beam, skin.hop = 0, False
+                        self.relocate(skin, skin.to)
+                    else:
+                        skin.who.gone = True
+            if skin.who.cross:
+                self.relocate(skin, getattr(skin, 'to', skin.monitor), skin.who.cross)
         self.life.step(dt, [s.who for s in self.skins.values()], places)
         self.props()
         busy = any(p.moving for p in self.life.props)

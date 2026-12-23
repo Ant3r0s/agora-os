@@ -416,7 +416,7 @@ class Life:
         return scene
 
     def free(self, people):
-        return [w for w in people if w.scene is None and w.on_ground and w.goal is None and not w.leaving and w.state not in ('duerme', 'mareado', 'saluda')]
+        return [w for w in people if w.scene is None and not w.trek and w.on_ground and w.goal is None and not w.leaving and w.state not in ('duerme', 'mareado', 'saluda')]
 
     def games(self, a, b):
         """Escenas posibles para estos dos, con su peso."""

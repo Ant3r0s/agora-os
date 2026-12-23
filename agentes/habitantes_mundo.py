@@ -36,7 +36,7 @@ class Dweller:
     def say(self, text, seconds=6):
         self.message, self.talk = text, seconds
 
-    talk, crashed = 0.0, False
+    talk, crashed, trek, cross = 0.0, False, 0, 0
 
     def choose(self):
         roll = self.rng.random()
@@ -132,6 +132,14 @@ class Dweller:
                 self.gone = True
             elif not place[0] <= self.x <= place[1]:
                 self.state, self.vx, self.vy = 'cae', (-60 if self.flip else 60), -120
+            return
+        if self.trek and self.scene is None and self.goal is None:      # se muda de pantalla, corriendo hacia ese lado
+            self.state, self.flip = 'corre', self.trek < 0
+            self.x += self.trek * SPEED * 2.3 * dt
+            if self.x <= area[0] + SIZE / 2 or self.x >= area[0] + area[2] - SIZE / 2:
+                self.cross, self.trek = self.trek, 0
+            elif not place[0] <= self.x <= place[1]:
+                self.state, self.vx, self.vy, self.support = 'cae', self.trek * 150, -260, None
             return
         if self.goal is not None:                      # mensajero: va a su sitio y espera
             gap = self.goal - self.x
