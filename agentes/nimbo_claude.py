@@ -6,6 +6,7 @@ plugins ni MCP; las acciones las ejecuta Nimbo. Nunca se leen ni se copian crede
 import base64
 import json
 import os
+import re
 import selectors
 import shutil
 import signal
@@ -65,6 +66,39 @@ def account():
     if not data.get('loggedIn'):
         return {'installed': True, 'logged': False, 'detail': LOGIN}
     return {'installed': True, 'logged': True, 'detail': '', 'plan': str(data.get('subscriptionType') or '')}
+
+
+ACCOUNTS = HOME / '.local/state/nimbo/cuentas.json'
+
+
+def accounts():
+    """Aplicaciones conectadas a su cuenta de Claude, según la última vez que se miró."""
+    try:
+        return [r for r in json.loads(ACCOUNTS.read_text())['cuentas'] if r.get('name')]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def _keep_accounts(rows):
+    policy._atomic(ACCOUNTS, {'at': time.time(), 'cuentas': rows})
+    return rows
+
+
+def remember_accounts(servers):
+    rows = [{'name': s['name'][len('claude.ai '):], 'ok': s.get('status') == 'connected', 'detail': str(s.get('status', ''))} for s in servers if str(s.get('name', '')).startswith('claude.ai ')]
+    # Al empezar pueden salir como «pending»: eso no borra lo que ya se sabía.
+    if rows and not any(r['detail'] == 'pending' for r in rows):
+        _keep_accounts(rows)
+
+
+def check_accounts():
+    """Pregunta a Claude Code por los conectores. No gasta cuota."""
+    rows = []
+    for line in _simple('mcp', 'list', timeout=60).stdout.splitlines():
+        match = re.match(r'\s*claude\.ai (.+?): \S+.*? - (.+)$', line)
+        if match:
+            rows.append({'name': match[1], 'ok': 'connected' in match[2].casefold() and 'not connected' not in match[2].casefold(), 'detail': match[2].strip()[:80]})
+    return _keep_accounts(rows)
 
 
 def usage_text():

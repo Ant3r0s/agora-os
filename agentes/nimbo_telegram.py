@@ -54,7 +54,7 @@ def send_agent(request):
 def allowed(message,config):
  return bool(config.get('enabled') is True and not any(message.get(key) for key in ('forward_origin','forward_from','forward_from_chat')) and message.get('chat',{}).get('type')=='private' and message.get('from',{}).get('id')==config.get('user_id') and message.get('chat',{}).get('id')==config.get('chat_id'))
 
-HELP='Nimbo desde Telegram\nEscríbeme lo que necesites: trabajo en tu PC con herramientas reales y te pido permiso con botones.\n/nueva — empezar otra conversación · /parar — detener la actual\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/codex · /claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
+HELP='Nimbo desde Telegram\nEscríbeme lo que necesites: trabajo en tu PC con herramientas reales y te pido permiso con botones.\n/nueva — empezar otra conversación · /parar — detener la actual · /deshacer — devolver los archivos del último cambio\n/parte — agenda, correo importante y PC, solo cuando lo pides\n/programadas · /memoria — lo que hago solo y lo que recuerdo\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/codex · /claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
 
 def quota():
  import nimbo_cuotas,nimbo_cuotas_claude,nimbo_consumo
@@ -174,6 +174,16 @@ class Bot:
   if first=='/nueva':
    from nimbo_agente import create
    slot=SPECIALIST.get('key') or 'telegram';create(slot);TALK.clear();return self.send(config,'Conversación nueva. La anterior queda guardada en Nimbo.')
+  if first=='/deshacer':
+   from nimbo_agente import undo_last
+   slot=(SPECIALIST.get('key') if SPECIALIST.get('until',0)>time.time() else '') or 'telegram'
+   try:return self.send(config,'↩ '+undo_last(slot))
+   except ValueError as error:return self.send(config,str(error))
+  if first=='/parte':
+   import nimbo_parte
+   result=send_agent({'chat':'Dame el parte del día','context':nimbo_parte.prompt()+'\n\n'+nimbo_parte.local(),'model':nimbo_parte.route()});match=re.match(r'Tarea (\d+)',result.get('message',''))
+   if not match:return self.send(config,result.get('message') or 'No pude preparar el parte.')
+   CHATS.add(int(match[1]));self.pending[int(match[1])]=time.time();return
   if first in ('/parar','/detener'):
    from nimbo_agente import halt
    return self.send(config,'Detenido.' if halt() else 'No hay ninguna conversación trabajando.')
@@ -207,7 +217,7 @@ class Bot:
   except Exception as error:return toast(str(error) if isinstance(error,(RuntimeError,ValueError)) else 'No se pudo completar',True)
   toast(note)
   if data.startswith('e:'):SPECIALIST.update(key=data[2:],until=time.time()+600)
-  elif data.startswith('v:'):SPECIALIST.clear()
+  elif data.startswith('v:') and not data.startswith(('v:timed','v:memory')):SPECIALIST.clear()
   if data[:2] in ('p:','w:') and edit:api(self.token,'editMessageText',{'chat_id':config['chat_id'],'message_id':edit,'text':('✅ ' if data.endswith((':1',':si',':siempre')) else '✋ ' if data.endswith((':0',':no')) else '')+note})
   elif card:self.show(config,card,edit)
  def media(self,config,message):

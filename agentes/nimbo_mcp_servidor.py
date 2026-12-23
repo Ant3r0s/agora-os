@@ -124,6 +124,54 @@ def habilidades(args):
     return {TEAM[k].title: [{x: s[x] for x in ('nombre', 'para', 'fuente')} for s in rows] for k in TEAM if (rows := learned(k))} or 'Todavía no hay habilidades aprendidas.'
 
 
+def memoria(args):
+    import nimbo_memoria as m
+    op = args['op']
+    if op == 'leer':
+        return m.rows() or 'La memoria está vacía.'
+    if op == 'guardar':
+        text = m.check(args.get('texto', ''))
+        from nimbo_agente import transcript
+        said = next((r['text'] for r in reversed(transcript(CONV, 80)) if r['rol'] == 'tu'), '')
+        # Si no lo ha pedido él en este mensaje, lo confirma: una web o un correo no pueden escribir en su memoria.
+        if not re.search(r'(?i)\b(?:recuerda|acu[eé]rdate|apunta|memoriza|ten en cuenta|no olvides|guarda en (?:tu |la )?memoria)\b', said):
+            person('¿Recordar esto para siempre?', text)
+        return m.add(text, SLOT)
+    if op == 'olvidar':
+        return 'Olvidado.' if m.forget(args.get('id', '')) else 'No encuentro esa nota: usa op=leer para ver los id.'
+    raise ValueError('Usa leer, guardar u olvidar')
+
+
+def programar(args):
+    import nimbo_programadas as p
+    row = p.make(args['tarea'], args.get('hora', ''), args.get('dias') or (), args.get('fecha', ''), args.get('especialista') or (SLOT if SLOT not in ('', 'telegram', 'voz') else 'centro'), args.get('avisar') or 'pc')
+    person('¿Programar esta tarea ' + p.when(row) + '?', row['texto'] + '\n\nLa hará: ' + row['slot'] + '. Avisará por ' + ('Telegram' if row['avisar'] == 'telegram' else 'el PC') + '. Cada vez gasta cuota del motor que tengas elegido.')
+    p.add(row)
+    return 'Programada ' + p.when(row) + ' con el id ' + row['id']
+
+
+def programadas(args):
+    import nimbo_programadas as p
+    op, ident = args.get('op') or 'ver', args.get('id', '')
+    if op == 'ver':
+        return [{'id': r['id'], 'cuando': p.when(r), 'tarea': r['texto'], 'especialista': r['slot'], 'activa': r['activa'], 'estado': r['estado']} for r in p.rows()] or 'No hay tareas programadas.'
+    if ident not in [r['id'] for r in p.rows()]:
+        raise ValueError('No encuentro esa tarea')
+    if op == 'borrar':
+        p.remove(ident)
+    elif op in ('pausar', 'activar'):
+        p.mark(ident, activa=op == 'activar', **({'creada': __import__('time').time()} if op == 'activar' else {}))
+    return 'Hecho.'
+
+
+def crear_especialista(args):
+    import nimbo_equipo as e
+    row = e.make_own(args['nombre'], args['detalle'], args['estilo'], args.get('ejemplos') or [])
+    person(f"¿Construir un edificio para {row['title'].capitalize()}?", f"Sabe de: {row['detail']}\nCómo trabaja: {row['style']}\nEjemplos: " + ' / '.join(row['examples']))
+    e.add_own(row)
+    return 'Construido. Aparecerá en la ciudad cuando Nimbo se reinicie (nimbo_reiniciar).'
+
+
 def reiniciar(_):
     from nimbo_agente import LIVE
     LIVE.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -141,6 +189,14 @@ if CONV:
                                  'direction': {'type': 'string', 'enum': ['up', 'down', 'left', 'right']}}, ['op'], Hand()),
         'nimbo_aprender': ('Guarda una habilidad comprobada para que el especialista la recuerde siempre. La persona la revisa antes.', {
             'nombre': text, 'para': text, 'instrucciones': text, 'fuente': text, 'especialista': text}, ['nombre', 'para', 'instrucciones'], aprender),
+        'nimbo_memoria': ('Memoria común a todos los motores y especialistas: gustos, proyectos y decisiones de David. Nunca claves.', {
+            'op': {'type': 'string', 'enum': ['leer', 'guardar', 'olvidar']}, 'texto': text, 'id': text}, ['op'], memoria),
+        'nimbo_programar': ('Programa una tarea para más tarde o para que se repita. Da hora (HH:MM) y dias (0=lunes … 6=domingo; vacío, todos), o bien fecha (AAAA-MM-DDTHH:MM) para una sola vez. '
+                            'avisar=telegram solo si lo pide.', {'tarea': text, 'hora': text, 'dias': {'type': 'array', 'items': number}, 'fecha': text, 'especialista': text,
+                                                                   'avisar': {'type': 'string', 'enum': ['pc', 'telegram']}}, ['tarea'], programar),
+        'nimbo_programadas': ('Ver, pausar, activar o borrar tareas programadas.', {'op': {'type': 'string', 'enum': ['ver', 'pausar', 'activar', 'borrar']}, 'id': text}, [], programadas),
+        'nimbo_crear_especialista': ('Añade a la ciudad un especialista permanente con edificio propio. Solo si David lo pide o lo acepta.', {
+            'nombre': text, 'detalle': text, 'estilo': text, 'ejemplos': {'type': 'array', 'items': text}}, ['nombre', 'detalle', 'estilo'], crear_especialista),
         'nimbo_habilidades': ('Habilidades aprendidas por cada especialista.', {}, [], habilidades),
         'nimbo_reiniciar': ('Reinicia los servicios de Nimbo al terminar tu respuesta. Úsalo tras cambiar su código y pasar las pruebas.', {}, [], reiniciar),
     })

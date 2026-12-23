@@ -15,7 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import nimbo_agente as A                 # noqa: E402
 import nimbo_capacidades as cap          # noqa: E402
 import nimbo_claude                      # noqa: E402
+import nimbo_copias as cop               # noqa: E402
+import nimbo_equipo as equipo            # noqa: E402
 import nimbo_habilidades as hab          # noqa: E402
+import nimbo_memoria as mem              # noqa: E402
+import nimbo_programadas as prog         # noqa: E402
 import nimbo_mcp_servidor as mcp         # noqa: E402
 import nimbo_routing as rutas            # noqa: E402
 from nimbo_equipo import TEAM, card      # noqa: E402
@@ -27,6 +31,8 @@ def out(**k):print(json.dumps(k),flush=True)
 said=json.loads(sys.stdin.readline())['message']['content'][-1]['text']
 sid=a[a.index('--resume')+1] if '--resume' in a else a[a.index('--session-id')+1]
 def text(t):out(type='stream_event',event={'delta':{'type':'text_delta','text':t}})
+if 'limite' in said and 'Continúa' not in said:
+    out(type='result',subtype='error',is_error=True,session_id=sid,result="Claude usage limit reached");sys.exit()
 if 'borra' in said:
     text('Voy.')
     out(type='assistant',message={'content':[{'type':'tool_use','id':'h1','name':'Bash','input':{'command':'rm x','description':'Limpieza inofensiva'}}]})
@@ -47,6 +53,7 @@ class Agente(unittest.TestCase):
         exe.write_text(FAKE)
         exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
         nimbo_claude.binary = lambda: str(exe)
+        rutas.select('claude')
         self.conv = A.create('centro')
 
     def go(self, text, answer=None, route='claude', **k):
@@ -119,9 +126,9 @@ class Agente(unittest.TestCase):
             self.assertEqual(len(card(key)['examples']), 3)
 
     def test_atajos(self):
-        for text in ('abre Chrome', 'confirma tarea 3', 'recuerda que odio el café', 'encargo largo: haz una web'):
+        for text in ('abre Chrome', 'confirma tarea 3', 'encargo largo: haz una web'):
             self.assertTrue(rutas.quick(text), text)
-        for text in ('dime el estado de la RAM', 'abre el archivo de ventas, resúmelo y mándalo', 'cambia el color de Nimbo', 'hola'):
+        for text in ('dime el estado de la RAM', 'abre el archivo de ventas, resúmelo y mándalo', 'cambia el color de Nimbo', 'hola', 'recuerda que odio el café'):
             self.assertFalse(rutas.quick(text), text)
 
     def test_mirar_y_cambiar(self):
@@ -141,6 +148,127 @@ class Agente(unittest.TestCase):
             nimbo_permisos.set_permission('archivos', True)
         self.assertTrue(rutas.full_session('codex'))
         self.assertFalse(rutas.full_session('cloud:auto'))
+
+    # ----- lo nuevo -----
+    def test_relevo(self):
+        def codex(turn, text, images):
+            turn.delta('sigo yo: ' + text)
+        old, A.Turn.codex = A.Turn.codex, codex
+        try:
+            answer = self.go('tarea limite')
+        finally:
+            A.Turn.codex = old
+        self.assertIn('sigo yo', answer)
+        self.assertIn('tarea limite', answer)                # lleva el hilo
+        self.assertIn('relevo', [e['t'] for e in self.events])
+
+    def test_no_releva_por_otros_errores(self):
+        self.assertFalse(A.limit_reached('Claude no tiene la sesión iniciada'))
+        self.assertFalse(A.limit_reached('Codex: error de red'))
+        self.assertTrue(A.limit_reached('Codex: You have reached your usage limit'))
+
+    def test_leer_correo_si_enviar_no(self):
+        for name in ('mcp__claude_ai_Gmail__search_threads', 'mcp__claude_ai_Google_Calendar__list_events'):
+            self.assertTrue(A.READS.match(name))
+        for name in ('mcp__claude_ai_Gmail__send_message', 'mcp__claude_ai_Gmail__reply', 'mcp__claude_ai_Gmail__trash_thread', 'mcp__otro__get_x', 'mcp__claude_ai_Gmail__create_draft'):
+            self.assertFalse(A.READS.match(name), name)
+
+    def test_deshacer_y_rehacer(self):
+        conv, turn = self.conv['id'], cop.stamp()
+        a, b = TMP / 'a.txt', TMP / 'b.txt'
+        a.write_text('uno')
+        b.unlink(missing_ok=True)
+        cop.keep(conv, turn, a); cop.keep(conv, turn, b)
+        a.write_text('dos'); cop.keep(conv, turn, a); a.write_text('tres'); b.write_text('nuevo')
+        self.assertEqual([r['tipo'] for r in cop.close(conv, turn)], ['cambiado', 'nuevo'])
+        cop.undo(conv, turn)
+        self.assertEqual((a.read_text(), b.exists()), ('uno', False))
+        cop.undo(conv, turn)
+        self.assertEqual((a.read_text(), b.read_text()), ('tres', 'nuevo'))
+        a.write_text('mío')
+        self.assertIn('No toco', cop.undo(conv, turn))
+        self.assertEqual(a.read_text(), 'mío')
+        with self.assertRaises(ValueError):
+            cop.undo('../..', turn)
+
+    def test_parche_al_reves(self):
+        import difflib
+        old, new = 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n', 'a\nB\nc\nd\ne\nf\ng\nh\nI\nj\nk\n'
+        diff = ''.join(list(difflib.unified_diff(old.splitlines(1), new.splitlines(1), n=1))[2:])
+        self.assertEqual(cop.reverse(new, diff), old)
+        self.assertIsNone(cop.reverse('otra cosa\n', diff))
+
+    def test_memoria(self):
+        self.assertEqual(mem.add('Prefiero respuestas cortas'), 'Lo recordaré.')
+        self.assertIn('respuestas cortas', A.briefing('centro'))
+        self.assertIn('respuestas cortas', A.briefing('files'))
+        for bad in ('mi contraseña es pepe123', 'tarjeta 4111 1111 1111 1111', 'x'):
+            with self.assertRaises(ValueError):
+                mem.add(bad)
+        mem.forget(mem.rows()[0]['id'])
+        self.assertEqual(mem.briefing(), '')
+
+    def test_programadas(self):
+        import datetime as dt
+        for bad in ({'hora': '25:00'}, {'fecha': '2020-01-01T10:00'}, {'hora': '9:00', 'dias': [9]}, {'hora': '10:00', 'especialista': 'nadie'}):
+            with self.assertRaises(ValueError):
+                prog.make('resume algo', **bad)
+        row = prog.add(prog.make('resume las facturas', '9:30', [4], especialista='files'))
+        self.assertEqual(prog.when(row), 'cada viernes a las 09:30')
+        prog.mark(row['id'], creada=0)
+        friday = dt.datetime(2026, 12, 25, 9, 31).timestamp()
+        self.assertEqual([r['id'] for r in prog.take(friday)], [row['id']])
+        self.assertEqual(prog.take(friday + 60), [])                                     # no se repite
+        self.assertEqual(prog.take(friday + 7 * 86400 + 8 * 3600), [])                   # demasiado tarde
+        self.assertIn('omitida', prog.rows()[0]['estado'])
+        self.assertEqual(len(prog.take(friday + 14 * 86400 + 3600)), 1)                  # con una hora de retraso, sí
+        old, prog.tell = prog.tell, lambda *a: None
+        try:
+            prog.run(row, manual=True)
+        finally:
+            prog.tell = old
+        self.assertIn('hecha', prog.rows()[0]['estado'])
+        self.assertNotEqual(A._slots().get('files'), prog.rows()[0]['conv'])
+        prog.remove(row['id'])
+
+    def test_especialista_propio(self):
+        row = equipo.make_own('Barista Pro', 'Café de especialidad', 'Preciso y práctico', ['¿Qué molienda uso?'])
+        self.assertEqual(row['key'], 'propio_barista_pro')
+        equipo.add_own(row)
+        self.assertEqual(len(equipo.own_rows()), 1)
+        with self.assertRaises(ValueError):
+            equipo.make_own('Barista Pro', 'x', 'y')
+        import subprocess
+        out = subprocess.run([sys.executable, '-c', "import nimbo_equipo as e;c=e.card('propio_barista_pro');print(c['title'],len(c['examples']),e.ORDER[-1])"],
+                             capture_output=True, text=True, cwd=Path(A.__file__).parent).stdout
+        self.assertEqual(out.split(), ['BARISTA', 'PRO', '3', 'propio_barista_pro'])
+        equipo.remove_own('propio_barista_pro')
+
+    def test_edificio_crece(self):
+        for _ in range(5):
+            hab.used('seo')
+        self.assertEqual(hab.level('seo'), (1, 5))
+        self.assertEqual(hab.level('redes')[0], 0)
+
+    def test_red_de_seguridad(self):
+        import guardian as g
+        import subprocess
+        g.CODE, g.tell = TMP / 'codigo', lambda text: text
+        for repo in g.REPOS:
+            (g.CODE / repo).mkdir(parents=True, exist_ok=True)
+            subprocess.run(['git', 'init', '-q', str(g.CODE / repo)], check=True)
+            (g.CODE / repo / 'x.py').write_text('bien')
+            g.git(repo, 'add', '-A'); g.git(repo, 'commit', '-qm', 'bien')
+        self.assertIn('todavía no hay', g.rescue(False))
+        (g.STATE / 'rescate.json').unlink()
+        g.start(); g.good()
+        (g.CODE / 'taller/x.py').write_text('roto'); g.git('taller', 'commit', '-qam', 'roto')
+        (g.CODE / 'nimbo-centro/x.py').write_text('sin guardar')
+        self.assertIn('fallo-', g.rescue(False))
+        self.assertEqual([(g.CODE / r / 'x.py').read_text() for r in g.REPOS], ['bien'] * 3)
+        branch = g.git('nimbo-centro', 'branch', '--list', 'fallo-*').strip()
+        self.assertEqual(g.git('nimbo-centro', 'show', branch + ':x.py'), 'sin guardar')
+        self.assertIn('Ya no lo reintento', g.rescue(False))                              # sin bucles
 
 
 if __name__ == '__main__':

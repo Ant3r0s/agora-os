@@ -4,7 +4,10 @@ leer  = web, carpetas personales y proyecto, sin modificar nada.
 crear = lo anterior y además escribir y ejecutar dentro del proyecto del encargo, aislado y sin red.
 Ninguno maneja el ratón, publica, envía ni pide permisos: eso queda en el encargo principal.
 """
+import json
+import re
 from collections import namedtuple
+from pathlib import Path
 
 Role = namedtuple('Role', 'key title place detail color tools style')
 _ROWS = [
@@ -37,6 +40,24 @@ _ROWS = [
     ('nuevo', 'VIVERO', 'Vivero', 'Especialistas a medida', '#5fa05a', 'leer', 'Eres un especialista creado para esta tarea concreta.'),
 ]
 TEAM = {row[0]: Role(*row) for row in _ROWS}
+
+# Especialistas propios: los que has añadido tú, con su solar en la ciudad.
+OWN_FILE = Path.home() / '.config/nimbo/especialistas.json'
+OWN_MAX = 8
+PALETTE = ('#5f8f8b', '#a8698f', '#7f86c4', '#b58a4a', '#5d9d6b', '#c0705f', '#5a86a8', '#8f7ab8')
+
+
+def own_rows():
+    try:
+        rows = json.loads(OWN_FILE.read_text())
+        return [r for r in rows if isinstance(r, dict) and re.fullmatch(r'propio_[a-z0-9_]{2,30}', str(r.get('key'))) and all(isinstance(r.get(k), str) and r[k] for k in ('title', 'detail', 'style'))][:OWN_MAX]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+OWN = own_rows()
+for _i, _r in enumerate(OWN):
+    TEAM[_r['key']] = Role(_r['key'], _r['title'][:14].upper(), 'Taller propio', _r['detail'][:120], PALETTE[_i % len(PALETTE)], 'crear', _r['style'][:600])
 ORDER = tuple(TEAM)
 ALIASES = {'lector': 'research', 'archivo': 'files', 'lupa': 'audit', 'codigo': 'forge', 'navegante': 'web', 'operador': 'docker',
            'vigia': 'system', 'sonido': 'media', 'escudo': 'seguridad', 'diseño': 'diseno', 'vivero': 'nuevo'}
@@ -82,11 +103,39 @@ EXAMPLES = {
     'nuevo': ('Crea un especialista en café de especialidad', 'Necesito a alguien que sepa de ajedrez', 'Monta un experto en Home Assistant'),
 }
 
+for _r in OWN:
+    _own = [str(e)[:120] for e in _r.get('examples') or []][:3]
+    EXAMPLES[_r['key']] = tuple(_own + ['¿Qué sabes hacer?', 'Aprende a hacer algo nuevo de lo tuyo', 'Enséñame un ejemplo de tu trabajo'][:3 - len(_own)])
+
+
+def make_own(nombre, detalle, estilo, ejemplos=()):
+    from nimbo_capacidades import plain
+    key = 'propio_' + re.sub(r'[^a-z0-9]+', '_', plain(nombre)).strip('_')[:30]
+    row = {'key': key, 'title': ' '.join(nombre.split())[:14], 'detail': ' '.join(detalle.split())[:120], 'style': ' '.join(estilo.split())[:600], 'examples': [str(e)[:120] for e in ejemplos][:3]}
+    if not re.fullmatch(r'propio_[a-z0-9_]{2,30}', key) or not row['title'] or not row['detail'] or not row['style']:
+        raise ValueError('Hace falta un nombre, a qué se dedica y cómo trabaja')
+    if key in [r['key'] for r in own_rows()]:
+        raise ValueError('Ya existe un especialista con ese nombre')
+    if len(own_rows()) >= OWN_MAX:
+        raise ValueError(f'La ciudad admite {OWN_MAX} especialistas propios')
+    return row
+
+
+def add_own(row):
+    import nimbo_permisos as files
+    files._atomic(OWN_FILE, own_rows() + [row])
+
+
+def remove_own(key):
+    import nimbo_permisos as files
+    files._atomic(OWN_FILE, [r for r in own_rows() if r['key'] != key])
+
 
 def card(key):
-    from nimbo_habilidades import learned
+    from nimbo_habilidades import learned, level
     r = TEAM[key]
-    return {'key': key, 'title': r.title, 'place': r.place, 'detail': r.detail, 'style': r.style, 'color': r.color, 'examples': EXAMPLES[key], 'learned': learned(key)}
+    grown, jobs = level(key)
+    return {'nivel': grown, 'trabajos': jobs, 'propio': key.startswith('propio_'), 'key': key, 'title': r.title, 'place': r.place, 'detail': r.detail, 'style': r.style, 'color': r.color, 'examples': EXAMPLES[key], 'learned': learned(key)}
 
 
 def specialist_prompt(key):

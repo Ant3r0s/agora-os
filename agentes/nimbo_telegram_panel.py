@@ -80,6 +80,7 @@ def panel():
         [('🧠 Motor y límites', 'v:motor'), ('📋 Encargos', 'v:jobs')],
         [('🏙 Especialistas', 'v:city:0'), ('🖥 Mi PC', 'v:pc')],
         [('🔊 Sonido y brillo', 'v:media'), ('🚀 Abrir en el PC', 'v:open')],
+        [('⏰ Programadas', 'v:timed'), ('🧾 Memoria', 'v:memory')],
         [('🎛 Rutinas', 'v:routine'), ('🔐 Permisos', 'v:perms')],
         [('📸 Captura', 'shot'), ('🔒 Bloquear', 'lock'), ('⏻ Energía', 'v:power')]])
 
@@ -94,7 +95,31 @@ def engine():
         [mark(nimbo_routing.AUTO, 'OpenRouter gratis')], [('↻ Actualizar', 'v:motor'), *BACK]])
 
 
+def timed():
+    import nimbo_programadas as p
+    rows = p.rows()
+    text = '\n\n'.join(('⏰ ' if r['activa'] else '⏸ ') + p.when(r) + '\n' + r['texto'][:160] + ('\n' + r['estado'] if r['estado'] else '') for r in rows)
+    return Card(text or 'No hay tareas programadas. Pídemela normal: «cada viernes a las 9 resume las facturas».',
+                [[(('⏸ ' if r['activa'] else '▶️ ') + r['texto'][:26], f"t:{r['id']}:x"), ('🗑', f"t:{r['id']}:d")] for r in rows[:12]] + [BACK])
+
+
+def memory():
+    import nimbo_memoria as m
+    rows = m.rows()
+    return Card('\n'.join('· ' + r['text'] for r in rows[-40:])[:3500] or 'Todavía no recuerdo nada. Dime «recuerda que…».', [[('🗑 ' + r['text'][:40], 'n:' + r['id'])] for r in rows[-8:]] + [BACK])
+
+
 def job_list():
+    from nimbo_agente import live
+    now = [r for r in live() if r['status'] == 'ejecutando']
+    if now:                                   # qué está haciendo ahora mismo, sin preguntárselo al motor
+        lines = [('Claude' if r['route'] == 'claude' else 'Codex') + ': ' + r['goal'][:120] + '\n  ' + r['last'][:120]
+                 + ''.join(f"\n  {a['name']} ({a['title'].capitalize()}): {a['text'][:80]}" for a in r['agents'].values() if a['state'] == 'trabajando') for r in now]
+        return Card('Ahora mismo\n\n' + '\n\n'.join(lines), [[('■ Detener', 'halt'), ('↻ Actualizar', 'v:jobs')], [('📋 Encargos', 'v:jobs2'), *BACK]])
+    return old_jobs()
+
+
+def old_jobs():
     rows = nimbo_largo.list_jobs()[:8]
     icon = {'terminado': '✅', 'a medias': '🟡', 'no conseguido': '⚠️', 'error': '❌', 'interrumpido': '⏹'}
     return Card('Tus encargos. Para uno nuevo escribe /hermes y lo que necesitas.' if rows else 'Todavía no hay encargos. Escribe /hermes y lo que necesitas.',
@@ -213,7 +238,7 @@ def power():
                 [[(name, 'z:' + key) for key, name in POWER.items()], BACK])
 
 
-VIEWS = {'panel': panel, 'motor': engine, 'jobs': job_list, 'pc': pc, 'media': media, 'open': launcher, 'routine': routine, 'perms': perms, 'power': power}
+VIEWS = {'timed': timed, 'memory': memory, 'jobs2': old_jobs, 'panel': panel, 'motor': engine, 'jobs': job_list, 'pc': pc, 'media': media, 'open': launcher, 'routine': routine, 'perms': perms, 'power': power}
 SOUND = {'up': ('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '5%+', '--limit', '1'), 'down': ('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '5%-'),
          'mute': ('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'), 'dim': ('brightnessctl', 'set', '10%-'), 'bright': ('brightnessctl', 'set', '+10%'),
          'previous': ('playerctl', 'previous'), 'play-pause': ('playerctl', 'play-pause'), 'next': ('playerctl', 'next')}
@@ -334,6 +359,21 @@ def press(data):
             return 'Ese botón ha caducado. Vuelve a pedirlo.', power()
         run('systemd-run', '--user', '--collect', '--quiet', '--on-active=4', 'systemctl', action)
         return POWER[action] + ' en 4 segundos', None
+    if data == 'halt':
+        from nimbo_agente import halt
+        return 'Detenido' if halt() else 'Ya había terminado', None
+    if kind == 't':
+        import nimbo_programadas as p
+        ident, action = rest.split(':')
+        row = next((r for r in p.rows() if r['id'] == ident), None)
+        if not row:
+            raise ValueError('Esa tarea ya no existe')
+        p.remove(ident) if action == 'd' else p.mark(ident, activa=not row['activa'], creada=time.time())
+        return 'Borrada' if action == 'd' else 'Pausada' if row['activa'] else 'Activada', timed()
+    if kind == 'n':
+        import nimbo_memoria
+        nimbo_memoria.forget(rest)
+        return 'Olvidado', memory()
     if data == 'lock':
         run('loginctl', 'lock-session')
         return 'PC bloqueado', None
@@ -368,10 +408,10 @@ def keyboard(rows):
     return {'inline_keyboard': [[{'text': t[:60], 'callback_data': d} for t, d in row] for row in rows if row]}
 
 
-COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('codex', 'Pensar con Codex'), ('claude', 'Pensar con Claude'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
+COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('codex', 'Pensar con Codex'), ('claude', 'Pensar con Claude'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('parte', 'Agenda, correo y PC de hoy'), ('deshacer', 'Deshacer el último cambio'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
             ('encargos', 'Tus encargos'), ('motor', 'Motor, modelos y límites'), ('cuota', 'Lo que te queda'), ('captura', 'Ver la pantalla del PC'),
             ('bloquear', 'Bloquear el PC'), ('ayuda', 'Todo lo que puedo hacer')]
-SHORTCUTS = {'/codex': 'b:codex', '/claude': 'b:claude', '/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',
+SHORTCUTS = {'/programadas': 'v:timed', '/memoria': 'v:memory', '/codex': 'b:codex', '/claude': 'b:claude', '/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',
              '/pc': 'v:pc', '/sonido': 'v:media', '/permisos': 'v:perms', '/energia': 'v:power', '/especialistas': 'v:city:0', '/abrir': 'v:open'}
 
 

@@ -366,7 +366,7 @@ class Engine:
         from nimbo_routing import full_session
         if full_session(size):
             from nimbo_agente import answer
-            yield from answer(self,text,size,getattr(self,'slot','voz'),getattr(self,'files',()))
+            yield from answer(self,text,size,getattr(self,'slot','voz'),getattr(self,'files',()),getattr(self,'context',''))
             return
         if size in ('codex','local:active','hybrid:auto','qwen2','qwen4','gemma4e2','lfm3'):
             from nimbo_codex import answer

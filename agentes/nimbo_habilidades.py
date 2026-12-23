@@ -15,6 +15,48 @@ def _name(text):
     return re.sub(r'[^a-z0-9]+', '-', plain(text)).strip('-')[:50]
 
 
+USES = HOME / '.local/state/nimbo/usos.json'
+
+
+def _uses():
+    try:
+        data = json.loads(USES.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def used(key):
+    """Un trabajo más de ese especialista: así crece su edificio."""
+    from nimbo_equipo import TEAM
+    if key not in TEAM:
+        return
+    import fcntl
+    import nimbo_permisos as files
+    try:
+        USES.parent.mkdir(parents=True, exist_ok=True)
+        with open(USES.with_suffix('.lock'), 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            data = _uses()
+            data[key] = int(data.get(key, 0)) + 1
+            files._atomic(USES, data)
+    except OSError:
+        pass
+
+
+def level(key, uses=None):
+    """(plantas añadidas de 0 a 3, trabajos hechos)."""
+    count = int((_uses() if uses is None else uses).get(key, 0))
+    points = count + 4 * len(list(folder(key).glob('*.md')))
+    return sum(points >= step for step in (5, 20, 60)), count
+
+
+def levels():
+    from nimbo_equipo import TEAM
+    uses = _uses()
+    return {key: level(key, uses)[0] for key in TEAM}
+
+
 def folder(key):
     from nimbo_equipo import TEAM
     if key not in TEAM and key != 'centro':
