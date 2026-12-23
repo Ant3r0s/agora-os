@@ -9,9 +9,9 @@ from nimbo_largo import list_jobs,PROJECTS,cancel
 import nimbo_telegram as telegram
 class Advanced(QWidget):
  def __init__(self,screen):
-  super().__init__();self.screen=screen;self.hub=screen.hub;v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);title=QLabel('Encargos · Codex + Hermes');title.setObjectName('title');v.addWidget(title);self.tabs=QTabWidget();v.addWidget(self.tabs,1)
+  super().__init__();self.screen=screen;self.hub=screen.hub;v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);title=QLabel('Encargos');title.setObjectName('title');v.addWidget(title);self.tabs=QTabWidget();v.addWidget(self.tabs,1)
   body=QWidget();layout=QVBoxLayout(body);self.tabs.addTab(body,'Encargos y aplicaciones');self.screen.brain_bar(layout)
-  note=QLabel('Codex piensa con tu cuenta de ChatGPT; Hermes coordina las herramientas bajo demanda. Los pasos se ven en Actividad. Un encargo pesado a la vez; Hermes limitado a 1.400 MiB y 20 minutos.');note.setWordWrap(True);layout.addWidget(note)
+  note=QLabel('Piensa el motor que elijas, Codex o Claude, y reparte el trabajo entre los especialistas de la ciudad. Lo ves en Actividad. Un encargo pesado a la vez, con un máximo de 30 minutos.');note.setWordWrap(True);layout.addWidget(note)
   row=QHBoxLayout();layout.addLayout(row);self.mode=QComboBox();self.mode.addItem('Proyecto / encargo largo','proyecto');self.mode.addItem('Control de aplicaciones','pantalla');row.addWidget(self.mode)
   self.project=QComboBox();self.project.addItem('Crear proyecto nuevo','')
   if PROJECTS.exists():
@@ -36,7 +36,7 @@ class Advanced(QWidget):
  def send(self):
   from assistant import send_agent
   goal=self.goal.toPlainText().strip()
-  if not goal:return
+  if not goal:self.goal.setFocus();self.screen.toast('Encargos','Escribe primero qué quieres conseguir.');return
   payload={'goal':goal,'mode':self.mode.currentData(),'project':self.project.currentData(),'screen':self.screen.output_name}
   route=self.hub.route;hub=self.hub;origin=self.screen.output_name;self.screen.page('agents')
   def done(result):
@@ -45,20 +45,27 @@ class Advanced(QWidget):
     if hasattr(window,'activity'):window.activity.append(message)
     if window.output_name==origin:window.toast('Encargo',message)
   hub.submit('encargo-'+str(time.monotonic()),lambda:send_agent({'integration':payload,'model':route}),done)
+ def chosen(self,needs_project=False):
+  '''El encargo elegido, o un aviso claro de qué falta.'''
+  job=self.current()
+  if not job:self.screen.toast('Encargos','Elige antes un encargo de la lista.');return None
+  if needs_project and not job.get('project'):self.screen.toast('Encargos','Ese encargo no dejó archivos.');return None
+  return job
  def current(self):
   item=self.jobs.currentItem()
   return item.data(Qt.ItemDataRole.UserRole) if item else None
  def open_project(self):
-  job=self.current()
+  job=self.chosen(True)
   if job and Path(job.get('project','')).is_dir() and job.get('project'):self.screen.command_app(['dolphin','--new-window',job['project']],'org.kde.dolphin')
  def continue_project(self):
-  job=self.current()
+  job=self.chosen(True)
   if job and job.get('project'):
    name=Path(job['project']).name;index=self.project.findData(name)
    if index<0:self.project.addItem('Continuar: '+name,name);index=self.project.findData(name)
    self.project.setCurrentIndex(index);self.mode.setCurrentIndex(0);self.goal.setFocus()
  def stop(self):
-  job=self.current()
+  job=self.chosen()
+  if job and job.get('status') not in ('preparando','ejecutando'):self.screen.toast('Encargos','Ese encargo ya había terminado.');return
   if job:self.hub.submit('parar-'+job['id'],lambda:cancel(job['id']),lambda _:self.refresh())
  def refresh(self,*_):
   jobs=list_jobs();signature=repr([(job['id'],job['status'],job.get('last'),job.get('peak_mib')) for job in jobs])
@@ -76,7 +83,7 @@ class Advanced(QWidget):
   candidate=pair.get('candidate');self.authorize.setEnabled(bool(candidate) and time.time()<pair.get('expires',0));self.candidate.setText(('Cuenta detectada: '+candidate.get('name','')+' @'+candidate.get('username','')+' · ID '+str(candidate['user_id'])+'\nConfirma solo si es tu cuenta.') if candidate else '')
  def pair(self):
   token=self.token.text().strip()
-  if not token:return
+  if not token:self.token.setFocus();self.screen.toast('Telegram','Pega primero el token de tu bot.');return
   self.pair_button.setEnabled(False);self.pair_info.setText('Comprobando bot y preparando vinculación…');hub=self.hub
   def work():
    try:return {'ok':True,**telegram.prepare(token)}
@@ -102,5 +109,6 @@ class Advanced(QWidget):
    if not sip.isdeleted(self):self.refresh()
   self.hub.submit('telegram-desconectar',telegram.disconnect,done)
  def open_bot(self):
+  if not self.bot_name:self.screen.toast('Telegram','Todavía no hay ningún bot vinculado.');return
   if self.bot_name:QDesktopServices.openUrl(QUrl('https://t.me/'+self.bot_name))
  def showEvent(self,event):self.refresh();super().showEvent(event)

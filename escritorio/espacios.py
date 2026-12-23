@@ -122,9 +122,8 @@ class Native:
  def view(self,screen):
   view=Workspace(screen,self);self.views[screen.output_name]=view;return view
  def launch(self,app,screen):
-  from gi.repository import Gio
-  try:info=Gio.DesktopAppInfo.new(app['id'])
-  except (TypeError,ValueError):info=None
+  from centro_util import app_info
+  info=app_info(app['id'])
   if info is None and not app.get('argv'):
    screen.toast('No se pudo abrir',app.get('name',app['id'])+' no tiene un lanzador válido.');return
   target_name=screen.output_name;target_space=self.current.get(target_name,0)
@@ -189,6 +188,7 @@ class Native:
   self.refresh()
  def recover_surfaces(self,screen=None):
   # Re-present only selected windows; no process restart, URL reload or focus change.
+  if screen is not None and not any(key in self.clients for name,(key,_) in self.geometry.items() if name==screen):self.missing();return
   self.represent_serial+=1
   for output,(key,rect) in self.geometry.items():
    if (screen is None or screen==output) and key in self.clients:self.represent[key]=self.represent_serial
@@ -301,8 +301,11 @@ return [];'''.replace('DATA',json.dumps(metadata))
   meta=self.clients[key];meta['screen']=screen;meta['preferred']=screen;meta['space']=space
   for view in self.views.values():view.update_tabs();self.fit(view)
   self.save();self.hub.bridge.Select(key)
+ def missing(self):
+  for w in self.hub.windows:
+   if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋ Aplicación».');return
  def fullscreen(self,key):
-  if key not in self.clients:return
+  if key not in self.clients:self.missing();return
   from bridge import run
   code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.fullScreen=!w.fullScreen;w.keepAbove=!w.fullScreen;workspace.activeWindow=w;}return [];'
   self.last_applied=None
@@ -311,7 +314,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
   from bridge import run
   self.hub.submit('native-close',lambda:run('const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w)w.closeWindow();return [];'),callback=lambda _:QTimer.singleShot(400,self.refresh))
  def detach(self,key):
-  if key not in self.clients:return
+  if key not in self.clients:self.missing();return
   self.ignored.add(key);m=self.clients.pop(key);self.save();rect=m.get('rect') or [30,30,900,650]
   from bridge import run
   code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.keepAbove=false;w.keepBelow=false;w.opacity=1;w.noBorder='+json.dumps(m.get('border',False))+';w.minimized=false;w.frameGeometry={x:'+str(rect[0])+',y:'+str(rect[1])+',width:'+str(rect[2])+',height:'+str(rect[3])+'};workspace.activeWindow=w;}return [];'

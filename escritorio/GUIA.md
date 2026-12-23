@@ -15,13 +15,25 @@ Las aplicaciones son programas reales, gestionados por KWin en el área de Nimbo
 
 Si una ventana no reaparece después de reposo, usa **Espacios → Recuperar vista**. En portátil está en **⋯ → Recuperar vista sin cerrar**. Reajusta la presentación sin cerrar procesos ni recargar páginas. Un programa que realmente se haya cerrado no puede recuperarse como si siguiera vivo.
 
-## Motor: Codex, Hermes y OpenRouter
+## Con quién piensa: Codex o Claude
 
-El motor habitual es **Codex con tu cuenta de ChatGPT**, por el app-server oficial. No necesita guardar aquí una API key de OpenAI. Su disponibilidad y límites son los de tu cuenta; necesita conexión a Internet. El modelo efectivo aparece en los eventos de los encargos. El cliente termina al acabar la conversación o el encargo correspondiente.
+Encima del logo hay dos tarjetas, **Codex** y **Claude**. Pulsa la que quieras usar. Cada una enseña lo que te queda en la ventana de 5 horas y en la semana, cuándo se renueva y los tokens gastados desde Nimbo. Los porcentajes son de toda tu cuenta; los tokens, solo de Nimbo.
 
-**OpenRouter** sigue siendo una alternativa seleccionable desde Motor. Se conservan las rutas gratuitas y el límite de precio cero. No hay un modelo de conversación local residente ni opciones 2B/4B.
+- **Codex** usa tu cuenta de ChatGPT por su interfaz oficial, igual que antes.
+- **Claude** usa Claude Code oficial con la sesión que tengas iniciada en este PC. No usa claves de API. Si falta la sesión aparece **Iniciar sesión en Claude**. Sus límites se actualizan cada vez que responde; con ↻ puede hacer una petición mínima para consultarlos.
+- Cuando eliges Claude aparece **Pluma**, un pájaro tintero que salta al núcleo y a la torre de la ciudad, para que sepas de un vistazo con quién estás.
+- En el desplegable **Cerebro** puedes fijar Opus, Sonnet o Haiku, o usar los modelos gratuitos de OpenRouter.
 
-**Conversación** permite texto, voz, tablas Markdown, gráficas y esquemas. Conserva el hilo durante la sesión. «Nueva conversación» lo limpia. Las respuestas breves se pueden ver en Centro, en el mismo monitor desde el que escribes; «Continuar en Conversación» amplía el espacio. Las gráficas y esquemas se pueden guardar como SVG y las tablas copiar como CSV desde el menú contextual. Los visuales no ejecutan el código del modelo.
+**Conversación** permite texto, voz, tablas, gráficas y esquemas, y conserva el hilo durante la sesión. Las gráficas se guardan como SVG y las tablas se copian como CSV desde el menú contextual.
+
+## La ciudad
+
+**Actividad** es una ciudad con 24 especialistas, cada uno con su edificio, su oficio y sus herramientas. Los personajes son trabajo real: el del casco es el encargo y los de bufanda, los especialistas que ha llamado. Van andando a su edificio y cuentan lo que hacen. Nubes, coches y hora del día son ambiente.
+
+- Clic en un edificio: ver qué sabe hacer y encargarle algo. Doble clic: consulta rápida.
+- Clic en un personaje: su objetivo y su paso actual.
+- Rueda para acercar, arrastrar para moverte y clic derecho para parar la animación.
+- Trabajan hasta seis a la vez y catorce por encargo. Si ninguno encaja, Nimbo crea uno nuevo en el Vivero. Cada especialista gasta cuota de tu cuenta.
 
 ## Encargos y aplicaciones con Hermes
 
@@ -34,9 +46,15 @@ Ejemplos: «Crea un inventario con varios archivos, datos simulados y pruebas; e
 
 **Enviar y ver actividad** abre el seguimiento. También puedes pedir «encargo largo: …» o «controla pantalla: …». Conversación puede poner en marcha un encargo cuando la petición necesita herramientas. Puedes seguir hablando mientras Hermes trabaja. Actividad muestra pasos reales y sus roles; cada robot representa una función, no otro modelo residente.
 
+Un encargo también puede leer tus carpetas personales (Descargas, Documentos, Escritorio…) sin modificar nada, publicar su plan, seguir guías de trabajo y preguntarte. Las guías son archivos Markdown; añade las tuyas en **~/.config/nimbo/habilidades/**. No lee archivos ocultos ni los que parecen guardar claves.
+
+**Permisos.** Antes de enviar, comprar, borrar, publicar o aceptar algo, el encargo se para y pregunta con una banda amarilla en Nimbo y un aviso del sistema. Sin respuesta en 4 minutos, no se hace. La comprobación se basa en el nombre del botón y de la ventana: ayuda mucho, pero no es infalible.
+
+Al terminar, cada encargo queda como **terminado**, **a medias** o **no conseguido**.
+
 Los proyectos quedan en **~/Documents/Taller/Proyectos/**. En Encargos puedes seleccionar uno para continuar, abrir su carpeta o detener su ejecución. Las escrituras de la herramienta de proyecto conservan versiones anteriores en `.nimbo/versiones/`. El contexto del proyecto se guarda en `.nimbo/sesion.json` para iterarlo; esto es independiente del chat temporal.
 
-Hermes tiene un límite de 1.400 MiB, 20 pasos, 24 solicitudes y 20 minutos; una tarea pesada a la vez. El cliente Codex es otro proceso temporal. La memoria mostrada como pico observado del ejecutor corresponde a Hermes y sus procesos de herramientas, no al resto del PC. Las pruebas de código se ejecutan sin red, con el proyecto escribible, HOME oculto y sistema de solo lectura. Se usan intérpretes/compiladores presentes; no se instalan dependencias del sistema automáticamente.
+Cada encargo tiene un límite de 1.400 MiB, 30 pasos, 180 solicitudes y 30 minutos; una tarea pesada a la vez. El cliente Codex es otro proceso temporal. La memoria mostrada como pico observado del ejecutor corresponde a Hermes y sus procesos de herramientas, no al resto del PC. Las pruebas de código se ejecutan sin red, con el proyecto escribible, HOME oculto y sistema de solo lectura. Se usan intérpretes/compiladores presentes; no se instalan dependencias del sistema automáticamente.
 
 ## Telegram: vincular tu bot
 
@@ -48,7 +66,7 @@ Hermes tiene un límite de 1.400 MiB, 20 pasos, 24 solicitudes y 20 minutos; una
 
 A partir de ahí el puente solo acepta tu cuenta y chat privado. Ignora grupos y otros remitentes. Se inicia con tu sesión hasta que pulses **Desconectar Telegram**. El PC tiene que estar encendido y conectado; no puede recibir encargos mientras esté suspendido.
 
-Comandos: `/hermes objetivo`, `/pantalla objetivo`, `/estado`, `/tarea 12`, `/cancelar ID`, `/trabajo`, `/presentacion`, `/ahorro`, `/restaurar`, `/bloquear` y `/ayuda`. También acepta las órdenes de los agentes, como «abre Chrome» o «estado del wifi». Esta primera integración admite texto; los mensajes de voz de Telegram aún no se transcriben.
+Comandos: `/hermes objetivo`, `/pantalla objetivo`, `/estado`, `/tarea 12`, `/cancelar ID`, `/si 12`, `/no 12`, `/motor claude`, `/motor codex`, `/cuota`, `/trabajo`, `/presentacion`, `/ahorro`, `/restaurar`, `/bloquear` y `/ayuda`. También puedes hablarle normal o darle órdenes, como «abre Chrome» o «estado del wifi». Si un encargo pide permiso, te llega al móvil. Esta primera integración admite texto; los mensajes de voz de Telegram aún no se transcriben.
 
 ## Voz y permisos
 
@@ -70,8 +88,10 @@ Control del PC permite abrir audio, red, pantallas, accesibilidad, usuarios, ene
 
 Nimbo usa una interfaz Qt nativa y una ciudad dibujada sin un modelo por robot. La integración no promete controlar todas las aplicaciones ni reparar un proceso que haya fallado internamente; cuando no puede verificar algo debe indicarlo en Actividad. Los errores de herramientas y pruebas se conservan como tales, no como éxitos simulados.
 
-## Cuotas de Codex y núcleo reactivo
+## Manejar Nimbo desde Claude Code o Codex
 
-Encima del logo, Centro muestra el porcentaje disponible y el próximo restablecimiento de las ventanas que devuelve Codex. En esta cuenta son una ventana de 5 horas y una semanal, no un cupo diario. Se consultan al iniciar, cada cinco minutos y al pulsar ↻; los avisos recibidos durante el uso de Codex también actualizan la caché. Los valores corresponden a la cuenta, no exclusivamente a Nimbo, y no equivalen a un número de mensajes restante. Las horas se muestran en la zona horaria del PC. Si la consulta falla se conservan los datos anteriores, marcados como tales; al pasar el restablecimiento no se inventa un 100 %, se espera a la siguiente consulta.
+Con `claude mcp add nimbo -- /usr/bin/python ~/.local/share/taller/nimbo_mcp_servidor.py`, Claude Code puede poner encargos, ver su estado, cambiar de motor y abrir páginas de Nimbo. No puede contestar por ti a las peticiones de permiso.
 
-El logo mantiene un movimiento suave en reposo, un pulso al escuchar y una rotación más rápida mientras espera la respuesta. Al hablar Nimbo, el halo y las ondas siguen la amplitud real de su voz local, enviada desde la reproducción de audio. El pulso de escucha indica el estado del micrófono, no mide la intensidad de tu voz. La animación se detiene si no está visible o activas Ahorro.
+## Comprobaciones
+
+`python ~/.local/share/taller/pruebas/test_nucleo.py` repasa motores, permisos, carpetas y especialistas sin gastar cuota.

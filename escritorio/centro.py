@@ -26,6 +26,11 @@ def card(title,tag=''):
   row=hrow(v);row.addWidget(lbl(title.upper(),'eyebrow'));row.addStretch()
   if tag:row.addWidget(lbl(tag,'muted'))
  return frame,v
+def css(widget,style):
+ # Repetir la misma hoja de estilo cada segundo obliga a Qt a recalcular todo; solo si cambia.
+ if widget.property('ultimaHoja')!=style:widget.setProperty('ultimaHoja',style);widget.setStyleSheet(style)
+from centro_util import app_info
+def brain(hub):return nimbo_routing.label(hub.route)
 def scroll(widget):
  s=QScrollArea();s.setWidgetResizable(True);s.setWidget(widget);s.setFrameShape(QFrame.Shape.NoFrame);return s
 def tool(name,*args):
@@ -86,9 +91,9 @@ class Orb(QWidget):
   for i in range(3):
    a=self.phase*.018+i*2.095;x=rad*.83*math.cos(a);y=rad*.55*math.sin(a)
    p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#8abdd6'));p.drawEllipse(QPointF(x,y),2.6,2.6)
-  p.setPen(QPen(QColor('#80b6d2'),2));p.drawArc(int(-rad*.93),int(-rad*.93),int(rad*1.86),int(rad*1.86),int(self.phase*.9)*16,78*16)
+  p.setPen(QPen(QColor('#9b83c9' if self.source and brain(self.source)=='Claude' else '#80b6d2'),2));p.drawArc(int(-rad*.93),int(-rad*.93),int(rad*1.86),int(rad*1.86),int(self.phase*.9)*16,78*16)
   p.setPen(QColor('#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'N I M B O')
-  p.setPen(QColor('#6b8fa8'));p.setFont(QFont('Noto Sans',8));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,'CODEX  /  ASISTENTE PERSONAL')
+  p.setPen(QColor('#6b8fa8'));p.setFont(QFont('Noto Sans',7));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,'PENSANDO CON '+(brain(self.source) if self.source else 'CODEX').upper())
   pulse=math.sin(self.phase*.14)
   p.setPen(QPen(QColor('#72bad3'),1.4))
   for i in range(-24,25):
@@ -181,19 +186,15 @@ class Bridge(QObject):
  def Launch(self,appid):
   import re
   if re.fullmatch(r'[A-Za-z0-9._+-]+\.desktop',appid):
-   from gi.repository import Gio
-   try:a=Gio.DesktopAppInfo.new(appid)
-   except (TypeError,ValueError):a=None
+   a=app_info(appid)
    if a and self.hub.windows:
     self.hub.native.launch({'id':appid,'name':a.get_name()},self.hub.windows[0])
  @pyqtSlot(str,str)
  def LaunchOn(self,screen,appid):
-  from gi.repository import Gio
   if self.hub.locked:return
   if not re.fullmatch(r'[A-Za-z0-9._+-]+\.desktop',appid):return
   window=next((w for w in self.hub.windows if w.output_name==screen),self.hub.windows[0] if self.hub.windows else None)
-  try:info=Gio.DesktopAppInfo.new(appid)
-  except (TypeError,ValueError):info=None
+  info=app_info(appid)
   if info and window:self.hub.native.launch({'id':appid,'name':info.get_name()},window)
  @pyqtSlot(str,str)
  def OpenWebOn(self,screen,url):
@@ -274,7 +275,10 @@ class Screen(QWidget):
   if self.compact:
    self.root.setContentsMargins(12,9,12,7);self.root.setSpacing(7)
    self.setStyleSheet(tema.STYLE+'''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}''')
-  self.heading();self.stack=QStackedWidget();self.root.addWidget(self.stack,1)
+  self.heading()
+  self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
+  self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);ar.addWidget(btn('Ver en la ciudad',lambda:self.page('agents')));self.root.addWidget(self.askbar);self.askbar.hide()
+  self.stack=QStackedWidget();self.root.addWidget(self.stack,1)
   self.dashboard=scroll(self.make_dashboard());self.stack.addWidget(self.dashboard)
   if self.compact:
    for f in self.dashboard.findChildren(QFrame):
@@ -327,7 +331,7 @@ class Screen(QWidget):
   from control_pc import ControlPC
   return ControlPC(self)
  def make_notifications(self):
-  root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Nimbo',self.hub.notices.clear))
+  root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Nimbo',lambda:(self.hub.notices.clear(),self.toast('Avisos','Historial limpio.'))))
   v.addWidget(lbl('Avisos recibidos desde que está activo Nimbo. Plasma sigue gestionando las acciones y permisos.','muted'))
   self.noticeslist=QListWidget();v.addWidget(self.noticeslist,1);self.noticeslist.itemDoubleClicked.connect(lambda item:self.hub.notices.close(item.data(Qt.ItemDataRole.UserRole)));self.update_notices();return root
  def update_notices(self):
@@ -373,37 +377,36 @@ class Screen(QWidget):
   av.addStretch();av.addWidget(btn('Gestionar conexiones',lambda:self.page('settings')))
   agenda=QWidget();av=QVBoxLayout(agenda);av.setContentsMargins(0,6,0,0);tabs.addTab(agenda,'Agenda');self.agenda=lbl('Sin entradas cargadas','muted',True);av.addWidget(self.agenda);av.addStretch();av.addWidget(btn('Abrir calendario',lambda:self.page('calendar')))
   center,cv=card('', '');grid.addWidget(center,0,1);cv.setContentsMargins(16,12,16,12);cv.setSpacing(6 if self.compact else 10)
-  r=hrow(cv);r.addWidget(lbl('NÚCLEO PERSONAL','eyebrow'));r.addStretch();self.corestate=lbl('CODEX · BAJO DEMANDA','muted');r.addWidget(self.corestate)
-  quota=QWidget();qrow=QHBoxLayout(quota);qrow.setContentsMargins(0,2,0,2);qrow.setSpacing(18);self.quota_rows=[]
-  for name in ('Ventana de uso','Semanal'):
-   box=QVBoxLayout();box.setSpacing(3);meter=Readout(name);meter.value.setText('Consultando…');reset=lbl('Restablecimiento por consultar','muted');reset.setWordWrap(True);box.addWidget(meter);box.addWidget(reset);qrow.addLayout(box,1);self.quota_rows.append((meter,reset))
-  self.quota_widget=quota;cv.addWidget(quota);r.addWidget(btn('↻',self.hub.refresh_codex_limits))
+  r=hrow(cv);r.addWidget(lbl('NÚCLEO PERSONAL','eyebrow'));r.addStretch();self.corestate=lbl(brain(self.hub).upper()+' · BAJO DEMANDA','muted');r.addWidget(self.corestate)
+  from motores import Engines
+  self.engines=Engines(self);cv.addWidget(self.engines);again=btn('↻',lambda:self.hub.refresh_limits(True));again.setToolTip('Actualizar límites. Con Claude puede hacer una petición mínima a tu cuenta.');again.setAccessibleName('Actualizar límites');r.addWidget(again)
+  self.login=btn('Iniciar sesión en Claude',self.claude_login);self.login.setToolTip('Abre un terminal con el inicio de sesión oficial de Claude Code');cv.addWidget(self.login);self.login.hide()
   self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving;self.orb.setMinimumSize(180,175 if self.compact else 275);self.orb.setMaximumHeight(215 if self.compact else 390);cv.addWidget(self.orb,3)
+  from pluma import Pluma
+  self.pluma=Pluma(self.orb)
   self.voicestate=lbl('¿QUÉ HACEMOS HOY?');self.voicestate.setAlignment(Qt.AlignmentFlag.AlignCenter);self.voicestate.setStyleSheet('font-size:16px;font-weight:bold;color:#477899;letter-spacing:2px;');cv.addWidget(self.voicestate)
   self.substate=lbl('Habla o escribe · continúa el mismo hilo en Conversación','muted');self.substate.setAlignment(Qt.AlignmentFlag.AlignCenter);self.substate.setWordWrap(True);cv.addWidget(self.substate)
   home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(7)
   intro=lbl('Ideas, código, preguntas y encargos.\nConversación amplía el espacio para imágenes, tablas y esquemas.','muted',True);intro.setAlignment(Qt.AlignmentFlag.AlignCenter);home_layout.addStretch();home_layout.addWidget(intro);home_layout.addStretch()
   favorites=QHBoxLayout();favorites.setSpacing(5);favorites.addStretch();home_layout.addLayout(favorites)
-  from gi.repository import Gio
   candidates=[('google-chrome.desktop','Chrome'),('org.kde.dolphin.desktop','Archivos'),('org.kde.konsole.desktop','Terminal'),('chatgpt.desktop','ChatGPT'),('org.kde.kate.desktop','Editor'),('org.kde.discover.desktop','Software')]
   for appid,title in candidates:
-   try:info=Gio.DesktopAppInfo.new(appid)
-   except (TypeError,ValueError):info=None
+   info=app_info(appid)
    if not info:continue
    button=btn('',lambda checked=False,k=appid:self.hub.native.launch({'id':k,'name':k},self));button.setToolTip(title);button.setAccessibleName(title);asset=HERE/'assets/app-icons'/(appid+'.png');button.setIcon(QIcon(str(asset)) if asset.exists() else QIcon.fromTheme(info.get_icon().to_string() if info.get_icon() else 'application-x-executable'));button.setIconSize(QSize(24,24));button.setFixedSize(40 if self.compact else 48,36 if self.compact else 44);favorites.addWidget(button)
   favorites.addStretch();self.center_content=QStackedWidget();self.center_content.addWidget(home)
   self.quick_panel=QWidget();qv=QVBoxLayout(self.quick_panel);qv.setContentsMargins(0,0,0,0);qv.setSpacing(4);from nimbo_visuales import RichBubble
   self.quick_text=RichBubble();self.quick_text.setMinimumSize(180,65);qv.addWidget(self.quick_text,1)
   qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,2);self.show_quick()
-  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Nimbo · Codex te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Nimbo');r.addWidget(talk)
+  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Nimbo · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Nimbo');r.addWidget(talk)
   actions=hrow(cv)
   for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
-  self.latest=lbl('Codex responde · Hermes ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
+  self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
   frame,v=card('Trabajo en curso','AGENTES');right.addWidget(frame);self.agent_labels={}
   for key,name in [('forge','CÓDIGO'),('web','NAVEGANTE'),('files','ARCHIVO'),('system','VIGÍA'),('docker','OPERADOR'),('research','LECTOR')]:
    r=hrow(v);r.addWidget(lbl('⬡  '+name));w=lbl('En espera','muted');r.addWidget(w,alignment=Qt.AlignmentFlag.AlignRight);self.agent_labels[key]=w
   v.addWidget(btn('Ver actividad y permisos',lambda:self.page('agents')))
-  frame,v=card('Motor','CODEX + HERMES');right.addWidget(frame);self.model_info=lbl('Codex · bajo demanda','muted',True);v.addWidget(self.model_info);self.cloud_info=lbl('OpenRouter · consultando estado','muted',True);v.addWidget(self.cloud_info);v.addWidget(btn('Motor y proveedores',lambda:self.page('models')))
+  frame,v=card('Motor','CODEX O CLAUDE');right.addWidget(frame);self.model_info=lbl(brain(self.hub)+' · bajo demanda','muted',True);v.addWidget(self.model_info);self.cloud_info=lbl('OpenRouter · consultando estado','muted',True);v.addWidget(self.cloud_info);v.addWidget(btn('Motor y proveedores',lambda:self.page('models')))
   frame,v=card('Red y tiempo','MADRID');right.addWidget(frame);self.weather=lbl('Cargando tiempo…','metric');v.addWidget(self.weather);self.weather_note=lbl('','muted',True);v.addWidget(self.weather_note);self.network=lbl('Midiendo conexión…','muted',True);v.addWidget(self.network);self.net_plot=Plot('#7acbff');
   if self.compact:self.net_plot.setMinimumHeight(15);self.net_plot.setMaximumHeight(15)
   v.addWidget(self.net_plot)
@@ -413,18 +416,19 @@ class Screen(QWidget):
    grid.setColumnMinimumWidth(0,210);grid.setColumnMinimumWidth(2,250)
   return body
  def update_quotas(self,data):
-  windows=data.get('windows',[])
-  stamp=datetime.datetime.fromtimestamp(data['at']).strftime('%H:%M') if data.get('at') else 'sin consultar'
-  hint='Cuotas de Codex · consulta '+stamp+' · actualización cada 5 minutos. No son un contador de mensajes.'
-  if data.get('error'):hint+='\nÚltima consulta fallida: '+data['error']
-  self.quota_widget.setToolTip(hint)
-  for i,(meter,label) in enumerate(self.quota_rows):
-   if i>=len(windows):
-    meter.value.setText('No disponible');meter.bar.hide();label.setText('Sin cuota publicada por Codex');continue
-   value=windows[i];meter.title.setText(value['label']);meter.set(f"{value['remaining']:g} % disponible"+(' · anterior' if not data.get('ok',False) else ''),value['remaining']);meter.bar.show();meter.bar.setStyleSheet('QProgressBar::chunk{background:'+('#d8a251' if value['remaining']<15 else '#75b5d7')+';}')
-   if value.get('reset'):
-    when=datetime.datetime.fromtimestamp(value['reset']);label.setText('Restablece '+when.strftime('%d/%m · %H:%M')+(' · pendiente de actualizar' if value['reset']<=time.time() else ''))
-   else:label.setText('Restablecimiento no publicado')
+  self.engines.show_data(data);self.login.setVisible((data.get('claude_limits') or {}).get('logged') is False and brain(self.hub)=='Claude')
+ def claude_login(self):
+  import nimbo_claude
+  exe=nimbo_claude.binary()
+  if not exe:self.toast('Claude','No encuentro Claude Code en este PC.');return
+  self.command_app(['konsole','-e',exe,'auth','login'],'org.kde.konsole')
+  QTimer.singleShot(45000,lambda:self.hub.refresh_limits(False))
+ def show_engine(self,animate=False):
+  '''Textos, tarjeta y mascota según el motor elegido.'''
+  name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Habla con Nimbo · '+name+' te ayuda…');self.corestate.setText('● '+name.upper()+' · BAJO DEMANDA')
+  self.pluma.enter(animate) if name=='Claude' else self.pluma.leave()
+  if 'la ciudad ejecuta' in self.latest.text():self.latest.setText(name+' responde · la ciudad ejecuta · tú controlas')
+  self.orb.update()
  def capabilities_menu(self):
   menu=QMenu(self)
   examples=[('Tabla comparativa','Compara dos opciones en una tabla: '),('Gráfica con datos','Crea una gráfica de ventas: Enero 120, Febrero 185, Marzo 150'),('Esquema visual','Explícame con un esquema visual el proceso: '),('Diagnóstico del equipo','parte de Nimbo'),('Proyectos recientes','últimos proyectos'),('Resumen de documento','Lee archivo ')]
@@ -455,6 +459,7 @@ class Screen(QWidget):
    self.hub.submit('parada',stop_all,callback=lambda _:None)
  def send(self):
   text=self.query.text().strip()
+  if not text:self.query.setFocus();self.toast('Nimbo','Escribe algo o pulsa ◉ para hablar.');return
   if text and self.hub.ask_quick(self.output_name,text):self.query.clear()
  def show_quick(self):
   state=self.hub.quick_sessions.get(self.output_name)
@@ -540,12 +545,15 @@ class Screen(QWidget):
   for other in self.hub.windows:
    if other is not self and other.pages.get('chat') is other.stack.currentWidget():other.page(getattr(other,'last_nonchat','control'))
   self.chat_content.insertWidget(0,body,1);body.show();self.hub.chat_owner=self.output_name;self.hub.interaction_screen=self.output_name;self.comp.engine.origin=self.output_name
- def brain_bar(self,layout):
+ def brain_bar(self,layout,here=''):
   row=hrow(layout);title=lbl('Cerebro','muted');title.setFixedWidth(55);row.addWidget(title);combo=QComboBox();combo.setMinimumContentsLength(25);combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);combo.setMaximumWidth(560);row.addWidget(combo,1)
   if not hasattr(self,'brain_combos'):self.brain_combos=[]
   self.brain_combos.append(combo);self.fill_brain(combo);combo.currentIndexChanged.connect(lambda _:self.choose_brain(combo.currentData()))
-  row.addWidget(btn('↻ Modelos',self.refresh_brains));row.addWidget(btn('RAM ↓',self.ram_menu));row.addWidget(btn('Ciudad',lambda:self.page('agents')));row.addWidget(btn('Chat',lambda:self.page('chat')));row.addStretch(1)
-  combo.setToolTip('OpenRouter envía tu encargo y el código generado a la nube. Solo endpoints gratuitos; no lee carpetas automáticamente.')
+  row.addWidget(btn('↻ Modelos',self.refresh_brains));row.addWidget(btn('RAM ↓',self.ram_menu));
+  if here!='agents':row.addWidget(btn('Ciudad',lambda:self.page('agents')))
+  if here!='chat':row.addWidget(btn('Chat',lambda:self.page('chat')))
+  row.addStretch(1)
+  combo.setToolTip('El motor recibe tu mensaje y lo que el encargo necesite leer. Codex y Claude usan tu cuenta; OpenRouter, solo modelos gratuitos.')
  def fill_brain(self,combo):
   combo.blockSignals(True);combo.clear()
   for title,key in nimbo_routing.choices():combo.addItem(title,key)
@@ -567,6 +575,8 @@ class Screen(QWidget):
     nimbo_routing.select(choice);hub.route=choice
     if report.get('ready') is not None:hub.state['core']=report
    if hub.windows:hub.windows[0].sync_brains()
+   for w in hub.windows:w.show_engine(True)
+   if brain(hub)=='Claude':hub.refresh_limits(False)
   if choice in ('qwen2','qwen4','lfm3'):
    def switch():
     try:return nucleo.switch(choice)
@@ -581,10 +591,10 @@ class Screen(QWidget):
     w.toast('OpenRouter',str(len(rows))+' modelos gratuitos en el catálogo')
   hub.submit('catalogo-modelos',lambda:nimbo_routing.catalog(True),callback=ready)
  def wrap_chat(self,body):
-  root=QWidget();layout=QVBoxLayout(root);layout.setContentsMargins(0,0,0,0);self.brain_bar(layout)
+  root=QWidget();layout=QVBoxLayout(root);layout.setContentsMargins(0,0,0,0);self.brain_bar(layout,'chat')
   content=QHBoxLayout();self.chat_content=content;layout.addLayout(content,1);content.addWidget(body,1);body.show()
   from ciudad import City
-  aside=QWidget();aside.setFixedWidth(360);column=QVBoxLayout(aside);column.setContentsMargins(0,0,0,0);column.addWidget(lbl('Ciudad · agentes conectados','muted'));self.chat_city=City();column.addWidget(self.chat_city,1);self.chat_city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.chat_city.agentSelected.connect(lambda key:self.comp.input.setPlaceholderText('Objetivo para '+key+'…'));content.addWidget(aside)
+  aside=QWidget();aside.setFixedWidth(380);column=QVBoxLayout(aside);column.setContentsMargins(0,0,0,0);column.addWidget(lbl('La ciudad · toca un edificio para encargarle algo','muted'));self.chat_city=City();column.addWidget(self.chat_city,1);self.chat_city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.chat_city.agentSelected.connect(self.chat_specialist);self.chat_city.permissionClicked.connect(lambda _:self.page('agents'));content.addWidget(aside)
   aside.setVisible(not self.compact);self.comp.model.hide()
   for label in body.findChildren(QLabel):
    if label.text().strip()=='Modelo':label.hide()
@@ -599,34 +609,48 @@ class Screen(QWidget):
   menu.addAction('Encargos y memoria',lambda:self.page('advanced'));menu.exec(QCursor.pos())
  def release_ram(self):self.ram_menu()
  def make_agents(self):
-  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Actividad, agentes y permisos','title'));r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
-  self.brain_bar(v)
   from ciudad import City
-  self.city=City();v.addWidget(self.city,2);self.city.set_state(self.hub.state.get('sample',{}).get('agents',{}));self.city.agentSelected.connect(self.select_city_agent);self.city.agentActivated.connect(self.city_quick_task)
-  self.city_summary=lbl('','muted');v.addWidget(self.city_summary)
-  self.agent_detail=lbl('Selecciona un agente para ver su especialidad. Los contadores proceden del servicio real.','muted',True);v.addWidget(self.agent_detail)
-  self.activity=QTextBrowser();self.activity.setPlainText('\n'.join(self.hub.agent_history));v.addWidget(self.activity,1)
-  self.approval=QLineEdit();self.approval.setPlaceholderText('Orden para agentes o «confirma tarea 12» / «cancela tarea 12»');self.approval.returnPressed.connect(lambda:self.agent_command(self.approval.text()));r=hrow(v);r.addWidget(self.approval,1);r.addWidget(btn('Enviar',lambda:self.agent_command(self.approval.text()),True))
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(6 if self.compact else 9)
+  r=hrow(v);r.addWidget(lbl('La ciudad de Nimbo','title'));self.city_summary=lbl('','muted');r.addSpacing(10);r.addWidget(self.city_summary);r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
+  self.brain_bar(v,'agents')
+  self.city=City();v.addWidget(self.city,7);self.city.set_jobs(self.hub.state.get('encargos') or [],brain(self.hub));self.city.set_state(self.hub.state.get('sample',{}).get('agents',{}))
+  self.city.agentSelected.connect(self.select_city_agent);self.city.agentActivated.connect(self.city_quick_task);self.city.actorSelected.connect(self.select_city_actor);self.city.permissionClicked.connect(self.city_permission)
+  self.agent_detail=lbl('Cada edificio es un especialista y cada personaje, trabajo real en marcha. Toca un edificio para encargarle algo o un personaje para ver qué hace.','muted',True);v.addWidget(self.agent_detail)
+  self.activity=QTextBrowser();self.activity.document().setMaximumBlockCount(400);self.activity.setMinimumHeight(44);self.activity.setPlainText('\n'.join(self.hub.agent_history));v.addWidget(self.activity,1)
+  self.approval=QLineEdit();self.approval.setPlaceholderText('Cuéntale a la ciudad qué necesitas, o escribe «confirma tarea 12» / «cancela tarea 12»');self.approval.returnPressed.connect(lambda:self.agent_command(self.approval.text()));r=hrow(v);r.addWidget(self.approval,1);r.addWidget(btn('Enviar',lambda:self.agent_command(self.approval.text()),True));r.addWidget(btn('Nuevo encargo avanzado',lambda:self.page('advanced')))
   r=hrow(v)
   for text,cmd in [('Diagnóstico','parte de nimbo'),('Memoria','qué recuerdas'),('Rutinas','mis rutinas'),('Calendario','calendario editorial')]:r.addWidget(btn(text,lambda _,q=cmd:self.agent_command(q)))
-  v.addWidget(btn('Nuevo encargo avanzado · Codex + Hermes',lambda:self.page('advanced')))
-  r=hrow(v);r.addWidget(lbl('Tarea #','muted'));self.task_number=QSpinBox();self.task_number.setRange(1,999999);r.addWidget(self.task_number);r.addWidget(btn('Confirmar',lambda:self.agent_command('confirma tarea '+str(self.task_number.value()))));r.addWidget(btn('Cancelar',lambda:self.agent_command('cancela tarea '+str(self.task_number.value()))));r.addWidget(btn('Proyectos guardados',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addStretch()
+  r.addWidget(btn('Proyectos guardados',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addStretch()
+  r.addWidget(lbl('Tarea #','muted'));self.task_number=QSpinBox();self.task_number.setRange(1,999999);r.addWidget(self.task_number);r.addWidget(btn('Confirmar',lambda:self.agent_command('confirma tarea '+str(self.task_number.value()))));r.addWidget(btn('Cancelar',lambda:self.agent_command('cancela tarea '+str(self.task_number.value()))))
   return root
  def city_quick_task(self,key):
   readonly={'audit':'parte de nimbo','files':'últimos proyectos','docker':'lista mis contenedores','system':'estado del wifi','media':'volumen actual'}
   if key in readonly:self.agent_command(readonly[key])
-  else:
-   templates={'forge':'Crea un proyecto llamado ','web':'Busca en YouTube ','research':'Investiga a fondo '}
-   self.approval.setText(templates.get(key,''));self.approval.setFocus()
+  else:self.approval.setText(self.specialist_prompt(key));self.approval.setFocus()
+ @staticmethod
+ def specialist_prompt(key):
+  from nimbo_equipo import TEAM
+  if key in ('web','forge','research'):return {'forge':'Crea un proyecto llamado ','web':'Busca en YouTube ','research':'Investiga a fondo '}[key]
+  return 'encargo largo: '+('crea un especialista nuevo que ' if key=='nuevo' else 'con ayuda de '+TEAM[key].title+', ')
  def select_city_agent(self,key):
-  from ciudad import ROLES
-  name,detail=next(((name,detail) for role,name,detail in ROLES if role==key),(key,''))
-  self.agent_detail.setText(name+' · '+detail+' · '+self.hub.state.get('sample',{}).get('agents',{}).get('_labels',{}).get(key,'En espera'))
-  templates={'audit':'revisa mi equipo','forge':'Crea un proyecto llamado ','web':'busca jazz en YouTube','files':'últimos proyectos','docker':'lista contenedores','system':'estado del wifi','media':'volumen','research':'investiga a fondo '}
-  self.approval.setPlaceholderText(templates.get(key,'Escribe un objetivo…'));self.approval.setFocus()
+  from nimbo_equipo import TEAM
+  role=TEAM[key];busy=self.hub.state.get('sample',{}).get('agents',{}).get('_labels',{}).get(key,'').replace('◌ EN ESPERA','')
+  self.agent_detail.setText(role.title+' · '+role.place+' · '+role.detail+'. '+role.style+(' Puede crear y probar archivos del proyecto.' if role.tools=='crear' else ' Solo lee.')+('  ·  '+busy.strip() if busy.strip() else ''))
+  if not self.approval.text().strip() or self.approval.text().startswith('encargo largo: '):self.approval.setText(self.specialist_prompt(key))
+  self.approval.setFocus()
+ def select_city_actor(self,actor):
+  self.agent_detail.setText(actor['name']+(' · '+actor['title'] if actor['title'] else '')+' · '+actor['text']+('\nObjetivo: '+actor['goal'][:260] if actor['goal'] else ''))
+  if actor['task']:self.task_number.setValue(int(actor['task']))
+ def city_permission(self,task):
+  self.task_number.setValue(task);self.hub.refresh_jobs()
+  if not self.askbar.isVisible():self.approval.setText('confirma tarea '+str(task));self.approval.setFocus()
+ def chat_specialist(self,key):
+  self.comp.input.setText(self.specialist_prompt(key));self.comp.input.setFocus()
  def agent_command(self,text):
   from assistant import send_agent
-  if not text.strip():return
+  if not text.strip():
+   if hasattr(self,'approval'):self.approval.setFocus();self.toast('La ciudad','Escribe primero qué necesitas.')
+   return
   if not hasattr(self,'activity'):self.page('agents')
   hub=self.hub
   def publish(message):
@@ -638,7 +662,7 @@ class Screen(QWidget):
   hub.submit('orden-'+str(time.monotonic()),lambda:send_agent({'text':text,'model':choice}),callback=received)
   self.approval.clear()
  def make_windows(self):
-  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Ventanas y escritorios','title'));r.addStretch();r.addWidget(btn('Actualizar',self.load_windows));self.win_list=QListWidget();v.addWidget(self.win_list,1)
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Ventanas y escritorios','title'));r.addStretch();r.addWidget(btn('Actualizar',lambda:(self.load_windows(),self.toast('Ventanas','Lista actualizada.'))));self.win_list=QListWidget();v.addWidget(self.win_list,1)
   r=hrow(v)
   for i in range(1,5):r.addWidget(btn('Escritorio '+str(i),lambda _,n=i:self.move_desk(n)))
   r.addWidget(btn('Traer ventana',self.restore_window,True));r.addWidget(btn('Vista global',lambda:self.page('overview')))
@@ -653,10 +677,8 @@ class Screen(QWidget):
     it=QListWidgetItem(str(data.get('title',data.get('caption','Ventana')))[:160]+'\n'+str(data.get('description',''))[:150]);it.setData(Qt.ItemDataRole.UserRole,data);self.win_list.addItem(it)
   except Exception:self.win_list.addItem('No se pudo consultar KWin. Usa Mesas guardadas.')
  def restore_window(self):
-  it=self.win_list.currentItem()
-  if not it:return
-  a=it.data(Qt.ItemDataRole.UserRole)
-  if not isinstance(a,dict):return
+  it=self.win_list.currentItem();a=it.data(Qt.ItemDataRole.UserRole) if it else None
+  if not isinstance(a,dict):self.toast('Ventanas','Elige antes una ventana de la lista.');return
   wid=a.get('id') or a.get('window')
   if wid:
    self.hub.native.adopt(wid,self)
@@ -674,11 +696,11 @@ class Screen(QWidget):
  def make_models(self):
   root=QWidget();v=QVBoxLayout(root);v.addWidget(lbl('Motor y proveedores','title'));self.brain_bar(v)
   self.models_text=QTextBrowser();v.addWidget(self.models_text,1)
-  row=hrow(v);row.addWidget(btn('Encargos y Telegram',lambda:self.page('advanced')));row.addWidget(btn('Conectar proveedores',lambda:self.page('settings')));row.addWidget(btn('Reactivar agentes y oído',lambda:self.hub.submit('reactivar',lambda:subprocess.run(['systemctl','--user','start','taller-agentes','taller-oido']),lambda _:None)));self.update_models();return root
+  row=hrow(v);row.addWidget(btn('Encargos y Telegram',lambda:self.page('advanced')));row.addWidget(btn('Iniciar sesión en Claude',self.claude_login));row.addWidget(btn('Conectar proveedores',lambda:self.page('settings')));row.addWidget(btn('Reactivar agentes y oído',lambda:self.hub.submit('reactivar',lambda:subprocess.run(['systemctl','--user','start','taller-agentes','taller-oido']),lambda _:None)));self.update_models();return root
  def change_model(self,profile):self.choose_brain(profile)
  def update_models(self):
   if not hasattr(self,'models_text'):return
-  text='CODEX · CUENTA DE CHATGPT\nMotor remoto bajo demanda. Nimbo conserva la voz, los espacios y los controles del PC. Codex responde por su interfaz oficial; utiliza la disponibilidad y los límites de tu cuenta.\n\nHERMES\nEjecutor de encargos con herramientas de Nimbo; una tarea pesada a la vez. Arranca al pedirlo y termina al entregar o cancelar.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
+  text='AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Nimbo y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
   if self.models_text.toPlainText()!=text:self.models_text.setPlainText(text)
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
@@ -737,7 +759,7 @@ class Screen(QWidget):
    for item in data.get('tray',[]):
     b=btn('',lambda _,a=item:self.tray_click(a));b.setIcon(QIcon.fromTheme(item['icon'],tema.icon('apps')));b.setToolTip(item['title']);b.setFixedWidth(26);self.traylayout.addWidget(b)
   st=data.get('desktop-state',{});self.sysbt.setToolTip('Bluetooth '+st.get('bluetooth',''));self.sysvol.setToolTip(st.get('volume','Sonido'));self.sysnet.setToolTip(data.get('network',{}).get('ssid','Wi-Fi'))
-  self.update_quotas(data.get('codex_limits',{}))
+  self.update_quotas(data)
   sample=data.get('sample',{})
   if sample:
    for k in ['cpu','mem','disk']:self.readouts[k].set(f'{sample[k]:.0f} %',sample[k])
@@ -745,15 +767,17 @@ class Screen(QWidget):
    batt=sample['battery'];self.readouts['battery'].set((str(round(batt))+' % · '+('cargando' if sample['plug'] else 'batería')) if batt is not None else 'Sin batería',batt or 0)
    self.uptime.setText(f'{sample["available"]:.1f} GB disponibles  ·  {sample["free"]:.0f} GB libres\n{int(sample["up"]//3600)} h de sesión  ·  '+(str(round(sample['temp']))+' °C' if sample['temp'] else 'Sensor térmico sin datos'))
    self.cpu_plot.add(sample['cpu']);agents={**sample['agents'],'_nimbo_busy':bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())}
-   if hasattr(self,'chat_city'):self.chat_city.set_state(agents)
+   if hasattr(self,'chat_city'):self.chat_city.set_jobs(data.get('encargos') or [],brain(self.hub));self.chat_city.set_state(agents)
    if hasattr(self,'city'):
-    self.city.set_state(agents);labels=agents.get('_labels',{});working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());self.city_summary.setText(f'{working} puestos trabajando · {waiting} pendientes de confirmar · cerebro: '+self.hub.route)
+    self.city.set_jobs(data.get('encargos') or [],brain(self.hub));self.city.set_state(agents);labels=agents.get('_labels',{});working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());jobs=data.get('encargos') or [];working=max(working,sum(j.get('status') in ('preparando','ejecutando') for j in jobs));waiting=max(waiting,int(bool(self.hub.pending_ask())));self.city_summary.setText(f'{working} encargos en marcha · {self.hub.helpers()} especialistas trabajando · {waiting} esperan tu permiso · piensa '+brain(self.hub))
     if hasattr(self,'task_number'):
      import re
      numbers=re.findall(r'CONFIRMACIÓN #(\d+)', ' '.join(labels.values()))
      if numbers and str(self.task_number.value()) not in numbers:self.task_number.setValue(int(numbers[0]))
    for key,w in self.agent_labels.items():
-    n=agents.get(key,0);w.setText(agents.get('_labels',{}).get(key,'Encargos · '+str(n)) if n else 'En espera');w.setStyleSheet('color:#2f87a9' if n else 'color:#66849a')
+    n=agents.get(key,0);team=[a['name'] for j in data.get('encargos') or [] if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values() if a.get('role')==key and a.get('state') not in ('hecho','fallido')]
+    if team:w.setText(', '.join(team)+' en ello');css(w,'color:#2f87a9');continue
+    w.setText(agents.get('_labels',{}).get(key,'Encargos · '+str(n)) if n else 'En espera');css(w,'color:#2f87a9' if n else 'color:#66849a')
    last=agents.get('_last','')
    if last and last!=self.last_agents:
     self.last_agents=last;self.latest.setText(last[:200]);self.last_logs.append(last)
@@ -761,11 +785,8 @@ class Screen(QWidget):
      if not self.hub.agent_history or self.hub.agent_history[-1]!=last:self.hub.agent_history.append(last)
      if hasattr(self,'activity'):self.activity.append(html.escape(last))
   core=data.get('core',{}).get('ready',False)
-  self.corestate.setText('●  LOCAL CONECTADO' if core else '○  LOCAL ARRANCANDO');self.corestate.setStyleSheet('color:#398e7b' if core else 'color:#a8803a')
-  self.model_info.setText(data.get('core',{}).get('label','Núcleo local')+' · '+(('ocupado' if data.get('core',{}).get('busy') else 'conectado') if core else ('descargado · RAM libre' if data.get('core',{}).get('paused') else 'sin respuesta'))+'\nInstancia compartida · texto y visión')
   self.cloud_info.setText(data.get('cloud_short','OpenRouter · comprobando cuota'))
   if self.compact:
-   self.model_info.setText(data.get('core',{}).get('label','Núcleo local')+' · '+(('ocupado' if data.get('core',{}).get('busy') else 'conectado') if core else ('descargado · RAM libre' if data.get('core',{}).get('paused') else 'sin respuesta')))
    short=data.get('cloud_short','OpenRouter · comprobando cuota').splitlines()
    self.cloud_info.setText('OpenRouter · '+(short[1].split(' restantes')[0].split(', ')[-1]+' solicitudes restantes' if len(short)>1 else 'comprobando cuota'))
   try:
@@ -775,7 +796,7 @@ class Screen(QWidget):
   busy=bool(hasattr(self.hub,'chat_controller') and self.hub.chat_controller.worker and self.hub.chat_controller.worker.is_alive())
   listening=voice.get('mode')=='listen' or (busy and 'escuch' in self.hub.chat_controller.status.text().lower())
   speaking=time.monotonic()-self.hub.voice_at<.24
-  self.voicestate.setText('NIMBO ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'NIMBO ESTÁ HABLANDO' if voice.get('mode')=='speak' else 'CODEX ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
+  self.voicestate.setText('NIMBO ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'NIMBO ESTÁ HABLANDO' if voice.get('mode')=='speak' else brain(self.hub).upper()+' ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
   self.substate.setText(voice.get('label','Habla o escribe · continúa el mismo hilo en Conversación'))
   self.orb.mode='listen' if listening else 'think' if busy or voice else 'idle';self.orb.online=core
   net=data.get('network')
@@ -789,7 +810,8 @@ class Screen(QWidget):
    if self.compact:self.weather_note.setText(w['label']+f'  ·  {w["lo"]:.0f}° / {w["hi"]:.0f}°')
   failed=data.get('failed',{})
   n=len(failed.get('user',[]))+len(failed.get('system',[]));self.health.setText(str(n)+' servicios fallidos' if failed else 'Consultando salud del sistema…')
-  self.model_info.setText('Codex · cuenta ChatGPT\nBajo demanda · sin LLM local residente');self.corestate.setText('● CODEX · BAJO DEMANDA')
+  self.model_info.setText({'Codex':'Codex · cuenta ChatGPT','Claude':'Claude · tu cuenta de Claude'}.get(brain(self.hub),'OpenRouter · modelos gratuitos')+'\nBajo demanda · sin LLM local residente')
+  ready=core or brain(self.hub)!='Codex';self.corestate.setText(('● ' if ready else '○ ')+brain(self.hub).upper()+(' · BAJO DEMANDA' if ready else ' · NO ENCONTRADO'));css(self.corestate,'color:#398e7b' if ready else 'color:#a8803a')
   self.update_models();self.update_connections()
  def closeEvent(self,e):e.ignore();self.hub.lower()
 class Hub:
@@ -871,10 +893,17 @@ class Hub:
    for w in self.windows:w.toast('RAM baja','Revisa Encargos o Memoria para detener trabajo pesado.')
   if self.counter%(20 if self.routines.saving else 6)==1:self.submit('network',datos.network,self.net_done)
   if self.counter%6==1:self.submit('core',nucleo.status)
-  if self.counter%300==1:self.refresh_codex_limits()
+  if self.counter%300==1:self.refresh_limits(False)
+  if self.counter%2==1:self.refresh_jobs()
   from nimbo_cuotas import read as read_codex_limits
   cached=read_codex_limits()
   if cached:self.state['codex_limits']=cached
+  from nimbo_cuotas_claude import read as read_claude_limits
+  claude=read_claude_limits();old=self.state.get('claude_limits') or {}
+  if claude and claude.get('at',0)>old.get('at',0):self.state['claude_limits']={**claude,'logged':True}
+  if self.counter%5==1:
+   import nimbo_consumo
+   self.state['tokens']={key:nimbo_consumo.summary(key) for key in ('codex','claude')}
   if self.counter%10==1:
    from sistema import tray,desktop_state
    self.submit('tray',tray);self.submit('desktop-state',desktop_state);self.submit('media',datos.media)
@@ -925,6 +954,41 @@ class Hub:
  def refresh_codex_limits(self):
   from nimbo_cuotas import fetch
   self.submit('codex_limits',fetch)
+ def refresh_limits(self,probe=False):
+  self.refresh_codex_limits()
+  from nimbo_cuotas_claude import fetch
+  self.submit('claude_limits',lambda:fetch(probe and brain(self)=='Claude'))
+ def refresh_jobs(self):
+  from nimbo_largo import list_jobs
+  def done(rows):
+   self.state['encargos']=rows[:12];self.show_ask()
+  self.submit('encargos',list_jobs,done)
+ def helpers(self):
+  return sum(a.get('state') not in ('hecho','fallido') for j in self.state.get('encargos') or [] if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values())
+ def pending_ask(self):
+  from nimbo_largo import pending
+  return next((job for job in self.state.get('encargos') or [] if pending(job)),None)
+ def show_ask(self):
+  job=self.pending_ask();key=(job['id'],job['ask']['id']) if job else None
+  for w in self.windows:
+   w.askbar.setVisible(bool(job))
+   if job:w.asktext.setText('Nimbo pide permiso para '+job['ask']['text']);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True)
+  if key and key!=getattr(self,'last_ask',None):
+   # Aviso del sistema: Nimbo puede estar detrás de otra ventana.
+   if shutil.which('notify-send'):self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Nimbo','-u','critical','-t','60000','Nimbo necesita tu permiso',job['ask']['text']],timeout=5),lambda _:None)
+  self.last_ask=key
+ def answer_ask(self,ok):
+  from nimbo_largo import reply
+  job=self.pending_ask()
+  if not job:return
+  for w in self.windows:w.ask_yes.setEnabled(False);w.ask_no.setEnabled(False)
+  def send():
+   try:return reply(job['id'],ok)
+   except (OSError,ValueError) as error:return str(error)
+  def done(message):
+   for w in self.windows:w.toast('Permiso',message)
+   self.refresh_jobs()
+  self.submit('permiso',send,done)
  def refresh_weather(self):self.submit('weather',datos.weather)
  def refresh_connections(self):
   from conexiones import inspect
@@ -962,7 +1026,7 @@ class Hub:
    fallback='workspace' if any(m['screen']==sc.name() for m in self.native.clients.values()) else 'control'
    wanted=self.page_cache.get(sc.name(),fallback)
    if i==0 and len(screens)==1 and len(old_names)>1:wanted=active_page
-   win.page(wanted)
+   win.page(wanted);win.show_engine(False)
   self.arranging=False
   self.routines.sync_visuals()
   QTimer.singleShot(800,self.place)
