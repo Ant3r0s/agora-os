@@ -425,6 +425,8 @@ class Update(Base):
         self.attempt('Actualizar', actualizar.review, self.report)
 
     def report(self, r):
+        import nimbo_mapa
+        nimbo_mapa.event(f"Actualización del PC: {r['cambios']} paquetes", 'Con fallos: ' + ', '.join(r['rotos'] + r['nimbo']) if r['rotos'] or r['nimbo'] else 'Todo siguió funcionando')
         lines = []
         if r['codigo']:
             lines.append('La actualización no terminó bien o la cancelaste.')

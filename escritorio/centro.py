@@ -350,8 +350,8 @@ class Screen(QWidget):
   from extras import Extras
   return Extras(self)
  def make_mine(self):
-  from memoria import Mine
-  return Mine(self)
+  from memoria import Memory
+  return Memory(self)
  def day_brief(self):
   '''Solo cuando se pide: gasta cuota del motor.'''
   import nimbo_parte
@@ -1020,8 +1020,9 @@ class Hub:
   if self.counter%5==3 and self.state.get('failed') is not None:
    dead=monstruos.HORDE.update(monstruos.troubles(self.state))
    if dead:
-    import nimbo_juegos
+    import nimbo_juegos,nimbo_mapa
     for _ in range(dead):nimbo_juegos.count('bichos')
+    for row,_ in monstruos.HORDE.fallen[-dead:]:nimbo_mapa.event('Resuelto: '+row[2],'Un problema del PC que ya no está')
     for w in self.windows:
      w.toast('¡Bicho derrotado!','Ese problema del PC ya está resuelto.')
      if hasattr(w,'city'):w.city.celebrate()
@@ -1033,6 +1034,9 @@ class Hub:
   if self.counter%30==11:
    import nimbo_vigia
    self.submit('vigia',nimbo_vigia.round_)
+  if self.counter%600==90:
+   import nimbo_mapa
+   self.submit('mapa-fondo',nimbo_mapa.update,lambda _:None)
   if self.counter%60==20:
    import nimbo_seguir
    nimbo_seguir.remember(list(self.native.clients.values()))
@@ -1053,7 +1057,8 @@ class Hub:
    self._welcome=Welcome(self.windows[0]);nimbo_seguir.seen()
  def wake_extras(self):
   '''El mando del móvil vive dentro de Centro; si estaba encendido, vuelve con él.'''
-  import nimbo_extras
+  import nimbo_extras,nimbo_radio
+  self.submit('volumen',nimbo_radio.repair,lambda _:None)
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Nimbo: móvil',str(error)[:120],flush=True)

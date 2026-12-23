@@ -1,6 +1,6 @@
 """Página Memoria: lo que Nimbo recuerda y lo que hace solo. Todo visible, editable y borrable."""
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 import nimbo_memoria as notas
 import nimbo_programadas as programadas
@@ -190,3 +190,31 @@ class Mine(QWidget):
         text, ok = QInputDialog.getText(self, 'Cambiar', 'Nota:', text=row['text'])
         if ok:
             self.attempt(lambda: notas.edit(row['id'], text))
+
+
+class Memory(QWidget):
+    """Memoria con dos hojas: el mapa de todo y las notas de siempre."""
+
+    def __init__(self, screen):
+        super().__init__()
+        from mapa_vista import Map
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(8)
+        line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
+        for key, name, view in (('notas', 'Notas y tareas', Mine(screen)), ('mapa', 'Mapa de conocimiento', Map(screen))):
+            b = button(name, lambda k=key: self.show_tab(k))
+            b.setCheckable(True)
+            line.addWidget(b)
+            self.tabs[key] = (b, view)
+            self.stack.addWidget(view)
+        line.addStretch()
+        box.addLayout(line)
+        box.addWidget(self.stack, 1)
+        self.show_tab('notas')
+
+    def show_tab(self, key):
+        for k, (b, view) in self.tabs.items():
+            b.setChecked(k == key)
+            if k == key:
+                self.stack.setCurrentWidget(view)

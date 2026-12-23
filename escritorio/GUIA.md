@@ -172,3 +172,14 @@ Nada de esto gasta tokens.
 - **Fuga al móvil.** Con el mando abierto, un habitante puede escaparse; lánzalo hacia arriba y vuelve. También con clic derecho sobre él.
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_cosas.py`
+
+## Mapa de conocimiento (Memoria)
+
+Une notas, proyectos, temas, conversaciones, archivos cambiados, trabajos, reuniones, webs y sucesos. Se hace en este PC y no gasta tokens; se guarda en `~/.local/state/nimbo/mapa.db`.
+
+- Guarda nombres, fechas y relaciones, no el texto de las conversaciones. La memoria visual queda fuera.
+- «Quitar del mapa» no borra lo original, salvo las notas, que se olvidan también en la memoria.
+- Codex y Claude lo consultan con `nimbo_mapa` y pueden unir dos cosas; esas uniones salen como «Ideas unidas por la IA».
+- Lo que borres en su sitio desaparece también del mapa. Los trabajos y sucesos se conservan.
+
+Pruebas: `python ~/.local/share/taller/pruebas/test_mapa.py`

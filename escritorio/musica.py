@@ -4,6 +4,7 @@ Nada se graba: cada trozo de sonido se convierte en 16 números y se olvida.
 """
 import array
 import cmath
+import json
 import math
 import os
 import select
@@ -58,9 +59,20 @@ class Listener:
     def playing(self):
         return time.monotonic() - self.at < .6
 
+    @staticmethod
+    def output():
+        """La salida por la que suena algo de verdad: puede ser la tele por HDMI y no la predeterminada."""
+        try:
+            rows = json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sinks'], capture_output=True, text=True, timeout=3, env={**os.environ, 'LC_ALL': 'C.UTF-8'}).stdout or '[]')
+            names = [r['monitor_source'] for r in rows if r.get('state') == 'RUNNING' and r.get('monitor_source')]
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            names = []
+        return names[0] if names else '@DEFAULT_MONITOR@'
+
     def command(self):
         if shutil.which('parec'):
-            return ['parec', '-d', '@DEFAULT_MONITOR@', '--format=s16le', f'--rate={RATE}', '--channels=1', '--latency-msec=50', '--client-name=Nimbo', '--stream-name=La ciudad que baila']
+            self.source = self.output()
+            return ['parec', '-d', self.source, '--format=s16le', f'--rate={RATE}', '--channels=1', '--latency-msec=50', '--client-name=Nimbo', '--stream-name=La ciudad que baila']
         if shutil.which('pw-record'):
             return ['pw-record', '--raw', '--format=s16', f'--rate={RATE}', '--channels=1', '-P', '{ stream.capture.sink=true }', '-']
         return None
@@ -75,9 +87,13 @@ class Listener:
         except OSError:
             self.failed = time.monotonic()
             return
-        buffer, step = b'', RATE // 18 * 2
+        buffer, step, check = b'', RATE // 18 * 2, time.monotonic() + 4
         try:
             while time.monotonic() - self.wanted < 3:
+                if time.monotonic() > check:           # en silencio, mira si el sonido se ha ido a otra salida
+                    check = time.monotonic() + 4
+                    if not self.playing and command[0] == 'parec' and self.output() != self.source:
+                        return
                 if not select.select([self.proc.stdout], [], [], .5)[0]:
                     continue
                 piece = os.read(self.proc.stdout.fileno(), 8192)
@@ -99,12 +115,12 @@ class Listener:
             self.levels = [0.0] * BANDS
 
     def feed(self, chunk):
-        if max(chunk) - min(chunk) < 60:          # silencio: ni se calcula
+        if max(chunk) - min(chunk) < 14:          # silencio: ni se calcula
             self.levels = [v * .7 for v in self.levels]
             self.beat *= .6
             return
         now = bands(chunk)
-        self.peak = max(self.peak * .994, max(now), .004)            # se adapta al volumen
+        self.peak = max(self.peak * .985, max(now), .00035)          # se adapta también a un volumen muy bajo
         now = [min(1.0, (v / self.peak) ** .6) for v in now]
         self.levels = [max(v, old * .78) for v, old in zip(now, self.levels)]
         low = sum(now[:3]) / 3
