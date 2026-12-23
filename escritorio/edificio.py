@@ -149,7 +149,7 @@ class Building(QWidget):
             self.key = key
             if self.view:
                 self.view.hide()
-                self.view.setParent(None)
+                self.main.removeWidget(self.view)
                 self.view.deleteLater()
             sesion = self.screen.hub.sesion(key)
             r = TEAM[key]
@@ -175,7 +175,7 @@ class Building(QWidget):
         while self.side.count():
             old = self.side.takeAt(0).widget()
             if old:
-                old.setParent(None)
+                old.hide()          # sin soltarlo: puede ser el botón que se está pulsando
                 old.deleteLater()
         data = self.data = card(self.key)
         self.shown = None
@@ -186,6 +186,7 @@ class Building(QWidget):
             self.room.setFixedHeight(118)
         self.side.addWidget(self.room)
         self.text(data['title'].capitalize() + ' · ' + data['place'], 'font-size:17px;font-weight:bold;color:#23455f;')
+        self.text(('Nivel ' + str(data['nivel'] + 1) + ' · ' if data['nivel'] else '') + (f"{data['trabajos']} trabajos hechos" if data['trabajos'] != 1 else '1 trabajo hecho'), name='muted')
         self.text(data['detail'] + '. ' + data['style'])
         self.live = QFrame()
         self.live.setObjectName('card')
@@ -207,6 +208,12 @@ class Building(QWidget):
             fold.box.addWidget(button('Olvidar', lambda s=skill: self.forget(s), 'Que deje de usar esta habilidad'), alignment=Qt.AlignmentFlag.AlignLeft)
             self.side.addWidget(fold)
         self.side.addWidget(button('Enséñale algo nuevo', lambda: self.try_example('Aprende a ')))
+        from memoria import Timed
+        self.text('SUS TAREAS PROGRAMADAS', name='eyebrow')
+        self.side.addWidget(Timed(self.screen, self.key))
+        self.side.addWidget(button('Programar algo', lambda: self.try_example('Cada lunes a las 9:00, ')))
+        if data['propio']:
+            self.side.addWidget(button('Retirar de la ciudad', self.retire))
         self.side.addStretch()
 
     def wrap(self, text):
@@ -230,6 +237,15 @@ class Building(QWidget):
         if ask == QMessageBox.StandardButton.Yes:
             nimbo_habilidades.forget(self.key, skill['id'])
             self.fill()
+
+    def retire(self):
+        ask = QMessageBox.question(self, 'Retirar', '¿Quitar a este especialista de la ciudad? Sus conversaciones y habilidades se conservan.',
+                                   QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ask == QMessageBox.StandardButton.Yes:
+            import nimbo_equipo
+            nimbo_equipo.remove_own(self.key)
+            self.screen.toast('La ciudad', 'Se irá cuando Nimbo se reinicie.')
+            self.screen.page('agents')
 
     def person(self):
         """El ayudante en el que se ha entrado, buscado donde esté trabajando."""

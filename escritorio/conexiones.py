@@ -46,6 +46,11 @@ def inspect():
    return 'Conectado · lectura'
   status('Google Calendar',events)
  else:rows.update({'Gmail':'Autorizar cuenta','Google Calendar':'Autorizar cuenta'})
+ try:
+  import nimbo_claude
+  for item in (nimbo_claude.check_accounts() if nimbo_claude.binary() else []):
+   if item['ok'] and item['name'] in rows and rows[item['name']]=='Autorizar cuenta':rows[item['name']]='Listo · con Claude'
+ except Exception:pass
  token=secret('GitHub')
  try:
   data=api('https://api.github.com/user/repos?sort=updated&per_page=5',token) if token else requests.get('https://api.github.com/users/Ant3r0s/repos?sort=updated&per_page=5',timeout=8).json()

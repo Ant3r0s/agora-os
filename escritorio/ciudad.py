@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QMenu, QWidget
 
 import pluma
 from nimbo_equipo import ORDER, TEAM
+from nimbo_habilidades import levels
 
 ROLES = [(r.key, r.title, r.detail) for r in TEAM.values()]
 COLORS = {r.key: r.color for r in TEAM.values()}
@@ -149,6 +150,13 @@ def _nuevo(c, p, x, y, w, h, u, main, wall, dark, rect, night):      # vivero: a
     p.setPen(Qt.PenStyle.NoPen); p.setBrush(c.tone('#4f9a5f'))
     for a, s in ((.18, 9), (.39, 12), (.61, 11), (.82, 9)):
         p.drawEllipse(QPointF(x + w * a, y + h * .74), s * u, s * u)
+
+
+def _propio(c, p, x, y, w, h, u, main, wall, dark, rect, night):     # taller propio con estrella
+    p.setBrush(wall); p.drawRect(rect(.08, .36, .84, .64)); p.setBrush(main); poly(p, x, y, w, h, (.03, .38), (.2, .18), (.8, .18), (.97, .38))
+    star = [(.5 + .11 * math.sin(i * math.pi / 5) * (1 if i % 2 == 0 else .45), .2 - .16 * math.cos(i * math.pi / 5) * (1 if i % 2 == 0 else .45)) for i in range(10)]
+    p.setBrush(c.tone('#f0c04a')); poly(p, x, y, w, h, *star)
+    c.windows(p, rect(.14, .45, .72, .24), 5, 2, night, 31)
 
 
 EXTRA = {'datos': _datos, 'profe': _profe, 'idiomas': _idiomas, 'normas': _normas, 'arquitecto': _arquitecto, 'pruebas': _pruebas,
@@ -299,12 +307,14 @@ class City(QWidget):
     def layout_city(self):
         """Calles horizontales unidas por una avenida central. En vertical, más calles y menos edificios por calle."""
         w, h = max(280, self.width()), max(210, self.height())
-        key = (w, h)
+        self.levels = getattr(self, 'levels', None) or levels()
+        key = (w, h, tuple(self.levels.values()))
         if getattr(self, 'layout_key', None) == key:
             return
         self.layout_key = key
         self.tall = w < 620
-        per_row, rows = (4, 6) if self.tall else (8, 3)
+        per_row = 4 if self.tall else 8
+        rows = -(-len(ORDER) // per_row)
         top = h * (.09 if self.tall else .07)
         band = (h - top - 4) / (rows + (.8 if self.tall else .12))
         first = top + band * (.8 if self.tall else .12)
@@ -316,11 +326,11 @@ class City(QWidget):
             street = first + band * (row + 1) - 28 * self.unit
             self.streets.append(street)
             side = per_row // 2
-            for i in range(per_row):
+            for i in range(min(per_row, len(ORDER) - row * per_row)):
                 left = i < side
                 cell = (w - avenue) / per_row
                 cx = cell * (i + .5) if left else w / 2 + avenue / 2 + cell * (i - side + .5)
-                bw, bh = min(cell * .82, 138 * self.unit), 112 * self.unit
+                bw, bh = min(cell * .82, 138 * self.unit), 112 * self.unit * (1 + .075 * self.levels.get(ORDER[row * per_row + i], 0))
                 self.lots[ORDER[row * per_row + i]] = QRectF(cx - bw / 2, street - 21 * self.unit - bh, bw, bh)
         hq_w = min(w * .2, 118 * self.unit * (1.5 if self.tall else 1))
         base = first - 2 if self.tall else self.streets[0] - 21 * self.unit
@@ -374,6 +384,7 @@ class City(QWidget):
         self.update()
 
     def showEvent(self, event):
+        self.levels = levels()
         self.last = time.monotonic()
         super().showEvent(event)
 
@@ -392,7 +403,7 @@ class City(QWidget):
             p.setClipPath(clip)
             now = time.localtime()
             self.when = getattr(self, 'force_moment', None) or moment(now.tm_hour)
-            key = (self.width(), self.height(), self.when, self.engine, self.devicePixelRatioF())
+            key = (self.width(), self.height(), tuple(self.levels.values()), self.when, self.engine, self.devicePixelRatioF())
             if self.scene_key != key:
                 self.scene_key, self.scene = key, self.build_scene()
             p.translate(self.offset)
@@ -607,6 +618,8 @@ class City(QWidget):
             p.setBrush(wall); p.drawRoundedRect(rect(.04, .24, .92, .76), 9 * u, 9 * u)
             p.setBrush(main); p.drawRoundedRect(rect(.0, .5, 1, .12), 4, 4)
             p.setBrush(self.tone('#23384c')); p.drawRoundedRect(rect(.14, .3, .72, .17), 4, 4)
+        elif role.startswith('propio_'):
+            _propio(self, p, x, y, w, h, u, main, wall, dark, rect, night)
         elif role in EXTRA:
             EXTRA[role](self, p, x, y, w, h, u, main, wall, dark, rect, night)
         else:                        # biblioteca
@@ -615,6 +628,8 @@ class City(QWidget):
             book = QPainterPath(QPointF(x + w * .5, y + h * .33)); book.quadTo(x + w * .34, y + h * .2, x + w * .2, y + h * .26); book.lineTo(x + w * .2, y + h * .08); book.quadTo(x + w * .36, y + h * .03, x + w * .5, y + h * .15); book.quadTo(x + w * .64, y + h * .03, x + w * .8, y + h * .08); book.lineTo(x + w * .8, y + h * .26); book.quadTo(x + w * .66, y + h * .2, x + w * .5, y + h * .33)
             p.setBrush(self.tone('#ffffff')); p.setPen(QPen(main, 1.6)); p.drawPath(book); p.drawLine(QPointF(x + w * .5, y + h * .15), QPointF(x + w * .5, y + h * .33)); p.setPen(Qt.PenStyle.NoPen)
             self.windows(p, rect(.09, .47, .82, .32), 6, 2, night, 8)
+        for i in range(self.levels.get(role, 0)):       # una estrella por planta ganada
+            p.setBrush(QColor('#f0b93a')); p.drawEllipse(QPointF(r.center().x() + (i - (self.levels[role] - 1) / 2) * 9 * u, r.bottom() - 40 * u), 2.8 * u, 2.8 * u)
         # puerta y rótulo
         if role not in ('docker', 'pruebas', 'nuevo', 'redes'):
             p.setBrush(self.tone('#35566e')); p.drawRoundedRect(QRectF(r.center().x() - 6 * u, r.bottom() - 18 * u, 12 * u, 18 * u), 3, 3)

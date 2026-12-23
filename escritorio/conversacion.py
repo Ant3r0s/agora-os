@@ -48,16 +48,16 @@ class Sesion(QObject):
     def rows(self):
         return agente.transcript(self.conv['id'])
 
-    def send(self, text, files=()):
+    def send(self, text, files=(), route=None, context=''):
         text = text.strip()
         if not text and not files:
             return False
         if self.busy:
-            self.queue.append((text, list(files)))
+            self.queue.append((text, list(files), route, context))
             self.changed.emit()
             return True
         self.live, self.plan = '', []
-        turn = self.turn = agente.Turn(self.conv, text or 'Mira los archivos adjuntos.', files, self.hub.route, self.event.emit, context=self.context)
+        turn = self.turn = agente.Turn(self.conv, text or 'Mira los archivos adjuntos.', files, route or self.hub.route, self.event.emit, context=context or self.context)
         self.context = ''
 
         def work():
@@ -249,6 +249,36 @@ class Steps(QFrame):
         self.head.setVisible(len(self.folds) > 2)
         self.head.setText(('▾ ' if value else '▸ ') + f'{len(self.folds)} pasos' + (f' · {bad} con fallo' if bad else '') + ('' if value else '  ·  ' + self.folds[-1].row['text'][:90]))
         self.inside.setVisible(value or len(self.folds) <= 2)
+
+
+class Changes(QFrame):
+    """Archivos tocados en un turno, con vuelta atrás."""
+
+    def __init__(self, row, conv, toast):
+        super().__init__()
+        self.row, self.conv, self.toast, self.back = row, conv, toast, False
+        self.setObjectName('changes')
+        self.setStyleSheet('QFrame#changes{background:#eef8f1;border:1px solid #b9dcc4;border-radius:9px;}')
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(12, 5, 6, 5)
+        self.label = QLabel(row['text'])
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        self.label.setToolTip('\n'.join(c['tipo'] + ': ' + c['path'] for c in row.get('archivos', [])))
+        line.addWidget(self.label, 1)
+        self.action = button('↩ Deshacer', self.undo, 'Devolver estos archivos a como estaban. No deshace lo que haya hecho una orden de terminal.')
+        line.addWidget(self.action)
+
+    def undo(self):
+        import nimbo_copias
+        try:
+            message = nimbo_copias.undo(self.conv, self.row['turno'])
+            self.back = not self.back
+            self.action.setText('↪ Rehacer' if self.back else '↩ Deshacer')
+        except (OSError, ValueError) as error:
+            message = str(error)
+        self.toast('Archivos', message)
 
 
 class Question(QFrame):
@@ -509,11 +539,13 @@ class ChatView(QWidget):
             fold = Fold({'text': 'Informe de ' + row.get('agente', 'un ayudante')})
             fold.finish(True, row['text'])
             return self.add(fold)
-        if kind in ('aviso', 'permiso', 'fallo'):
+        if kind == 'cambios':
+            return self.add(Changes(row, self.s.conv['id'], self.toast))
+        if kind in ('aviso', 'permiso', 'fallo', 'relevo'):
             label = self.add(QLabel(row['text']))
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
-            label.setStyleSheet('color:#a23f5c;' if kind != 'permiso' else 'color:#7a6a45;font-size:11px;')
+            label.setStyleSheet('color:#5d4a93;font-weight:bold;' if kind == 'relevo' else 'color:#a23f5c;' if kind != 'permiso' else 'color:#7a6a45;font-size:11px;')
         return None
 
     def example(self, markdown):

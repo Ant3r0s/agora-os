@@ -137,7 +137,7 @@ class Bridge(QObject):
   if name in names and self.hub.windows:self.hub.native.launch({'id':names[name]+'.desktop','argv':['/usr/bin/python',str(DATA/name)],'any_new':True},self.hub.windows[0])
  @pyqtSlot(str,str)
  def PageOn(self,screen,page):
-  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced'):return
+  if page not in ('agents','control','workspace','apps','chat','models','system','routines','advanced','mine'):return
   window=next((w for w in self.hub.windows if w.output_name==screen),None)
   if window and not self.hub.locked:
    self.hub.foreground=True;window.page(page);self.hub.place()
@@ -278,6 +278,7 @@ class Screen(QWidget):
   self.heading()
   self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
   self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);self.ask_open=btn('Ver en la ciudad',lambda:self.hub.open_ask(self));ar.addWidget(self.ask_open);self.root.addWidget(self.askbar);self.askbar.hide()
+  self.healthbar=QFrame();self.healthbar.setObjectName('healthbar');self.healthbar.setStyleSheet('QFrame#healthbar{background:#eaf4fb;border:1px solid #9cc4de;border-radius:12px;}');hr=QHBoxLayout(self.healthbar);hr.setContentsMargins(14,5,10,5);self.healthtext=lbl('','',True);hr.addWidget(self.healthtext,1);hr.addWidget(btn('Que lo mire Vigía',self.fix_health,True));hr.addWidget(btn('Ahora no',self.healthbar.hide));self.root.addWidget(self.healthbar);self.healthbar.hide()
   self.stack=QStackedWidget();self.root.addWidget(self.stack,1)
   self.dashboard=scroll(self.make_dashboard());self.stack.addWidget(self.dashboard)
   if self.compact:
@@ -287,6 +288,10 @@ class Screen(QWidget):
   self.systembar()
   self.foot=lbl('NIMBO  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
   if not hub.locked:self.show()
+ def show_health(self,text):self.healthtext.setText(text);self.healthbar.show()
+ def fix_health(self):
+  for w in self.hub.windows:w.healthbar.hide()
+  self.enter_building('system');self.pages['building'].try_example(self.hub.health_fix)
  def paintEvent(self,event):
   painter=QPainter(self)
   try:
@@ -327,6 +332,17 @@ class Screen(QWidget):
  def make_routines(self):
   from rutinas import RoutinePanel
   return RoutinePanel(self)
+ def make_mine(self):
+  from memoria import Mine
+  return Mine(self)
+ def day_brief(self):
+  '''Solo cuando se pide: gasta cuota del motor.'''
+  import nimbo_parte
+  hub=self.hub
+  if not nimbo_routing.full_session(hub.route):self.toast('Parte del día','Elige Codex o Claude para prepararlo.');return
+  self.page('chat')
+  def ready(data):hub.sesion('centro').send('Dame el parte del día',route=data[0],context=data[1])
+  hub.submit('parte',lambda:(nimbo_parte.route(),nimbo_parte.prompt()+'\n\n'+nimbo_parte.local()),ready)
  def make_system(self):
   from control_pc import ControlPC
   return ControlPC(self)
@@ -350,7 +366,7 @@ class Screen(QWidget):
   brand=QVBoxLayout();brand.setSpacing(0);name=lbl('N I M B O');name.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(name);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);top.addStretch()
   self.nav={}
-  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('settings','Cuentas')]:
+  for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('settings','Cuentas')]:
    b=btn(text,lambda _,k=key:self.page(k));b.setCheckable(True);top.addWidget(b);self.nav[key]=b
   top.addWidget(btn('⊖',lambda:self.hub.lower()))
  def make_dashboard(self):
@@ -400,7 +416,7 @@ class Screen(QWidget):
   qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,2);self.show_quick()
   self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Nimbo · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Nimbo');r.addWidget(talk)
   actions=hrow(cv)
-  for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
+  for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Parte del día',self.day_brief),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
   self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
   frame,v=card('Trabajo en curso','AGENTES');right.addWidget(frame);self.agent_labels={}
   for key,name in [('forge','CÓDIGO'),('web','NAVEGANTE'),('files','ARCHIVO'),('system','VIGÍA'),('docker','OPERADOR'),('research','LECTOR')]:
@@ -636,7 +652,8 @@ class Screen(QWidget):
   self.activity=QTextBrowser();self.activity.document().setMaximumBlockCount(400);self.activity.setMinimumHeight(44);self.activity.setPlainText('\n'.join(self.hub.agent_history));v.addWidget(self.activity,1)
   self.approval=QLineEdit();self.approval.setPlaceholderText('Cuéntale a la ciudad qué necesitas, o escribe «confirma tarea 12» / «cancela tarea 12»');self.approval.returnPressed.connect(lambda:self.agent_command(self.approval.text()));r=hrow(v);r.addWidget(self.approval,1);r.addWidget(btn('Enviar',lambda:self.agent_command(self.approval.text()),True));r.addWidget(btn('Nuevo encargo avanzado',lambda:self.page('advanced')))
   r=hrow(v)
-  for text,cmd in [('Diagnóstico','parte de nimbo'),('Memoria','qué recuerdas'),('Rutinas','mis rutinas'),('Calendario','calendario editorial')]:r.addWidget(btn(text,lambda _,q=cmd:self.agent_command(q)))
+  r.addWidget(btn('Memoria',lambda:self.page('mine')))
+  for text,cmd in [('Diagnóstico','parte de nimbo'),('Rutinas','mis rutinas'),('Calendario','calendario editorial')]:r.addWidget(btn(text,lambda _,q=cmd:self.agent_command(q)))
   r.addWidget(btn('Proyectos guardados',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addStretch()
   r.addWidget(lbl('Tarea #','muted'));self.task_number=QSpinBox();self.task_number.setRange(1,999999);r.addWidget(self.task_number);r.addWidget(btn('Confirmar',lambda:self.agent_command('confirma tarea '+str(self.task_number.value()))));r.addWidget(btn('Cancelar',lambda:self.agent_command('cancela tarea '+str(self.task_number.value()))))
   return root
@@ -729,7 +746,7 @@ class Screen(QWidget):
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
  def make_settings(self):
-  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Conexiones y herramientas','title'));r.addStretch();r.addWidget(btn('Actualizar estados',self.hub.refresh_connections))
+  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Conexiones y herramientas','title'));r.addStretch();r.addWidget(btn('Añadir Gmail o agenda a Claude ↗',lambda:web('https://claude.ai/customize/connectors')));r.addWidget(btn('Actualizar estados',self.hub.refresh_connections))
   frame,box=card('Servicios');v.addWidget(frame)
   grid=QGridLayout();box.addLayout(grid)
   for i,name in enumerate(['Google','GitHub','Slack','Notion','WhatsApp','OpenAI','Anthropic','Gemini']):
@@ -769,6 +786,9 @@ class Screen(QWidget):
   for name,w in self.connection_rows.items():w.setText(('Activo' if name=='Docker' and self.hub.state.get('docker',{}).get('ok') else 'Sin conexión') if name=='Docker' else rows.get(name,'Comprobando…'))
   if hasattr(self,'settings_text'):
    text='\n'.join(k+' · '+v for k,v in rows.items())
+   import nimbo_claude
+   linked=nimbo_claude.accounts()
+   text+='\n\nConectado a tu cuenta de Claude · Nimbo lo usa cuando piensa con Claude\n'+('\n'.join('· '+a['name']+' · '+('listo' if a['ok'] else a['detail']) for a in linked) or 'Nada todavía. Añádelo con el botón de arriba y pulsa «Actualizar estados».')
    text+='\n\nHerramientas locales\nAplicaciones, archivos, scripts, proyectos, calendario editorial, rutinas, visión, voz, ventanas y Docker.'
    text+='\n\nLos servicios privados necesitan autorización. Las claves quedan en el llavero. La presencia de una clave no garantiza que el proveedor la acepte.'
    self.settings_text.setPlainText(text) if self.settings_text.toPlainText()!=text else None
@@ -871,6 +891,7 @@ class Hub:
    from rutinas import sync_microphone
    sync_microphone(self)
   self.refresh_connections();self.refresh_cloud();self.refresh_weather()
+  QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);self.warned={}
   if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
  def setup_voice(self):
   import socket
@@ -922,6 +943,7 @@ class Hub:
   self.state['conversaciones']=nimbo_agente.live();self.state['preguntas']=nimbo_agente.questions();self.show_ask()
   for sesion in self.sesiones.values():sesion.look()
   if self.counter%2==1:self.refresh_jobs()
+  if self.counter%60==45:self.check_health()
   from nimbo_cuotas import read as read_codex_limits
   cached=read_codex_limits()
   if cached:self.state['codex_limits']=cached
@@ -1010,6 +1032,22 @@ class Hub:
   def done(rows):
    self.state['encargos']=rows[:12];self.show_ask()
   self.submit('encargos',list_jobs,done)
+ def guardian_note(self):
+  note=__import__('guardian').read('aviso.json')
+  if time.time()-note.get('at',0)<900:
+   for w in self.windows:w.toast('Red de seguridad',note.get('text',''))
+ def check_health(self):
+  '''Avisos del propio PC, sin gastar motor. Una vez al día por problema; el arreglo solo empieza si lo pides.'''
+  sample=self.state.get('sample') or {};found=[]
+  if sample.get('disk',0)>=90:found.append(('disco',f"Queda poco disco: {sample['free']:.0f} GB libres",'El disco está casi lleno. Mira qué ocupa más y propón qué se puede borrar sin riesgo; no borres nada todavía.'))
+  broken=[line.split()[0] for key in ('user','system') for line in (self.state.get('failed') or {}).get(key,[]) if line.split()]
+  if broken:found.append(('servicio-'+broken[0],'Servicio con fallo: '+', '.join(broken[:3]),'Hay servicios fallando: '+', '.join(broken[:6])+'. Averigua por qué con sus registros y propón el arreglo.'))
+  for key,title,prompt in found:
+   if time.time()-self.warned.get(key,0)<86400:continue
+   self.warned[key]=time.time();self.health_fix=prompt
+   for w in self.windows:w.show_health(title)
+   if shutil.which('notify-send'):self.submit('aviso-salud',lambda t=title:subprocess.run(['notify-send','-a','Nimbo',t,'Ábrelo en Nimbo para arreglarlo con Vigía.'],timeout=5),lambda _:None)
+   break
  def helpers(self):
   return sum(a.get('state') not in ('hecho','fallido') for j in (self.state.get('encargos') or [])+(self.state.get('conversaciones') or []) if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values())
  def pending_ask(self):
@@ -1159,6 +1197,8 @@ def main():
     except Exception:pass
  sys.excepthook=report_error
  app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('NimboGlass')
+ try:__import__('guardian').start()
+ except Exception as error:print('Nimbo: red de seguridad',str(error)[:160],flush=True)
  hub=Hub(app)
  return app.exec()
 if __name__=='__main__':sys.exit(main())

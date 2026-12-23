@@ -1,5 +1,16 @@
 # Nimbo · tu PC, a mano
 
+## Memoria, tareas y red de seguridad
+
+- **Memoria** (pestaña propia): lo que Nimbo recuerda de ti, común a Codex, Claude y los especialistas. Di «recuerda que…» o escríbelo ahí. No admite claves ni números de cuenta.
+- **Tareas programadas**: «cada viernes a las 9, resume las facturas». Las apruebas una vez y se ven en Memoria, en su edificio y en Telegram con `/programadas`. Gastan cuota al ejecutarse. Si el PC estaba apagado, se recuperan hasta seis horas después.
+- **Parte del día**: solo cuando lo pides, con el botón de Centro o `/parte`. Nimbo nunca escribe por Telegram por su cuenta salvo permisos pendientes o tareas en las que lo hayas elegido.
+- **Correo y agenda**: Nimbo usa los conectores de tu cuenta de Claude. Añádelos en Cuentas. Leer es libre; enviar, responder o borrar pide permiso. Con Codex no están disponibles.
+- **Deshacer**: cuando un turno cambia archivos aparece «↩ Deshacer» (`/deshacer` en Telegram). Respeta lo que hayas tocado tú después. No cubre lo que haga una orden de terminal.
+- **Relevo**: si un motor llega a su límite, sigue el otro con el mismo hilo y te lo dice.
+- **Red de seguridad**: si Nimbo no arranca tras un cambio, vuelve a la última versión que funcionó. El cambio fallido queda en una rama `fallo-…` de Git.
+- **La ciudad crece**: los edificios suben con los trabajos y habilidades de cada especialista. Pide «crea un especialista en…» para añadir hasta ocho propios.
+
 ## Conversación: Codex o Claude completos
 
 La conversación es una sesión real de Codex o de Claude Code: lee y edita archivos, ejecuta órdenes en el PC, busca en la web, maneja aplicaciones y reparte trabajo entre especialistas. Se conserva al cambiar de motor o reiniciar.
