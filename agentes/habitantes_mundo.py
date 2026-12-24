@@ -271,8 +271,8 @@ class Dweller:
         return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'flota', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla', 'pino') or self.hit > 0 or (self.sink > 0 and abs(self.sink - self.low) > .03)
 
 
-# los compañeros de barrio (además del protagonista, que lo pone el motor elegido)
-RESIDENTS = (('#c4608f', 'Noa'), ('#3c9d8f', 'Teo'), ('#b8863c', 'Lía'))
+# los compañeros de barrio (además del protagonista, que lo pone el motor elegido): cada uno distinto
+RESIDENTS = (('#c4608f', 'Noa', 'gato'), ('#3c9d8f', 'Teo', 'seta'), ('#b8863c', 'Lía', 'estrella'))
 
 
 def cast(talks, jobs, engine, residents=3):
@@ -295,7 +295,7 @@ def cast(talks, jobs, engine, residents=3):
     codex = engine != 'claude'
     people['vecino'] = dict(kind='codex' if codex else 'pluma', color='#5b8f6a' if codex else '#3f8fc4',
                             name='Codex' if codex else 'Pluma', text='')
-    for i, (color, name) in enumerate(RESIDENTS[:max(0, residents - 1)]):
+    for i, (color, name, kind) in enumerate(RESIDENTS[:max(0, residents - 1)]):
         if len(people) < cupo:
-            people[f'vecino{i + 2}'] = dict(kind='robot', color=color, name=name, text='')
+            people[f'vecino{i + 2}'] = dict(kind=kind, color=color, name=name, text='')
     return people

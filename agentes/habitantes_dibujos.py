@@ -70,8 +70,76 @@ def smoke(c, x, y, t):
         oval(c, x + math.sin(f * 5 + i) * 4, y - f * 24, 2.5 + f * 4, 2.5 + f * 4, '#ffffff', .75 * (1 - f))
 
 
-def house(c, level, lit, t):
+TOWER = {6: (48, 72), 7: (48, 104), 8: (44, 150)}      # nivel -> (ancho, alto) del bloque/rascacielos
+
+
+def erode(c, level, eroded, t):
+    """Grietas, desconchones y cascotes cuando la casa se va desgastando (eroded 0..1)."""
+    if eroded <= 0.02 or level < 1:
+        return
+    if level >= 6:
+        w, hgt = TOWER[level]
+        top, half = -hgt, w / 2
+    else:
+        top = -(56 if level >= 5 else 44 if level >= 3 else 34 if level >= 2 else 46)
+        half = 40 if level >= 3 else 34
+    # grietas que van apareciendo
+    grietas = [((-12, -2), (-6, top * .5), (-14, top * .8)), ((14, -2), (8, top * .45), (16, top * .75)),
+               ((-2, top * .9), (4, top * .6), (-3, top * .3))]
+    n = int(round(eroded * len(grietas)))
+    for g in grietas[:n]:
+        c.new_path()
+        c.move_to(*g[0])
+        for pt in g[1:]:
+            c.line_to(*pt)
+        c.set_source_rgba(.18, .12, .08, min(.8, eroded + .2))
+        c.set_line_width(1.4)
+        c.set_line_cap(cairo.LINE_CAP_ROUND)
+        c.stroke()
+    # desconchones (manchas)
+    import random as _r
+    rng = _r.Random(level * 7)
+    for _ in range(int(eroded * 7)):
+        x, y = rng.uniform(-half, half), rng.uniform(top, -4)
+        oval(c, x, y, rng.uniform(2, 5), rng.uniform(2, 5), '#6b5540', .35 * eroded + .1)
+    # cascotes en el suelo
+    for i in range(int(eroded * 6)):
+        x = -half + i * (2 * half / 6) + rng.uniform(-3, 3)
+        oval(c, x, -1.5, rng.uniform(2, 4), rng.uniform(1.5, 2.5), '#8a6f52', .6)
+    # musgo/sombra general que apaga la casa
+    if eroded > .5:
+        oval(c, 0, top * .5, half, -top * .55, '#3a4a30', .12 * (eroded - .5) * 2)
+
+
+def tower(c, level, lit, t):
+    """Bloque de pisos (6), torre (7) y rascacielos (8): un edificio con rejilla de ventanas."""
+    w, h = TOWER[level]
+    floors = {6: 4, 7: 6, 8: 9}[level]
+    oval(c, 0, -1, w * .8, 4, '#1a2a4a', .2)
+    body = '#c6d0dc' if level >= 8 else '#d9cbac'
+    rect(c, -w / 2, -h, w, h, body, '#566475')
+    fh = (h - 10) / floors
+    for fl in range(floors):
+        for col in (-1, 0, 1):
+            wx, wy = col * (w / 3.3) - 4.5, -h + 7 + fl * fh
+            on = lit and (fl * 3 + col) % 4 != 0
+            rect(c, wx, wy, 9, min(9, fh - 4), '#ffe48f' if on else '#8fb7d6', '#566475')
+    rect(c, -w / 2 - 3, -h - 5, w + 6, 6, '#9aa6b2' if level >= 8 else '#b5533c', '#566475')
+    if level >= 7:                                       # depósito/caja de escalera en la azotea
+        rect(c, -8, -h - 14, 16, 9, body, '#566475')
+    if level >= 8:                                       # antena con luz roja parpadeante
+        line(c, 0, -h - 5, 0, -h - 30, 2, '#7a8794')
+        if int(t * 1.6) % 2 == 0:
+            oval(c, 0, -h - 31, 4.5, 4.5, '#e8574a', .5)
+        oval(c, 0, -h - 31, 2.4, 2.4, '#e8574a')
+
+
+def house(c, level, lit, t, eroded=0.0):
     oval(c, 0, -1, 58, 4, '#1a2a4a', .16)
+    if level >= 6:
+        tower(c, level, lit, t)
+        erode(c, level, eroded, t)
+        return
     if level == 0:
         line(c, 0, 0, 0, -30, 4, '#8a5a33')
         rect(c, -27, -50, 54, 22, '#fff8e2', '#8a5a33')
@@ -107,6 +175,7 @@ def house(c, level, lit, t):
             oval(c, x + 4, -4, 3, 3, ('#e8574a', '#f2c23e', '#c977d6')[i])
         line(c, -62, -8, -40, -8, 2, '#fdfdfd')
         oval(c, -51, -16, 0.1, 0.1, '#ffffff')
+    erode(c, level, eroded, t)
 
 
 def ufo(c, beam, t):
@@ -195,7 +264,7 @@ def desk(c):
 def draw(c, prop, t=None):
     t = time.monotonic() if t is None else t
     if prop.kind == 'casa':
-        house(c, prop.level, prop.lit, t)
+        house(c, prop.level, prop.lit, t, getattr(prop, 'eroded', 0.0))
     elif prop.kind == 'ovni':
         ufo(c, prop.beam, t)
     elif prop.kind == 'trineo':

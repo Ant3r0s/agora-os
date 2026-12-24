@@ -9,11 +9,11 @@ import nimbo_juegos as juegos
 import nimbo_permisos as files
 
 PATH = Path.home() / '.local/state/nimbo/liga.json'
-HOUSE = ((0, 'Un solar con un cartel'), (25, 'Una tienda de campaña'), (90, 'Una cabaña'), (220, 'Una casa'), (450, 'Casa con jardín'), (900, 'Casa con torre'))
+HOUSE = ((0, 'Un solar con un cartel'), (25, 'Una tienda de campaña'), (90, 'Una cabaña'), (220, 'Una casa'), (450, 'Casa con jardín'), (900, 'Casa con torre'), (1500, 'Un bloque de pisos'), (2400, 'Una torre de viviendas'), (4000, 'Un rascacielos'))
 
 
 def _fresh():
-    return {'partidos': [], 'campeones': {}, 'casa': True, 'casa_fx': .42, 'casa_fy': 1.0}
+    return {'partidos': [], 'campeones': {}, 'casa': True, 'casa_fx': .42, 'casa_fy': 1.0, 'casa_epoch': 0.0}
 
 
 def state():
@@ -109,3 +109,21 @@ def move_house(fx, fy):
     with book() as b:
         b['casa_fx'] = round(max(0.0, min(1.0, fx)), 4)
         b['casa_fy'] = round(max(0.0, min(1.0, fy)), 4)
+
+
+def house_epoch():
+    """Cuándo empezó a construirse la casa actual (para crecer y luego erosionarse). La fija si es 0."""
+    import time
+    row = state()
+    if not row.get('casa_epoch'):
+        with book() as b:
+            b['casa_epoch'] = time.time()
+        return b['casa_epoch']
+    return row['casa_epoch']
+
+
+def house_rebuild():
+    """La casa se desgastó del todo: se derriba y empieza otra (epoch a ahora)."""
+    import time
+    with book() as b:
+        b['casa_epoch'] = time.time()

@@ -27,11 +27,12 @@ ALONE = {'pesca': ('¿Pican?', 'Chsss… que se asustan los peces.'), 'lee': ('E
 
 class Prop:
     """Un objeto del escenario: balón, bola de nieve, hoguera o regalo."""
-    WIDTH = {'balon': 26, 'bola': 14, 'hoguera': 44, 'regalo': 28, 'casa': 132, 'ovni': 128, 'trineo': 168, 'porteria': 84, 'mesa': 76}
+    WIDTH = {'balon': 26, 'bola': 14, 'hoguera': 44, 'regalo': 28, 'casa': 210, 'ovni': 128, 'trineo': 168, 'porteria': 84, 'mesa': 76}
 
     def __init__(self, kind, x, y, vx=0.0, vy=0.0, life=30.0, target=None):
         self.kind, self.x, self.y, self.vx, self.vy, self.life, self.target, self.turn = kind, x, y, vx, vy, life, target, 0.0
         self.level, self.lit, self.flat, self.beam, self.falls = 0, False, False, 0.0, False      # casa: nivel y luz; flat: solo el suelo; ovni: luz
+        self.eroded = 0.0                                                                          # casa: desgaste 0..1
         self.area, self.floor, self.through = None, None, False      # through: puede salir por el lado hacia otra pantalla
 
     @property

@@ -144,7 +144,7 @@ def draw(c, who, t, mood=None):
     bob = abs(math.sin(t * pace)) * (3 if run else 1.8) if walk or run else abs(math.sin(t * 12.6 + who.phase)) * 4 if s in ('baila', 'rie') else math.sin(t * 2.2) * .7
     c.translate(0, -bob)
     swing = math.sin(t * pace) * (8 if run else 5) if walk or run else math.sin(t * 16) * 4 if air else math.sin(t * 12.6) * 4 if s == 'baila' else 0
-    (sheet if who.sheet else pluma if who.kind == 'pluma' else codex if who.kind == 'codex' else robot)(c, who, t, swing)
+    (sheet if who.sheet else DWELLERS.get(who.kind, robot))(c, who, t, swing)
     head = -45 if who.kind != 'pluma' else -39
     if who.sheet:
         pass
@@ -458,6 +458,83 @@ def codex(c, who, t, swing):
             fill(c, rgb('#5fd38a'))
 
 
+def gato(c, who, t, swing):
+    """Un gato. Para que los vecinos no sean todos iguales."""
+    body, dark = rgb(who.color, 1, 1.12), rgb(who.color, 1, .7)
+    c.save()
+    c.translate(-12, -12)
+    c.rotate(-.5 + math.sin(t * 3) * .3)
+    line(c, 0, 0, 20, -2, 4, body)
+    c.restore()
+    for sx in (-7, 7):
+        line(c, sx, -7, sx + swing * .2, -1, 4, dark)
+    oval(c, 0, -15, 13, 13)
+    fill(c, body)
+    oval(c, 1, -33, 11, 10)
+    fill(c, body)
+    for sx in (-1, 1):
+        c.new_path()
+        c.move_to(1 + sx * 9, -41)
+        c.line_to(1 + sx * 5, -33)
+        c.line_to(1 + sx * 12, -33)
+        c.close_path()
+        fill(c, body)
+    sleepy = who.state in ('duerme', 'cuenta')
+    for ex in (-3, 5):
+        if sleepy:
+            line(c, ex - 2, -33, ex + 2, -33, 1.4, rgb('#243d55'))
+        else:
+            oval(c, ex, -33, 2, 2.6)
+            fill(c, rgb('#2d5a3a'))
+    oval(c, 1, -30, 1.4, 1.1)
+    fill(c, rgb('#e07a8a'))
+    for dy in (-1.5, 0, 1.5):
+        line(c, 4, -30, 13, -31 + dy, .5, dark)
+        line(c, -2, -30, -11, -31 + dy, .5, dark)
+
+
+def seta(c, who, t, swing):
+    """Una seta con patas. Otro vecino distinto."""
+    stem, cap, capd = rgb('#f3ead6'), rgb(who.color, 1, 1.05), rgb(who.color, 1, .7)
+    for sx in (-6, 6):
+        line(c, sx, -8, sx + swing * .2, -1, 4, rgb('#c9b896'))
+    left, right = arms(who.state, t, swing)
+    line(c, -8, -18, *left, 3.4, stem)
+    line(c, 8, -18, *right, 3.4, stem)
+    box(c, -9, -26, 18, 19, 7)
+    fill(c, stem, rgb('#c9b896'))
+    for ex in (-3, 4):
+        oval(c, ex, -18, 1.8, 2.4)
+        fill(c, rgb('#5b4636'))
+    c.new_path()
+    c.move_to(-18, -26)
+    c.curve_to(-18, -45, 18, -45, 18, -26)
+    c.close_path()
+    fill(c, cap, capd, 1.4)
+    for dx, dy, r in ((-8, -33, 2.4), (6, -31, 2), (0, -39, 2.6), (11, -34, 1.8)):
+        oval(c, dx, dy, r, r)
+        fill(c, (1, 1, 1, .92))
+
+
+def estrella(c, who, t, swing):
+    """Un ser con cabeza de estrella. El tercer vecino."""
+    main, dark, leg = rgb(who.color, 1, 1.15), rgb(who.color, 1, .72), rgb('#3b5266')
+    for sx in (-5, 5):
+        line(c, sx, -9, sx + swing * .2, -1, 4, leg)
+    left, right = arms(who.state, t, swing)
+    line(c, -8, -19, *left, 3.4, leg)
+    line(c, 8, -19, *right, 3.4, leg)
+    box(c, -9, -24, 18, 16, 6)
+    fill(c, main, dark)
+    star(c, 0, -40, 13, main)
+    for ex in (-4, 4):
+        oval(c, ex, -40, 1.8, 2.4)
+        fill(c, rgb('#243d55'))
+
+
+DWELLERS = {'pluma': pluma, 'codex': codex, 'gato': gato, 'seta': seta, 'estrella': estrella}
+
+
 class Thing:
     """Un objeto: balón, bola, hoguera o regalo. Al balón también le puedes dar tú."""
 
@@ -755,14 +832,34 @@ class Town:
         import nimbo_logros
         nimbo_logros.mark(name)
 
+    def house_lines(self):
+        """Lo que sueltan los habitantes sobre la casa, según cómo esté."""
+        home = self.life.home
+        base = ['¿Habéis visto cómo va la casa?', '¿Quién duerme hoy en la casa?', 'Me pido la habitación de arriba.',
+                '¿Subimos a la azotea?', 'La casa está en la tele, ¿vamos?', '¿Cuántos pisos lleva ya la casa?']
+        if home and home.eroded > .45:
+            return ['La casa tiene grietas…', '¿No se estará cayendo la casa?', 'Habrá que reconstruir esto pronto.',
+                    'Esto ya cruje por todos lados.']
+        if home and home.level >= 8:
+            return ['¡Vivimos en un rascacielos!', '¡Mira qué alto llega la casa!', '¿Habrá ascensor?'] + base
+        if home and home.level >= 6:
+            return ['La casa ya es un edificio entero.', '¡Cada vez más pisos!'] + base
+        return base
+
+    def external_monitor(self):
+        """La pantalla por HDMI (la que no es la principal del portátil), o None si no hay."""
+        prim = self.display.get_primary_monitor()
+        ext = [m for m in self.monitors() if m is not prim and not m.is_primary()]
+        return ext[0] if ext else None
+
     def settle_home(self):
-        """La casita, abajo en la pantalla principal. Crece con lo que consiguen."""
+        """La casita vive en la pantalla por HDMI. Crece, con el tiempo se erosiona y la reconstruyen."""
         row = liga.state()
-        if not row['casa'] or not self.skins:
+        monitor = self.external_monitor()
+        if not row['casa'] or not self.skins or monitor is None:        # sin HDMI no hay casa
             if self.life.home:
                 self.life.home.life, self.life.home = 0, None
             return
-        monitor = self.display.get_primary_monitor() or self.monitors()[0]
         area = self.rect(monitor)
         if self.life.home and self.life.home.area != area:
             self.life.home.life, self.life.home = 0, None
@@ -771,11 +868,29 @@ class Town:
             home = self.life.home = Prop('casa', area[0] + area[2] * fx, area[1] + area[3] * fy, life=9e9)
             home.area = area
             self.life.props.append(home)
-        if self.counter % 40 == 1 or not self.life.home.level:
-            level = liga.house()[0]
-            if level > self.life.home.level > 0:
-                next(iter(self.skins.values())).who.say('¡Hemos ampliado la casa!', 4)
-            self.life.home.level = level
+        if self.counter % 20 == 1 or not self.life.home.level:
+            self._house_age()
+
+    def _house_age(self):
+        """La casa evoluciona con el tiempo hasta rascacielos, aguanta en pie, se erosiona y la reconstruyen."""
+        REGROW, HOLD, ERODE, TOPE = 40.0, 1200.0, 600.0, 8   # s por nivel · aguante · desgaste · nivel máximo (rascacielos)
+        home = self.life.home
+        age = time.time() - liga.house_epoch()
+        grown = min(TOPE, 1 + int(age // REGROW))
+        eroded = 0.0
+        if grown >= TOPE:                                    # ya es rascacielos: empieza a pasar el tiempo
+            mature = age - (TOPE - 1) * REGROW
+            if mature > HOLD:
+                eroded = min(1.0, (mature - HOLD) / ERODE)
+        if eroded >= 1.0:                                    # se vino abajo: a construir otra desde cero
+            liga.house_rebuild()
+            next(iter(self.skins.values())).who.say(self.life.rng.choice(('El rascacielos se ha venido abajo… ¡a reconstruir!', '¡Otra vez a levantar la casa desde cero!')), 4)
+            home.level, home.eroded = 1, 0.0
+            return
+        if grown > home.level > 0:
+            subio = {6: '¡Ya es un bloque de pisos!', 7: '¡Una torre entera!', 8: '¡RASCACIELOS! 🏙️'}.get(grown, '¡Hemos ampliado la casa!')
+            next(iter(self.skins.values())).who.say(subio, 4)
+        home.level, home.eroded = grown, eroded
 
     def recenter_home(self):
         """Lleva la casita a donde diga liga.house_pos(), sin tocar su nivel."""
@@ -1079,7 +1194,10 @@ class Town:
             skin.who.step(dt, places(self.area(skin)), self.area(skin))
             skin.who.calm = bool(self.life.mood.get('foco'))
             if skin.who.state in ALONE and not skin.who.calm and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
-                skin.who.say(self.life.rng.choice(ALONE[skin.who.state]), 2.6)
+                if self.life.home and self.life.rng.random() < .22:              # de vez en cuando preguntan por la casa
+                    skin.who.say(self.life.rng.choice(self.house_lines()), 3)
+                else:
+                    skin.who.say(self.life.rng.choice(ALONE[skin.who.state]), 2.6)
             if skin.who.state == 'pesca' and skin.who.scene is None and self.life.rng.random() < dt * .045:
                 kind = juegos.fish(skin.who.name)
                 skin.who.say(juegos.FISH[kind][1] + ' ' + juegos.FISH[kind][3], 3.5)
