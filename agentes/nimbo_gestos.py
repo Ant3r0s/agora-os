@@ -6,6 +6,7 @@ Va en su propio entorno con Python 3.12, porque MediaPipe no existe para el Pyth
 """
 import json
 import math
+import os
 import subprocess
 import sys
 import time
@@ -26,15 +27,19 @@ def missing():
 
 
 def missing_mouse():
-    """Lo que falta para mover el ratón con la mano. En Wayland hace falta ydotool y permiso de /dev/uinput."""
+    """Lo que falta para mover el ratón con la mano. En Wayland hace falta ydotool, su demonio y permiso de /dev/uinput."""
     import shutil
-    if shutil.which('ydotool') and Path('/dev/uinput').exists():
+    sock = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / '.ydotool_socket'
+    if shutil.which('ydotool') and Path('/dev/uinput').exists() and sock.exists():
         return ''
-    return ('sudo pacman -S --needed ydotool && '
-            'systemctl --user enable --now ydotoold && '
-            'echo \'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"\' | sudo tee /etc/udev/rules.d/80-uinput.rules && '
-            'sudo udevadm control --reload-rules && sudo udevadm trigger && '
-            'sudo usermod -aG input $USER   # (cierra sesión y vuelve a entrar para que tome el grupo)')
+    return ('sudo pacman -S --needed ydotool\n'
+            "echo 'KERNEL==\"uinput\", GROUP=\"input\", MODE=\"0660\", OPTIONS+=\"static_node=uinput\"' | sudo tee /etc/udev/rules.d/80-uinput.rules\n"
+            'sudo udevadm control --reload-rules && sudo udevadm trigger\n'
+            'sudo usermod -aG input $USER\n'
+            'mkdir -p ~/.config/systemd/user\n'
+            "printf '[Unit]\\nDescription=ydotoold\\n\\n[Service]\\nExecStart=/usr/bin/ydotoold --socket-path=%%t/.ydotool_socket\\nRestart=always\\n\\n[Install]\\nWantedBy=default.target\\n' > ~/.config/systemd/user/ydotoold.service\n"
+            'systemctl --user daemon-reload && systemctl --user enable --now ydotoold\n'
+            '# Cierra sesion y vuelve a entrar para que tome el grupo input, y reinicia ydotoold.')
 
 
 def pose(points):
@@ -99,9 +104,12 @@ def act(name):
     subprocess.Popen(['qdbus6', 'org.kde.plasmashell', '/org/kde/osdService', 'org.kde.osdService.showText', icon, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+_YD_ENV = {**os.environ, 'YDOTOOL_SOCKET': os.environ.get('XDG_RUNTIME_DIR', '/tmp') + '/.ydotool_socket'}
+
+
 def _yd(*args):
     try:
-        subprocess.Popen(['ydotool', *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(['ydotool', *args], env=_YD_ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         pass
 
