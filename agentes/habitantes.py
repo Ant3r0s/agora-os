@@ -191,6 +191,35 @@ def draw(c, who, t, mood=None):
         fill(c, rgb('#33475a'))
         oval(c, 18, -35, 1.8, 3)
         fill(c, rgb('#9fd3f2'))
+    if s == 'teclea':                                        # portátil: teclado + pantalla con código verde que parpadea
+        box(c, 1, -8, 22, 3, 1)
+        fill(c, rgb('#2b3340'), rgb('#161b22'), 1)
+        c.save()
+        c.translate(3, -9)
+        c.rotate(-0.46)
+        box(c, 0, -14, 19, 14, 1.5)
+        fill(c, rgb('#0c1118'), rgb('#3b4654'), 1)
+        for i in range(4):
+            w = 3 + (int(t * 3 + i * 1.7) % 5) * 2.6
+            c.set_source_rgba(.32, .92, .5, .45 + .4 * ((int(t * 5) + i) % 2))
+            c.rectangle(2.5, -12 + i * 3, w, 1.3)
+            c.fill()
+        c.restore()
+    if s == 'analiza':                                       # panel de datos flotante con barras que suben y bajan
+        box(c, 5, -41, 22, 16, 2)
+        fill(c, rgb('#101722'), rgb('#3b4a5e'), 1)
+        for i in range(4):
+            bh = 2.5 + (1 + math.sin(t * 2.2 + i * 1.25)) * 4.2
+            c.set_source_rgba(.36, .76, .96, .92)
+            c.rectangle(8 + i * 4.4, -27.5 - bh, 3, bh)
+            c.fill()
+        c.set_source_rgba(.95, .78, .35, .9)                 # línea de tendencia
+        c.move_to(8.5, -30)
+        c.line_to(13, -33 - math.sin(t * 2) * 2)
+        c.line_to(17.5, -31)
+        c.line_to(22, -36 - math.sin(t * 2 + 1) * 2)
+        c.set_line_width(1)
+        c.stroke()
     if s == 'mareado':
         for i in range(3):
             a = t * 4 + i * 2.1
@@ -258,7 +287,7 @@ def draw(c, who, t, mood=None):
             fill(c, rgb('#66509a') if who.kind == 'pluma' else rgb('#3b5266'))
 
 
-SEATED = ('sienta', 'duerme', 'pesca', 'lee')
+SEATED = ('sienta', 'duerme', 'pesca', 'lee', 'teclea')
 
 
 def star(c, x, y, r, color):
@@ -330,6 +359,7 @@ def arms(s, t, swing):
     wave = math.sin(t * 10) * 3
     return {'saluda': ((-14, -12), (14, -21)), 'saluda2': ((-14, -12), (15 + wave, -30)), 'baila': ((-15, -26 + swing * 1.6), (15, -26 - swing * 1.6)), 'habla': ((-14, -12), (15, -19 + wave)),
             'choca': ((-14, -12), (17, -31)), 'rie': ((-15, -29 + wave), (15, -29 - wave)), 'tira': ((-14, -10), (16, -28 + wave * 2)), 'pesca': ((-4, -13), (10, -15)), 'lee': ((1, -10), (14, -10)),
+            'teclea': ((3, -11 + wave * .5), (12, -11 - wave * .5)), 'analiza': ((-12, -12), (15, -34 + wave * .4)),
             'pino': ((-9, -48), (9, -48)), 'cuenta': ((-13, -36), (15, -36)), 'mira': ((-14, -12), (11, -33)), 'cae': ((-16, -27 + swing), (16, -27 - swing)), 'mareado': ((-15, -15 + wave), (15, -15 - wave)), 'escucha': ((-12, -11), (6, -12))
             }.get(s, ((-14, -12 + swing * .7), (14, -12 - swing * .7)))
 
@@ -865,8 +895,16 @@ class Town:
 
     def external_monitor(self):
         """La pantalla por HDMI (la que no es la principal del portátil), o None si no hay."""
-        prim = self.display.get_primary_monitor()
-        ext = [m for m in self.monitors() if m is not prim and not m.is_primary()]
+        mons = self.monitors()
+        for m in mons:                                       # 1º por nombre de conector: la que empiece por HDMI
+            try:
+                name = (m.get_connector() or m.get_model() or '').upper()
+            except Exception:
+                name = ''
+            if name.startswith('HDMI') or name.startswith('DP') or name.startswith('DISPLAYPORT'):
+                return m
+        prim = self.display.get_primary_monitor()            # 2º la que no sea la principal del portátil
+        ext = [m for m in mons if m is not prim and not m.is_primary()]
         return ext[0] if ext else None
 
     def settle_home(self):

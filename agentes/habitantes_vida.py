@@ -19,7 +19,13 @@ CHATS = {
         ('¿Tú sueñas?', 'Con escritorios más grandes.'), ('Me pica un píxel.', 'No te rasques, que se corre.'), ('¿Quién mueve el cursor?', 'El de siempre. No preguntes.'),
         ('Hoy va rápido todo.', 'Habrá cerrado el navegador.'), ('¿Jugamos al balón?', 'Como se caiga por el borde, lo buscas tú.'), ('Qué calentito está el procesador.', 'No te acerques tanto.'),
         ('¿Cuántos somos hoy?', 'Los de siempre y el nuevo.'), ('Ese de ahí no habla.', 'Es tímido. O es un icono.'), ('Tengo sueño.', 'Pues duerme, yo vigilo.'),
-        ('¿Y si saltamos al móvil?', 'Otro día, que estoy a gusto.'), ('Me he perdido.', 'Si no te has movido.')),
+        ('¿Y si saltamos al móvil?', 'Otro día, que estoy a gusto.'), ('Me he perdido.', 'Si no te has movido.'),
+        ('¿Qué haces?', 'Hackeando la nevera.', '¿Para qué?', 'Para que haga hielo con estilo.'), ('Mi código compila.', 'No me lo creo.', 'Yo tampoco.'),
+        ('He entrenado un modelo.', '¿Y qué predice?', 'Que vas a preguntar eso.'), ('Tengo un bug.', '¿Lo has apagado y encendido?', 'Eres un genio.'),
+        ('Mira este dashboard.', 'Son todo líneas subiendo.', 'Es arte.'), ('¿Esto es seguro?', 'La contraseña es 1234.', 'Me retiro.'),
+        ('¿Programas o hackeas?', 'Depende de si funciona.'), ('He metido una IA en la tostada.', '¿Y tuesta mejor?', 'No, pero opina.'),
+        ('Pon un print ahí.', 'Ya hay cuarenta.', 'Pues uno más.'), ('Los datos dicen que no.', 'Pues cambia los datos.', 'Eso no se dice en alto.'),
+        ('Estoy dentro.', '¿Dentro de qué?', 'De la duda, sobre todo.'), ('Deploy en viernes.', 'Qué valiente.', 'Qué inconsciente, dirás.')),
     'trabajo': (('Hay obra en la ciudad.', 'Se oyen los martillos desde aquí.'), ('¿No deberíamos ayudar?', 'Ya vigilamos nosotros.'), ('Van muy concentrados.', 'Chsss.')),
     'musica': (('¡Temazo!', '¡Súbelo!'), ('Esta me la sé.', 'No tiene letra.', 'Por eso.')),
     'noche': (('Qué tarde se ha hecho.', 'Y él sigue ahí.'), ('¿No duerme nunca?', 'Eso mismo dice de nosotros.')),
@@ -29,7 +35,13 @@ CHATS = {
 ALONE = {'pesca': ('¿Pican?', 'Chsss… que se asustan los peces.', 'Hoy no es mi día.', 'Uno más y lo dejo.'),
          'lee': ('Está interesante.', 'No me cuentes el final.', 'Un capítulo más.', '¿Esto quién lo escribe?'),
          'mareado': ('Todo me da vueltas…', 'Necesito tierra firme.', 'No vuelvo a dar volteretas.'),
-         'mira': ('Desde aquí se ve todo.', '¿Qué será aquello?', 'Vaya vistas.', 'Me quedaría a vivir aquí.')}
+         'mira': ('Desde aquí se ve todo.', '¿Qué será aquello?', 'Vaya vistas.', 'Me quedaría a vivir aquí.'),
+         'teclea': ('sudo hazme un café', 'Compila a la primera… sospechoso.', 'ACCESS GRANTED 😎', 'Esto lo arreglo con un print.', 'Son 200 líneas, no lo leas.',
+                    '¿Quién ha dejado un TODO de 2019?', 'Estoy dentro.', 'git push --force y a correr.', 'El bug no era mío, era del universo.', 'Entreno un modelito.',
+                    'Funciona y no sé por qué.', 'Rm -rf no, que me conozco.', 'Un fine-tuning rapidito.', 'Hola mundo, otra vez.'),
+         'analiza': ('Los datos no mienten… casi nunca.', 'Esto es una correlación, no causa.', 'El pico de las 3am da miedo.', 'Necesito más muestras.', 'La IA dice que sí.',
+                     'Esto sube como la espuma.', '¿Y si lo miro en log?', 'Dashboard nuevo, ¿quién da más?', 'El churn está feo hoy.', 'Dame un KPI y moveré el mundo.',
+                     'Promedio engañoso, ojo.', 'Esto lo explico con una gráfica.')}
 
 
 class Prop:

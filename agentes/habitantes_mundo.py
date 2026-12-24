@@ -79,7 +79,7 @@ class Dweller:
 
     def choose(self):
         if self.calm:                                  # hay alguien concentrado
-            self.state, self.left = self.rng.choice(('lee', 'sienta', 'lee', 'duerme')), self.rng.uniform(15, 40)
+            self.state, self.left = self.rng.choice(('lee', 'teclea', 'sienta', 'lee', 'duerme')), self.rng.uniform(15, 40)
             return
         up = self.support and self.support[3] >= 0
         extra = self.rng.random()
@@ -93,9 +93,10 @@ class Dweller:
             self.state, self.left = 'asoma', self.rng.uniform(6, 12)
             return
         roll = self.rng.random()
-        self.state, self.left = (('anda', self.rng.uniform(2, 6)) if roll < .4 else ('quieto', self.rng.uniform(1, 3)) if roll < .52 else ('sienta', self.rng.uniform(4, 10)) if roll < .62 else
-                                 ('pesca' if up else 'mira', self.rng.uniform(6, 13)) if roll < .72 else ('lee', self.rng.uniform(6, 14)) if roll < .81 else
-                                 ('mira', self.rng.uniform(2, 5)) if roll < .87 else ('duerme', self.rng.uniform(8, 18)) if roll < .91 else ('sube', 0))
+        self.state, self.left = (('anda', self.rng.uniform(2, 6)) if roll < .34 else ('quieto', self.rng.uniform(1, 3)) if roll < .44 else ('sienta', self.rng.uniform(4, 9)) if roll < .52 else
+                                 ('teclea', self.rng.uniform(7, 16)) if roll < .64 else ('analiza', self.rng.uniform(6, 12)) if roll < .72 else
+                                 ('pesca' if up else 'mira', self.rng.uniform(6, 12)) if roll < .79 else ('lee', self.rng.uniform(6, 13)) if roll < .86 else
+                                 ('mira', self.rng.uniform(2, 5)) if roll < .91 else ('duerme', self.rng.uniform(8, 16)) if roll < .95 else ('sube', 0))
         if self.state == 'anda':
             self.flip = self.rng.random() < .5
 
