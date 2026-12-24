@@ -6,7 +6,7 @@ HERE=Path(__file__).parent
 DATA=Path.home()/'.local/share/taller'
 sys.path[:0]=[str(HERE),str(DATA),str(Path.home()/'.local/share/taller-agentes')]
 from PyQt6.QtCore import Qt,QTimer,QSize,QPointF,QPoint,QObject,pyqtSlot,QEvent,pyqtClassInfo,QSocketNotifier
-from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QLinearGradient,QRadialGradient,QPolygonF,QDesktopServices,QCursor
+from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QPixmap,QLinearGradient,QRadialGradient,QPolygonF,QDesktopServices,QCursor
 from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QPushButton,QStackedWidget,QLineEdit,QScrollArea,QListWidget,QListWidgetItem,QTextBrowser,QPlainTextEdit,QMessageBox,QProgressBar,QFileDialog,QSizePolicy,QSlider,QMenu,QComboBox,QSpinBox,QTabWidget
 from PyQt6.QtDBus import QDBusConnection
 import tema,datos,nucleo,nimbo_routing
@@ -117,6 +117,28 @@ class Orb(QWidget):
   for i in range(-24,25):
    amp=(2+18*energy)*(0.35+.65*abs(math.sin(i*.62+self.phase*.12))) if mode=='speak' else (4+9*abs(math.sin(i*.45+self.phase*.12)))*(0.65 if mode=='listen' else .45 if mode=='think' else .18)
    x=i*3.1;p.drawLine(QPointF(x,rad*1.13-amp),QPointF(x,rad*1.13+amp))
+
+def draw_plaza(p,cx,cy,r,red=False):
+ '''El logo de Ágora: la plaza vista desde arriba — un nodo central rodeado de columnas (los agentes).'''
+ p.setRenderHint(QPainter.RenderHint.Antialiasing)
+ ring,node,col=('#8a3340','#d0414f','#c96') if red else ('#34597a','#2d6d99','#4ac4a8')
+ pts=[(cx+math.cos(a)*r,cy+math.sin(a)*r) for a in [i*math.pi/3-math.pi/2 for i in range(6)]]
+ p.setPen(QPen(QColor(ring),max(1.0,r*.07)))
+ for x,y in pts:p.drawLine(QPointF(cx,cy),QPointF(x,y))
+ p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(col))
+ for x,y in pts:p.drawEllipse(QPointF(x,y),r*.15,r*.15)
+ p.setBrush(QColor(node));p.drawEllipse(QPointF(cx,cy),r*.3,r*.3)
+
+def plaza_icon(red=False):
+ pm=QPixmap(64,64);pm.fill(QColor(0,0,0,0));p=QPainter(pm);draw_plaza(p,32,32,26,red);p.end();return QIcon(pm)
+
+class PlazaMark(QWidget):
+ '''El sello de Ágora en la cabecera, en lugar del rombo.'''
+ def __init__(self,red=False):
+  super().__init__();self.red=red;self.setFixedSize(40,40);self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+ def paintEvent(self,e):
+  p=QPainter(self);draw_plaza(p,20,20,16,self.red);p.end()
+
 class Readout(QFrame):
  def __init__(self,title):
   super().__init__();v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);v.setSpacing(4);r=hrow(v);self.title=lbl(title,'muted');r.addWidget(self.title);self.value=lbl('—');r.addWidget(self.value,alignment=Qt.AlignmentFlag.AlignRight);self.bar=QProgressBar();self.bar.setRange(0,100);self.bar.setFixedHeight(4);self.bar.setTextVisible(False);v.addWidget(self.bar)
@@ -297,7 +319,7 @@ class Bridge(QObject):
 class Screen(QWidget):
  def __init__(self,hub,screen,role):
   super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool)
-  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(tema.icon('control'));self._compact_css=''
+  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(plaza_icon());self._compact_css=''
   self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(900,620)
   self.root=QVBoxLayout(self);self.root.setContentsMargins(20,14,20,12);self.root.setSpacing(12)
   if self.compact:
@@ -323,6 +345,7 @@ class Screen(QWidget):
   self.setStyleSheet(base+self._compact_css)
   if hasattr(self,'backdrop'):del self.backdrop
   if hasattr(self,'brandname'):self.brandname.setText('Á G O R A  ◚ LEGACY' if self.hub.legacy else 'Á G O R A')
+  if hasattr(self,'seal'):self.seal.red=self.hub.legacy;self.seal.update()
   if hasattr(self,'legacybtn'):self.legacybtn.setChecked(self.hub.legacy)
   if hasattr(self,'legacy_nav'):self.legacy_nav.setVisible(self.hub.legacy)
   for b in getattr(self,'nav_normal',[]):b.setVisible(not self.hub.legacy)
@@ -415,7 +438,7 @@ class Screen(QWidget):
   self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setStyleSheet('background:#f9fcff;color:#264a65;border:1px solid #5d9cc5;border-radius:10px;padding:12px;');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.width()-self.toastwidget.width()-20,self.height()-150);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
  def heading(self):
   top=hrow(self.root,12)
-  seal=lbl('◈');seal.setStyleSheet('font-size:35px;color:#6e9fbf;');top.addWidget(seal)
+  self.seal=PlazaMark(self.hub.legacy);top.addWidget(self.seal)
   brand=QVBoxLayout();brand.setSpacing(0);self.brandname=lbl('Á G O R A');self.brandname.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(self.brandname);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);self.legacybtn=btn('◢ MODO LEGACY',lambda:self.hub.toggle_legacy());self.legacybtn.setCheckable(True);self.legacybtn.setChecked(self.hub.legacy);self.legacybtn.setToolTip('Centro de operaciones de ciberseguridad: audita tu máquina, tu red y tus laboratorios');top.addSpacing(10);top.addWidget(self.legacybtn);top.addStretch()
   self.nav={};self.nav_normal=[]
