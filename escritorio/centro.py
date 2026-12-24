@@ -5,9 +5,9 @@ from pathlib import Path
 HERE=Path(__file__).parent
 DATA=Path.home()/'.local/share/taller'
 sys.path[:0]=[str(HERE),str(DATA),str(Path.home()/'.local/share/taller-agentes')]
-from PyQt6.QtCore import Qt,QTimer,QSize,QPointF,QPoint,QObject,pyqtSlot,QEvent,pyqtClassInfo,QSocketNotifier
+from PyQt6.QtCore import Qt,QTimer,QSize,QPointF,QPoint,QObject,pyqtSlot,QEvent,pyqtClassInfo,QSocketNotifier,QPropertyAnimation,QEasingCurve,QAbstractAnimation,QRect
 from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QPixmap,QLinearGradient,QRadialGradient,QPolygonF,QDesktopServices,QCursor
-from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QPushButton,QSplitter,QStackedWidget,QLineEdit,QScrollArea,QListWidget,QListWidgetItem,QTextBrowser,QPlainTextEdit,QMessageBox,QProgressBar,QFileDialog,QSizePolicy,QSlider,QMenu,QComboBox,QSpinBox,QTabBar,QTabWidget
+from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QPushButton,QSplitter,QStackedWidget,QLineEdit,QScrollArea,QListWidget,QListWidgetItem,QTextBrowser,QPlainTextEdit,QMessageBox,QProgressBar,QFileDialog,QSizePolicy,QSlider,QMenu,QComboBox,QSpinBox,QTabBar,QTabWidget,QGraphicsOpacityEffect
 from PyQt6.QtDBus import QDBusConnection
 import tema,datos,nucleo,nimbo_routing
 import habitat
@@ -509,8 +509,11 @@ class Screen(QWidget):
   role='Portátil · dirección' if self.role=='satellite' else 'HDMI · ejecución' if self.hub.dual else 'Solo portátil'
   self.root.addWidget(lbl(role,'eyebrow'))
  def make_rail(self):
-  rail=QFrame();rail.setObjectName('habitatRail');rail.setFixedWidth(133 if self.compact else 156)
+  rail=QFrame();rail.setObjectName('habitatRail');self.rail=rail
+  self.rail_full=133 if self.compact else 156;self.rail_collapsed=False;self.rail_buttons=[]
+  rail.setFixedWidth(self.rail_full)
   items=QVBoxLayout(rail);items.setContentsMargins(3,5,3,5);items.setSpacing(3 if self.compact else 5)
+  self.rail_toggle=btn('«',self.toggle_rail);self.rail_toggle.setMinimumHeight(28);self.rail_toggle.setToolTip('Contraer la barra');items.addWidget(self.rail_toggle)
   self.nav={}
   routes=[
    ('control','Inicio','go-home'),('workspace','Espacios','preferences-desktop-virtual'),
@@ -521,6 +524,7 @@ class Screen(QWidget):
   def tile(text,icon,callback):
    button=btn(text,callback);button.setIcon(QIcon.fromTheme(icon,tema.icon('settings')))
    button.setIconSize(QSize(20,20));button.setMinimumHeight(32 if self.compact else 43)
+   self.rail_buttons.append((button,text))
    return button
   for key,title,icon in routes:
    button=tile(title,icon,lambda _,k=key:self.page(k));button.setCheckable(True)
@@ -535,6 +539,26 @@ class Screen(QWidget):
   self.nav['legacy']=self.legacy_nav;items.addWidget(self.legacy_nav)
   self.legacybtn=tile('Legacy','preferences-system-privacy',self.habitat_legacy);self.legacybtn.setObjectName('habitatLegacy');self.legacybtn.setCheckable(True);items.addWidget(self.legacybtn)
   self.shell_content.addWidget(rail)
+ def toggle_rail(self):
+  self.rail_collapsed=not self.rail_collapsed
+  target=52 if self.rail_collapsed else self.rail_full
+  for button,title in self.rail_buttons:
+   button.setText('' if self.rail_collapsed else title);button.setToolTip(title if self.rail_collapsed else '')
+  self.rail_toggle.setText('»' if self.rail_collapsed else '«');self.rail_toggle.setToolTip('Expandir la barra' if self.rail_collapsed else 'Contraer la barra')
+  for prop in (b'minimumWidth',b'maximumWidth'):
+   anim=QPropertyAnimation(self.rail,prop,self.rail);anim.setDuration(170);anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
+   anim.setStartValue(self.rail.width());anim.setEndValue(target);anim.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+ def mode_transition(self):
+  try:shot=self.grab()
+  except Exception:return
+  overlay=QLabel(self);overlay.setPixmap(shot);overlay.setGeometry(self.rect());overlay.raise_();overlay.show()
+  effect=QGraphicsOpacityEffect(overlay);overlay.setGraphicsEffect(effect)
+  cx,cy=self.width()//2,self.height()//2
+  small=QRect(int(cx-self.width()*0.44),int(cy-self.height()*0.44),int(self.width()*0.88),int(self.height()*0.88))
+  geo=QPropertyAnimation(overlay,b'geometry',overlay);geo.setDuration(240);geo.setEasingCurve(QEasingCurve.Type.InCubic);geo.setStartValue(QRect(self.rect()));geo.setEndValue(small)
+  fade=QPropertyAnimation(effect,b'opacity',overlay);fade.setDuration(240);fade.setStartValue(1.0);fade.setEndValue(0.0)
+  geo.finished.connect(overlay.deleteLater)
+  for anim in (geo,fade):anim.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
  def habitat_legacy(self):
   self.hub.toggle_legacy()
   if self.hub.legacy:
@@ -1157,7 +1181,7 @@ class Hub:
  def toggle_legacy(self):
   self.legacy=not self.legacy
   for w in self.windows:
-   w.apply_theme();w.page('legacy' if self.legacy else 'control')
+   w.mode_transition();w.apply_theme();w.page('legacy' if self.legacy else 'control')
   on=self.legacy
   def do():
    import nimbo_seguridad as seg

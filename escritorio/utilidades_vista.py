@@ -29,8 +29,7 @@ def table(*heads, wide=1):
     t.setAlternatingRowColors(True)
     t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
     t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-    t.setStyleSheet('QTableWidget{background:#fbfdff;alternate-background-color:#f1f7fc;border:1px solid #c9dcea;border-radius:10px;color:#23455f;}QTableWidget::item{padding:6px;}QTableWidget::item:selected{background:#d9ecfa;color:#23455f;}'
-                    'QHeaderView::section{background:#e6f1f9;color:#4c7390;border:0;padding:7px;font-weight:bold;}')
+    t.setStyleSheet('QTableWidget::item{padding:6px;}')
     t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
     t.horizontalHeader().setSectionResizeMode(wide, QHeaderView.ResizeMode.Stretch)
     return t

@@ -226,7 +226,7 @@ class Meetings(QWidget):
         self.list = QListWidget()
         self.list.setMaximumWidth(320)
         self.list.setWordWrap(True)
-        self.list.setStyleSheet('QListWidget::item{padding:8px;color:#23455f;}QListWidget::item:selected{background:#d9ecfa;color:#23455f;border-radius:8px;}')
+        self.list.setStyleSheet('QListWidget::item{padding:8px;}')
         self.list.currentItemChanged.connect(lambda *_: self.read())
         both.addWidget(self.list, 1)
         self.view = QTextBrowser()

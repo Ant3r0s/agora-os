@@ -68,7 +68,7 @@ class ControlPC(QWidget):
    button=QPushButton(text);button.clicked.connect(lambda _,a=args:subprocess.Popen(a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL));media.addWidget(button)
   filters=QHBoxLayout();layout.addLayout(filters);self.query=QLineEdit();self.query.setPlaceholderText('Busca: wifi, trackpad, HDMI, batería, copias, micrófono…');filters.addWidget(self.query,1)
   self.group=QComboBox();self.group.addItems(['Todas las categorías','★ Favoritos',*GROUPS,'Información técnica']);filters.addWidget(self.group)
-  self.results=QListWidget();self.results.setStyleSheet('QListWidget::item:selected {color:#243d55;background:#dceef9;border:1px solid #86b8d7;}');self.results.setIconSize(QSize(26,26));self.results.setSpacing(3);layout.addWidget(self.results,1)
+  self.results=QListWidget();self.results.setIconSize(QSize(26,26));self.results.setSpacing(3);layout.addWidget(self.results,1)
   self.detail=QLabel();self.detail.setWordWrap(True);self.detail.setMinimumHeight(40);layout.addWidget(self.detail)
   bottom=QHBoxLayout();layout.addLayout(bottom);self.count=QLabel();bottom.addWidget(self.count);bottom.addStretch();self.star=QPushButton('☆ Favorito');bottom.addWidget(self.star);self.open_button=QPushButton('Abrir ajuste');self.open_button.setObjectName('primary');bottom.addWidget(self.open_button)
   self.query.textChanged.connect(self.fill);self.group.currentTextChanged.connect(self.fill);self.results.currentItemChanged.connect(self.selected);self.results.itemActivated.connect(self.open);self.query.returnPressed.connect(self.open);self.open_button.clicked.connect(self.open);self.star.clicked.connect(self.favorite)
