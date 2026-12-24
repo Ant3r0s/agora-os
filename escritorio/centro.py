@@ -1,6 +1,6 @@
 #!/usr/bin/python
-"""Nimbo Centro. Escritorio nativo con telemetría y herramientas locales."""
-import os,sys,json,time,math,re,subprocess,datetime,concurrent.futures,collections,shutil,html
+"""Ágora Centro. Escritorio nativo con telemetría y herramientas locales."""
+import os,sys,json,time,math,re,random,subprocess,datetime,concurrent.futures,collections,shutil,html
 from pathlib import Path
 HERE=Path(__file__).parent
 DATA=Path.home()/'.local/share/taller'
@@ -58,6 +58,11 @@ class Plot(QWidget):
 class Orb(QWidget):
  def __init__(self):
   super().__init__();self.mode='idle';self.online=False;self.setMinimumSize(250,230);self.timer=QTimer(self);self.timer.timeout.connect(self.animate);self.timer.setInterval(80);self.phase=0;self.energy=0.;self.source=None;self.visual_mode='idle';self.legacy=False
+  self.setMouseTracking(True);self.mouse=None;self.follow=QPointF(0,0);self.ftrail=[];self.motes=[(random.uniform(0,6.28),random.uniform(.5,1.15),random.uniform(.2,.8)) for _ in range(9)]
+ def mouseMoveEvent(self,e):self.mouse=(e.position().x(),e.position().y())
+ def leaveEvent(self,e):self.mouse=None
+ def enterEvent(self,e):
+  if not getattr(self,'low_power',False) and self.isVisible():self.timer.start()
  def showEvent(self,event):
   if not getattr(self,'low_power',False):self.timer.start()
   super().showEvent(event)
@@ -70,6 +75,11 @@ class Orb(QWidget):
   self.energy+=(target-self.energy)*(.72 if target>self.energy else .38)
   self.visual_mode='speak' if speaking else self.mode
   self.phase+=3.8 if self.visual_mode=='think' else 1.4 if self.visual_mode=='listen' else 1.8
+  w,h=self.width(),self.height();rad=min(w*.40,h*.40);cx,cy=w/2,h*.47
+  if self.mouse is not None:tx,ty=self.mouse[0]-cx,self.mouse[1]-cy
+  else:a=self.phase*.03;tx,ty=math.cos(a)*rad*1.16,math.sin(a)*rad*1.16          # sin ratón, orbita sola
+  self.follow=QPointF(self.follow.x()+(tx-self.follow.x())*.18,self.follow.y()+(ty-self.follow.y())*.18)
+  self.ftrail.append((self.follow.x(),self.follow.y()));self.ftrail=self.ftrail[-14:]
   self.update()
  def paintEvent(self,e):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -91,9 +101,17 @@ class Orb(QWidget):
   for i in range(3):
    a=self.phase*.018+i*2.095;x=rad*.83*math.cos(a);y=rad*.55*math.sin(a)
    p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#c23b4a' if red else '#8abdd6'));p.drawEllipse(QPointF(x,y),2.6,2.6)
+  for ang,dist,spd in self.motes:                                                 # motas que flotan: le dan vida
+   a2=ang+self.phase*.009*spd;r2=rad*dist*(.92+.08*math.sin(self.phase*.04+ang));mx,my=math.cos(a2)*r2,math.sin(a2)*r2*.6
+   p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(255,210,210,60) if red else QColor(255,255,255,66));p.drawEllipse(QPointF(mx,my),1.3,1.3)
   p.setPen(QPen(QColor('#9b83c9' if self.source and brain(self.source)=='Claude' else '#80b6d2'),2));p.drawArc(int(-rad*.93),int(-rad*.93),int(rad*1.86),int(rad*1.86),int(self.phase*.9)*16,78*16)
-  p.setPen(QColor('#ff3b3b' if red else '#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'N I M B O')
+  p.setPen(QColor('#ff3b3b' if red else '#2d6d99'));p.setFont(QFont('Noto Sans',max(19,int(rad*.19)),QFont.Weight.Bold));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,-25,rad*2,50),Qt.AlignmentFlag.AlignCenter,'Á G O R A')
   p.setPen(QColor('#b0616e' if red else '#6b8fa8'));p.setFont(QFont('Noto Sans',7));p.drawText(__import__('PyQt6.QtCore',fromlist=['QRectF']).QRectF(-rad,25,rad*2,20),Qt.AlignmentFlag.AlignCenter,('MODO LEGACY · ' if red else 'PENSANDO CON ')+(brain(self.source) if self.source else 'CODEX').upper())
+  fx,fy=self.follow.x(),self.follow.y();acc=QColor('#9b83c9' if self.source and brain(self.source)=='Claude' else '#d0414f' if red else '#5aa8d0');n=max(1,len(self.ftrail))
+  for j,(px,py) in enumerate(self.ftrail):                                         # el punto-compañero que sigue al ratón, con estela
+   k=(j+1)/n;c2=QColor(acc);c2.setAlpha(int(55*k));p.setPen(Qt.PenStyle.NoPen);p.setBrush(c2);p.drawEllipse(QPointF(px,py),1.4+2.2*k,1.4+2.2*k)
+  gl=QRadialGradient(fx,fy,10);gl.setColorAt(0,acc);gl.setColorAt(1,QColor(acc.red(),acc.green(),acc.blue(),0));p.setPen(Qt.PenStyle.NoPen);p.setBrush(gl);p.drawEllipse(QPointF(fx,fy),10,10)
+  p.setBrush(QColor('#ffffff'));p.drawEllipse(QPointF(fx,fy),2.6,2.6)
   pulse=math.sin(self.phase*.14)
   p.setPen(QPen(QColor('#d0414f' if red else '#72bad3'),1.4))
   for i in range(-24,25):
@@ -279,7 +297,7 @@ class Bridge(QObject):
 class Screen(QWidget):
  def __init__(self,hub,screen,role):
   super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool)
-  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Nimbo · '+screen.name());self.setWindowIcon(tema.icon('control'));self._compact_css=''
+  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(tema.icon('control'));self._compact_css=''
   self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(900,620)
   self.root=QVBoxLayout(self);self.root.setContentsMargins(20,14,20,12);self.root.setSpacing(12)
   if self.compact:
@@ -298,13 +316,13 @@ class Screen(QWidget):
     if f.objectName()=='card' and f.layout():f.layout().setContentsMargins(9,6,9,6);f.layout().setSpacing(4)
   self.pages={'control':self.dashboard};self.last_agents='';self.last_logs=collections.deque(maxlen=30)
   self.systembar()
-  self.foot=lbl('NIMBO  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
+  self.foot=lbl('ÁGORA  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
   if not hub.locked:self.show()
  def apply_theme(self):
   base=tema.DARK if getattr(self.hub,'legacy',False) else tema.STYLE
   self.setStyleSheet(base+self._compact_css)
   if hasattr(self,'backdrop'):del self.backdrop
-  if hasattr(self,'brandname'):self.brandname.setText('N I M B O  ◚ LEGACY' if self.hub.legacy else 'N I M B O')
+  if hasattr(self,'brandname'):self.brandname.setText('Á G O R A  ◚ LEGACY' if self.hub.legacy else 'Á G O R A')
   if hasattr(self,'legacybtn'):self.legacybtn.setChecked(self.hub.legacy)
   if hasattr(self,'legacy_nav'):self.legacy_nav.setVisible(self.hub.legacy)
   for b in getattr(self,'nav_normal',[]):b.setVisible(not self.hub.legacy)
@@ -382,8 +400,8 @@ class Screen(QWidget):
   from control_pc import ControlPC
   return ControlPC(self)
  def make_notifications(self):
-  root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Nimbo',lambda:(self.hub.notices.clear(),self.toast('Avisos','Historial limpio.'))))
-  v.addWidget(lbl('Avisos recibidos desde que está activo Nimbo. Plasma sigue gestionando las acciones y permisos.','muted'))
+  root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Ágora',lambda:(self.hub.notices.clear(),self.toast('Avisos','Historial limpio.'))))
+  v.addWidget(lbl('Avisos recibidos desde que está activo Ágora. Plasma sigue gestionando las acciones y permisos.','muted'))
   self.noticeslist=QListWidget();v.addWidget(self.noticeslist,1);self.noticeslist.itemDoubleClicked.connect(lambda item:self.hub.notices.close(item.data(Qt.ItemDataRole.UserRole)));self.update_notices();return root
  def update_notices(self):
   rows=self.hub.notices.history;self.notibutton.setText('♧ Avisos'+(' '+str(len(rows)) if rows else ''))
@@ -398,7 +416,7 @@ class Screen(QWidget):
  def heading(self):
   top=hrow(self.root,12)
   seal=lbl('◈');seal.setStyleSheet('font-size:35px;color:#6e9fbf;');top.addWidget(seal)
-  brand=QVBoxLayout();brand.setSpacing(0);self.brandname=lbl('N I M B O');self.brandname.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(self.brandname);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
+  brand=QVBoxLayout();brand.setSpacing(0);self.brandname=lbl('Á G O R A');self.brandname.setStyleSheet('font-size:23px;font-weight:bold;letter-spacing:3px;');brand.addWidget(self.brandname);brand.addWidget(lbl('CENTRO DE MANDO  /  '+('CONSOL A'.replace(' ','') if self.role=='satellite' else 'NÚCLEO PERSONAL'),'eyebrow'));top.addLayout(brand)
   self.clock=lbl('');self.clock.setStyleSheet('font-size:13px;color:#5f7e95;');top.addSpacing(15);top.addWidget(self.clock);self.legacybtn=btn('◢ MODO LEGACY',lambda:self.hub.toggle_legacy());self.legacybtn.setCheckable(True);self.legacybtn.setChecked(self.hub.legacy);self.legacybtn.setToolTip('Centro de operaciones de ciberseguridad: audita tu máquina, tu red y tus laboratorios');top.addSpacing(10);top.addWidget(self.legacybtn);top.addStretch()
   self.nav={};self.nav_normal=[]
   for key,text in [('control','Centro'),('chat','Conversación'),('apps','Aplicaciones'),('workspace','Espacios'),('agents','Actividad'),('mine','Memoria'),('taller','Taller'),('juegos','Juegos'),('extras','Extras'),('settings','Cuentas')]:
@@ -452,7 +470,7 @@ class Screen(QWidget):
   self.quick_panel=QWidget();qv=QVBoxLayout(self.quick_panel);qv.setContentsMargins(0,0,0,0);qv.setSpacing(4);from nimbo_visuales import RichBubble
   self.quick_text=RichBubble();self.quick_text.setMinimumSize(180,65);qv.addWidget(self.quick_text,1)
   qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,2);self.show_quick()
-  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Nimbo · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Nimbo');r.addWidget(talk)
+  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);r.addWidget(self.query,1);r.addWidget(btn('➤',self.send,True));talk=btn('◉',self.talk);talk.setToolTip('Hablar con Ágora');r.addWidget(talk)
   actions=hrow(cv)
   for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Parte del día',self.day_brief),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
   self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
@@ -488,20 +506,20 @@ class Screen(QWidget):
   QTimer.singleShot(45000,lambda:self.hub.refresh_limits(False))
  def show_engine(self,animate=False):
   '''Textos, tarjeta y mascota según el motor elegido.'''
-  name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Habla con Nimbo · '+name+' te ayuda…');self.corestate.setText('● '+name.upper()+' · BAJO DEMANDA')
+  name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Habla con Ágora · '+name+' te ayuda…');self.corestate.setText('● '+name.upper()+' · BAJO DEMANDA')
   self.pluma.enter(animate,'pluma' if name=='Claude' else 'codex')
   if 'la ciudad ejecuta' in self.latest.text():self.latest.setText(name+' responde · la ciudad ejecuta · tú controlas')
   self.orb.update()
  def capabilities_menu(self):
   menu=QMenu(self)
-  examples=[('Tabla comparativa','Compara dos opciones en una tabla: '),('Gráfica con datos','Crea una gráfica de ventas: Enero 120, Febrero 185, Marzo 150'),('Esquema visual','Explícame con un esquema visual el proceso: '),('Diagnóstico del equipo','parte de Nimbo'),('Proyectos recientes','últimos proyectos'),('Resumen de documento','Lee archivo ')]
+  examples=[('Tabla comparativa','Compara dos opciones en una tabla: '),('Gráfica con datos','Crea una gráfica de ventas: Enero 120, Febrero 185, Marzo 150'),('Esquema visual','Explícame con un esquema visual el proceso: '),('Diagnóstico del equipo','parte de Ágora'),('Proyectos recientes','últimos proyectos'),('Resumen de documento','Lee archivo ')]
   for title,prompt in examples:
    menu.addAction(title,lambda checked=False,text=prompt:(self.query.setText(text),self.query.setFocus()))
   menu.addAction('Ver ejemplo de tabla, gráfica y esquema',self.show_formats);menu.addAction('Ciudad y actividad',lambda:self.page('agents'));menu.exec(QCursor.pos())
  def show_formats(self):
   if nimbo_routing.full_session(self.hub.route):self.page('chat');self.chat_view.example((HERE/'EJEMPLO-VISUAL.md').read_text());return
   comp=self.companion()
-  if comp.worker and comp.worker.is_alive():self.toast('Nimbo está respondiendo','Espera a que termine para abrir el ejemplo.');return
+  if comp.worker and comp.worker.is_alive():self.toast('Ágora está respondiendo','Espera a que termine para abrir el ejemplo.');return
   self.page('chat');comp.chat.transcript('Ejemplo visual · datos ficticios');comp.chat.append((HERE/'EJEMPLO-VISUAL.md').read_text())
  def talk(self):
   from voz_mascota import invoke
@@ -525,12 +543,12 @@ class Screen(QWidget):
    self.hub.submit('parada',stop_all,callback=lambda _:None)
  def send(self):
   text=self.query.text().strip()
-  if not text:self.query.setFocus();self.toast('Nimbo','Escribe algo o pulsa ◉ para hablar.');return
+  if not text:self.query.setFocus();self.toast('Ágora','Escribe algo o pulsa ◉ para hablar.');return
   if text and self.hub.ask_quick(self.output_name,text):self.query.clear()
  def show_quick(self):
   state=self.hub.quick_sessions.get(self.output_name)
   if not state:return
-  self.quick_text.set_reply('**Tú** · '+state['prompt']+'\n\n**Nimbo** · '+(state.get('answer') or state.get('status','Preparando…')))
+  self.quick_text.set_reply('**Tú** · '+state['prompt']+'\n\n**Ágora** · '+(state.get('answer') or state.get('status','Preparando…')))
   self.quick_continue.setVisible(True)
   if not state.get('dismissed'):self.center_content.setCurrentWidget(self.quick_panel)
  def dismiss_quick(self):
@@ -700,7 +718,7 @@ class Screen(QWidget):
  def make_agents(self):
   from ciudad import City
   root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(6 if self.compact else 9)
-  r=hrow(v);r.addWidget(lbl('La ciudad de Nimbo','title'));self.city_summary=lbl('','muted');r.addSpacing(10);r.addWidget(self.city_summary);r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
+  r=hrow(v);r.addWidget(lbl('La ciudad de Ágora','title'));self.city_summary=lbl('','muted');r.addSpacing(10);r.addWidget(self.city_summary);r.addStretch();r.addWidget(btn('Estado completo',lambda:self.agent_command('estado de agentes')))
   self.brain_bar(v,'agents')
   self.city=City();v.addWidget(self.city,7);self.city.set_jobs(self.hub.state.get('encargos') or [],brain(self.hub));self.city.set_state(self.hub.state.get('sample',{}).get('agents',{}))
   self.city.agentSelected.connect(self.enter_building);self.city.actorSelected.connect(self.select_city_actor);self.city.permissionClicked.connect(self.city_permission)
@@ -755,7 +773,7 @@ class Screen(QWidget):
    for window in hub.windows:
     if hasattr(window,'activity'):window.activity.append(html.escape(message).replace('\n','<br>'))
   choice=hub.route;publish('TÚ ['+choice+']  /  '+text)
-  def received(a):publish('NIMBO  /  '+a.get('message','Sin respuesta'))
+  def received(a):publish('ÁGORA  /  '+a.get('message','Sin respuesta'))
   hub.submit('orden-'+str(time.monotonic()),lambda:send_agent({'text':text,'model':choice}),callback=received)
   self.approval.clear()
  def make_windows(self):
@@ -797,7 +815,7 @@ class Screen(QWidget):
  def change_model(self,profile):self.choose_brain(profile)
  def update_models(self):
   if not hasattr(self,'models_text'):return
-  text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Nimbo y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
+  text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Ágora y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
   if self.models_text.toPlainText()!=text:self.models_text.setPlainText(text)
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
@@ -810,7 +828,7 @@ class Screen(QWidget):
   self.settings_text=QTextBrowser();v.addWidget(self.settings_text,1)
   r=hrow(v)
   for label,url in [('Gmail ↗','https://mail.google.com/'),('WhatsApp ↗','https://web.whatsapp.com/'),('Notion ↗','https://www.notion.so/'),('Slack ↗','https://app.slack.com/'),('GitHub ↗','https://github.com/Ant3r0s')]:r.addWidget(btn(label,lambda _,u=url:web(u)))
-  r=hrow(v);r.addWidget(btn('Manual de Nimbo',lambda:self.page('guide')));r.addWidget(btn('Explorar proyectos',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addWidget(btn('Abrir ajustes de Plasma',lambda:self.command_app(['systemsettings'],'systemsettings')));r.addWidget(btn('Bloquear sesión',lambda:datos.command(['loginctl','lock-session'])))
+  r=hrow(v);r.addWidget(btn('Manual de Ágora',lambda:self.page('guide')));r.addWidget(btn('Explorar proyectos',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addWidget(btn('Abrir ajustes de Plasma',lambda:self.command_app(['systemsettings'],'systemsettings')));r.addWidget(btn('Bloquear sesión',lambda:datos.command(['loginctl','lock-session'])))
   r=hrow(v)
   r.addWidget(lbl('Volumen','muted'));volume=QSlider(Qt.Orientation.Horizontal);volume.setRange(0,100)
   current=datos.sound()
@@ -844,7 +862,7 @@ class Screen(QWidget):
    text='\n'.join(k+' · '+v for k,v in rows.items())
    import nimbo_claude
    linked=nimbo_claude.accounts()
-   text+='\n\nConectado a tu cuenta de Claude · Nimbo lo usa cuando piensa con Claude\n'+('\n'.join('· '+a['name']+' · '+('listo' if a['ok'] else a['detail']) for a in linked) or 'Nada todavía. Añádelo con el botón de arriba y pulsa «Actualizar estados».')
+   text+='\n\nConectado a tu cuenta de Claude · Ágora lo usa cuando piensa con Claude\n'+('\n'.join('· '+a['name']+' · '+('listo' if a['ok'] else a['detail']) for a in linked) or 'Nada todavía. Añádelo con el botón de arriba y pulsa «Actualizar estados».')
    text+='\n\nHerramientas locales\nAplicaciones, archivos, scripts, proyectos, calendario editorial, rutinas, visión, voz, ventanas y Docker.'
    text+='\n\nLos servicios privados necesitan autorización. Las claves quedan en el llavero. La presencia de una clave no garantiza que el proveedor la acepte.'
    self.settings_text.setPlainText(text) if self.settings_text.toPlainText()!=text else None
@@ -893,7 +911,7 @@ class Screen(QWidget):
   busy=self.hub.thinking()
   listening=voice.get('mode')=='listen' or (busy and hasattr(self.hub,'chat_controller') and 'escuch' in self.hub.chat_controller.status.text().lower())
   speaking=time.monotonic()-self.hub.voice_at<.24
-  self.voicestate.setText('NIMBO ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'NIMBO ESTÁ HABLANDO' if voice.get('mode')=='speak' else brain(self.hub).upper()+' ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
+  self.voicestate.setText('ÁGORA ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'ÁGORA ESTÁ HABLANDO' if voice.get('mode')=='speak' else brain(self.hub).upper()+' ESTÁ RESPONDIENDO' if busy else '¿QUÉ HACEMOS HOY?')
   self.substate.setText(voice.get('label','Habla o escribe · continúa el mismo hilo en Conversación'))
   self.orb.mode='listen' if listening else 'think' if busy or voice else 'idle';self.orb.online=core
   net=data.get('network')
@@ -986,7 +1004,7 @@ class Hub:
    except Exception as e:
     if key=='weather':self.state['weather_error']='Tiempo no disponible'
     elif callback:
-     print('Nimbo:',key,type(e).__name__,str(e)[:160],flush=True)
+     print('Ágora:',key,type(e).__name__,str(e)[:160],flush=True)
      if key=='place':QTimer.singleShot(300,self.place)
  def tick(self):
   self.counter+=1;self.poll();
@@ -1034,7 +1052,7 @@ class Hub:
    if 'media' in w.pages:w.pages['media'].refresh(self.state.get('media',{}))
    w.medbutton.setToolTip(self.state.get('media',{}).get('title') or 'Multimedia')
    if self.voice_caption and time.monotonic()-self.voice_at<.3:w.latest.setText('◉  '+self.voice_caption)
-   else:w.foot.setText('NIMBO  /  '+w.substate.text()+'     ·     Meta aplicaciones     ·     Meta + Espacio centro')
+   else:w.foot.setText('ÁGORA  /  '+w.substate.text()+'     ·     Meta aplicaciones     ·     Meta + Espacio centro')
  def net_done(self,data):
   self.state['network']=data;self.last_network.append(data['wan'] is not None)
   self.state['stability']=f'{100*sum(self.last_network)/len(self.last_network):.0f}% de sondeos correctos · {len(self.last_network)} muestras'
@@ -1104,7 +1122,7 @@ class Hub:
    now=time.localtime()
    if (now.tm_mon,now.tm_mday,now.tm_hour)==(12,31,23) and now.tm_min>=58 and not self.locked:self.party()
  def tell(self,title,body):
-  self.submit('aviso-'+title[:20],lambda:subprocess.run(['notify-send','-a','Nimbo','-i','nimbo',title,body[:220]],timeout=5,check=False),lambda _:None)
+  self.submit('aviso-'+title[:20],lambda:subprocess.run(['notify-send','-a','Ágora','-i','nimbo',title,body[:220]],timeout=5,check=False),lambda _:None)
  def party(self,rehearsal=False):
   old=getattr(self,'_party',None)
   if old is not None and old.poll() is None:return
@@ -1137,7 +1155,7 @@ class Hub:
     from PyQt6.QtDBus import QDBusArgument
     from PyQt6.QtCore import QMetaType
     self.routines.rpc(*where,'UnInhibit',[QDBusArgument(int(self._hush),QMetaType.Type.UInt.value)]);self._hush=None
-  except Exception as error:print('Nimbo: no molestar',str(error)[:120],flush=True);self._hush=None
+  except Exception as error:print('Ágora: no molestar',str(error)[:120],flush=True);self._hush=None
  def copy_text(self):
   import nimbo_texto
   def work():
@@ -1145,7 +1163,7 @@ class Hub:
    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:return '',str(error)[:200]
   def done(result):
    text,problem=result
-   if text or problem:self.submit('aviso-texto',lambda:subprocess.run(['notify-send','-a','Nimbo','-i','edit-copy','Texto copiado' if text else 'No pude copiar el texto',(text or problem)[:180]],timeout=5),lambda _:None)
+   if text or problem:self.submit('aviso-texto',lambda:subprocess.run(['notify-send','-a','Ágora','-i','edit-copy','Texto copiado' if text else 'No pude copiar el texto',(text or problem)[:180]],timeout=5),lambda _:None)
   self.submit('copiar-texto',work,done)
  def welcome(self):
   '''Al encender el PC: qué tenías entre manos. Una vez por arranque.'''
@@ -1159,7 +1177,7 @@ class Hub:
   self.submit('volumen',nimbo_radio.repair,lambda _:None)
   if nimbo_extras.on('movil'):
    try:self.remote().start()
-   except RuntimeError as error:print('Nimbo: móvil',str(error)[:120],flush=True)
+   except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
  def sesion(self,slot='centro'):
   '''Conversación única por canal, compartida por todas las pantallas.'''
   if slot not in self.sesiones:
@@ -1181,10 +1199,10 @@ class Hub:
   if not window or self.locked:return False
   if not speak and nimbo_routing.full_session(self.route) and not nimbo_routing.quick(text):
    talk=self.sesion('centro')
-   if talk.busy:window.toast('Nimbo está trabajando','Lo he puesto en cola. Puedes verlo en Conversación.');return talk.send(text)
+   if talk.busy:window.toast('Ágora está trabajando','Lo he puesto en cola. Puedes verlo en Conversación.');return talk.send(text)
    self.interaction_screen=screen;self.inline_owner=screen;self.quick_sessions[screen]={'prompt':text,'answer':'','status':'Preparando…','busy':True,'complex':len(text)>220,'dismissed':False};window.show_quick();return talk.send(text)
   comp=window.companion();comp.engine.origin=screen
-  if comp.resetting or (comp.worker and comp.worker.is_alive()):window.toast('Nimbo está respondiendo','Puedes continuar en Conversación en esta pantalla.');return False
+  if comp.resetting or (comp.worker and comp.worker.is_alive()):window.toast('Ágora está respondiendo','Puedes continuar en Conversación en esta pantalla.');return False
   import re
   self.interaction_screen=screen;self.inline_owner=screen;self.quick_sessions[screen]={'prompt':text,'answer':'','status':'Preparando…','busy':True,'complex':bool(len(text)>220 or re.search(r'proyecto|ecommerce|programa|arquitectura|investiga|compara|analiza|detallad|prepara.*encargo',text,re.I)),'dismissed':False}
   window.show_quick();previous=comp.speak.isChecked()
@@ -1209,7 +1227,7 @@ class Hub:
    if represent:self.native.recover_surfaces()
    self.place();self.native.refresh()
   QTimer.singleShot(3300,lambda:restore(True));QTimer.singleShot(5600,restore);QTimer.singleShot(12000,restore)
-  print('Nimbo: recuperar distribución tras '+reason,flush=True)
+  print('Ágora: recuperar distribución tras '+reason,flush=True)
  def refresh_codex_limits(self):
   from nimbo_cuotas import fetch
   self.submit('codex_limits',fetch)
@@ -1236,7 +1254,7 @@ class Hub:
    if time.time()-self.warned.get(key,0)<86400:continue
    self.warned[key]=time.time();self.health_fix=prompt
    for w in self.windows:w.show_health(title)
-   if shutil.which('notify-send'):self.submit('aviso-salud',lambda t=title:subprocess.run(['notify-send','-a','Nimbo',t,'Ábrelo en Nimbo para arreglarlo con Vigía.'],timeout=5),lambda _:None)
+   if shutil.which('notify-send'):self.submit('aviso-salud',lambda t=title:subprocess.run(['notify-send','-a','Ágora',t,'Ábrelo en Ágora para arreglarlo con Vigía.'],timeout=5),lambda _:None)
    break
  def helpers(self):
   return sum(a.get('state') not in ('hecho','fallido') for j in (self.state.get('encargos') or [])+(self.state.get('conversaciones') or []) if j.get('status')=='ejecutando' for a in (j.get('agents') or {}).values())
@@ -1250,10 +1268,10 @@ class Hub:
   for w in self.windows:
    w.askbar.setVisible(bool(job));w.ask_open.setText('Ver en la ciudad')
    if job:w.ask_yes.setText('Permitir esta vez');w.ask_yes.show();w.ask_no.show()
-   if job:w.asktext.setText('Nimbo pide permiso para '+job['ask']['text']);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True)
+   if job:w.asktext.setText('Ágora pide permiso para '+job['ask']['text']);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True)
   if key and key!=getattr(self,'last_ask',None):
-   # Aviso del sistema: Nimbo puede estar detrás de otra ventana.
-   if shutil.which('notify-send'):self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Nimbo','-u','critical','-t','60000','Nimbo necesita tu permiso',job['ask']['text']],timeout=5),lambda _:None)
+   # Aviso del sistema: Ágora puede estar detrás de otra ventana.
+   if shutil.which('notify-send'):self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Ágora','-u','critical','-t','60000','Ágora necesita tu permiso',job['ask']['text']],timeout=5),lambda _:None)
   self.last_ask=key
  def show_question(self,row):
   '''Pregunta de una conversación. En su propia página ya se ve entera, así que la banda sobra allí.'''
@@ -1262,7 +1280,7 @@ class Hub:
    here=w.stack.currentWidget();view=getattr(here,'view',None) if here is w.pages.get('building') else getattr(w,'chat_view',None) if here is w.pages.get('chat') else None
    w.askbar.setVisible(not (view and view.s.conv['id']==row['conv']));w.asktext.setText(('Necesito permiso: ' if yesno else '')+row['text'][:220]);w.ask_yes.setText('Permitir esta vez');w.ask_yes.setVisible(yesno and len(row['detail'])<300);w.ask_no.setVisible(yesno);w.ask_yes.setEnabled(True);w.ask_no.setEnabled(True);w.ask_open.setText('Ver detalle y responder')
   if row['id']!=getattr(self,'last_ask',None) and shutil.which('notify-send'):
-   self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Nimbo','-u','critical','-t','60000','Nimbo necesita tu respuesta',row['text'][:200]],timeout=5),lambda _:None)
+   self.submit('aviso-permiso',lambda:subprocess.run(['notify-send','-a','Ágora','-u','critical','-t','60000','Ágora necesita tu respuesta',row['text'][:200]],timeout=5),lambda _:None)
   self.last_ask=row['id']
  def open_ask(self,window):
   rows=self.state.get('preguntas') or []
@@ -1272,7 +1290,7 @@ class Hub:
   if row['slot']=='centro':return window.page('chat')
   from conversacion import Question
   from PyQt6.QtWidgets import QDialog
-  box=QDialog(window);box.setWindowTitle('Nimbo');box.setStyleSheet(tema.STYLE+'QDialog{background:#edf4fa;}');box.setMinimumWidth(560);lay=QVBoxLayout(box)
+  box=QDialog(window);box.setWindowTitle('Ágora');box.setStyleSheet(tema.STYLE+'QDialog{background:#edf4fa;}');box.setMinimumWidth(560);lay=QVBoxLayout(box)
   def done(ident,value):
    try:__import__('nimbo_agente').answer_question(ident,value)
    except ValueError as error:window.toast('Permiso',str(error))
@@ -1383,12 +1401,12 @@ def main():
   instance=QApplication.instance()
   if instance and hasattr(instance,'nimbo_hub'):
    for window in instance.nimbo_hub.windows:
-    try:window.toast('Nimbo ha encontrado un error',str(error)[:160])
+    try:window.toast('Ágora ha encontrado un error',str(error)[:160])
     except Exception:pass
  sys.excepthook=report_error
- app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('NimboGlass')
+ app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('ÁgoraGlass')
  try:__import__('guardian').start()
- except Exception as error:print('Nimbo: red de seguridad',str(error)[:160],flush=True)
+ except Exception as error:print('Ágora: red de seguridad',str(error)[:160],flush=True)
  hub=Hub(app)
  return app.exec()
 if __name__=='__main__':sys.exit(main())

@@ -1,4 +1,4 @@
-"""La conversación de Nimbo: una sesión completa de Codex o de Claude, con sus herramientas a la vista.
+"""La conversación de Ágora: una sesión completa de Codex o de Claude, con sus herramientas a la vista.
 
 `Sesion` hace el trabajo y es única por canal; `ChatView` solo la muestra, así que puede haber una en cada pantalla.
 """
@@ -292,7 +292,7 @@ class Question(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 10)
-        who = QLabel(('Nimbo te pide permiso' if row['options'][0][0] == 'si' else 'Nimbo te pregunta'))
+        who = QLabel(('Ágora te pide permiso' if row['options'][0][0] == 'si' else 'Ágora te pregunta'))
         who.setStyleSheet('color:#8a6420;font-size:11px;font-weight:bold;')
         who.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         box.addWidget(who)
@@ -365,7 +365,7 @@ class ChatView(QWidget):
         super().__init__()
         self.s, self.toast, self.files, self.items, self.asks = sesion, toast, [], [], {}
         self.steps, self.folds, self.reply, self.follow = None, {}, None, True
-        self.hint = hint or 'Pide lo que necesites: «¿cómo va la RAM?», «arregla este script», «cambia el color de Nimbo»…'
+        self.hint = hint or 'Pide lo que necesites: «¿cómo va la RAM?», «arregla este script», «cambia el color de Ágora»…'
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
@@ -406,7 +406,7 @@ class ChatView(QWidget):
         root.addLayout(self.chips)
         line = QHBoxLayout()
         self.input = Composer()
-        self.input.setPlaceholderText('Escribe a Nimbo… Mayúsculas + Intro para otra línea')
+        self.input.setPlaceholderText('Escribe a Ágora… Mayúsculas + Intro para otra línea')
         self.input.sent.connect(self.send)
         self.input.dropped.connect(self.attach)
         line.addWidget(self.input, 1)

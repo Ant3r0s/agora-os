@@ -187,7 +187,7 @@ class Extras(QWidget):
         box.addLayout(line)
         root.addWidget(sofa, 0, 0, 2, 1)
         self.hands = Card(self, 'gestos', 'Gestos con la webcam', 'Mueve la mano delante de la cámara. La imagen se mira en este PC y se tira: no se guarda nada. Se apaga sola al bloquear la sesión.')
-        self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n✌  Dedos en V: abre Nimbo'))
+        self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n✌  Dedos en V: abre Ágora'))
         self.hands.box.addStretch()
         root.addWidget(self.hands, 0, 1)
         self.away = Card(self, 'cerca', 'Se bloquea al irte', 'Si tu móvil se aleja y llevas un rato sin tocar el PC, se bloquea. Nunca se desbloquea solo. Algunos móviles duermen el Bluetooth y pueden dar un falso aviso.')

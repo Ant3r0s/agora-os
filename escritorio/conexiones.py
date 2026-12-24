@@ -14,7 +14,7 @@ PROVIDERS={
  'Gemini':('Clave API de Gemini','https://aistudio.google.com/apikey')}
 def secret(provider,value=None):
  args=['secret-tool','lookup' if value is None else 'store']
- if value is not None:args+=['--label=Nimbo · '+provider]
+ if value is not None:args+=['--label=Ágora · '+provider]
  p=subprocess.run(args+['application','nimbo-centro','provider',provider],input=value,text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=18)
  if value is not None and p.returncode:raise ValueError('El llavero no pudo guardar la clave.')
  return p.stdout.strip()
@@ -71,7 +71,7 @@ def inspect():
  return {'rows':rows,'calendar':cal,'mail':mail,'repos':repos}
 class Connect(QDialog):
  def __init__(self,parent=None,provider='Google'):
-  super().__init__(parent);self.setWindowTitle('Nimbo · Conectar cuenta');self.resize(510,330)
+  super().__init__(parent);self.setWindowTitle('Ágora · Conectar cuenta');self.resize(510,330)
   v=QVBoxLayout(self);self.kind=QComboBox();self.kind.addItems(PROVIDERS);self.kind.setCurrentText(provider if provider in PROVIDERS else 'Google');v.addWidget(self.kind)
   self.info=QLabel();self.info.setWordWrap(True);v.addWidget(self.info)
   self.field=QLineEdit();self.field.setEchoMode(QLineEdit.EchoMode.Password);self.field.setPlaceholderText('Token o clave · solo en el llavero local');v.addWidget(self.field)

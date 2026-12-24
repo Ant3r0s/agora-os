@@ -1,4 +1,4 @@
-"""Rutinas reversibles y controles propios de Nimbo; sin demonios adicionales."""
+"""Rutinas reversibles y controles propios de Ágora; sin demonios adicionales."""
 import json,subprocess,time
 from pathlib import Path
 from PyQt6.QtCore import QSettings,QTimer,QMetaType
@@ -17,7 +17,7 @@ def command(args):
  return result.stdout.strip()
 class Backend:
  def snapshot(self):
-  settings=QSettings('Nimbo','Apariencia')
+  settings=QSettings('Ágora','Apariencia')
   try:profile=command(['powerprofilesctl','get'])
   except (OSError,RuntimeError,subprocess.TimeoutExpired):profile=None
   try:brightness=int(command(['brightnessctl','get']));maximum=int(command(['brightnessctl','max']))
@@ -27,7 +27,7 @@ class Backend:
   if key=='profile':command(['powerprofilesctl','set',value])
   elif key=='brightness':command(['brightnessctl','set',str(value)])
   elif key=='motion':
-   settings=QSettings('Nimbo','Apariencia');settings.setValue('animar_ciudad',value);settings.sync()
+   settings=QSettings('Ágora','Apariencia');settings.setValue('animar_ciudad',value);settings.sync()
   else:raise ValueError('Ajuste desconocido')
 class Routines:
  def __init__(self,hub,backend=None,path=None):
@@ -51,7 +51,7 @@ class Routines:
    'bloqueo':('org.freedesktop.ScreenSaver','/ScreenSaver','org.freedesktop.ScreenSaver')}
   try:
    for key,args in endpoints.items():
-    if enabled and key not in self.cookies:self.cookies[key]=int(self.rpc(*args,'Inhibit',['Nimbo','Rutina Presentación activa']))
+    if enabled and key not in self.cookies:self.cookies[key]=int(self.rpc(*args,'Inhibit',['Ágora','Rutina Presentación activa']))
     elif not enabled and key in self.cookies:
      self.rpc(*args,'UnInhibit',[QDBusArgument(self.cookies[key],QMetaType.Type.UInt.value)]);del self.cookies[key]
   except Exception:
@@ -65,7 +65,7 @@ class Routines:
   except Exception as error:self.message='Presentación sin inhibición: '+str(error);self.last_ok=False
  def sync_visuals(self):
   from ciudad import City
-  motion=QSettings('Nimbo','Apariencia').value('animar_ciudad',True,type=bool)
+  motion=QSettings('Ágora','Apariencia').value('animar_ciudad',True,type=bool)
   for window in self.hub.windows:
    window.orb.low_power=self.saving
    if self.saving:window.orb.timer.stop()
@@ -157,9 +157,9 @@ class RoutinePanel(QWidget):
   self.restore=QPushButton('↶ Restaurar estado anterior');self.restore.clicked.connect(lambda:self.hub.routines.request('restaurar'));v.addWidget(self.restore)
   info=QLabel('Las tres rutinas conservan tus aplicaciones, espacios y pantallas. Presentación evita el bloqueo y reposo automáticos; puedes bloquear manualmente. Desactívala al terminar.\n\nAhorro pausa el núcleo animado y reduce consultas de red, servicios y contenedores. El oído y los encargos siguen disponibles. No interrumpe los encargos: usa Memoria si necesitas detener trabajo pesado.\n\nSe guarda el estado previo a la primera rutina. Al restaurar se respetan los ajustes de brillo o energía que hayas cambiado después. El ahorro efectivo del perfil depende del controlador del equipo; el actual anuncia «placeholder».');info.setWordWrap(True);v.addWidget(info);v.addStretch()
   ram=QPushButton('Memoria y encargos…');ram.clicked.connect(screen.ram_menu);v.addWidget(ram)
-  privacy=QWidget();pv=QVBoxLayout(privacy);tabs.addTab(privacy,'Permisos de Nimbo')
-  note=QLabel('Permitido no significa en uso. El último acceso muestra una comprobación real del permiso; no registra contenido. Estos controles afectan a Nimbo y sus agentes, no a otras aplicaciones.');note.setWordWrap(True);pv.addWidget(note);self.checks={};self.usage={}
-  explanations={'microfono':'Al desactivar se detienen el oído y la conversación de voz. Al activar vuelve «oye Nimbo».','pantalla':'Capturas de visión y portal de ratón/teclado de Nimbo. KDE mantiene sus propios permisos.','nube':'Impide nuevos envíos de conversaciones y planes a proveedores IA. La web y la consulta de cuota siguen siendo independientes.','encargos':'Impide iniciar nuevos pasos de agentes. No revierte acciones ya terminadas ni mata programas lanzados.','archivos':'Impide nuevos pasos de Código, Archivo y Lector, incluida la creación/prueba de proyectos.'}
+  privacy=QWidget();pv=QVBoxLayout(privacy);tabs.addTab(privacy,'Permisos de Ágora')
+  note=QLabel('Permitido no significa en uso. El último acceso muestra una comprobación real del permiso; no registra contenido. Estos controles afectan a Ágora y sus agentes, no a otras aplicaciones.');note.setWordWrap(True);pv.addWidget(note);self.checks={};self.usage={}
+  explanations={'microfono':'Al desactivar se detienen el oído y la conversación de voz. Al activar vuelve «oye Ágora».','pantalla':'Capturas de visión y portal de ratón/teclado de Ágora. KDE mantiene sus propios permisos.','nube':'Impide nuevos envíos de conversaciones y planes a proveedores IA. La web y la consulta de cuota siguen siendo independientes.','encargos':'Impide iniciar nuevos pasos de agentes. No revierte acciones ya terminadas ni mata programas lanzados.','archivos':'Impide nuevos pasos de Código, Archivo y Lector, incluida la creación/prueba de proyectos.'}
   for key,title in permisos.NAMES.items():
    frame=QFrame();frame.setObjectName('card');r=QHBoxLayout(frame);left=QVBoxLayout();r.addLayout(left,1);check=QCheckBox(title);left.addWidget(check);desc=QLabel(explanations[key]);desc.setWordWrap(True);desc.setObjectName('muted');left.addWidget(desc);use=QLabel();use.setWordWrap(True);use.setMaximumWidth(310);r.addWidget(use);pv.addWidget(frame);self.checks[key]=check;self.usage[key]=use;check.toggled.connect(lambda value,k=key:self.change(k,value))
   self.runtime=QLabel();self.runtime.setWordWrap(True);pv.addWidget(self.runtime)

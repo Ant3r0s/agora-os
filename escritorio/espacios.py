@@ -1,4 +1,4 @@
-"""Espacios de aplicaciones nativas gestionados por KWin en el área de Nimbo."""
+"""Espacios de aplicaciones nativas gestionados por KWin en el área de Ágora."""
 import json,time,subprocess,re,os
 from pathlib import Path
 from PyQt6.QtCore import Qt,QPoint,QTimer
@@ -32,18 +32,18 @@ class Workspace(QWidget):
   else:v.addWidget(self.tabs)
   self.port=QFrame();self.port.setObjectName('card');v.addWidget(self.port,1)
   pv=QVBoxLayout(self.port);pv.addStretch();label=QLabel('Tu espacio de trabajo');label.setStyleSheet('font-size:25px;font-weight:bold;color:#477ba2');label.setAlignment(Qt.AlignmentFlag.AlignCenter);pv.addWidget(label)
-  label=QLabel('Abre una aplicación desde Nimbo. Sus ventanas aparecerán aquí.\nPuedes mantener varias y cambiar entre pestañas y espacios.');label.setAlignment(Qt.AlignmentFlag.AlignCenter);label.setStyleSheet('color:#6c8597');pv.addWidget(label);pv.addStretch()
+  label=QLabel('Abre una aplicación desde Ágora. Sus ventanas aparecerán aquí.\nPuedes mantener varias y cambiar entre pestañas y espacios.');label.setAlignment(Qt.AlignmentFlag.AlignCenter);label.setStyleSheet('color:#6c8597');pv.addWidget(label);pv.addStretch()
   if self.compact:
    more=QPushButton('⋯');menu=QMenu(more);more.setMenu(menu);r.addWidget(more)
    menu.addAction('Pantalla completa / volver',lambda:self.m.fullscreen(self.current_id()))
-   menu.addAction('Sacar de Nimbo',lambda:self.m.detach(self.current_id()))
+   menu.addAction('Sacar de Ágora',lambda:self.m.detach(self.current_id()))
    menu.addAction('Actualizar ventanas',self.m.refresh)
    menu.addAction('Recuperar vista sin cerrar',lambda:self.m.recover_surfaces(self.screen.output_name))
   else:
    row=QHBoxLayout();v.addLayout(row)
-   self.note=QLabel('Aplicaciones nativas · área gestionada por Nimbo');self.note.setStyleSheet('color:#6c8597');row.addWidget(self.note,1)
+   self.note=QLabel('Aplicaciones nativas · área gestionada por Ágora');self.note.setStyleSheet('color:#6c8597');row.addWidget(self.note,1)
    b=QPushButton('⛶ Pantalla completa');b.clicked.connect(lambda:self.m.fullscreen(self.current_id()));row.addWidget(b)
-   b=QPushButton('Sacar de Nimbo');b.clicked.connect(lambda:self.m.detach(self.current_id()));row.addWidget(b)
+   b=QPushButton('Sacar de Ágora');b.clicked.connect(lambda:self.m.detach(self.current_id()));row.addWidget(b)
    b=QPushButton('Recuperar vista');b.setToolTip('Vuelve a mostrar la aplicación sin cerrarla ni recargar sus pestañas');b.clicked.connect(lambda:self.m.recover_surfaces(self.screen.output_name));row.addWidget(b)
   self.update_tabs()
  def ids(self):return [key for key,meta in self.m.clients.items() if meta['screen']==self.screen.output_name and meta['space']==self.space]
@@ -75,7 +75,7 @@ class Workspace(QWidget):
   for i in range(4):move.addAction('Espacio '+str(i+1),lambda _,n=i:self.m.move(key,self.screen.output_name,n))
   monitors=menu.addMenu('Mover a pantalla')
   for window in self.m.hub.windows:monitors.addAction(window.output_name,lambda _,name=window.output_name:self.m.move(key,name,self.space))
-  menu.addSeparator();menu.addAction('Sacar de Nimbo',lambda:self.m.detach(key));menu.addAction('Cerrar ventana',lambda:self.m.close(key));menu.exec(self.tabs.mapToGlobal(pos))
+  menu.addSeparator();menu.addAction('Sacar de Ágora',lambda:self.m.detach(key));menu.addAction('Cerrar ventana',lambda:self.m.close(key));menu.exec(self.tabs.mapToGlobal(pos))
  def close_client(self,index):
   key=self.tabs.tabData(index)
   if key:self.m.close(key)
@@ -166,7 +166,7 @@ class Native:
    log.chmod(0o600)
    def check_launch():
     if process.poll() not in (None,0):
-     text=log.read_text(errors='replace')[-600:];screen.toast('Error al abrir '+app.get('name',app['id']),text or 'El proceso terminó sin abrir una ventana.');print('Nimbo: lanzador '+app['id']+' falló',flush=True)
+     text=log.read_text(errors='replace')[-600:];screen.toast('Error al abrir '+app.get('name',app['id']),text or 'El proceso terminó sin abrir una ventana.');print('Ágora: lanzador '+app['id']+' falló',flush=True)
    QTimer.singleShot(1000,check_launch)
    QTimer.singleShot(650,self.scan_pending);QTimer.singleShot(1700,self.scan_pending);QTimer.singleShot(4000,self.scan_pending)
   self.hub.submit('launch-'+str(time.monotonic()),native_info,callback=launch_with_snapshot)
@@ -235,7 +235,7 @@ class Native:
    self.confirmed_closed.clear()
    for key in gone:
     m=self.clients.pop(key,None);changed=True
-    if m:print('Nimbo: ventana ausente tras comprobaciones · '+m.get('app','')+' · espacio '+str(m.get('space',0)+1),flush=True)
+    if m:print('Ágora: ventana ausente tras comprobaciones · '+m.get('app','')+' · espacio '+str(m.get('space',0)+1),flush=True)
    for row in rows:
     key=row['id']
     if key in self.clients:
@@ -306,7 +306,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
   def execute():
    if self.paused() or generation!=self.presence.generation:return None
    try:run(code);return True
-   except Exception as error:print('Nimbo: reintento de ventanas · '+type(error).__name__+' · '+str(error)[:200],flush=True);return False
+   except Exception as error:print('Ágora: reintento de ventanas · '+type(error).__name__+' · '+str(error)[:200],flush=True);return False
   def done(ok):
    self.busy=False
    if generation!=self.presence.generation or self.paused():self.last_applied=None;return

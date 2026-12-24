@@ -322,7 +322,7 @@ class Legacy(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         banner = QHBoxLayout()
-        banner.addWidget(head('NIMBO ▚ LEGACY', 23, RED))
+        banner.addWidget(head('ÁGORA ▚ LEGACY', 23, RED))
         banner.addWidget(text('CENTRO DE OPERACIONES · AUDITORÍA Y APRENDIZAJE', 'muted'))
         banner.addStretch()
         banner.addWidget(text('CAMPAÑA:', 'eyebrow'))
@@ -653,7 +653,7 @@ class Legacy(QWidget):
         # ---- diccionarios (wordlists) ----
         self.tools_body.addWidget(text('DICCIONARIOS (WORDLISTS)', 'eyebrow'))
         sl = dicc.seclists_dir()
-        self.tools_body.addWidget(text(('SecLists del sistema en ' + sl + '. ' if sl else '') + 'Las listas de palabras que usan gobuster, ffuf, hydra y john. «Descargar» las baja de verdad a tu carpeta de Nimbo.', 'muted'))
+        self.tools_body.addWidget(text(('SecLists del sistema en ' + sl + '. ' if sl else '') + 'Las listas de palabras que usan gobuster, ffuf, hydra y john. «Descargar» las baja de verdad a tu carpeta de Ágora.', 'muted'))
         for it in dicc.catalogo():
             card = QFrame()
             card.setObjectName('card')
@@ -1379,7 +1379,7 @@ class Wall(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(4, 2, 4, 4)
         v.setSpacing(8)
-        v.addWidget(head('NIMBO ▚ LEGACY · MURO DE OPERACIONES', 20, RED))
+        v.addWidget(head('ÁGORA ▚ LEGACY · MURO DE OPERACIONES', 20, RED))
         self.radar = Radar(lambda ip: None)
         v.addWidget(self.radar, 3)
         row = QHBoxLayout()

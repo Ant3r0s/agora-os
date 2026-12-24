@@ -1,4 +1,4 @@
-"""Paleta compartida para las ventanas auxiliares de Nimbo."""
+"""Paleta compartida para las ventanas auxiliares de Ágora."""
 import re
 from PyQt6.QtCore import QObject,QEvent,QTimer
 from PyQt6.QtGui import QPalette,QColor

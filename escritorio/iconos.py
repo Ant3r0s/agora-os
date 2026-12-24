@@ -1,4 +1,4 @@
-"""Iconos propios de Nimbo, el cielo de Madrid en movimiento y la tarjeta de trabajo sincronizada con la ciudad."""
+"""Iconos propios de Ágora, el cielo de Madrid en movimiento y la tarjeta de trabajo sincronizada con la ciudad."""
 import math
 import random
 import time

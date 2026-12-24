@@ -155,7 +155,7 @@ class Copied(Base):
 
 class Past(Base):
     def __init__(self, page):
-        super().__init__(page, 'Elige un archivo y mira cómo estaba antes. Junta las instantáneas del sistema, Git y las copias que hace Nimbo cuando la IA cambia algo. Nunca pisa el de ahora: deja la versión antigua al lado.')
+        super().__init__(page, 'Elige un archivo y mira cómo estaba antes. Junta las instantáneas del sistema, Git y las copias que hace Ágora cuando la IA cambia algo. Nunca pisa el de ahora: deja la versión antigua al lado.')
         self.path = field('Archivo')
         self.path.returnPressed.connect(self.look)
         self.line(self.path, button('Elegir archivo…', self.pick, primary=True), stretch=(self.path,))
@@ -351,7 +351,7 @@ class Focus(Base):
 
 class Hours(Base):
     def __init__(self, page):
-        super().__init__(page, 'Para saber cuánto cobrar. Dale a empezar cuando te pongas con un cliente y a parar al acabar. El reloj sigue aunque cierres Nimbo.')
+        super().__init__(page, 'Para saber cuánto cobrar. Dale a empezar cuando te pongas con un cliente y a parar al acabar. El reloj sigue aunque cierres Ágora.')
         self.name, self.cost = field('Cliente o proyecto'), field('€ por hora', 120)
         self.go = button('Empezar', self.turn, primary=True)
         self.line(self.name, self.cost, button('Guardar precio', self.price), self.go, stretch=(self.name,))

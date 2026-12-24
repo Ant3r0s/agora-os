@@ -47,7 +47,7 @@ class Palette(QWidget):
   for key,meta in self.hub.native.clients.items():
    name=meta['title']+'  ·  Espacio '+str(meta['space']+1)+' · '+meta['screen']
    if matches(name):self.add('VENTANA  '+name,lambda k=key:self.hub.bridge.Select(k),HERE/'assets/app-icons'/(meta['app']+'.desktop.png'))
-  commands=[('Rutinas Trabajo Presentación Ahorro y permisos de Nimbo','routines'),('Encargos avanzados Hermes Codex Telegram','advanced'),('Centro de mando','control'),('Vista global de los espacios','overview'),('Conversación con Nimbo','chat'),('Agentes y actividad','agents'),('Guía y atajos','guide'),('Cuentas y conexiones','settings'),('Control del PC y todos los ajustes','system'),('Multimedia y reproducción','media'),('Notificaciones','notifications')]
+  commands=[('Rutinas Trabajo Presentación Ahorro y permisos de Ágora','routines'),('Encargos avanzados Hermes Codex Telegram','advanced'),('Centro de mando','control'),('Vista global de los espacios','overview'),('Conversación con Ágora','chat'),('Agentes y actividad','agents'),('Guía y atajos','guide'),('Cuentas y conexiones','settings'),('Control del PC y todos los ajustes','system'),('Multimedia y reproducción','media'),('Notificaciones','notifications')]
   for name,page in commands:
    if matches(name):self.add('ACCIÓN  '+name,lambda p=page:self.screen.page(p))
   from control_pc import catalog,matches as setting_matches,launch as setting_launch
@@ -62,7 +62,7 @@ class Palette(QWidget):
   if query and folder.is_dir():
    for path in sorted(folder.iterdir(),key=lambda p:p.name.casefold())[:120]:
     if path.is_dir() and not path.name.startswith('.') and matches(path.name):self.add('PROYECTO  '+path.name,lambda p=str(path):self.hub.bridge.OpenPath(p))
-  if text.strip():self.add('PREGUNTAR A NIMBO  '+text.strip(),lambda:self.ask(text.strip()))
+  if text.strip():self.add('PREGUNTAR A ÁGORA  '+text.strip(),lambda:self.ask(text.strip()))
   if self.results.count():self.results.setCurrentRow(0)
  def go(self,space):
   self.screen.page('workspace');self.screen.pages['workspace'].change(space)

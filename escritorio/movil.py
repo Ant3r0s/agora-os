@@ -1,4 +1,4 @@
-"""El móvil como mando de Nimbo, dentro de tu wifi. Apagado de fábrica.
+"""El móvil como mando de Ágora, dentro de tu wifi. Apagado de fábrica.
 
 La clave viaja en el QR y nunca por la red: cada petición va firmada (HMAC-SHA256), con hora y de un solo uso.
 El contenido no va cifrado, así que es para una wifi de confianza. Solo hay acciones de una lista cerrada.
@@ -109,7 +109,7 @@ class Remote(QObject):
         remote, self.gate = self, Gatekeeper(key())
 
         class Handler(BaseHTTPRequestHandler):
-            server_version, sys_version, timeout = 'Nimbo', '', 15
+            server_version, sys_version, timeout = 'Ágora', '', 15
 
             def log_message(self, *_):
                 pass
@@ -144,7 +144,7 @@ class Remote(QObject):
                 if self.outsider() or not 0 < size <= buzon.LIMIT:
                     return self.reply(403, '{"error":"El archivo pasa de 60 MB"}'.encode())
                 if not remote.gate.check(self.headers.get('X-Hora'), self.headers.get('X-Uso') or '', name + '.' + mark, self.headers.get('X-Firma')):
-                    return self.reply(401, b'{"error":"Vuelve a escanear el QR de Nimbo"}')
+                    return self.reply(401, '{"error":"Vuelve a escanear el QR de Ágora"}'.encode())
                 data = self.rfile.read(size)
                 if len(data) != size or hashlib.sha256(data).hexdigest() != mark:
                     return self.reply(400, '{"error":"El archivo ha llegado dañado"}'.encode())
@@ -160,7 +160,7 @@ class Remote(QObject):
                         return self.reply(403, b'{}')
                     body = self.rfile.read(size).decode()
                     if not remote.gate.check(self.headers.get('X-Hora'), self.headers.get('X-Uso') or '', body, self.headers.get('X-Firma')):
-                        return self.reply(401, b'{"error":"Vuelve a escanear el QR de Nimbo"}')
+                        return self.reply(401, '{"error":"Vuelve a escanear el QR de Ágora"}'.encode())
                     data = json.loads(body)
                     remote.seen(self.client_address[0])
                     if self.path == '/ciudad':
@@ -212,7 +212,7 @@ class Remote(QObject):
             done.set()
         self.ask.emit(job)
         if not done.wait(8):
-            raise RuntimeError('Nimbo está ocupado')
+            raise RuntimeError('Ágora está ocupado')
         if not box[0][0]:
             raise RuntimeError(str(box[0][1])[:200])
         return box[0][1]
@@ -293,7 +293,7 @@ class Remote(QObject):
             if not 1 <= len(text) <= 4000:
                 raise ValueError('Escribe algo')
             if not nimbo_routing.full_session(self.hub.route):
-                raise ValueError('Elige Codex o Claude en Nimbo')
+                raise ValueError('Elige Codex o Claude en Ágora')
             self.main(lambda: self.hub.sesion('centro').send(text))
             return {'ok': True}
         if what == 'parar':
@@ -354,7 +354,7 @@ class Remote(QObject):
         if to != 'centro' and to not in TEAM:
             raise ValueError('Ese destino no existe')
         if not nimbo_routing.full_session(self.hub.route):
-            raise ValueError('Elige Codex o Claude en Nimbo')
+            raise ValueError('Elige Codex o Claude en Ágora')
         words = text.strip()[:3000] or 'Mira esto que te mando desde el móvil y dime qué ves útil.'
         self.main(lambda: self.hub.sesion(to).send(words + ('\n\nEnlace: ' + url if url else ''), [path] if path else []))
         return {'ok': True}

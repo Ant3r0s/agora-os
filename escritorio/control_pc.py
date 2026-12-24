@@ -55,7 +55,7 @@ def launch(screen,entry):
 
 class ControlPC(QWidget):
  def __init__(self,screen):
-  super().__init__();self.screen=screen;self.settings=QSettings('Nimbo','ControlPC');self.entries=catalog()
+  super().__init__();self.screen=screen;self.settings=QSettings('Ágora','ControlPC');self.entries=catalog()
   layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(8)
   top=QHBoxLayout();layout.addLayout(top);title=QLabel('Control del PC');title.setObjectName('title');top.addWidget(title);top.addStretch()
   full=QPushButton('Todos los ajustes de KDE');full.clicked.connect(lambda:screen.command_app(['systemsettings'],'systemsettings'));top.addWidget(full)

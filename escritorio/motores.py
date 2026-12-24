@@ -39,7 +39,7 @@ class EngineButton(QPushButton):
                 ' · se renueva ' + datetime.datetime.fromtimestamp(row['reset']).strftime('%d/%m a las %H:%M') if row.get('reset') else ''))
         if data.get('at'):
             tip.append('Dato de las ' + datetime.datetime.fromtimestamp(data['at']).strftime('%H:%M') + '. Es de toda tu cuenta.')
-        tip.append(f"Tokens gastados desde Nimbo: {nimbo_consumo.short(used['5h'])} en 5 horas, {nimbo_consumo.short(used['7d'])} en 7 días")
+        tip.append(f"Tokens gastados desde Ágora: {nimbo_consumo.short(used['5h'])} en 5 horas, {nimbo_consumo.short(used['7d'])} en 7 días")
         if data.get('error'):
             tip.append(data['error'])
         self.setToolTip('\n'.join(tip))
@@ -87,7 +87,7 @@ class EngineButton(QPushButton):
                 p.setBrush(QColor(WARN) if row['remaining'] < 15 else self.color)
                 p.drawRoundedRect(QRectF(bar.x(), bar.y(), max(3, bar.width() * row['remaining'] / 100), 5), 2.5, 2.5)
         p.setPen(QColor('#587387'))
-        text = f"Tokens en Nimbo: {nimbo_consumo.short(self.used['5h'])} en 5 h · {nimbo_consumo.short(self.used['7d'])} en 7 días"
+        text = f"Tokens en Ágora: {nimbo_consumo.short(self.used['5h'])} en 5 h · {nimbo_consumo.short(self.used['7d'])} en 7 días"
         if self.data.get('logged') is False:
             text = 'Falta iniciar sesión'
             p.setPen(QColor(WARN))

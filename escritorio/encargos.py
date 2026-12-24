@@ -1,4 +1,4 @@
-"""Encargos avanzados y vinculación local de Telegram, dentro de Nimbo."""
+"""Encargos avanzados y vinculación local de Telegram, dentro de Ágora."""
 import json,time,subprocess
 from pathlib import Path
 from PyQt6.QtCore import Qt

@@ -15,7 +15,7 @@ from conversacion import button, colored
 from extras import text
 
 NAMES = {'codex': 'Codex', 'claude': 'Claude'}
-STATES = {'trabajando': 'Trabajando…', 'terminado': 'Terminado', 'fallo': 'No pudo', 'detenido': 'Detenido', 'interrumpido': 'Se quedó a medias al cerrar Nimbo'}
+STATES = {'trabajando': 'Trabajando…', 'terminado': 'Terminado', 'fallo': 'No pudo', 'detenido': 'Detenido', 'interrumpido': 'Se quedó a medias al cerrar Ágora'}
 
 
 def works():
@@ -29,7 +29,7 @@ def works():
         if changed:
             role = TEAM.get(c.get('slot'))
             files = {f['path'] for r in changed for f in r.get('archivos', []) if isinstance(f, dict) and f.get('path')}
-            rows.append({'titulo': c['title'], 'autor': role.title.capitalize() if role else 'Nimbo', 'at': c.get('last', c['at']), 'color': role.color if role else '#7a5aa8', 'carpeta': c.get('cwd', ''), 'archivos': len(files)})
+            rows.append({'titulo': c['title'], 'autor': role.title.capitalize() if role else 'Ágora', 'at': c.get('last', c['at']), 'color': role.color if role else '#7a5aa8', 'carpeta': c.get('cwd', ''), 'archivos': len(files)})
     rows += [{'titulo': d['tarea'], 'autor': 'Duelo · ganó ' + NAMES[d['elegido']], 'at': d['at'], 'color': '#c4608f', 'carpeta': d['proyecto'], 'archivos': len(d.get('tocados', []))} for d in duelo.listing() if d['elegido']]
     return sorted((r for r in rows if r['titulo']), key=lambda r: -r['at'])[:60]
 
@@ -336,7 +336,7 @@ class Museum(QWidget):
             old = self.grid.takeAt(0).widget()
             old.hide()
             old.deleteLater()
-        self.note.setText(f"{len(rows)} obra{'s terminadas' if len(rows) != 1 else ' terminada'}. La placa abre su carpeta." if rows else 'La sala está vacía. Aquí se colgará cada trabajo que terminen Nimbo y sus especialistas.')
+        self.note.setText(f"{len(rows)} obra{'s terminadas' if len(rows) != 1 else ' terminada'}. La placa abre su carpeta." if rows else 'La sala está vacía. Aquí se colgará cada trabajo que terminen Ágora y sus especialistas.')
         wide = 3 if self.page.screen.compact else 4
         for i, r in enumerate(rows):
             frame = QFrame()

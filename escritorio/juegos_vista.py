@@ -1,4 +1,4 @@
-"""Página Juegos: Gran Premio, álbum de pesca, Radio Nimbo y tu año."""
+"""Página Juegos: Gran Premio, álbum de pesca, Radio Ágora y tu año."""
 import math
 import random
 import subprocess
@@ -22,7 +22,7 @@ from conversacion import button
 from extras import text
 
 BLUE = 'color:#23455f;'
-TINTS = {'Pluma': '#7d62ad', 'Nimbo': '#3f8fc4', 'Noa': '#c4608f', 'Teo': '#3c9d8f'}
+TINTS = {'Pluma': '#7d62ad', 'Ágora': '#3f8fc4', 'Noa': '#c4608f', 'Teo': '#3c9d8f'}
 
 
 def title(words, size=17):
@@ -158,7 +158,7 @@ class RadioCard(QWidget):
         lay = QVBoxLayout(card)
         lay.setContentsMargins(22, 18, 22, 18)
         lay.setSpacing(12)
-        lay.addWidget(title('Radio Nimbo', 24))
+        lay.addWidget(title('Radio Ágora', 24))
         lay.addWidget(text('Cuando cambia la canción o el vídeo, un locutor la presenta con la voz de tu PC: a veces da la hora y el tiempo, a veces suelta una pulla. Baja la música mientras habla y luego la deja como estaba. '
                            'Habla como mucho cada cuatro minutos, y se calla si estás grabando una reunión. No gasta tokens.'))
         self.now = title('')
@@ -195,7 +195,7 @@ class RadioCard(QWidget):
             except Exception as error:
                 return 'No pude usar la voz local: ' + str(error)[:120]
         self.now.setText('«' + words + '»')
-        self.page.hub.submit('radio-prueba', work, lambda problem: problem and self.page.screen.toast('Radio Nimbo', problem))
+        self.page.hub.submit('radio-prueba', work, lambda problem: problem and self.page.screen.toast('Radio Ágora', problem))
 
 
 class Year(QWidget):
@@ -211,7 +211,7 @@ class Year(QWidget):
         line.addStretch()
         line.addWidget(button('Guardar como imagen', self.save))
         box.addLayout(line)
-        self.setAccessibleName('Resumen de tu año con Nimbo')
+        self.setAccessibleName('Resumen de tu año con Ágora')
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
 
@@ -272,7 +272,7 @@ class Year(QWidget):
             p.setPen(QColor(color))
             p.drawText(box, int(flags), words)
             p.setPen(Qt.PenStyle.NoPen)
-        write(QRectF(w * .04, h * .035, w * .92, h * .1), f'Tu {self.year} con Nimbo', h * .075, bold=True)
+        write(QRectF(w * .04, h * .035, w * .92, h * .1), f'Tu {self.year} con Ágora', h * .075, bold=True)
         if not self.rows:
             return write(QRectF(w * .04, h * .4, w * .92, h * .1), 'Todavía no hay nada que contar. Vuelve en unos días.', h * .04)
         cols = 4 if len(self.rows) > 6 else 3
@@ -291,7 +291,7 @@ class Year(QWidget):
 
     def save(self):
         from PyQt6.QtGui import QPixmap
-        path, _ = QFileDialog.getSaveFileName(self, 'Guardar imagen', str(Path.home() / f'Mi {self.year} con Nimbo.png'), 'Imagen (*.png)')
+        path, _ = QFileDialog.getSaveFileName(self, 'Guardar imagen', str(Path.home() / f'Mi {self.year} con Ágora.png'), 'Imagen (*.png)')
         if path:
             pix = QPixmap(1600, 900)
             pix.fill(Qt.GlobalColor.transparent)
@@ -504,7 +504,7 @@ class News(QWidget):
         card.setObjectName('card')
         lay = QVBoxLayout(card)
         lay.setContentsMargins(26, 20, 26, 20)
-        lay.addWidget(title('Telediario de Nimbo', 22))
+        lay.addWidget(title('Telediario de Ágora', 22))
         self.body = text('')
         self.body.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.body.setStyleSheet('font-size:16px;color:#23455f;')
@@ -599,7 +599,7 @@ class Arcade(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Nimbo', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('liga', 'Liga', League(self)), ('noticias', 'Telediario', News(self)), ('logros', 'Logros', Trophies(self)), ('mios', 'Mis juegos', Library(self))):
+        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Ágora', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('liga', 'Liga', League(self)), ('noticias', 'Telediario', News(self)), ('logros', 'Logros', Trophies(self)), ('mios', 'Mis juegos', Library(self))):
             b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)

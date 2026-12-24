@@ -1,4 +1,4 @@
-"""Entrada local a los espacios de Nimbo para navegadores y proyectos."""
+"""Entrada local a los espacios de Ágora para navegadores y proyectos."""
 import subprocess
 
 def send(method,value):

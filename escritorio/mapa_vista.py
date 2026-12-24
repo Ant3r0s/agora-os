@@ -1,4 +1,4 @@
-"""El mapa de conocimiento, dibujado: cada punto es algo que Nimbo sabe o que ha pasado."""
+"""El mapa de conocimiento, dibujado: cada punto es algo que Ágora sabe o que ha pasado."""
 import math
 import random
 import sqlite3
@@ -351,7 +351,7 @@ class Map(QWidget):
         self.list.setStyleSheet('QListWidget{background:#fbfdff;border:1px solid #c9dcea;border-radius:12px;}QListWidget::item{padding:6px 8px;color:#23455f;}QListWidget::item:hover{background:#e6f1f9;}QListWidget::item:selected{background:#d9ecfa;color:#23455f;}')
         self.list.itemClicked.connect(lambda item: item.data(Qt.ItemDataRole.UserRole) and self.canvas.select(item.data(Qt.ItemDataRole.UserRole), True))
         panel.addWidget(self.list, 1)
-        self.open_, self.ask_, self.drop_ = button('Abrir', self.open, primary=True), button('Preguntar a Nimbo', self.ask, 'Deja la pregunta escrita en Conversación, sin enviarla'), button('Quitar del mapa', self.drop)
+        self.open_, self.ask_, self.drop_ = button('Abrir', self.open, primary=True), button('Preguntar a Ágora', self.ask, 'Deja la pregunta escrita en Conversación, sin enviarla'), button('Quitar del mapa', self.drop)
         for b in (self.open_, self.ask_, self.drop_):
             panel.addWidget(b)
         body.addWidget(self.side)

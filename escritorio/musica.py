@@ -72,7 +72,7 @@ class Listener:
     def command(self):
         if shutil.which('parec'):
             self.source = self.output()
-            return ['parec', '-d', self.source, '--format=s16le', f'--rate={RATE}', '--channels=1', '--latency-msec=50', '--client-name=Nimbo', '--stream-name=La ciudad que baila']
+            return ['parec', '-d', self.source, '--format=s16le', f'--rate={RATE}', '--channels=1', '--latency-msec=50', '--client-name=Ágora', '--stream-name=La ciudad que baila']
         if shutil.which('pw-record'):
             return ['pw-record', '--raw', '--format=s16', f'--rate={RATE}', '--channels=1', '-P', '{ stream.capture.sink=true }', '-']
         return None

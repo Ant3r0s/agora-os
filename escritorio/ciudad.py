@@ -1,4 +1,4 @@
-"""La ciudad de Nimbo: una ciudad 2D viva donde cada personaje es trabajo real.
+"""La ciudad de Ágora: una ciudad 2D viva donde cada personaje es trabajo real.
 
 Los edificios son especialidades. Los personajes son encargos y subagentes que existen de verdad: salen de la
 torre, van andando al edificio donde ocurre su paso actual y cuentan lo que hacen. Las nubes, los coches y la
@@ -211,7 +211,7 @@ class City(QWidget):
         self.zoom, self.offset, self.grab_at, self.dragged = 1.0, QPointF(0, 0), None, False
         self.finished, self.fall, self.feast = None, '', ''
         self.clouds = [(random.random(), .05 + random.random() * .16, .6 + random.random() * .7) for _ in range(5)]
-        self.motion = QSettings('Nimbo', 'Apariencia').value('animar_ciudad', True, type=bool)
+        self.motion = QSettings('Ágora', 'Apariencia').value('animar_ciudad', True, type=bool)
         self.setMouseTracking(True)
         self.setMinimumSize(280, 210)
         self.setAccessibleName('Ciudad de subagentes')
@@ -801,7 +801,7 @@ class City(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
 
     def tower(self, p, r, u, night):
-        """La torre de Nimbo, con el color del motor que piensa."""
+        """La torre de Ágora, con el color del motor que piensa."""
         accent = QColor('#7d62ad' if self.engine == 'Claude' else '#3f8fc4' if self.engine == 'Codex' else '#4a9a7c')
         x, y, w, h = r.x(), r.y(), r.width(), r.height()
         p.setPen(Qt.PenStyle.NoPen)
@@ -820,7 +820,7 @@ class City(QWidget):
         p.setFont(font)
         sign = QRectF(x + w * .1, r.bottom() - 41 * u, w * .8, 15 * u)
         p.setBrush(accent.darker(110)); p.drawRoundedRect(sign, 5, 5)
-        p.setPen(QColor('#ffffff')); p.drawText(sign, Qt.AlignmentFlag.AlignCenter, 'NIMBO')
+        p.setPen(QColor('#ffffff')); p.drawText(sign, Qt.AlignmentFlag.AlignCenter, 'ÁGORA')
         p.setPen(Qt.PenStyle.NoPen)
 
     def paint_sky_life(self, p):
@@ -1134,7 +1134,7 @@ class City(QWidget):
         kind, key = hit
         if kind == 'role':
             if key == 'hq':
-                return 'Torre de Nimbo · piensa con ' + self.engine + '\nClic: abrir la conversación principal'
+                return 'Torre de Ágora · piensa con ' + self.engine + '\nClic: abrir la conversación principal'
             name, detail = next((n, d) for k, n, d in ROLES if k == key)
             label = self.state.get('_labels', {}).get(key, '◌ EN ESPERA').replace('◌ EN ESPERA', 'Libre')
             return f'{PLACES[key]} · {name} · {detail}\n{label}\nClic: entrar y hablar con su especialista'
@@ -1197,7 +1197,7 @@ class City(QWidget):
         action.setChecked(self.motion)
 
         def toggle(value):
-            QSettings('Nimbo', 'Apariencia').setValue('animar_ciudad', value)
+            QSettings('Ágora', 'Apariencia').setValue('animar_ciudad', value)
             self.motion = value
             self.timer.start(160) if value else self.timer.stop()
             self.sync()

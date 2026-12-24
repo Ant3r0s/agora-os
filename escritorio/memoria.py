@@ -1,4 +1,4 @@
-"""Página Memoria: lo que Nimbo recuerda y lo que hace solo. Todo visible, editable y borrable."""
+"""Página Memoria: lo que Ágora recuerda y lo que hace solo. Todo visible, editable y borrable."""
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 

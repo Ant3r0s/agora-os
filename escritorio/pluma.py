@@ -1,6 +1,6 @@
-"""Pluma, la compañera que aparece cuando Nimbo piensa con Claude.
+"""Pluma, la compañera que aparece cuando Ágora piensa con Claude.
 
-Es un personaje propio de Nimbo: un pájaro tintero con cola de plumín.
+Es un personaje propio de Ágora: un pájaro tintero con cola de plumín.
 """
 import math
 import random

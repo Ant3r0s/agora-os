@@ -244,7 +244,7 @@ class Building(QWidget):
         if ask == QMessageBox.StandardButton.Yes:
             import nimbo_equipo
             nimbo_equipo.remove_own(self.key)
-            self.screen.toast('La ciudad', 'Se irá cuando Nimbo se reinicie.')
+            self.screen.toast('La ciudad', 'Se irá cuando Ágora se reinicie.')
             self.screen.page('agents')
 
     def person(self):
