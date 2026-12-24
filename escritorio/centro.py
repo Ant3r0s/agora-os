@@ -351,9 +351,7 @@ class Screen(QWidget):
   h=self.height();g=self.sc.geometry();ag=self.sc.availableGeometry()
   full=h>=ag.height()-4                                                 # la ventana cubre el area reservada por paneles
   top_in=max(0,ag.top()-g.top()) if full else 0
-  bot_in=max(0,g.bottom()-ag.bottom()) if full else 0
-  if self.output_name.upper().startswith('HDMI') and h>=g.height()-4:   # en la tele, colchon fijo por si el panel es flotante y no reserva sitio
-   bot_in=max(bot_in,52)
+  bot_in=max(0,g.bottom()-ag.bottom()) if full else 0                   # solo si hay panel que reserva sitio (p. ej. en el portátil)
   bm=(12,9,12,7) if self.compact else (20,14,20,12)
   self.root.setContentsMargins(bm[0],bm[1]+top_in,bm[2],bm[3]+bot_in)
   usable=h-top_in-bot_in                                                # alto real para el contenido
