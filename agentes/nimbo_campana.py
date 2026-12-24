@@ -111,14 +111,20 @@ def anotar(slug, tipo, titulo, detalle='', orden='', datos=None):
 
 
 def guardar_escaneo(slug, rep):
-    """Guarda un resultado de nimbo_seguridad.audit, extrayendo los puertos para poder comparar luego."""
+    """Guarda un resultado de nimbo_seguridad.audit, extrayendo los puertos para poder comparar luego,
+    y además cada hallazgo concreto que se pueda sacar de la salida (con su gravedad y su arreglo),
+    para que el informe los liste uno a uno y no como un bloque de texto sin clasificar."""
     slug = slug or activa()
     if not slug:
         return None
     puertos = sorted({f'{p}/{proto}' for p, proto in re.findall(r'^(\d+)/(tcp|udp)\s+open', rep.get('salida', ''), re.M)})
-    return anotar(slug, 'escaneo', f'{rep.get("tipo", "escaneo")} · {rep.get("objetivo", "")}',
-                  rep.get('resumen', ''), rep.get('orden', ''),
-                  datos={'tipo': rep.get('tipo', ''), 'objetivo': rep.get('objetivo', ''), 'puertos': puertos})
+    nombre = anotar(slug, 'escaneo', f'{rep.get("tipo", "escaneo")} · {rep.get("objetivo", "")}',
+                    rep.get('resumen', ''), rep.get('orden', ''),
+                    datos={'tipo': rep.get('tipo', ''), 'objetivo': rep.get('objetivo', ''), 'puertos': puertos})
+    import nimbo_seguridad as seg
+    for h in seg.hallazgos_de(rep.get('tipo', ''), rep.get('salida', '')):
+        anotar(slug, 'hallazgo', h['titulo'], '', datos={'gravedad': h['gravedad'], 'solucion': h['solucion'], 'objetivo': rep.get('objetivo', '')})
+    return nombre
 
 
 def eventos(slug):
@@ -197,19 +203,26 @@ def informe(slug):
     escaneos = [e for e in evs if e['tipo'] == 'escaneo']
     hallazgos = [e for e in evs if e['tipo'] in ('hallazgo', 'ataque')]
     capturas = [e for e in evs if e['tipo'] == 'captura']
+    graves = sum(1 for e in hallazgos if e.get('datos', {}).get('gravedad') == 'alta')
+    medias = sum(1 for e in hallazgos if e.get('datos', {}).get('gravedad') == 'media')
     L += ['## Resumen', '',
           f'- Escaneos realizados: {len(escaneos)}',
-          f'- Hallazgos / ataques: {len(hallazgos)}',
+          f'- Hallazgos / ataques: {len(hallazgos)}' + (f' ({graves} de gravedad alta, {medias} media)' if graves or medias else ''),
           f'- Capturas guardadas: {len(capturas)}', '']
     puertos = sorted({p for e in escaneos for p in e.get('datos', {}).get('puertos', [])})
     if puertos:
         L += ['### Puertos abiertos vistos', '', ', '.join(puertos), '']
     if hallazgos:
         L += ['## Hallazgos', '']
-        for e in hallazgos:
-            L.append(f'### {e["titulo"]}')
+        orden_gravedad = {'alta': 0, 'media': 1, 'baja': 2}
+        for e in sorted(hallazgos, key=lambda e: orden_gravedad.get(e.get('datos', {}).get('gravedad', ''), 3)):
+            grav = e.get('datos', {}).get('gravedad', '')
+            L.append(f'### {e["titulo"]}' + (f' · gravedad {grav}' if grav else ''))
             if e.get('detalle'):
                 L.append(e['detalle'])
+            sol = e.get('datos', {}).get('solucion', '')
+            if sol:
+                L.append(f'\n**Cómo arreglarlo:** {sol}')
             if e.get('orden'):
                 L.append(f'\n`{e["orden"]}`')
             L.append('')

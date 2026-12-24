@@ -129,6 +129,21 @@ class Laboratorios(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             S.start_lab('juice-shop')
 
+    def test_descarga_de_imagen(self):
+        S.engine = lambda: 'docker'
+        S._run = lambda args, timeout=6, **kw: types.SimpleNamespace(returncode=0, stdout='sha256:abc\n', stderr='')
+        self.assertTrue(S.image_present('juice-shop'))
+        S._run = lambda args, timeout=6, **kw: types.SimpleNamespace(returncode=0, stdout='', stderr='')
+        self.assertFalse(S.image_present('juice-shop'))
+        self.assertEqual(S.pull_argv('juice-shop'), ['docker', 'pull', S.LABS['juice-shop']['imagen']])
+        S.engine = lambda: ''
+        self.assertEqual(S.pull_argv('juice-shop'), [])
+
+    def test_progreso_de_descarga(self):
+        self.assertIsNone(S.pull_progreso(''))
+        self.assertEqual(S.pull_progreso('5e8117c87663: Pull complete'), {'capa': '5e8117c87663', 'estado': 'Pull complete'})
+        self.assertEqual(S.pull_progreso('Trying to pull docker.io/x')['capa'], '')
+
 
 class Herramientas(unittest.TestCase):
     def test_starter_y_preparar(self):
@@ -173,6 +188,34 @@ class Auditoria(unittest.TestCase):
         self.assertTrue(rep['ok'])
         self.assertIn('Faltan', rep['resumen'])
         self.assertIn('✗ falta content-security-policy', rep['salida'])
+
+
+class Hallazgos(unittest.TestCase):
+    def test_cabeceras_faltantes(self):
+        out = S.hallazgos_de('cabeceras', '✓ x-content-type-options: nosniff\n✗ falta content-security-policy — CSP')
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['gravedad'], 'alta')
+        self.assertIn('Content-Security-Policy', out[0]['solucion'])
+
+    def test_vuln_saca_el_script_no_el_marcador_generico(self):
+        txt = '| http-slowloris-check: \n|   VULNERABLE:\n|   Slowloris DOS attack\n|_    State: LIKELY VULNERABLE\n'
+        out = S.hallazgos_de('vuln', txt)
+        self.assertEqual(out, [{'titulo': 'http-slowloris-check', 'gravedad': 'alta',
+                                 'solucion': 'Actualiza el servicio o aplica el parche de seguridad correspondiente a este fallo conocido.'}])
+
+    def test_tls_debiles(self):
+        out = S.hallazgos_de('tls', 'least strength: C\nTLSv1.0\nRC4')
+        self.assertEqual(len(out), 1)
+        self.assertIn('RC4', out[0]['titulo'])
+        self.assertIn('TLSv1.0', out[0]['titulo'])
+
+    def test_web_nikto(self):
+        out = S.hallazgos_de('web', '+ OSVDB-3092: /admin/: interesante\n- esto no cuenta')
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['gravedad'], 'media')
+
+    def test_sin_hallazgos(self):
+        self.assertEqual(S.hallazgos_de('puertos', '22/tcp open ssh'), [])
 
 
 class PuertosAmpliados(unittest.TestCase):
@@ -345,6 +388,19 @@ class Campanas(unittest.TestCase):
         self.assertEqual(self.c.activa(), '')
         self.assertNotIn(slug, [r['slug'] for r in self.c.lista()])
 
+    def test_guardar_escaneo_saca_hallazgos_con_gravedad(self):
+        slug = self.c.crear('cabeceras', 'ejemplo.com')
+        self.c.guardar_escaneo(slug, {'tipo': 'cabeceras', 'objetivo': 'ejemplo.com', 'resumen': 'r', 'orden': '',
+                                      'salida': '✗ falta content-security-policy — CSP\n✗ falta x-frame-options — clickjacking'})
+        hallazgos = [e for e in self.c.eventos(slug) if e['tipo'] == 'hallazgo']
+        self.assertEqual(len(hallazgos), 2)
+        gravedades = {e['datos']['gravedad'] for e in hallazgos}
+        self.assertEqual(gravedades, {'alta', 'media'})
+        _, texto = self.c.informe(slug)
+        self.assertIn('gravedad alta', texto)
+        self.assertIn('Cómo arreglarlo', texto)
+        self.assertIn('alta, 1 media', texto)                                       # resumen con el recuento
+
 
 class Retos(unittest.TestCase):
     def setUp(self):
@@ -370,6 +426,30 @@ class Retos(unittest.TestCase):
     def test_buscar(self):
         self.assertIsNone(self.r.buscar('no-existe'))
         self.assertEqual(self.r.buscar('dvwa-sqli')['herramienta'], 'sqlmap')
+
+    def test_auto_check_juice_shop(self):
+        import json as J
+        import io as IOm
+
+        class FalsoResp(IOm.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        datos = J.dumps({'data': [{'name': 'Score Board', 'solved': True}, {'name': 'Login Admin', 'solved': False}]}).encode()
+        self.r.urllib.request.urlopen = lambda url, timeout=5: FalsoResp(datos)
+        nuevos = self.r.auto_check('juice-shop', 'http://127.0.0.1:3000')
+        self.assertEqual(nuevos, ['juice-scoreboard'])
+        self.assertTrue(self.r.para_lab('juice-shop')[0]['hecho'])
+        self.assertEqual(self.r.auto_check('juice-shop', 'http://127.0.0.1:3000'), [])     # ya marcado: no se repite
+        self.assertEqual(self.r.auto_check('dvwa', 'http://127.0.0.1:8080'), [])           # dvwa no tiene marcador propio
+        self.r.marcar('juice-scoreboard', False)                                           # no contaminar otras pruebas de la clase
+
+    def test_auto_check_sin_conexion_no_revienta(self):
+        self.r.urllib.request.urlopen = lambda url, timeout=5: (_ for _ in ()).throw(OSError('sin red'))
+        self.assertEqual(self.r.auto_check('juice-shop', 'http://127.0.0.1:3000'), [])
 
 
 class Chuleta(unittest.TestCase):

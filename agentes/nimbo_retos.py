@@ -5,11 +5,17 @@ misión concreta ("encuentra la inyección SQL en DVWA"), y si te atascas, te da
 más, hasta la solución. Todo contra laboratorios tuyos: nunca sale del alcance.
 """
 import json
+import urllib.request
 from pathlib import Path
 
 import nimbo_permisos as files
 
 STATE = Path.home() / '.local/state/nimbo/retos.json'
+
+# Juice Shop trae su propio marcador con una API real (/api/Challenges/) que dice qué retos están
+# resueltos de verdad. Para los que coinciden con los nuestros, los marcamos aquí solos: no hace
+# falta pulsar «Hecho» a mano. El texto es el nombre tal cual lo muestra su propio marcador.
+JUICE_API = {'juice-scoreboard': 'Score Board', 'juice-admin': 'Login Admin'}
 
 # reto: id, lab, título, dificultad, qué pide, pistas (de menos a más), cómo se resuelve, herramienta sugerida
 RETOS = {
@@ -128,3 +134,28 @@ def progreso():
     """(hechos, total)."""
     total = sum(len(v) for v in RETOS.values())
     return len(_state().get('hechos', [])), total
+
+
+def auto_check(lab_id, base_url, timeout=5):
+    """Para laboratorios con marcador propio (hoy, Juice Shop): le pregunta a SU API qué retos tiene
+    resueltos de verdad y los marca también aquí, sin que tengas que darle a «Hecho» a mano.
+
+    Devuelve los ids que se acaban de marcar en esta llamada (vacío si no hay nada nuevo, si el
+    laboratorio no tiene marcador propio soportado, o si no se pudo consultar)."""
+    mapa = JUICE_API if lab_id == 'juice-shop' else {}
+    if not mapa:
+        return []
+    try:
+        with urllib.request.urlopen(base_url.rstrip('/') + '/api/Challenges/', timeout=timeout) as r:
+            data = json.loads(r.read().decode('utf-8', 'replace'))
+    except (OSError, ValueError):
+        return []
+    items = data.get('data', data) if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return []
+    resueltos = {it.get('name', '') for it in items if isinstance(it, dict) and it.get('solved')}
+    ya = set(_state().get('hechos', []))
+    nuevos = [reto_id for reto_id, nombre in mapa.items() if nombre in resueltos and reto_id not in ya]
+    for reto_id in nuevos:
+        marcar(reto_id, True)
+    return nuevos

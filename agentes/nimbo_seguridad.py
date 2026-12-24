@@ -600,6 +600,38 @@ def pulling():
     return bool(_run([eng, 'ps', '--filter', f'name={LAB_PREFIX}', '--filter', 'status=created', '--format', '{{.Names}}']).stdout.strip())
 
 
+def image_present(lab_id):
+    """¿Ya tienes la imagen de este laboratorio descargada? Si no, levantarlo va a tardar (la baja primero)."""
+    eng = engine()
+    if not eng or lab_id not in LABS:
+        return False
+    return bool(_run([eng, 'images', '-q', LABS[lab_id]['imagen']], timeout=10).stdout.strip())
+
+
+def pull_argv(lab_id):
+    """La orden para bajar de antemano la imagen de un laboratorio, con su progreso real por delante."""
+    eng = engine()
+    if not eng or lab_id not in LABS:
+        return []
+    return [eng, 'pull', LABS[lab_id]['imagen']]
+
+
+_CAPA_RE = re.compile(r'^([0-9a-fA-F]{12}):\s+(.+)$')
+
+
+def pull_progreso(linea):
+    """Traduce una línea de salida de `docker/podman pull` a {'capa','estado'}, o None si no dice nada
+    (una línea vacía). 'capa' es el id corto de la capa si la línea lo trae, para poder contar cuántas
+    de las que se han visto ya han terminado (Pull complete / Download complete / Already exists)."""
+    linea = linea.strip()
+    if not linea:
+        return None
+    m = _CAPA_RE.match(linea)
+    if m:
+        return {'capa': m.group(1), 'estado': m.group(2)[:70]}
+    return {'capa': '', 'estado': linea[:80]}
+
+
 # ================= herramientas instaladas =================
 def have(exe):
     return bool(shutil.which(exe))
@@ -842,6 +874,53 @@ def _headers(target, why):
 def resumir(kind, text, why=''):
     """Resume la salida de una auditoría (para el modo persistente, que recoge la salida en la UI)."""
     return _summary(kind, text, why)
+
+
+# cabecera que falta -> (gravedad, qué hacer)
+_CABECERA_SOLUCION = {
+    'content-security-policy': ('alta', 'Añade una cabecera Content-Security-Policy que limite de dónde puede cargar scripts la página.'),
+    'strict-transport-security': ('media', 'Añade Strict-Transport-Security: max-age=31536000; includeSubDomains para forzar HTTPS.'),
+    'x-frame-options': ('media', 'Añade X-Frame-Options: DENY o SAMEORIGIN para evitar clickjacking.'),
+    'x-content-type-options': ('baja', 'Añade X-Content-Type-Options: nosniff.'),
+    'referrer-policy': ('baja', 'Añade Referrer-Policy: strict-origin-when-cross-origin o similar.'),
+}
+
+
+def hallazgos_de(kind, texto):
+    """Saca hallazgos concretos (título, gravedad, qué hacer) de la salida de una auditoría, en vez de
+    dejarla como un bloque de texto sin clasificar. Se usa para que el informe de campaña liste cada
+    cosa encontrada con su gravedad y su arreglo, no solo el resumen de una línea."""
+    out = []
+    texto = texto or ''
+    if kind == 'cabeceras':
+        for m in re.finditer(r'✗ falta (\S+)', texto):
+            h = m.group(1).lower()
+            grav, sol = _CABECERA_SOLUCION.get(h, ('baja', f'Añade la cabecera {h}.'))
+            out.append({'titulo': f'Falta la cabecera {h}', 'gravedad': grav, 'solucion': sol})
+    elif kind == 'vuln':
+        script = ''
+        for linea in texto.splitlines():
+            # el nombre del script va con un solo espacio tras la barra ("| nombre-script: "); los
+            # subcampos (VULNERABLE, State...) van más sangrados ("|   VULNERABLE:"), por eso el espacio
+            # único y no "[_ ]*" (que también habría colado esos subcampos como si fueran el nombre)
+            m = re.match(r'^\| (\S.*?):\s*$', linea)
+            if m:
+                script = m.group(1)
+            elif 'VULNERABLE' in linea and script:
+                out.append({'titulo': script, 'gravedad': 'alta',
+                            'solucion': 'Actualiza el servicio o aplica el parche de seguridad correspondiente a este fallo conocido.'})
+                script = ''
+    elif kind == 'tls':
+        debiles = sorted(set(re.findall(r'(SSLv3|TLSv1\.0|RC4|NULL|EXPORT|DES|MD5)', texto)))
+        if debiles:
+            out.append({'titulo': 'Cifrados TLS débiles: ' + ', '.join(debiles), 'gravedad': 'alta',
+                        'solucion': 'Desactiva esos protocolos/cifrados en la configuración del servidor y deja solo TLS 1.2+ con cifrados modernos.'})
+    elif kind == 'web':
+        for linea in texto.splitlines():
+            if linea.startswith('+ ') and len(linea) > 3:
+                out.append({'titulo': linea[2:140], 'gravedad': 'media',
+                            'solucion': 'Revisa ese fichero o configuración expuesta: retíralo del servidor si no debería ser público, o protégelo con autenticación.'})
+    return out
 
 
 def _summary(kind, text, why):
