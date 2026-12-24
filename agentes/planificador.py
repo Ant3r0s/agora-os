@@ -29,7 +29,7 @@ TOOLS = {
 }
 
 PLAN_PROMPT = (
-    "Eres el planificador de Nimbo. Convierte la petición en hasta ocho acciones en el orden solicitado. "
+    "Eres el planificador de Ágora. Convierte la petición en hasta ocho acciones en el orden solicitado. "
     "Revisa toda la petición: cada acción distinta debe aparecer, también las de la mitad del texto. "
     "Para una búsqueda copia su tema sin añadir información. Nunca inventes la consulta. "
     "Si falta un dato indispensable o se pide una acción fuera del catálogo, devuelve pasos vacíos. "
@@ -79,7 +79,7 @@ def commands_from_plan(plan):
             raise ValueError("El plan local generó un paso incompleto.")
         action, query = step["accion"], step["consulta"]
         if not isinstance(action, str) or action not in TOOLS or not isinstance(query, str):
-            raise ValueError("El plan contiene una acción fuera del catálogo de Nimbo.")
+            raise ValueError("El plan contiene una acción fuera del catálogo de Ágora.")
         query = " ".join(query.split())
         _, template, needs_query = TOOLS[action]
         if len(query) > 180 or (needs_query and not query):

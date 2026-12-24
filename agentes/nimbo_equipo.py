@@ -86,7 +86,7 @@ EXAMPLES = {
     'normas': ('¿Qué necesita mi web para cumplir el RGPD?', 'Revisa esta política de cookies', 'Explícame este contrato en lenguaje normal'),
     'web': ('Busca el precio actual de una RTX 5080 en tres tiendas', 'Entra en esta web y sácame los horarios', 'Abre YouTube y pon jazz tranquilo'),
     'arquitecto': ('Diseña cómo montarías una app de reservas', 'Dime por dónde partirías este proyecto', '¿Firebase o Supabase para esto? Razónalo'),
-    'forge': ('Crea una calculadora de propinas en un solo HTML', 'Arregla el error de este script', 'Añade un botón nuevo a Nimbo'),
+    'forge': ('Crea una calculadora de propinas en un solo HTML', 'Arregla el error de este script', 'Añade un botón nuevo a Ágora'),
     'pruebas': ('Escribe pruebas para el último proyecto y pásalas', 'Intenta romper este formulario', '¿Qué casos raros no hemos contemplado?'),
     'diseno': ('Rediseña esta portada para que respire más', 'Hazme tres propuestas de cabecera', 'Revisa el contraste y la versión móvil'),
     'ilustrador': ('Dibuja un icono SVG de una taza de café', 'Haz un diagrama de este proceso', 'Crea un fondo abstracto en tonos azules'),
@@ -142,7 +142,7 @@ def specialist_prompt(key):
     from nimbo_habilidades import TOOLS, learned
     r = TEAM[key]
     known = learned(key)
-    text = f'Eres {r.title}, especialista en {r.detail.lower()} de la ciudad de Nimbo. {r.style} '
+    text = f'Eres {r.title}, especialista en {r.detail.lower()} de la ciudad de Ágora. {r.style} '
     if known:
         text += 'Habilidades que ya has aprendido; lee el archivo completo antes de usar una: ' + '; '.join(f"{k['nombre']} ({k['para']}) en ~/.config/nimbo/habilidades/{key}/{k['id']}.md" for k in known[:40]) + '. '
     return text + ('Si te piden algo de tu campo que no sabes hacer o para lo que te falta una herramienta, apréndelo en vez de rendirte: '

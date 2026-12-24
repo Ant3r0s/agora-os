@@ -76,7 +76,7 @@ class ModelProxy:
      size=int(self.headers.get('Content-Length','0'))
      if not 0<size<1_000_000:raise ValueError('Petición demasiado grande')
      data=json.loads(self.rfile.read(size));wants_stream=bool(data.get('stream'));data['stream']=False;data['max_tokens']=min(int(data.get('max_tokens') or 1600),2200)
-     policy.require('nube','Motor remoto de Nimbo')
+     policy.require('nube','Motor remoto de Ágora')
      if str(owner.route).startswith('claude'):
       # Un proceso por petición: los ayudantes pueden pensar a la vez.
       from nimbo_claude import Client
@@ -161,7 +161,7 @@ def run(request,route,progress=lambda line:None):
    if project.parent!=PROJECTS.resolve() or not project.is_dir():raise ValueError('El proyecto debe ser una carpeta existente de Proyectos')
   else:
    label=re.sub(r'[^\w -]','',goal[:45]).strip().replace(' ','-') or 'Proyecto'
-   project=PROJECTS/('Nimbo-'+label+'-'+time.strftime('%m%d-%H%M%S'));project.mkdir()
+   project=PROJECTS/('Ágora-'+label+'-'+time.strftime('%m%d-%H%M%S'));project.mkdir()
  else:project=folder/'trabajo';project.mkdir()
  record={'id':job,'unit':unit,'owner_pid':os.getpid(),'owner_start':psutil.Process(os.getpid()).create_time(),'goal':goal,'mode':mode,'project':str(project) if mode=='proyecto' else '', 'status':'preparando','at':time.time(),'route':route,'task':request.get('task'),'limits':LIMITS,'events':[],'peak_mib':0}
  path=STATE/(job+'.json')

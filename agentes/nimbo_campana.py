@@ -219,7 +219,7 @@ def informe(slug):
         titulo = e['titulo'].replace('|', '/')
         L.append(f'| {hora} | {e["tipo"]} | {titulo} |')
     L += ['', '---', '',
-          '_Generado por Nimbo · Modo Legacy. Todo lo de esta campaña se hizo dentro del alcance autorizado '
+          '_Generado por Ágora · Modo Legacy. Todo lo de esta campaña se hizo dentro del alcance autorizado '
           '(objetivos propios, laboratorios locales o sitios que publican que autorizan pruebas)._']
     texto = '\n'.join(L)
     ruta = _dir(slug) / f'informe-{slug}.md'

@@ -15,7 +15,7 @@ import nimbo_permisos as files
 from nimbo_buzon import link
 
 STATE = Path.home() / '.local/state/nimbo/vigia.json'
-AGENT = 'Mozilla/5.0 (X11; Linux x86_64) Nimbo-Vigia'
+AGENT = 'Mozilla/5.0 (X11; Linux x86_64) Ágora-Vigia'
 KINDS = {'precio': 'Cambia el precio', 'stock': 'Vuelve a haber', 'texto': 'Cambia la página'}
 OUT = r'agotado|sin stock|no disponible|out of stock|sold out|temporalmente no disponible|avísame|avisame'
 
@@ -158,4 +158,4 @@ def round_(get=fetch, tell=None, now=None):
 
 
 def notify(title, text):
-    subprocess.run(['notify-send', '-a', 'Nimbo', '-i', 'nimbo', text, title], check=False, timeout=5)
+    subprocess.run(['notify-send', '-a', 'Ágora', '-i', 'nimbo', text, title], check=False, timeout=5)

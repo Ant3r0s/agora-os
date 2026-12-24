@@ -82,7 +82,7 @@ def count():
 def best_path(familia):
     """La mejor lista local para una familia ('rutas web'|'contraseñas'|'usuarios'|'subdominios'), o ''.
 
-    Mira primero las bajadas por Nimbo, luego el seclists del sistema, luego los clásicos de /usr/share.
+    Mira primero las bajadas por Ágora, luego el seclists del sistema, luego los clásicos de /usr/share.
     """
     for lid, it in LISTAS.items():
         if it['para'] == familia and have(lid):

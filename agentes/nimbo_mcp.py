@@ -6,7 +6,7 @@ class Client:
  def __init__(self):
   self.proc=subprocess.Popen([str(BINARY),'mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
   self.number=0;self.buffer=b'';self.selector=selectors.DefaultSelector();self.selector.register(self.proc.stdout,selectors.EVENT_READ)
-  self.call('initialize',{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'Nimbo','version':'1.0'}})
+  self.call('initialize',{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'Ágora','version':'1.0'}})
   self.send({'jsonrpc':'2.0','method':'notifications/initialized'})
  def send(self,data):self.proc.stdin.write(json.dumps(data).encode()+b'\n');self.proc.stdin.flush()
  def call(self,method,params=None,timeout=45):

@@ -28,10 +28,10 @@ def needs_tools(text):
  return bool(TOOLS.search(text) or re.match(r'(?is)^(?:por favor[, ]+)?(?:quiero que|necesito que|podr[ií]as|crea|haz|abre|busca|organiza|programa|monta|modifica|controla|maneja|dise[ñn]a|prepara|investiga|cambia|contin[uú]a|dale|adelante)\b',text))
 QUICK=re.compile(r"(?is)^(?:(?:oye[, ]+)?nimbo[, ]+)?(?:confirm[ao]|autoriz[ao]|cancel[ao]|mis rutinas|parte de nimbo|estado (?:del wifi|de agentes)|hermes|encargo (?:largo|avanzado)|controla (?:la )?pantalla|calendario editorial|[uú]ltimos proyectos|volumen|silencia|pausa|bloquea|(?:sube|baja) (?:el |la )?(?:volumen|brillo|m[uú]sica)|(?:abre|pon)\s+[^,.;\n]{2,40}$)")
 def quick(text):
- '''Órdenes exactas que Nimbo resuelve al momento, sin gastar motor. Lo demás es para la conversación.'''
+ '''Órdenes exactas que Ágora resuelve al momento, sin gastar motor. Lo demás es para la conversación.'''
  return len(text)<=160 or bool(re.match(r'(?is)^(?:hermes|encargo (?:largo|avanzado)|controla (?:la )?pantalla)\b',text)) if QUICK.match(text.strip()) else False
 def full_session(route):
- '''Codex y Claude trabajan con sesión completa si los permisos de Nimbo lo permiten.'''
+ '''Codex y Claude trabajan con sesión completa si los permisos de Ágora lo permiten.'''
  if not (route=='codex' or str(route).startswith('claude')):return False
  from nimbo_agente import available
  return available()
@@ -102,7 +102,7 @@ def release_ram():
 def cloud_answer(engine,text,choice):
  import rendimiento
  from nimbo_visuales import VISUAL_PROMPT
- messages=[{'role':'system','content':'Eres Nimbo. Responde en español. Los encargos ejecutables pasan por los agentes; no afirmes haber ejecutado acciones sin su resultado.'+VISUAL_PROMPT}]+rendimiento.history_messages(engine.history)+[{'role':'user','content':text}]
+ messages=[{'role':'system','content':'Eres Ágora. Responde en español. Los encargos ejecutables pasan por los agentes; no afirmes haber ejecutado acciones sin su resultado.'+VISUAL_PROMPT}]+rendimiento.history_messages(engine.history)+[{'role':'user','content':text}]
  request=cloud_request(choice,{'messages':messages,'max_tokens':3000,'temperature':.2,'stream':True})
  engine.signals.status.emit('OpenRouter · conectando…');model='';parts=[];start=time.monotonic()
  try:

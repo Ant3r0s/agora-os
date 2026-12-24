@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read installed application metadata for the Nimbo launcher."""
+"""Read installed application metadata for the Ágora launcher."""
 import configparser
 import json
 import os

@@ -38,7 +38,7 @@ def news(weather=None, now=None, rng=random, talks=None, jobs=None):
     if jobs is None:
         from nimbo_largo import list_jobs
         jobs = list_jobs()
-    lines = [('Buenos días' if t.tm_hour < 13 else 'Buenas tardes' if t.tm_hour < 21 else 'Buenas noches') + '. Esto es el telediario de Nimbo.']
+    lines = [('Buenos días' if t.tm_hour < 13 else 'Buenas tardes' if t.tm_hour < 21 else 'Buenas noches') + '. Esto es el telediario de Ágora.']
     done, failed = [j for j in today(jobs, start) if j.get('status') == 'terminado'], [j for j in today(jobs, start) if j.get('status') in ('error', 'no conseguido')]
     chats = today(talks, start, 'last')
     if done:

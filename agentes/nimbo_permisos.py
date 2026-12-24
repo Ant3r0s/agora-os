@@ -1,4 +1,4 @@
-"""Controles propios de Nimbo, no una caja aislada para el sistema operativo."""
+"""Controles propios de Ágora, no una caja aislada para el sistema operativo."""
 import fcntl,json,os,tempfile,time
 from pathlib import Path
 CONFIG=Path.home()/'.config/nimbo/permisos.json'

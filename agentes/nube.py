@@ -10,7 +10,7 @@ from planificador import PLAN_PROMPT,commands_from_plan
 MODELS=[('OpenRouter','z-ai/glm-5.3:free'),('OpenRouter','google/gemma-4-31b-it:free'),('OpenRouter','openrouter/free'),('Groq','openai/gpt-oss-120b')]
 HOSTS={'OpenRouter':'https://openrouter.ai/api/v1/chat/completions','Groq':'https://api.groq.com/openai/v1/chat/completions'}
 KEYS={'OpenRouter':'https://openrouter.ai/settings/keys','Groq':'https://console.groq.com/keys'}
-SYSTEM=('Eres Nimbo, el asistente del Taller de David. Esta consulta llega aquí porque Nimbo ya comprobó '
+SYSTEM=('Eres Ágora, el asistente del Taller de David. Esta consulta llega aquí porque Ágora ya comprobó '
         'que no es una orden reconocida para sus agentes locales (gráficas, esquemas, informes, imágenes o '
         'vídeos vectoriales, proyectos de código, publicaciones, etc.). Si el usuario pedía uno de esos '
         'entregables, no digas que no puedes generarlo: dile que lo pida con «crea un/una [gráfica/esquema/'
@@ -82,7 +82,7 @@ def report(provider='OpenRouter',key=None):
     ])
 def wallet(provider,op,secret=None):
     cmd=['/usr/bin/secret-tool',op]
-    if op=='store':cmd+=['--label=Nimbo · '+provider]
+    if op=='store':cmd+=['--label=Ágora · '+provider]
     r=subprocess.run(cmd+['application','nimbo','proveedor',provider],input=secret,text=True,capture_output=True,timeout=22)
     if op=='store' and r.returncode:raise ValueError('No se pudo guardar en el llavero.')
     return r.stdout.strip()
@@ -133,7 +133,7 @@ class Cloud(QWidget):
     ready=pyqtSignal(object)
     def __init__(self,goal=''):
         super().__init__()
-        self.setWindowTitle('Nimbo · Potencia externa');self.resize(720,580)
+        self.setWindowTitle('Ágora · Potencia externa');self.resize(720,580)
         self.setStyleSheet('QWidget{background:#f1f7ff;color:#19314f;font:14px "Noto Sans"} QLineEdit,QPlainTextEdit,QComboBox,QPushButton{background:white;border:1px solid #c1d5e8;border-radius:9px;padding:7px} QPushButton:hover{background:#dcecff} QPushButton#main{background:#354fb8;color:white;font-weight:bold} QPushButton:disabled{color:#8e9ba8}')
         box=QVBoxLayout(self);box.setContentsMargins(18,16,18,16)
         def row():
@@ -145,7 +145,7 @@ class Cloud(QWidget):
         for p,m in MODELS:self.model.addItem(p+'  /  '+m)
         head.addWidget(self.model)
         self.notice=QLabel();self.notice.setWordWrap(True);box.addWidget(self.notice)
-        self.key=QLineEdit();self.key.setEchoMode(QLineEdit.EchoMode.Password);self.key.setPlaceholderText('Clave de API · vacío para usar el llavero de Nimbo')
+        self.key=QLineEdit();self.key.setEchoMode(QLineEdit.EchoMode.Password);self.key.setPlaceholderText('Clave de API · vacío para usar el llavero de Ágora')
         keyrow=row();keyrow.addWidget(self.key)
         button(keyrow,'Obtener clave',lambda:QDesktopServices.openUrl(QUrl(KEYS[self.provider()])))
         button(keyrow,'Olvidar clave',self.forget)
@@ -154,7 +154,7 @@ class Cloud(QWidget):
         self.auto=QCheckBox('Elegir el modelo gratis automáticamente según la tarea');opts.addWidget(self.auto)
         self.input=QPlainTextEdit();self.input.setPlaceholderText('Solo se enviará el texto que revises. Evita información confidencial.');self.input.setPlainText(goal);box.addWidget(self.input,2)
         bar=row();self.send=button(bar,'Revisar envío',self.review);self.send.setObjectName('main')
-        self.transfer=button(bar,'Revisar plan en Nimbo',self.queue);self.transfer.setEnabled(False)
+        self.transfer=button(bar,'Revisar plan en Ágora',self.queue);self.transfer.setEnabled(False)
         button(bar,'Comprobar estado',self.ping)
         self.output=QPlainTextEdit();self.output.setReadOnly(True);self.output.setPlaceholderText('El resultado queda aquí. No se ejecuta como código.');box.addWidget(self.output,3)
         self.status=QLabel('Local por defecto · ninguna conexión iniciada');self.status.setWordWrap(True);self.status.setTextFormat(Qt.TextFormat.PlainText);box.addWidget(self.status)
@@ -165,7 +165,7 @@ class Cloud(QWidget):
     def provider(self):return MODELS[self.model.currentIndex()][0]
     def changed(self,*_):
         self.key.clear();self.invalidate()
-        self.notice.setText('OpenRouter · solo rutas de precio cero. Puede intervenir otro proveedor. No se adjuntan memoria, archivos ni historial.' if self.provider()=='OpenRouter' else 'Groq · usa una cuenta Free. Si tienes facturación activa puede haber cargos. Nimbo no conoce tu tarifa.')
+        self.notice.setText('OpenRouter · solo rutas de precio cero. Puede intervenir otro proveedor. No se adjuntan memoria, archivos ni historial.' if self.provider()=='OpenRouter' else 'Groq · usa una cuenta Free. Si tienes facturación activa puede haber cargos. Ágora no conoce tu tarifa.')
     def forget(self):
         self.key.clear()
         try:wallet(self.provider(),'clear');self.status.setText('Clave retirada o inexistente.')
@@ -229,7 +229,7 @@ class Cloud(QWidget):
         from assistant import send_agent
         try:
             r=send_agent({'plan':self.commands})
-            self.output.setPlainText(r['message']+'\n\nConfirma por número en Nimbo solo si reconoces todos los pasos.')
+            self.output.setPlainText(r['message']+'\n\nConfirma por número en Ágora solo si reconoces todos los pasos.')
             self.invalidate()
         except Exception:self.status.setText('No se pudo conectar con los agentes.')
 if __name__=='__main__':

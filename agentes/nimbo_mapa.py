@@ -1,4 +1,4 @@
-"""El mapa de todo lo que Nimbo sabe, aprende y ha pasado. Se hace en este PC, sin tokens, a partir de lo que ya está guardado.
+"""El mapa de todo lo que Ágora sabe, aprende y ha pasado. Se hace en este PC, sin tokens, a partir de lo que ya está guardado.
 
 Guarda nombres, fechas y relaciones; nunca el texto de las conversaciones ni nada de la memoria visual.
 """
@@ -109,7 +109,7 @@ def project_of(path):
 
 
 def sources():
-    """Todo lo que Nimbo tiene guardado, con forma común. Aparte, para poder probarlo."""
+    """Todo lo que Ágora tiene guardado, con forma común. Aparte, para poder probarlo."""
     import nimbo_acta
     import nimbo_agente
     import nimbo_duelo
@@ -207,7 +207,7 @@ def draw(src, topics=70):
     races = src['games'].get('carreras') or []
     if races:
         champ = collections.Counter(r['podio'][0] for r in races).most_common(1)[0]
-        d.link(d.node('suceso', 'premio', 'Gran Premio de Nimbo', races[-1]['at'], f"{len(races)} carreras. Manda {champ[0]}, con {champ[1]}", 'juegos:premio', 1), me, 'pasó', 1)
+        d.link(d.node('suceso', 'premio', 'Gran Premio de Ágora', races[-1]['at'], f"{len(races)} carreras. Manda {champ[0]}, con {champ[1]}", 'juegos:premio', 1), me, 'pasó', 1)
     # Temas: palabras que unen al menos dos cosas distintas, sin las que salen en todas partes.
     seen, names, total = collections.defaultdict(dict), collections.defaultdict(collections.Counter), max(1, len(texts))
     for node, said, at, weight in texts:

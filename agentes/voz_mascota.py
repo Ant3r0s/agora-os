@@ -20,7 +20,7 @@ def pause():
     from nimbo_permisos import policy
     if policy()['microfono']:subprocess.run(['systemctl','--user','start','taller-oido.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=5)
     from mirada import pulse
-    pulse('voz','idle','Disponible · di oye Nimbo')
+    pulse('voz','idle','Disponible · di oye Ágora')
 def packet(data,timeout=.5):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(timeout);s.connect(str(SOCKET));s.sendall(json.dumps(data).encode()+b'\n')
@@ -38,7 +38,7 @@ def invoke(command='',explicit=True):
         while time.monotonic()<until:
             try:reply=packet({'op':'start','text':command});break
             except OSError:time.sleep(.12)
-        else:raise RuntimeError('No se pudo iniciar la voz de Nimbo.')
+        else:raise RuntimeError('No se pudo iniciar la voz de Ágora.')
     return reply.get('accepted',False)
 def stop_words(text):
     import unicodedata,re
@@ -138,7 +138,7 @@ class Session:
             finally:
                 self.cleanup();self.engine.history.clear();clear_bubble();SOCKET.unlink(missing_ok=True);STATUS.unlink(missing_ok=True)
                 from mirada import pulse
-                pulse('voz','idle','Disponible · di oye Nimbo')
+                pulse('voz','idle','Disponible · di oye Ágora')
 def main():
     p=argparse.ArgumentParser();p.add_argument('--servidor',action='store_true');p.add_argument('--parar',action='store_true');p.add_argument('--invocar',action='store_true');a=p.parse_args()
     if a.parar:pause()

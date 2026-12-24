@@ -68,7 +68,7 @@ def gui():
     app = QApplication([])
     app.setDesktopFileName("taller-diagnostico")
     window = QWidget()
-    window.setWindowTitle("Nimbo · Diagnóstico")
+    window.setWindowTitle("Ágora · Diagnóstico")
     layout = QVBoxLayout(window)
     output = QPlainTextEdit("Consultando enlace, DNS y memoria…")
     output.setReadOnly(True)

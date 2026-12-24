@@ -1,4 +1,4 @@
-"""Plan, generate and revise self-contained projects in the Nimbo project directory."""
+"""Plan, generate and revise self-contained projects in the Ágora project directory."""
 import ast
 from dataclasses import dataclass
 from datetime import datetime
@@ -289,7 +289,7 @@ def requested_topic(goal):
 def research(query):
     if not re.fullmatch(r"[\w\s.-]{3,110}", query) or len(query.split()) > 10:
         return []
-    headers = {"User-Agent": "Código-Nimbo/1.0 (desktop project research)"}
+    headers = {"User-Agent": "Código-Ágora/1.0 (desktop project research)"}
     if re.search(r"\b(?:github|kde|plasma|plasmoid)\b", query, re.I):
         try:
             terms = re.sub(r"\bgithub\b", "", query, flags=re.I).strip()

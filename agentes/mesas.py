@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Named KWin window layouts and actions for the window that preceded Nimbo."""
+"""Named KWin window layouts and actions for the window that preceded Ágora."""
 import argparse
 import datetime
 import json
@@ -191,13 +191,13 @@ return {{moved, fallback}};
 
 def manipulate(action, screen="", desk=None, window="", application=""):
     if window and not target_id(window):
-        raise ValueError("Selecciona la ventana antes de activar Nimbo.")
+        raise ValueError("Selecciona la ventana antes de activar Ágora.")
     app_ids = {"chrome":["google-chrome","google-chrome-stable","com.google.chrome"],
                "terminal":["alacritty","konsole","org.kde.konsole"], "":None}
     result = query(f"""
 const target = {json.dumps(target_id(window))};
 const w = find(target,{json.dumps(app_ids[application])});
-if (!w) return {{error: "No encontré esa ventana. Selecciónala y vuelve a invocar Nimbo."}};
+if (!w) return {{error: "No encontré esa ventana. Selecciónala y vuelve a invocar Ágora."}};
 const mode = {json.dumps(action)};
 const screen = {json.dumps(SCREENS.get(screen, ""))};
 const output = screen ? displays.find(o => o.name === screen) : (mode === "aqui" ? active : w.output);
@@ -240,7 +240,7 @@ def gui():
     nimbo_style(app)
     app.setDesktopFileName("taller-mesas")
     win = QWidget()
-    win.setWindowTitle("Mesas guardadas · Nimbo")
+    win.setWindowTitle("Mesas guardadas · Ágora")
     layout = QGridLayout(win)
     title = QLabel("Mesas guardadas")
     title.setStyleSheet("font: bold 22px 'Noto Sans'; color:#375a70")

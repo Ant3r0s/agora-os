@@ -160,7 +160,7 @@ def hook():
         args = json.load(sys.stdin).get('tool_input') or {}
         path = args.get('file_path') or args.get('notebook_path')
         if path:
-            keep(os.environ['NIMBO_CONV'], os.environ['NIMBO_TURNO'], path)
+            keep(os.environ['ÁGORA_CONV'], os.environ['ÁGORA_TURNO'], path)
     except Exception as error:
         print('copia previa: ' + str(error)[:200], file=sys.stderr)
 

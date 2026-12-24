@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Oído: escucha continua de baja huella para detectar «Nimbo» y despertar a Nimbo.
+"""Oído: escucha continua de baja huella para detectar «Ágora» y despertar a Ágora.
 
 No usa los modelos grandes de conversación. Cada ráfaga de voz captada se pasa por
-Whisper-tiny solo para comprobar si alguna de las primeras palabras suena a «Nimbo»;
+Whisper-tiny solo para comprobar si alguna de las primeras palabras suena a «Ágora»;
 si no es así, el texto se descarta al instante y no sale de esta función. Whisper-tiny
-no transcribe «Nimbo» de forma literal casi nunca (lo confunde con «limbo», «mimbo»…,
+no transcribe «Ágora» de forma literal casi nunca (lo confunde con «limbo», «mimbo»…,
 palabras reales parecidas), así que la comprobación es por distancia de edición, no
 por coincidencia exacta.
 """
@@ -60,7 +60,7 @@ def hears_nimbo(text):return wake_parts(text)[0]
 
 
 def audio_busy():
-    """Nimbo está hablando por Piper ahora mismo: ignora el micro para no autoactivarse."""
+    """Ágora está hablando por Piper ahora mismo: ignora el micro para no autoactivarse."""
     try:
         state=json.loads((RUNTIME/'nimbo-sesion').read_text())
         if state.get('busy') and time.time()-state.get('at',0)<2:return True
@@ -85,7 +85,7 @@ def capture():
     from nimbo_permisos import policy
     if not policy()['microfono']:return None
     """Ráfaga de voz por energía, igual que Engine.capture() en assistant.py, pero con
-    tope corto (6 s) porque aquí solo nos interesa si empieza por «Nimbo», no la orden entera."""
+    tope corto (6 s) porque aquí solo nos interesa si empieza por «Ágora», no la orden entera."""
     proc = subprocess.Popen(["pw-record", "--raw", "--rate", "16000", "--channels", "1",
                               "--format", "s16", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
@@ -142,7 +142,7 @@ def transcribe(pcm,verify=False):
         try:
             model=ASSETS/'models/ggml-small.bin' if verify else MODEL
             result = subprocess.run([str(WHISPER), "-m", str(model), "-f", str(filename),
-                                     "-l", "es", "-t", "2", "-nt", "-np"] + (["--prompt","Nombre propio del asistente: Nimbo."] if verify else ["--prompt","Nimbo. Oye Nimbo. Escucha Nimbo."]),
+                                     "-l", "es", "-t", "2", "-nt", "-np"] + (["--prompt","Nombre propio del asistente: Ágora."] if verify else ["--prompt","Ágora. Oye Ágora. Escucha Ágora."]),
                                      capture_output=True, text=True, errors='replace', timeout=22)
         except subprocess.SubprocessError:
             return ""

@@ -1,4 +1,4 @@
-"""Puente Telegram → cola local de Nimbo. El bot no ejecuta texto como shell."""
+"""Puente Telegram → cola local de Ágora. El bot no ejecuta texto como shell."""
 import json,os,re,secrets,socket,subprocess,time,urllib.request,urllib.error
 from pathlib import Path
 HOME=Path.home();CONFIG=HOME/'.config/nimbo/telegram.json';R=Path(os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'));STATUS=R/'nimbo-telegram.json';PAIR=R/'nimbo-telegram-pair.json';OFFSET=HOME/'.local/state/nimbo/telegram-offset.json'
@@ -11,7 +11,7 @@ def load(path,default=None):
 
 def wallet(op,token=None):
  args=['secret-tool',op]
- if op=='store':args+=['--label=Nimbo · Telegram']
+ if op=='store':args+=['--label=Ágora · Telegram']
  result=subprocess.run([*args,'application','nimbo','proveedor','Telegram'],input=token,text=True,capture_output=True,timeout=15)
  if op=='store' and result.returncode:raise RuntimeError('No se pudo guardar el token en el llavero')
  return result.stdout.strip()
@@ -54,14 +54,14 @@ def send_agent(request):
 def allowed(message,config):
  return bool(config.get('enabled') is True and not any(message.get(key) for key in ('forward_origin','forward_from','forward_from_chat')) and message.get('chat',{}).get('type')=='private' and message.get('from',{}).get('id')==config.get('user_id') and message.get('chat',{}).get('id')==config.get('chat_id'))
 
-HELP='Nimbo desde Telegram\nEscríbeme lo que necesites: trabajo en tu PC con herramientas reales y te pido permiso con botones.\n/nueva — empezar otra conversación · /parar — detener la actual · /deshacer — devolver los archivos del último cambio\n/parte — agenda, correo importante y PC, solo cuando lo pides\n/programadas · /memoria — lo que hago solo y lo que recuerdo\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/codex · /claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
+HELP='Ágora desde Telegram\nEscríbeme lo que necesites: trabajo en tu PC con herramientas reales y te pido permiso con botones.\n/nueva — empezar otra conversación · /parar — detener la actual · /deshacer — devolver los archivos del último cambio\n/parte — agenda, correo importante y PC, solo cuando lo pides\n/programadas · /memoria — lo que hago solo y lo que recuerdo\n/panel — todos los botones: motor, encargos, especialistas, PC, sonido, aplicaciones, rutinas, permisos, captura y energía\n/hermes objetivo — proyecto o encargo largo\n/pantalla objetivo — controlar aplicaciones (PC desbloqueado)\n/estado — actividad actual\n/tarea 12 — resultado de una tarea\n/cancelar ID — parar un encargo\n/si N · /no N — responder cuando un encargo te pide permiso\n/codex · /claude — con quién pienso\n/cuota — lo que te queda en Codex y Claude\n/trabajo /presentacion /ahorro /restaurar — rutinas\n/bloquear — bloquear el PC\nTambién puedes hablarme normal, mandarme notas de voz o fotos, o escribir órdenes de los agentes: abre Chrome, estado del wifi, etc.\nEl PC debe estar encendido y conectado. No se aceptan órdenes de grupos ni de otras cuentas.'
 
 def quota():
  import nimbo_cuotas,nimbo_cuotas_claude,nimbo_consumo
  lines=[]
  for name,key,data in (('Codex','codex',nimbo_cuotas.read()),('Claude','claude',nimbo_cuotas_claude.read())):
   rows=[f"{w['label']}: queda {w['remaining']:g} %"+(' · se renueva '+time.strftime('%d/%m %H:%M',time.localtime(w['reset'])) if w.get('reset') else '') for w in data.get('windows',[])]
-  used=nimbo_consumo.summary(key);lines.append(name+'\n'+('\n'.join(rows) or 'Sin límites publicados todavía')+'\nTokens desde Nimbo: '+nimbo_consumo.short(used['5h'])+' en 5 h · '+nimbo_consumo.short(used['7d'])+' en 7 días')
+  used=nimbo_consumo.summary(key);lines.append(name+'\n'+('\n'.join(rows) or 'Sin límites publicados todavía')+'\nTokens desde Ágora: '+nimbo_consumo.short(used['5h'])+' en 5 h · '+nimbo_consumo.short(used['7d'])+' en 7 días')
  return '\n\n'.join(lines)
 
 TALK=[]
@@ -173,7 +173,7 @@ class Bot:
   if first=='/motor' and not text[6:].strip():return self.show(config,ui.engine())
   if first=='/nueva':
    from nimbo_agente import create
-   slot=SPECIALIST.get('key') or 'telegram';create(slot);TALK.clear();return self.send(config,'Conversación nueva. La anterior queda guardada en Nimbo.')
+   slot=SPECIALIST.get('key') or 'telegram';create(slot);TALK.clear();return self.send(config,'Conversación nueva. La anterior queda guardada en Ágora.')
   if first=='/deshacer':
    from nimbo_agente import undo_last
    slot=(SPECIALIST.get('key') if SPECIALIST.get('until',0)>time.time() else '') or 'telegram'
@@ -250,7 +250,7 @@ class Bot:
    return
   message=update.get('message') or {};text=message.get('text','')
   if not allowed(message,config):
-   # Un código solo descubre la cuenta; no concede control hasta la aprobación en Nimbo.
+   # Un código solo descubre la cuenta; no concede control hasta la aprobación en Ágora.
    if message.get('chat',{}).get('type')=='private' and pair.get('code') and time.time()<pair.get('expires',0) and secrets.compare_digest(text.strip().encode(),('/vincular '+pair['code']).encode()):
     pair['candidate']={'user_id':message['from']['id'],'chat_id':message['chat']['id'],'username':message['from'].get('username',''),'name':message['from'].get('first_name','')};files._atomic(PAIR,pair)
    return

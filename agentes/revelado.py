@@ -1,4 +1,4 @@
-"""Aparecer y ocultarse hacia la posición actual de la mascota, para cualquier ventana de Nimbo."""
+"""Aparecer y ocultarse hacia la posición actual de la mascota, para cualquier ventana de Ágora."""
 import json
 import time
 from pathlib import Path

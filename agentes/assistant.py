@@ -52,9 +52,9 @@ VOICES = {
     "arcilla": ("Brisa · Serena", "es_ES-sharvard-medium.onnx", "1", "1.03"),
     "original": ("Voz anterior", "es_ES-davefx-medium.onnx", "0", "1.0"),
 }
-GREETING = "Hola, David. Soy Nimbo. ¿Qué hacemos hoy?"
+GREETING = "Hola, David. Soy Ágora. ¿Qué hacemos hoy?"
 IDENTITY = (
-    "Soy Nimbo, tu asistente del PC con Codex. Puedes conversar conmigo por escrito o por voz "
+    "Soy Ágora, tu asistente del PC con Codex. Puedes conversar conmigo por escrito o por voz "
     "y encargarme cosas en este ordenador. El Centro de agentes es el tablero donde ves "
     "qué agente trabaja y el resultado de cada tarea."
 )
@@ -66,14 +66,14 @@ CAPABILITIES = (
     "Con Encargos puedo controlar aplicaciones con accesibilidad, leer controles reales, actuar y verificar; algunos controles requieren el portal de KDE. Puedo ayudarte a mover el puntero, pulsar y escribir con el botón Pantalla y tu permiso. Puedo abrir aplicaciones, cambiar el brillo y el volumen por porcentaje, leer la batería, abrir Chrome, buscar en YouTube o en la web, leer documentos de las carpetas "
     "configuradas, consultar el Wi-Fi o el disco, controlar la reproducción, gestionar "
     "contenedores y mover ventanas o recuperar mesas. Código crea y modifica proyectos de varios archivos "
-    "en tu carpeta de proyectos. Lupa revisa fallos, pantallas, consumo y proyectos. Di «parte de Nimbo» para una revisión. Algunas acciones requieren tu "
+    "en tu carpeta de proyectos. Lupa revisa fallos, pantallas, consumo y proyectos. Di «parte de Ágora» para una revisión. Algunas acciones requieren tu "
     "confirmación. Di «prepara un encargo» y tu objetivo para que convierta la petición "
     "en pasos que puedes revisar en Actividad. Puedes pedir un encargo largo a Hermes desde Encargos y seguir conversando mientras trabaja."
 )
 PROMPT = (
     f"{IDENTITY} {CAPABILITIES} Habla en español natural. Sigue el hilo, adapta el detalle a la pregunta y usa ejemplos concretos. "
-    "Al presentarte, usa el nombre Nimbo. Describe solo las funciones indicadas. "
-    "Las órdenes reconocidas se ejecutan mediante los agentes de Nimbo. "
+    "Al presentarte, usa el nombre Ágora. Describe solo las funciones indicadas. "
+    "Las órdenes reconocidas se ejecutan mediante los agentes de Ágora. "
     "Jamás simules que preparaste o ejecutaste un encargo. Si no reconoces una petición de trabajo, "
     "explica cómo pedirla a Código o con «prepara un encargo». Evita Markdown en las respuestas habladas. "
     "Si te piden una gráfica, esquema, informe, imagen o vídeo y no se ha generado ya en esta respuesta, "
@@ -100,7 +100,7 @@ def calculo_reciente(text,history):
     for m in reversed(history):
         if m['role']!='assistant' or not m['content'].startswith('Guardado en '):continue
         path=Path(m['content'].removeprefix('Guardado en ')).parent/'datos.csv'
-        if path.parent.parent!=root or not re.fullmatch(r'Nimbo (?:comparativa|grafica|grafico) \d{8}-\d{6} [a-f0-9]{5}',path.parent.name):return
+        if path.parent.parent!=root or not re.fullmatch(r'(?:Nimbo|Ágora) (?:comparativa|grafica|grafico) \d{8}-\d{6} [a-f0-9]{5}',path.parent.name):return
         try:
             if path.resolve()!=path or path.stat().st_size>4096:return
             with path.open() as f:
@@ -130,8 +130,8 @@ def describe_taller(text, model):
         if model.startswith("cloud:"):
             parts = model.split(":", 2)
             label = "elegido automáticamente según la tarea" if parts[1] == "auto" else f"{parts[1]} · {parts[2]}"
-            return f"Para esta conversación tienes seleccionado un modelo en la nube ({label}), con el motor local de respaldo. Los encargos pasan por los agentes de Nimbo."
-        return f"Para esta conversación tienes seleccionado {MODELS[model][0]}. Los encargos pasan por los agentes de Nimbo."
+            return f"Para esta conversación tienes seleccionado un modelo en la nube ({label}), con el motor local de respaldo. Los encargos pasan por los agentes de Ágora."
+        return f"Para esta conversación tienes seleccionado {MODELS[model][0]}. Los encargos pasan por los agentes de Ágora."
     identity = r"(?:quien eres|que eres|como te llamas|que es nimbo)"
     abilities = (r"(?:de que eres capaz|que (?:sabes|puedes) hacer|que puedes hacer por mi|"
                  r"cuales son tus (?:funciones|poderes|herramientas)|que poderes tiene (?:el )?(?:taller|nimbo)|"
@@ -734,7 +734,7 @@ class Chat(QScrollArea):
         layout = QVBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        sender = QLabel("Tú" if own else "Nimbo")
+        sender = QLabel("Tú" if own else "Ágora")
         sender.setObjectName("sender")
         layout.addWidget(sender, alignment=alignment)
         if own:
@@ -790,7 +790,7 @@ class Companion(QMainWindow):
     def __init__(self, target=""):
         super().__init__()
         self.target = target
-        self.setWindowTitle("Nimbo")
+        self.setWindowTitle("Ágora")
         self.setWindowIcon(QIcon.fromTheme("nimbo"))
         self.resize(660, 506)
         self.signals = Signals(self)
@@ -805,7 +805,7 @@ class Companion(QMainWindow):
         self.setCentralWidget(body)
         layout = QVBoxLayout(body)
         heading = QHBoxLayout()
-        title = QLabel("● Nimbo")
+        title = QLabel("● Ágora")
         title.setObjectName("title")
         heading.addWidget(title)
         heading.addStretch(1)
@@ -815,7 +815,7 @@ class Companion(QMainWindow):
         from PyQt6.QtWidgets import QMenu
         more = QPushButton("⚙")
         more.setObjectName("ghost")
-        more.setToolTip("Más opciones de Nimbo")
+        more.setToolTip("Más opciones de Ágora")
         menu = QMenu(more)
         menu.addAction("🖵  Pantalla compartida").triggered.connect(
             lambda: subprocess.Popen([sys.executable, str(Path(__file__).with_name("piloto.py"))], start_new_session=True))
@@ -823,7 +823,7 @@ class Companion(QMainWindow):
             lambda: subprocess.Popen([sys.executable, str(Path(__file__).with_name("nube.py"))], start_new_session=True))
         menu.addSeparator()
         for label, app in [("◎  Actividad y permisos", "taller-agentes"), ("◉  Órbita", "taller-rueda"),
-                            ("❖  Guía de Nimbo", "taller-cuaderno"), ("⌕  Localizar ventanas", "taller-localizar")]:
+                            ("❖  Guía de Ágora", "taller-cuaderno"), ("⌕  Localizar ventanas", "taller-localizar")]:
             menu.addAction(label).triggered.connect(lambda checked=False, a=app: subprocess.Popen(["gtk-launch", a + ".desktop"]))
         menu.addAction("La última respuesta de nube fue útil").triggered.connect(lambda:self.rate_cloud(True))
         menu.addAction("La última respuesta de nube fue incorrecta").triggered.connect(lambda:self.rate_cloud(False))
@@ -1108,7 +1108,7 @@ def main():
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     if not server.listen(str(VOICE_SOCKET)):
-        raise RuntimeError("No se pudo reservar la ventana de voz de Nimbo.")
+        raise RuntimeError("No se pudo reservar la ventana de voz de Ágora.")
 
     def action():
         handle = server.nextPendingConnection()

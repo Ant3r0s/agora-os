@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Selective snapshots of Nimbo's Plasma appearance, bars and shortcuts."""
+"""Selective snapshots of Ágora's Plasma appearance, bars and shortcuts."""
 import argparse
 import datetime
 import json
@@ -43,7 +43,7 @@ def systemctl(*args, check=True):
 def restore(dest, selection):
     dest = dest.resolve()
     if dest.parent != VAULT.resolve() or not (dest / "manifest.json").is_file():
-        raise ValueError("Selecciona una versión de Nimbo.")
+        raise ValueError("Selecciona una versión de Ágora.")
     copies = [(relative, dest / relative) for title in selection for relative in PARTS[title]
               if (dest / relative).is_file()]
     if not copies:
@@ -87,7 +87,7 @@ def gui():
     app = QApplication([])
     app.setDesktopFileName("taller-versiones")
     window = QWidget()
-    window.setWindowTitle("Versiones de Nimbo")
+    window.setWindowTitle("Versiones de Ágora")
     layout = QVBoxLayout(window)
     layout.addWidget(QLabel("Guarda el escritorio o recupera solo lo que necesites."))
     versions = QComboBox()

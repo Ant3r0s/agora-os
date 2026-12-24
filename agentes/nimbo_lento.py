@@ -12,13 +12,13 @@ NICE = {'chrome': 'Chrome', 'google-chrome': 'Chrome', 'chromium': 'Chromium', '
 
 
 def group(p):
-    """Nombre legible. Los programas de Nimbo se distinguen por su guion."""
+    """Nombre legible. Los programas de Ágora se distinguen por su guion."""
     name = p.info['name'] or '?'
     if name.startswith('python') or name.endswith('.py'):
         line = p.info.get('cmdline') or []
         script = next((os.path.basename(a) for a in line[1:] if a.endswith('.py')), '')
         if any('/taller' in a or '/nimbo-centro/' in a for a in line):
-            return 'Nimbo · ' + script.removesuffix('.py').removeprefix('nimbo_')
+            return 'Ágora · ' + script.removesuffix('.py').removeprefix('nimbo_')
         return 'Python · ' + script if script else 'Python'
     return NICE.get(name, name)
 
@@ -41,7 +41,7 @@ def measure(wait=1.0):
             row['cpu'] += cpu
             row['ram'] += p.info['memory_info'].rss if p.info['memory_info'] else 0
             row['pids'].append((p.pid, p.create_time()))
-            if not p.info['uids'] or p.info['uids'].real != os.getuid() or p.info['name'] in SYSTEM or p.pid == os.getpid() or row['nombre'] in ('Nimbo · centro', 'Python'):
+            if not p.info['uids'] or p.info['uids'].real != os.getuid() or p.info['name'] in SYSTEM or p.pid == os.getpid() or row['nombre'] in ('Ágora · centro', 'Python'):
                 row['parar'] = False
         except psutil.Error:
             pass

@@ -110,7 +110,7 @@ def start(project, task, changed=lambda: None, turn=Solo):
             shutil.copy2(project / name, target)
         git(copy, 'init', '-q')
         git(copy, 'add', '-A', '-f')
-        git(copy, '-c', 'user.name=Nimbo', '-c', 'user.email=nimbo@localhost', 'commit', '-q', '--allow-empty', '-m', 'Punto de partida')
+        git(copy, '-c', 'user.name=Ágora', '-c', 'user.email=nimbo@localhost', 'commit', '-q', '--allow-empty', '-m', 'Punto de partida')
         conv = agente.create('forge', copy, actual=False)
         agente.configure(conv['id'], mode='editar', title=('Codex' if engine == 'codex' else 'Claude') + ' · ' + ' '.join(task.split())[:50])
         parts[engine] = {'estado': 'trabajando', 'carpeta': str(copy), 'conv': conv['id'], 'texto': '', 'archivos': [], 'mas': 0, 'menos': 0, 'segundos': 0}
@@ -154,7 +154,7 @@ def stop(ident):
 
 
 def alive(row):
-    """Marca como interrumpido lo que quedó a medias al cerrar Nimbo."""
+    """Marca como interrumpido lo que quedó a medias al cerrar Ágora."""
     for engine, part in row['partes'].items():
         if part['estado'] == 'trabajando' and (row['id'], engine) not in RUNNING and time.time() - row['at'] > 20:
             part['estado'] = 'interrumpido'

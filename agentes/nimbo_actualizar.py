@@ -1,6 +1,6 @@
 """Actualizar sin sustos: qué cambia y si hay avisos de Arch, un punto de vuelta, y después comprobar que todo arranca.
 
-Nimbo no pide ni ve tu contraseña: la actualización corre en Konsole y la confirmas tú.
+Ágora no pide ni ve tu contraseña: la actualización corre en Konsole y la confirmas tú.
 """
 import html
 import json
@@ -18,7 +18,7 @@ import nimbo_permisos as files
 
 STATE = Path.home() / '.local/state/nimbo/actualizar'
 CACHE = Path('/var/cache/pacman/pkg')
-CARE = {'linux': 'el núcleo', 'systemd': 'el arranque y los servicios', 'mesa': 'los gráficos', 'kwin': 'las ventanas', 'plasma': 'el escritorio', 'qt6': 'las ventanas de Nimbo', 'python': 'el motor de Nimbo', 'pyqt6': 'las ventanas de Nimbo',
+CARE = {'linux': 'el núcleo', 'systemd': 'el arranque y los servicios', 'mesa': 'los gráficos', 'kwin': 'las ventanas', 'plasma': 'el escritorio', 'qt6': 'las ventanas de Ágora', 'python': 'el motor de Ágora', 'pyqt6': 'las ventanas de Ágora',
         'glibc': 'todo el sistema', 'pipewire': 'el sonido', 'networkmanager': 'la red', 'nvidia': 'los gráficos', 'gtk-layer-shell': 'los habitantes'}
 
 
@@ -53,7 +53,7 @@ def news(raw=None, days=21, now=None):
     """Avisos oficiales de Arch: a veces piden un paso a mano antes de actualizar."""
     try:
         if raw is None:
-            with urllib.request.urlopen(urllib.request.Request('https://archlinux.org/feeds/news/', headers={'User-Agent': 'Nimbo'}), timeout=10) as r:
+            with urllib.request.urlopen(urllib.request.Request('https://archlinux.org/feeds/news/', headers={'User-Agent': 'Ágora'}), timeout=10) as r:
                 raw = r.read(1_000_000)
         rows = []
         for item in ET.fromstring(raw).iter('item'):
@@ -88,10 +88,10 @@ def prepare():
     (STATE / 'fin').unlink(missing_ok=True)
     files._atomic(STATE / 'antes.json', {'at': time.time(), 'fallos': failing(), 'versiones': versions(), 'foto': snapshots()})
     script = STATE / 'actualizar.sh'
-    lines = ['#!/usr/bin/env bash', 'echo "Nimbo · actualización con punto de vuelta"', 'echo']
+    lines = ['#!/usr/bin/env bash', 'echo "Ágora · actualización con punto de vuelta"', 'echo']
     if snapshots():
-        lines += ['echo "Guardando una instantánea del sistema…"', 'sudo snapper -c root create -c number -d "Antes de actualizar con Nimbo" || { echo "No pude guardarla. No sigo."; echo 9 > ' + shlex.quote(str(STATE / 'fin')) + '; read -rp "Intro para cerrar"; exit 9; }']
-    lines += ['sudo pacman -Syu', f'echo $? > {shlex.quote(str(STATE / "fin"))}', 'echo', 'read -rp "Listo. Vuelve a Nimbo para ver la revisión. Intro para cerrar"', '']
+        lines += ['echo "Guardando una instantánea del sistema…"', 'sudo snapper -c root create -c number -d "Antes de actualizar con Ágora" || { echo "No pude guardarla. No sigo."; echo 9 > ' + shlex.quote(str(STATE / 'fin')) + '; read -rp "Intro para cerrar"; exit 9; }']
+    lines += ['sudo pacman -Syu', f'echo $? > {shlex.quote(str(STATE / "fin"))}', 'echo', 'read -rp "Listo. Vuelve a Ágora para ver la revisión. Intro para cerrar"', '']
     script.write_text('\n'.join(lines))
     script.chmod(0o700)
     return ['konsole', '-e', 'bash', str(script)]
@@ -108,7 +108,7 @@ def review():
     changed = {n: (old[n], now[n]) for n in now if n in old and old[n] != now[n]}
     broken = [u for u in failing() if u not in before['fallos']]
     nimbo = []
-    for name, test in (('las ventanas de Nimbo', 'import PyQt6.QtWidgets'), ('los habitantes', 'import gi;gi.require_version("GtkLayerShell","0.1");from gi.repository import GtkLayerShell')):
+    for name, test in (('las ventanas de Ágora', 'import PyQt6.QtWidgets'), ('los habitantes', 'import gi;gi.require_version("GtkLayerShell","0.1");from gi.repository import GtkLayerShell')):
         if subprocess.run(['/usr/bin/python', '-c', test], capture_output=True, timeout=20).returncode:
             nimbo.append(name)
     kernel = out('uname', '-r').strip()

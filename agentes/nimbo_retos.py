@@ -1,6 +1,6 @@
 """Retos: misiones guiadas contra tus propios laboratorios, con pistas que se van soltando.
 
-La idea es que no te quedes mirando una herramienta sin saber qué hacer. Nimbo te propone una
+La idea es que no te quedes mirando una herramienta sin saber qué hacer. Ágora te propone una
 misión concreta ("encuentra la inyección SQL en DVWA"), y si te atascas, te da pistas de menos a
 más, hasta la solución. Todo contra laboratorios tuyos: nunca sale del alcance.
 """
@@ -23,7 +23,7 @@ RETOS = {
         {'id': 'dvwa-brute', 'titulo': 'Rompe el login por fuerza bruta', 'nivel': 'Fácil', 'herramienta': 'hydra',
          'pide': 'En la página Brute Force de DVWA, encuentra la contraseña de admin probando un diccionario.',
          'pistas': ['El formulario manda usuario y contraseña por GET.', 'Fíjate en el texto que sale cuando fallas el login: te sirve para que Hydra sepa que ha fallado.',
-                    'Usa el Simulacro de Nimbo: elige hydra y la dirección de tu DVWA (127.0.0.1:8080). Ya va armado para esto.'],
+                    'Usa el Simulacro de Ágora: elige hydra y la dirección de tu DVWA (127.0.0.1:8080). Ya va armado para esto.'],
          'solucion': 'La demo del Simulacro usa http-get-form con el patrón del formulario y un diccionario corto. admin/password cae enseguida.',
          'flag': 'Cuando Hydra te diga login: admin password: ..., lo tienes.'},
         {'id': 'dvwa-xss', 'titulo': 'Cuela un XSS reflejado', 'nivel': 'Fácil', 'herramienta': '—',
@@ -58,7 +58,7 @@ RETOS = {
          'pide': 'bWAPP tiene más de 100 fallos en un desplegable. Elige uno (empieza por "A1 - Injection") y explótalo.',
          'pistas': ['Entra con bee / bug.', 'El desplegable de arriba cambia el tipo de fallo.',
                     'Empieza por los de dificultad "low" y sube.'],
-         'solucion': 'Cada fallo tiene su técnica; usa la chuleta de Nimbo para el tipo que elijas.',
+         'solucion': 'Cada fallo tiene su técnica; usa la chuleta de Ágora para el tipo que elijas.',
          'flag': 'Cada bug resuelto es un reto superado.'},
     ],
     'webgoat': [

@@ -1,4 +1,4 @@
-"""Tu año con Nimbo: cuentas hechas en este PC con lo que ya está guardado."""
+"""Tu año con Ágora: cuentas hechas en este PC con lo que ya está guardado."""
 import collections
 import json
 import time
@@ -48,7 +48,7 @@ def gather(year, rows=None, jobs=None):
     game = nimbo_juegos.state()
     races = [r for r in game['carreras'] if mine(r['at'])]
     top = lambda c: c.most_common(1)[0] if c else None                             # noqa: E731
-    out = [('Mensajes', len(asked), 'cosas le has pedido a Nimbo'), ('Archivos', len(files), 'archivos cambiados por ti y tu equipo'), ('Encargos', sum(j.get('status') == 'terminado' and mine(j.get('at')) for j in jobs), 'encargos largos terminados')]
+    out = [('Mensajes', len(asked), 'cosas le has pedido a Ágora'), ('Archivos', len(files), 'archivos cambiados por ti y tu equipo'), ('Encargos', sum(j.get('status') == 'terminado' and mine(j.get('at')) for j in jobs), 'encargos largos terminados')]
     if day := top(days):
         (mo, d, wd), n = day
         out.append(('El día más loco', f'{d} de {MONTHS[mo - 1]}', f'{DAYS[wd]}, con {n} peticiones'))

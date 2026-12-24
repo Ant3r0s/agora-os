@@ -653,7 +653,7 @@ def _headers(target, why):
     want = {'content-security-policy': 'CSP (frena XSS e inyección de contenido)', 'strict-transport-security': 'HSTS (obliga a HTTPS)',
             'x-frame-options': 'Anti-clickjacking', 'x-content-type-options': 'Evita adivinar el tipo de contenido', 'referrer-policy': 'Controla el Referer'}
     try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Nimbo-Legacy/1.0'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'Ágora-Legacy/1.0'})
         with urllib.request.urlopen(req, timeout=12) as resp:
             got = {k.lower(): v for k, v in resp.getheaders()}
     except Exception as error:
@@ -877,7 +877,7 @@ def terminal_argv(cmd, keep=True):
     """Konsole con la orden ya escrita y lista. keep deja una shell viva después para que sigas."""
     import shlex
     pretty = ' '.join(shlex.quote(c) for c in cmd)
-    banner = 'printf "\\033[1;31m[ NIMBO · MODO LEGACY ]\\033[0m %s\\n\\n" ' + shlex.quote(pretty)
+    banner = 'printf "\\033[1;31m[ ÁGORA · MODO LEGACY ]\\033[0m %s\\n\\n" ' + shlex.quote(pretty)
     tail = '; echo; echo "— fin —"; exec bash' if keep else ''
     return ['konsole', '--hold', '-p', 'colors=Linux', '-e', 'bash', '-lc', banner + '; ' + pretty + tail]
 
@@ -933,7 +933,7 @@ def raw(exe, target):
 def for_agents():
     """Resumen que leen Codex y Claude para orquestar sin salirse del alcance."""
     labs = running_labs()
-    lines = ['MODO LEGACY · campo de tiro de auditoría de Nimbo.',
+    lines = ['MODO LEGACY · campo de tiro de auditoría de Ágora.',
              'REGLA DE ORO: solo se escanea/ataca lo propio (localhost, tu LAN), tus laboratorios locales, o objetivos que publican que autorizan pruebas. Todo lo demás se rechaza.',
              'Motor de contenedores: ' + (engine() or 'ninguno (hace falta Docker/Podman)') + '.',
              'Laboratorios en marcha: ' + (', '.join(f'{v["nombre"]} ({v["url"]})' for v in labs.values()) if labs else 'ninguno.'),

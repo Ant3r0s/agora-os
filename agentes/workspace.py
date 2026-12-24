@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small, fixed KWin actions used by the desktop picker and Nimbo scenes."""
+"""Small, fixed KWin actions used by the desktop picker and Ágora scenes."""
 import argparse
 import json
 import os
@@ -35,7 +35,7 @@ from contextlib import contextmanager
 
 @contextmanager
 def _turn():
-    """Un solo programa de Nimbo carga guiones en KWin a la vez."""
+    """Un solo programa de Ágora carga guiones en KWin a la vez."""
     import fcntl
     lockpath = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'nimbo-kwin.lock'
     with lockpath.open('a') as lock:

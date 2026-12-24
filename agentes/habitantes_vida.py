@@ -532,7 +532,7 @@ class Hide(Scene):
                 who.pose, who.low = 'rie', 0.0
                 seek.flip = who.x < seek.x
                 seek.pose = 'saluda2'
-                seek.say(rng.choice(('¡Te pillé!', '¡Por Nimbo!', '¡Visto!')), 1.6)
+                seek.say(rng.choice(('¡Te pillé!', '¡Por Ágora!', '¡Visto!')), 1.6)
                 who.say(rng.choice(('¡Jo!', '¡Has mirado!', 'Era buen sitio.')), 1.8)
             self.now, self.beat = None, 1.6
 

@@ -1286,7 +1286,7 @@ class Town:
     def menu(self, skin, event):
         menu = Gtk.Menu()
         for title, action in (('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('Quitar la casita' if liga.state()['casa'] else 'Poner la casita', lambda: (liga.show_house(not liga.state()['casa']), self.settle_home())),
-                              ('Abrir Nimbo', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
+                              ('Abrir Ágora', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
                               ('Todos a casa', self.home)):
             item = Gtk.MenuItem(label=title)
             item.connect('activate', lambda _i, a=action: a())

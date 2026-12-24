@@ -2,7 +2,7 @@
 """Gestos con la webcam. La imagen se mira en memoria y se tira: no se guarda ni sale del PC.
 
 Va en su propio entorno con Python 3.12, porque MediaPipe no existe para el Python del sistema.
-  Palma quieta → pausa o sigue · Palma a un lado → cambia de escritorio · Pulgar arriba o abajo → volumen · Dedos en V → abre Nimbo
+  Palma quieta → pausa o sigue · Palma a un lado → cambia de escritorio · Pulgar arriba o abajo → volumen · Dedos en V → abre Ágora
 """
 import json
 import math
@@ -16,7 +16,7 @@ KWIN = ('qdbus6', 'org.kde.kglobalaccel', '/component/kwin', 'org.kde.kglobalacc
 SINK = '@DEFAULT_AUDIO_SINK@'
 DO = {'palma': (('playerctl', 'play-pause'), 'media-playback-pause', 'Pausa o sigue'), 'izquierda': ((*KWIN, 'Switch One Desktop to the Left'), 'go-previous', 'Escritorio anterior'),
       'derecha': ((*KWIN, 'Switch One Desktop to the Right'), 'go-next', 'Escritorio siguiente'), 'arriba': (('wpctl', 'set-volume', '-l', '1', SINK, '5%+'), 'audio-volume-high', 'Más volumen'),
-      'abajo': (('wpctl', 'set-volume', SINK, '5%-'), 'audio-volume-low', 'Menos volumen'), 'uve': (('qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Open', 'control'), 'nimbo', 'Nimbo')}
+      'abajo': (('wpctl', 'set-volume', SINK, '5%-'), 'audio-volume-low', 'Menos volumen'), 'uve': (('qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Open', 'control'), 'nimbo', 'Ágora')}
 
 
 def missing():
@@ -99,7 +99,7 @@ def no_camera():
     """Se apaga del todo. Reintentar sin fin cargaba el modelo entero cada 45 segundos."""
     import nimbo_extras
     nimbo_extras.files._atomic(nimbo_extras.PATH, {**nimbo_extras.read(), 'gestos': False})
-    subprocess.run(['notify-send', '-a', 'Nimbo', 'Gestos apagados', 'No encuentro la cámara o la está usando otro programa. Cuando esté lista, vuelve a encenderlos en Extras.'], check=False)
+    subprocess.run(['notify-send', '-a', 'Ágora', 'Gestos apagados', 'No encuentro la cámara o la está usando otro programa. Cuando esté lista, vuelve a encenderlos en Extras.'], check=False)
     subprocess.Popen(['systemctl', '--user', 'disable', '--now', 'nimbo-gestos'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     sys.exit(0)
 

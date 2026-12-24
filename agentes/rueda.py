@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""On-demand Qt radial menu for the Nimbo desktop."""
+"""On-demand Qt radial menu for the Ágora desktop."""
 import argparse
 import math
 import os
@@ -48,7 +48,7 @@ CAPTURE = (
     ("Capturar zona", "captura", ("spectacle","--region")),
     ("Leer zona · OCR", "archivo", (PYTHON,str(HOME / ".local/share/taller-estacion/main.py"),"capture")),
 )
-GROUPS = {"root": ("Nimbo", ROOT), "window": ("Ventana", WINDOW),
+GROUPS = {"root": ("Ágora", ROOT), "window": ("Ventana", WINDOW),
           "sound": ("Audio", SOUND), "capture": ("Captura",CAPTURE)}
 COLORS = {name: QColor(value) for name,value in {
     "ivory":"#18344a","copper":"#597887","muted":"#375a70","ink":"#ffffff",
@@ -63,7 +63,7 @@ class Wheel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setWindowTitle("Órbita · Nimbo")
+        self.setWindowTitle("Órbita · Ágora")
         self.target = target
         self.group = "root"
         self.selected = 0
@@ -181,7 +181,7 @@ class Wheel(QWidget):
             subprocess.Popen(cmd,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL,start_new_session=True)
         except OSError as error:
-            subprocess.Popen(["notify-send","-a","Nimbo","Rueda",str(error)])
+            subprocess.Popen(["notify-send","-a","Ágora","Rueda",str(error)])
         self.close()
 
     def keyPressEvent(self,event):

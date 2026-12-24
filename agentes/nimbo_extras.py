@@ -1,4 +1,4 @@
-"""Funciones opcionales de Nimbo y si están encendidas. Las que miran la pantalla o abren la red nacen apagadas."""
+"""Funciones opcionales de Ágora y si están encendidas. Las que miran la pantalla o abren la red nacen apagadas."""
 import json
 import subprocess
 from pathlib import Path

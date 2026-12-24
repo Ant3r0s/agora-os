@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""On-demand Nimbo manual, tool launcher and window finder."""
+"""On-demand Ágora manual, tool launcher and window finder."""
 import os
 from pathlib import Path
 import configparser
@@ -130,13 +130,13 @@ class FinderPage(QWidget):
 class Notebook(QMainWindow):
     def __init__(self, tab):
         super().__init__()
-        self.setWindowTitle("Guía de Nimbo")
+        self.setWindowTitle("Guía de Ágora")
         self.resize(820, 630)
         self.setMinimumSize(460, 390)
         frame = QWidget()
         layout = QVBoxLayout(frame)
         layout.setContentsMargins(17, 15, 17, 14)
-        layout.addWidget(QLabel("Guía de Nimbo", objectName="title"))
+        layout.addWidget(QLabel("Guía de Ágora", objectName="title"))
         layout.addWidget(QLabel("Guía de órdenes y acceso directo a todas las herramientas", objectName="hint"))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)

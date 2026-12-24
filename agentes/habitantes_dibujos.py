@@ -256,7 +256,7 @@ def goal(c, right):
 def desk(c):
     shape(c, ((-35, 0), (-37, -20), (37, -20), (35, 0)), '#2f6f9f', '#1d4a6d')
     rect(c, -38, -23, 76, 5, '#e6f1f9', '#1d4a6d')
-    words(c, 'NIMBO TV', 0, -6.5, 9, '#ffffff')
+    words(c, 'ÁGORA TV', 0, -6.5, 9, '#ffffff')
     line(c, 24, -23, 20, -31, 1.8, '#243d55')
     oval(c, 19.5, -32, 2.6, 2.6, '#243d55')
 

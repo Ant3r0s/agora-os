@@ -86,7 +86,7 @@ def segments(ident):
     prefix = hashlib.sha256(ident.encode()).hexdigest()[:4]
     query = urllib.parse.urlencode({'categories': json.dumps(SKIP)})
     try:
-        with urllib.request.urlopen(urllib.request.Request(f'https://sponsor.ajay.app/api/skipSegments/{prefix}?{query}', headers={'User-Agent': 'Nimbo'}), timeout=6) as r:
+        with urllib.request.urlopen(urllib.request.Request(f'https://sponsor.ajay.app/api/skipSegments/{prefix}?{query}', headers={'User-Agent': 'Ágora'}), timeout=6) as r:
             return pick(json.loads(r.read(2_000_000)), ident)
     except (OSError, ValueError):
         return []
@@ -137,7 +137,7 @@ def play(target, title='', screen=None):
                 screen = ''
         SOCKET.unlink(missing_ok=True)
         log = (R / 'nimbo-sofa.log').open('wb')
-        subprocess.Popen(['systemd-run', '--user', '--scope', '--quiet', '--collect', *arguments(url, screen)] if shutil.which('systemd-run') and not os.environ.get('NIMBO_PRUEBAS') else arguments(url, screen),
+        subprocess.Popen(['systemd-run', '--user', '--scope', '--quiet', '--collect', *arguments(url, screen)] if shutil.which('systemd-run') and not os.environ.get('ÁGORA_PRUEBAS') else arguments(url, screen),
                          stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
     NOW.write_text(json.dumps({'id': ident, 'titulo': title or 'Vídeo', 'at': time.time()}))
     threading.Thread(target=dress, args=(ident,), daemon=True).start()

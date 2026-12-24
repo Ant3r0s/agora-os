@@ -53,7 +53,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         print(calculate(" ".join(sys.argv[1:])))
     else:
-        print("Calculadora de Nimbo. Escribe «salir» para cerrar.")
+        print("Calculadora de Ágora. Escribe «salir» para cerrar.")
         while True:
             try:
                 expression = input("Cálculo > ")
@@ -165,7 +165,7 @@ def project_name(name):
 def project_path(name):
     root = PROJECT_ROOT
     if root.resolve() != root.absolute():
-        raise ValueError("La carpeta de proyectos de Nimbo debe ser una ruta real.")
+        raise ValueError("La carpeta de proyectos de Ágora debe ser una ruta real.")
     return root / project_name(name)
 
 
@@ -250,7 +250,7 @@ def save_report(destination, sample):
     report = destination / "informe.html"
     with report.open("x", encoding="utf-8") as file:
         file.write(
-            '<!doctype html><html lang="es"><meta charset="utf-8"><title>Comparador · Nimbo</title>'
+            '<!doctype html><html lang="es"><meta charset="utf-8"><title>Comparador · Ágora</title>'
             '<style>body{background:#29261e;color:#f0dfc2;font:17px sans-serif;max-width:760px;margin:6vh auto;padding:24px}'
             'h1{font-family:serif;color:#edca9d}table{width:100%;border-collapse:collapse}'
             'td,th{padding:10px;border-bottom:1px solid #776044;text-align:left}td:last-child{text-align:right}</style>'

@@ -122,7 +122,7 @@ def gui():
     app = QApplication([])
     app.setDesktopFileName("taller-archivo")
     window = QDialog()
-    window.setWindowTitle("Archivo de Nimbo")
+    window.setWindowTitle("Archivo de Ágora")
     layout = QVBoxLayout(window)
     label = QLabel()
     label.setWordWrap(True)
@@ -134,7 +134,7 @@ def gui():
     clear = QPushButton("Restablecer")
     row.addWidget(add)
     row.addWidget(clear)
-    layout.addWidget(QLabel("En Nimbo di «busca en mis documentos presupuesto de abril».\n"
+    layout.addWidget(QLabel("En Ágora di «busca en mis documentos presupuesto de abril».\n"
                            "Para un escaneo, usa «extrae texto de ~/…/archivo.pdf»."))
     def refresh():
         label.setText("\n".join(str(path) for path in sources()))
@@ -181,18 +181,18 @@ def last_photo():
             if path.is_file() and 0 <= age < 600 and stat.st_size <= MAX_BYTES:
                 candidates.append((stat.st_mtime, path))
     if not candidates:
-        subprocess.run(["notify-send", "-a", "Nimbo", "Archivo", "No hay imágenes recibidas en los últimos 10 minutos."], check=False)
+        subprocess.run(["notify-send", "-a", "Ágora", "Archivo", "No hay imágenes recibidas en los últimos 10 minutos."], check=False)
         return
     _, source = max(candidates)
     body = image_text(source).strip()
     if not body:
-        subprocess.run(["notify-send", "-a", "Nimbo", "Archivo", "No encontré texto legible en la imagen."], check=False)
+        subprocess.run(["notify-send", "-a", "Ágora", "Archivo", "No encontré texto legible en la imagen."], check=False)
         return
     tag = time.strftime("%Y%m%d-%H%M%S")
     dest = DEFAULT / f"OCR-{tag}-{source.stem}.txt"
     with dest.open("x", encoding="utf-8") as file:
         file.write(body + "\n")
-    subprocess.run(["notify-send", "-a", "Nimbo", "Archivo", f"OCR guardado en {dest.name}"], check=False)
+    subprocess.run(["notify-send", "-a", "Ágora", "Archivo", f"OCR guardado en {dest.name}"], check=False)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Máquina del tiempo: cómo estaba un archivo antes. Junta las instantáneas del sistema, Git y las copias que hace Nimbo.
+"""Máquina del tiempo: cómo estaba un archivo antes. Junta las instantáneas del sistema, Git y las copias que hace Ágora.
 
 Nunca pisa el archivo de ahora: lo de antes se guarda al lado, con la fecha en el nombre.
 """

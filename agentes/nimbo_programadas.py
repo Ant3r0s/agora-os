@@ -175,6 +175,6 @@ def tell(row, answer, state):
         except Exception as error:
             print('programadas: telegram:', type(error).__name__, flush=True)
     try:
-        subprocess.run(['notify-send', '-a', 'Nimbo', title, answer[:300]], timeout=5, capture_output=True)
+        subprocess.run(['notify-send', '-a', 'Ágora', title, answer[:300]], timeout=5, capture_output=True)
     except (OSError, subprocess.SubprocessError):
         pass

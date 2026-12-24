@@ -1,4 +1,4 @@
-"""El parte del día, solo cuando se pide. Los datos del PC los reúne Nimbo sin gastar motor."""
+"""El parte del día, solo cuando se pide. Los datos del PC los reúne Ágora sin gastar motor."""
 import shutil
 import time
 from pathlib import Path

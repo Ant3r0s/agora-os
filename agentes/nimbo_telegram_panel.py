@@ -1,7 +1,7 @@
-"""Mando a distancia de Nimbo para Telegram: tarjetas con botones y lo que hace cada uno.
+"""Mando a distancia de Ágora para Telegram: tarjetas con botones y lo que hace cada uno.
 
 Cada botón lleva un código corto y cerrado; aquí no llega texto libre ni se ejecutan órdenes de terminal.
-Los permisos de Nimbo se pueden retirar desde Telegram, pero no conceder: son el freno del propio bot.
+Los permisos de Ágora se pueden retirar desde Telegram, pero no conceder: son el freno del propio bot.
 """
 import os
 import re
@@ -43,7 +43,7 @@ def centro(method, *args):
     try:
         return run('qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.' + method, *args)
     except (OSError, RuntimeError, subprocess.SubprocessError):
-        raise RuntimeError('Centro no responde. ¿Está Nimbo abierto en el PC?') from None
+        raise RuntimeError('Centro no responde. ¿Está Ágora abierto en el PC?') from None
 
 
 def locked():
@@ -74,7 +74,7 @@ def switch():
 
 def panel():
     name, jobs = nimbo_routing.label(nimbo_routing.selected()), [j for j in nimbo_largo.list_jobs() if j['status'] in LIVE]
-    return Card(f'🏙 Nimbo\nPiensa con {name} · ' + (f'{len(jobs)} en marcha' if jobs else 'sin encargos en marcha')
+    return Card(f'🏙 Ágora\nPiensa con {name} · ' + (f'{len(jobs)} en marcha' if jobs else 'sin encargos en marcha')
                 + (' · PC bloqueado' if locked() else ''), [
         switch(),
         [('🧠 Motor y límites', 'v:motor'), ('📋 Encargos', 'v:jobs')],
@@ -160,15 +160,15 @@ def permission_row(job, ask):
 
 
 def permission(job, ask):
-    return Card('✋ Nimbo te pide permiso para ' + ask['text'] + '\n\nEncargo: ' + job.get('goal', '')[:160]
+    return Card('✋ Ágora te pide permiso para ' + ask['text'] + '\n\nEncargo: ' + job.get('goal', '')[:160]
                 + '\nSin respuesta en 4 minutos, no se hace.', [permission_row(job, ask)])
 
 
 def question(row):
     from nimbo_equipo import TEAM
-    who = TEAM[row['slot']].title.capitalize() if row['slot'] in TEAM else 'Nimbo'
+    who = TEAM[row['slot']].title.capitalize() if row['slot'] in TEAM else 'Ágora'
     options = [(('✅ ' if v in ('si', 'siempre') else '✋ ' if v == 'no' else '') + label[:40], f"w:{row['id']}:{v}") for v, label in row['options']]
-    return Card(f"✋ {who} pregunta\n{row['text']}" + ('\n\n' + row['detail'][:2500] + ('\n⚠ Hay más: míralo entero en Nimbo antes de aceptar.' if len(row['detail']) > 2500 else '') if row['detail'].strip() else '') + '\n\nSin respuesta en 15 minutos, no se hace.',
+    return Card(f"✋ {who} pregunta\n{row['text']}" + ('\n\n' + row['detail'][:2500] + ('\n⚠ Hay más: míralo entero en Ágora antes de aceptar.' if len(row['detail']) > 2500 else '') if row['detail'].strip() else '') + '\n\nSin respuesta en 15 minutos, no se hace.',
                 [options] if len(options) == 2 else [[o] for o in options])
 
 
@@ -219,7 +219,7 @@ def media():
 
 def launcher():
     pair = lambda items, code: [[(t, code + v) for t, v in items[i:i + 3]] for i in range(0, len(items), 3)]
-    return Card('Abrir en el PC: arriba aplicaciones, abajo páginas de Nimbo. Para manejar una por dentro usa /pantalla.', [*pair(APPS, 'a:'), *pair(PAGES, 'o:'), BACK])
+    return Card('Abrir en el PC: arriba aplicaciones, abajo páginas de Ágora. Para manejar una por dentro usa /pantalla.', [*pair(APPS, 'a:'), *pair(PAGES, 'o:'), BACK])
 
 
 def routine():
@@ -228,7 +228,7 @@ def routine():
 
 def perms():
     policy = nimbo_permisos.policy()
-    return Card('Permisos de Nimbo\n' + '\n'.join(('✅ ' if policy[k] else '⛔ ') + n for k, n in nimbo_permisos.NAMES.items())
+    return Card('Permisos de Ágora\n' + '\n'.join(('✅ ' if policy[k] else '⛔ ') + n for k, n in nimbo_permisos.NAMES.items())
                 + '\n\nDesde aquí puedes quitarlos. Para volver a darlos, usa el PC.',
                 [[('Quitar ' + n, 'q:' + k)] for k, n in nimbo_permisos.NAMES.items() if policy[k]] + [BACK])
 
@@ -408,7 +408,7 @@ def keyboard(rows):
     return {'inline_keyboard': [[{'text': t[:60], 'callback_data': d} for t, d in row] for row in rows if row]}
 
 
-COMMANDS = [('panel', 'Mando a distancia de Nimbo'), ('codex', 'Pensar con Codex'), ('claude', 'Pensar con Claude'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('parte', 'Agenda, correo y PC de hoy'), ('deshacer', 'Deshacer el último cambio'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
+COMMANDS = [('panel', 'Mando a distancia de Ágora'), ('codex', 'Pensar con Codex'), ('claude', 'Pensar con Claude'), ('nueva', 'Empezar otra conversación'), ('parar', 'Detener lo que estoy haciendo'), ('parte', 'Agenda, correo y PC de hoy'), ('deshacer', 'Deshacer el último cambio'), ('hermes', 'Encargo largo con especialistas'), ('pantalla', 'Manejar aplicaciones del PC'),
             ('encargos', 'Tus encargos'), ('motor', 'Motor, modelos y límites'), ('cuota', 'Lo que te queda'), ('captura', 'Ver la pantalla del PC'),
             ('bloquear', 'Bloquear el PC'), ('ayuda', 'Todo lo que puedo hacer')]
 SHORTCUTS = {'/programadas': 'v:timed', '/memoria': 'v:memory', '/codex': 'b:codex', '/claude': 'b:claude', '/panel': 'v:panel', '/menu': 'v:panel', '/start': 'v:panel', '/encargos': 'v:jobs', '/estado': 'v:jobs', '/captura': 'shot',

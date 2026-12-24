@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish fixed Nimbo commands to already configured KDE Connect devices."""
+"""Publish fixed Ágora commands to already configured KDE Connect devices."""
 import json
 import re
 import shutil
@@ -12,15 +12,15 @@ HOME = Path.home()
 TALLER = HOME / ".local/share/taller"
 LOCK = "/usr/bin/qdbus6 org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver.Lock"
 COMMANDS = {
-    "play": ("Nimbo · Pausar o seguir", "/usr/bin/playerctl play-pause"),
-    "next": ("Nimbo · Siguiente", "/usr/bin/playerctl next"),
-    "lower": ("Nimbo · Bajar volumen", "/usr/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
-    "raise": ("Nimbo · Subir volumen", "/usr/bin/wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+"),
-    "lock": ("Nimbo · Bloquear equipo", LOCK),
-    "work": ("Nimbo · Escena Curro", f"/usr/bin/python {TALLER}/workspace.py scene curro"),
-    "sofa": ("Nimbo · Escena Sofá", f"/usr/bin/python {TALLER}/workspace.py scene sofa"),
-    "ocr": ("Nimbo · Leer última foto recibida", f"/usr/bin/python {TALLER}/archive.py --ultima-foto"),
-    "archive": ("Nimbo · Abrir carpeta de entrada", f"/usr/bin/dolphin {HOME}/Documents/Taller/Entrada"),
+    "play": ("Ágora · Pausar o seguir", "/usr/bin/playerctl play-pause"),
+    "next": ("Ágora · Siguiente", "/usr/bin/playerctl next"),
+    "lower": ("Ágora · Bajar volumen", "/usr/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
+    "raise": ("Ágora · Subir volumen", "/usr/bin/wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 5%+"),
+    "lock": ("Ágora · Bloquear equipo", LOCK),
+    "work": ("Ágora · Escena Curro", f"/usr/bin/python {TALLER}/workspace.py scene curro"),
+    "sofa": ("Ágora · Escena Sofá", f"/usr/bin/python {TALLER}/workspace.py scene sofa"),
+    "ocr": ("Ágora · Leer última foto recibida", f"/usr/bin/python {TALLER}/archive.py --ultima-foto"),
+    "archive": ("Ágora · Abrir carpeta de entrada", f"/usr/bin/dolphin {HOME}/Documents/Taller/Entrada"),
 }
 
 

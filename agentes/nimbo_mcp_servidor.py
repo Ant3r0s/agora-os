@@ -1,10 +1,10 @@
 #!/usr/bin/python
-"""Servidor MCP por stdio: deja que Claude Code (o Codex) maneje Nimbo desde fuera.
+"""Servidor MCP por stdio: deja que Claude Code (o Codex) maneje Ágora desde fuera.
 
     claude mcp add nimbo -- /usr/bin/python ~/.local/share/taller/nimbo_mcp_servidor.py
 
 No abre puertos. A propósito, NO ofrece responder a peticiones de permiso: eso solo lo hace la persona.
-Dentro de una conversación de Nimbo (NIMBO_CONV) añade el control del escritorio, el aprendizaje y el reinicio.
+Dentro de una conversación de Ágora (ÁGORA_CONV) añade el control del escritorio, el aprendizaje y el reinicio.
 """
 import base64
 import contextlib
@@ -29,7 +29,7 @@ def centro(method, *args):
     done = subprocess.run(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.' + method, *args],
                           capture_output=True, text=True, errors='replace', timeout=8)
     if done.returncode:
-        raise RuntimeError('Centro no responde. ¿Está Nimbo abierto?')
+        raise RuntimeError('Centro no responde. ¿Está Ágora abierto?')
     return done.stdout.strip()
 
 
@@ -46,7 +46,7 @@ def encargo(args):
 def orden(args):
     from nimbo_capacidades import plain
     if re.search(r'\b(?:confirm|autoriz|acept)|^\W*(?:(?:oye )?nimbo\W+)?(?:si|dale|adelante|ok|vale)\b', plain(args['texto'])):
-        raise ValueError('Las confirmaciones las da David desde Nimbo o Telegram, no tú.')
+        raise ValueError('Las confirmaciones las da David desde Ágora o Telegram, no tú.')
     return send_agent({'text': args['texto'], 'window': 'no-context'})
 
 
@@ -122,16 +122,16 @@ def seg_campana(args):
 
 text = {'type': 'string'}
 TOOLS = {
-    'nimbo_estado': ('Motor activo, permisos, límites y encargos recientes de Nimbo.', {}, [], estado),
-    'nimbo_encargo': ('Pone en marcha un encargo en Nimbo. Devuelve el número de tarea.', {
+    'nimbo_estado': ('Motor activo, permisos, límites y encargos recientes de Ágora.', {}, [], estado),
+    'nimbo_encargo': ('Pone en marcha un encargo en Ágora. Devuelve el número de tarea.', {
         'objetivo': text, 'modo': {'type': 'string', 'enum': ['proyecto', 'pantalla']}, 'proyecto': text,
         'motor': {'type': 'string', 'enum': ['codex', 'claude']}}, ['objetivo'], encargo),
     'nimbo_ver_encargo': ('Estado, plan, ayudantes y resultado de un encargo.', {'id': text}, ['id'], ver),
     'nimbo_cancelar': ('Detiene un encargo por su id.', {'id': text}, ['id'], lambda a: nimbo_largo.cancel(a['id'])),
-    'nimbo_orden': ('Orden directa a los agentes: «estado del wifi», «abre Chrome», «parte de Nimbo».', {'texto': text}, ['texto'], orden),
-    'nimbo_pagina': ('Muestra una página de Nimbo Centro.', {'pagina': {'type': 'string', 'enum': PAGES}}, ['pagina'],
+    'nimbo_orden': ('Orden directa a los agentes: «estado del wifi», «abre Chrome», «parte de Ágora».', {'texto': text}, ['texto'], orden),
+    'nimbo_pagina': ('Muestra una página de Ágora Centro.', {'pagina': {'type': 'string', 'enum': PAGES}}, ['pagina'],
                      lambda a: centro('Open', a['pagina']) or 'Abierta'),
-    'nimbo_motor': ('Cambia el motor de Nimbo.', {'motor': {'type': 'string', 'enum': ['codex', 'claude']}}, ['motor'], motor),
+    'nimbo_motor': ('Cambia el motor de Ágora.', {'motor': {'type': 'string', 'enum': ['codex', 'claude']}}, ['motor'], motor),
     'nimbo_seguridad': ('Modo Legacy: estado del campo de tiro de auditoría (laboratorios, herramientas, motor) y la regla de alcance. Míralo antes de proponer ningún ataque.', {}, [], seg_estado),
     'nimbo_auditar': ('Lanza una auditoría con el candado de alcance puesto. Solo funciona sobre objetivos permitidos (tu máquina, tu LAN, tus laboratorios, o sitios que autorizan pruebas como scanme.nmap.org). Algunos tipos (puertos_udp, os, agresivo) piden privilegios y se abren en una terminal del usuario en vez de devolver la salida aquí. Devuelve resumen y salida.',
                       {'tipo': {'type': 'string', 'enum': list(segm.AUDITS)}, 'objetivo': text, 'rango': text}, ['tipo', 'objetivo'], seg_auditar),
@@ -147,8 +147,8 @@ TOOLS = {
 }
 
 
-# ---------- solo dentro de una conversación de Nimbo ----------
-SLOT, CONV = os.environ.get('NIMBO_SLOT', ''), os.environ.get('NIMBO_CONV', '')
+# ---------- solo dentro de una conversación de Ágora ----------
+SLOT, CONV = os.environ.get('ÁGORA_SLOT', ''), os.environ.get('ÁGORA_CONV', '')
 
 
 def person(question, detail=''):
@@ -254,14 +254,14 @@ def crear_especialista(args):
     row = e.make_own(args['nombre'], args['detalle'], args['estilo'], args.get('ejemplos') or [])
     person(f"¿Construir un edificio para {row['title'].capitalize()}?", f"Sabe de: {row['detail']}\nCómo trabaja: {row['style']}\nEjemplos: " + ' / '.join(row['examples']))
     e.add_own(row)
-    return 'Construido. Aparecerá en la ciudad cuando Nimbo se reinicie (nimbo_reiniciar).'
+    return 'Construido. Aparecerá en la ciudad cuando Ágora se reinicie (nimbo_reiniciar).'
 
 
 def reiniciar(_):
     from nimbo_agente import LIVE
     LIVE.mkdir(mode=0o700, parents=True, exist_ok=True)
     (LIVE / 'reiniciar').touch(mode=0o600)
-    return 'Nimbo se reiniciará en cuanto termines de responder. La conversación se conserva.'
+    return 'Ágora se reiniciará en cuanto termines de responder. La conversación se conserva.'
 
 
 number = {'type': 'integer'}
@@ -286,7 +286,7 @@ if CONV:
         'nimbo_crear_especialista': ('Añade a la ciudad un especialista permanente con edificio propio. Solo si David lo pide o lo acepta.', {
             'nombre': text, 'detalle': text, 'estilo': text, 'ejemplos': {'type': 'array', 'items': text}}, ['nombre', 'detalle', 'estilo'], crear_especialista),
         'nimbo_habilidades': ('Habilidades aprendidas por cada especialista.', {}, [], habilidades),
-        'nimbo_reiniciar': ('Reinicia los servicios de Nimbo al terminar tu respuesta. Úsalo tras cambiar su código y pasar las pruebas.', {}, [], reiniciar),
+        'nimbo_reiniciar': ('Reinicia los servicios de Ágora al terminar tu respuesta. Úsalo tras cambiar su código y pasar las pruebas.', {}, [], reiniciar),
     })
 
 

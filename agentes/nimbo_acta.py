@@ -52,12 +52,12 @@ def start(title=''):
     if recording().get('fase') in ('grabando', 'pasando'):
         raise ValueError('Ya hay una reunión en marcha')
     if not model() or not (HOME / '.local/bin/whisper-cli').exists():
-        raise RuntimeError('No encuentro el modelo de voz de Nimbo en este PC')
+        raise RuntimeError('No encuentro el modelo de voz de Ágora en este PC')
     folder = ROOT / time.strftime('%Y-%m-%d %H.%M')
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for who, source in SOURCES.items():
         done = subprocess.run(['systemd-run', '--user', '--collect', '--quiet', f'--unit=nimbo-acta-{who}', f'--property=RuntimeMaxSec={LONGEST}', '--property=UMask=0077', 'parec', '--raw', '-d', source, '--format=s16le',
-                               f'--rate={RATE}', '--channels=1', '--client-name=Nimbo acta', str(folder / f'{who}.pcm')], capture_output=True, text=True, timeout=10)
+                               f'--rate={RATE}', '--channels=1', '--client-name=Ágora acta', str(folder / f'{who}.pcm')], capture_output=True, text=True, timeout=10)
         if done.returncode:
             _units('stop')
             raise RuntimeError('No pude grabar: ' + done.stderr.strip()[:160])
@@ -152,7 +152,7 @@ def process(folder):
         for ext in ('pcm', 'wav'):
             (folder / f'{who}.{ext}').unlink(missing_ok=True)
     policy._atomic(NOW, {**row, 'fase': 'lista', 'texto': str(path)})
-    subprocess.run(['notify-send', '-a', 'Nimbo', 'Acta lista', row.get('titulo', 'Reunión') + '. Ábrela en Taller.'], check=False)
+    subprocess.run(['notify-send', '-a', 'Ágora', 'Acta lista', row.get('titulo', 'Reunión') + '. Ábrela en Taller.'], check=False)
 
 
 def listing():

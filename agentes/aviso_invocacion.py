@@ -18,7 +18,7 @@ def cue():
             f=740 if t<.10 else 988
             samples.append(struct.pack('<h',int(4300*env*math.sin(2*math.pi*f*t))))
         with wave.open(str(audio),'wb') as w:w.setparams((1,2,rate,0,'NONE',''));w.writeframes(b''.join(samples))
-    subprocess.Popen(['notify-send','-a','Nimbo','-t','1800','-h','string:x-canonical-private-synchronous:nimbo-llamada','Te escucho…'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    subprocess.Popen(['notify-send','-a','Ágora','-t','1800','-h','string:x-canonical-private-synchronous:nimbo-llamada','Te escucho…'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     from mirada import pulse
     pulse('ojo','listen','Te escucho…')
     subprocess.Popen(['pw-play',str(audio)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

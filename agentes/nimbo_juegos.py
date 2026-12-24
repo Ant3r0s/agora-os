@@ -70,7 +70,7 @@ def fish(who, rng=random, now=None):
 
 # ----- carreras -----
 def racers(engine):
-    return ['Pluma' if engine == 'claude' else 'Nimbo', 'Noa', 'Teo']
+    return ['Pluma' if engine == 'claude' else 'Ágora', 'Noa', 'Teo']
 
 
 def bet(who, coins, names):

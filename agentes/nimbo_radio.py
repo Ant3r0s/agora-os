@@ -1,4 +1,4 @@
-"""Radio Nimbo: un locutor con la voz local presenta canciones, da el tiempo y comenta. Frases de plantilla: no gasta tokens."""
+"""Radio Ágora: un locutor con la voz local presenta canciones, da el tiempo y comenta. Frases de plantilla: no gasta tokens."""
 import json
 import os
 import random
@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 R = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
-SONG = ('Y ahora, {quien}, con {que}. Esto es Radio Nimbo.', 'Suena {que}, de {quien}. Suban el volumen, pero con cabeza.', 'Seguimos en Radio Nimbo con {quien} y {que}.', 'Me piden {que}. Bueno, nadie me lo ha pedido, pero aquí está {quien}.', '{quien} en la casa. El tema: {que}.')
+SONG = ('Y ahora, {quien}, con {que}. Esto es Radio Ágora.', 'Suena {que}, de {quien}. Suban el volumen, pero con cabeza.', 'Seguimos en Radio Ágora con {quien} y {que}.', 'Me piden {que}. Bueno, nadie me lo ha pedido, pero aquí está {quien}.', '{quien} en la casa. El tema: {que}.')
 VIDEO = ('Atención, que empieza {que}.', 'En pantalla, {que}. Yo miro de reojo.', 'Cambiamos de tema: {que}.')
 QUIPS = ('Recuerden: guardar a menudo es querer mucho.', 'El vecino de la ventana de arriba dice que bajen la voz. Es un robot, ni caso.', 'Llevamos la mañana sin errores. Voy a tocar madera.', 'Si lleva dos horas sentado, estire las piernas. Yo no puedo, no tengo.', 'Pregunta del oyente: cuántas pestañas son demasiadas. Respuesta: esas.')
 GAP = 240

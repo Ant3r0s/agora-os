@@ -1,4 +1,4 @@
-"""Lo que Nimbo sabe de su dueño, común a Codex, Claude y todos los especialistas. Texto corto, visible y editable."""
+"""Lo que Ágora sabe de su dueño, común a Codex, Claude y todos los especialistas. Texto corto, visible y editable."""
 import fcntl
 import json
 import re

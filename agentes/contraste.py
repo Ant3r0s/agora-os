@@ -112,7 +112,7 @@ def create(topic,progress):
     path=project_path('Nimbo investigacion '+uuid.uuid4().hex[:8])
     path.mkdir(mode=0o700,parents=True)
     file=path/'informe.txt'
-    file.write_text('NIMBO   /   '+q+'\n'+str(datetime.date.today())+' · Borrador local. Verifica los datos en cada enlace.\n\n'+summary+'\n\n'+'\n\n'.join(f"[{i}] {d['title']}\n{d['url']}\n{d['excerpt']}" for i,d in enumerate(docs,1)))
+    file.write_text('ÁGORA   /   '+q+'\n'+str(datetime.date.today())+' · Borrador local. Verifica los datos en cada enlace.\n\n'+summary+'\n\n'+'\n\n'.join(f"[{i}] {d['title']}\n{d['url']}\n{d['excerpt']}" for i,d in enumerate(docs,1)))
     import motor
     motor.index(path.name.split()[-1],q,docs)
     return summary+'\n\n'+'\n'.join(f"[{i}] {d['url']}" for i,d in enumerate(docs,1))+'\nGuardado en '+str(file)

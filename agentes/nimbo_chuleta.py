@@ -1,4 +1,4 @@
-"""Chuleta: la sintaxis y los ejemplos de cada herramienta, a un clic, sin salir de Nimbo.
+"""Chuleta: la sintaxis y los ejemplos de cada herramienta, a un clic, sin salir de Ágora.
 
 Para que no tengas que irte a buscar "cómo era el comando de nmap para…". Cada herramienta trae
 sus líneas más usadas y, aparte, una colección de payloads típicos (SQLi, XSS, LFI…) para pegar

@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Nimbo · control visual local mediante una sesión temporal del portal de KDE."""
+"""Ágora · control visual local mediante una sesión temporal del portal de KDE."""
 import sys,os,re,io,unicodedata,subprocess,secrets,time,threading,traceback
 from pathlib import Path
 import dbus,gi
@@ -198,7 +198,7 @@ class Pilot(QWidget):
     heard=pyqtSignal(str,str)
     def __init__(self,goal=''):
         super().__init__()
-        self.setWindowTitle("Nimbo · Pantalla")
+        self.setWindowTitle("Ágora · Pantalla")
         self.setWindowIcon(QIcon.fromTheme("nimbo"))
         self.resize(735,565)
         self.setStyleSheet('''QWidget{background:#f6faff;color:#183450;font:13px "Noto Sans"}
@@ -215,7 +215,7 @@ class Pilot(QWidget):
         def button(r,label,fn,name=''):
             b=QPushButton(label);b.setObjectName(name);b.clicked.connect(fn);r.addWidget(b);return b
         top=row()
-        title=QLabel("Nimbo   /   Pantalla");title.setStyleSheet('font-size:20px;font-weight:bold;color:#26418c')
+        title=QLabel("Ágora   /   Pantalla");title.setStyleSheet('font-size:20px;font-weight:bold;color:#26418c')
         top.addWidget(title,1)
         self.area=QComboBox()
         self.area.addItem("Todo",(0,0,0,0))

@@ -1,6 +1,6 @@
 """Visión local bajo petición del usuario. Qwen 3.5 2B es la opción predeterminada.
 
-Nimbo mira la pantalla: captura una sola imagen vía el portal de escritorio
+Ágora mira la pantalla: captura una sola imagen vía el portal de escritorio
 (solo ScreenCast, sin RemoteDesktop) y la manda al modelo de visión local para
 describirla o responder una pregunta sobre lo que hay en ella.
 
