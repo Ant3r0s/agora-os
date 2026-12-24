@@ -336,7 +336,7 @@ class Legacy(QWidget):
         grid, self.tabs, self.stack = _Grid(), {}, QStackedWidget()
         grid.setSpacing(5)
         order = (('panel', 'Panel', self.make_panel), ('defensa', 'Defensa', self.make_defensa), ('campo', 'Campo de tiro', self.make_labs),
-                 ('tools', 'Herramientas', self.make_tools), ('recon', 'Recon', self.make_recon),
+                 ('tools', 'Herramientas', self.make_tools), ('kali', 'Kali operativo', self.make_kali), ('recon', 'Recon', self.make_recon),
                  ('auditar', 'Auditar', self.make_audit), ('simulacro', 'Simulacro', self.make_sandbox),
                  ('retos', 'Retos', self.make_retos), ('chuleta', 'Chuleta', self.make_chuleta),
                  ('campanas', 'Campañas', self.make_campaigns), ('actividad', 'Actividad', self.make_activity),
@@ -437,6 +437,10 @@ class Legacy(QWidget):
         getattr(self, 'sync_' + self.current(), lambda: None)()
 
     # ---------- Panel: tu máquina ----------
+    def make_kali(self):
+        from legacy_operaciones import Operations
+        return Operations(self)
+
     def make_panel(self):
         page = QWidget()
         v = QVBoxLayout(page)
@@ -594,6 +598,7 @@ class Legacy(QWidget):
         self.lab_grid.setSpacing(10)
         v.addLayout(self.lab_grid)
         self.lab_cards = {}
+        self.pull_procs = {}
         for i, (lab_id, lab) in enumerate(seg.LABS.items()):
             card = QFrame()
             card.setObjectName('card')
@@ -604,17 +609,19 @@ class Legacy(QWidget):
             about.setWordWrap(True)
             lay.addWidget(about, 1)
             state = text('', 'muted')
+            state.setWordWrap(True)
             lay.addWidget(state)
             row = QHBoxLayout()
             go = button('Levantar', lambda i=lab_id: self.start_lab(i), primary=True)
             stop = button('Parar', lambda i=lab_id: self.stop_lab(i))
+            restart = button('Reiniciar', lambda i=lab_id: self.restart_lab(i))
             opn = button('Abrir', lambda i=lab_id: self.open_lab(i))
-            for b in (go, stop, opn):
+            for b in (go, stop, restart, opn):
                 row.addWidget(b)
             row.addStretch()
             lay.addLayout(row)
             self.lab_grid.addWidget(card, i // 2, i % 2)
-            self.lab_cards[lab_id] = (state, go, stop, opn)
+            self.lab_cards[lab_id] = (state, go, stop, restart, opn)
         v.addStretch()
         page.setWidget(body)
         return page
@@ -635,20 +642,76 @@ class Legacy(QWidget):
                 self.setup_box.addWidget(text('PREPARAR EL CAMPO DE TIRO', 'eyebrow'))
                 for s in pending:
                     self.setup_box.addWidget(copybox(self.screen, ('⚠ ' if s['estado'] == 'falta' else '◐ ') + s['titulo'] + ' · ' + s['detalle'], s['orden']) if s['orden'] else text('✓ ' + s['titulo'], 'muted'))
-        for lab_id, (state, go, stop, opn) in self.lab_cards.items():
+        for lab_id, (state, go, stop, restart, opn) in self.lab_cards.items():
+            if lab_id in self.pull_procs:
+                continue                                                            # está descargando: no pisar su progreso ni sus botones
             live = lab_id in running
             state.setText('● EN MARCHA · ' + running[lab_id]['url'] if live else ('Motor: ' + eng if eng else 'Necesitas Docker (mira arriba)'))
             state.setStyleSheet('color:#7fe0b0;font-weight:bold;' if live else 'color:#6d7d8c;')
             go.setEnabled(not live and bool(eng))
             stop.setEnabled(live)
+            restart.setEnabled(live)
             opn.setEnabled(live)
 
     def start_lab(self, lab_id):
-        self.toast('Levantando ' + seg.LABS[lab_id]['nombre'] + '… (la primera vez baja la imagen y tarda)')
+        if not seg.image_present(lab_id):
+            return self._pull_then_start(lab_id)
+        self.toast('Levantando ' + seg.LABS[lab_id]['nombre'] + '…')
         self.work('start', lambda: seg.start_lab(lab_id), lambda url: (self.toast('En marcha: ' + url), self.sync_campo()))
+        return None
+
+    def _pull_then_start(self, lab_id):
+        argv = seg.pull_argv(lab_id)
+        if not argv:
+            return self.toast('Necesitas Docker o Podman (mira arriba, en «Preparar el campo de tiro»).')
+        state, go, stop, restart, opn = self.lab_cards[lab_id]
+        go.setEnabled(False)
+        state.setText(f'⬇ Preparando la descarga de {seg.LABS[lab_id]["nombre"]}…')
+        state.setStyleSheet('color:#c9822b;')
+        proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert('LC_ALL', 'C.UTF-8')
+        env.insert('LANG', 'C.UTF-8')
+        proc.setProcessEnvironment(env)
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        capas = {}
+
+        def leer():
+            chunk = bytes(proc.readAllStandardOutput()).decode('utf-8', 'replace')
+            for linea in chunk.splitlines():
+                info = seg.pull_progreso(linea)
+                if not info:
+                    continue
+                if info['capa']:
+                    capas[info['capa']] = info['estado']
+                hechas = sum(1 for e in capas.values() if 'complete' in e.lower() or 'exists' in e.lower())
+                total = len(capas) or 1
+                cuenta = f' · {hechas}/{total} capas' if capas else ''
+                state.setText(f'⬇ Descargando {seg.LABS[lab_id]["nombre"]}{cuenta} · {info["estado"]}')
+
+        def listo(code, _status):
+            self.pull_procs.pop(lab_id, None)
+            go.setEnabled(True)
+            if code == 0:
+                self.toast('Imagen descargada. Levantando ' + seg.LABS[lab_id]['nombre'] + '…')
+                self.start_lab(lab_id)                                              # ya en caché: arranca al momento
+            else:
+                state.setText('✗ No se pudo descargar la imagen.')
+                state.setStyleSheet('color:#ff7a7a;')
+                self.toast('La descarga falló. Revisa tu conexión y reintenta.')
+        proc.readyReadStandardOutput.connect(leer)
+        proc.finished.connect(listo)
+        proc.start(argv[0], argv[1:])
+        self.pull_procs[lab_id] = proc
+        return None
 
     def stop_lab(self, lab_id):
         self.work('stop', lambda: (seg.stop_lab(lab_id), 'parado'), lambda _: (self.toast('Parado.'), self.sync_campo()))
+
+    def restart_lab(self, lab_id):
+        self.toast('Reiniciando ' + seg.LABS[lab_id]['nombre'] + '…')
+        self.work('restart', lambda: (seg.stop_lab(lab_id), seg.start_lab(lab_id))[-1],
+                  lambda url: (self.toast('Otra vez en marcha: ' + url), self.sync_campo()))
 
     def open_lab(self, lab_id):
         running = seg.running_labs()
@@ -1171,6 +1234,9 @@ class Legacy(QWidget):
     def sync_retos(self):
         hechos, total = retos.progreso()
         self.retos_head.setText(f'Misiones guiadas contra tus laboratorios. Llevas {hechos} de {total}. Levanta el laboratorio en «Campo de tiro» y sigue las pistas: se sueltan de una en una.')
+        running = seg.running_labs()
+        if 'juice-shop' in running:                                                # Juice Shop tiene marcador propio: se comprueba solo
+            self.work('retos-auto', lambda: retos.auto_check('juice-shop', running['juice-shop']['url']), self._retos_auto_done)
         done = tuple(r['id'] for r in retos.todos() if r['hecho'])
         if self._retos_built and done == self.seen.get('retosdone'):
             return
@@ -1180,7 +1246,6 @@ class Legacy(QWidget):
             old = self.retos_body.takeAt(0).widget()
             if old:
                 old.deleteLater()
-        running = seg.running_labs()
         for lab_id in seg.LABS:
             lab_retos = retos.para_lab(lab_id)
             if not lab_retos:
@@ -1188,6 +1253,11 @@ class Legacy(QWidget):
             self.retos_body.addWidget(text(seg.LABS[lab_id]['nombre'].upper() + ('  ● en marcha' if lab_id in running else ''), 'eyebrow'))
             for r in lab_retos:
                 self.retos_body.addWidget(self._reto_card(r))
+
+    def _retos_auto_done(self, nuevos):
+        if nuevos:
+            self.toast(f'¡Resuelto solo! El marcador de Juice Shop ya cuenta {len(nuevos)} reto(s) como hecho(s).')
+            self.sync_retos()
 
     def _reto_card(self, r):
         card = QFrame()
