@@ -148,3 +148,15 @@ QSplitter::handle:horizontal:hover{background:#ff2238;}
 '''
 STYLE += _HAB_LIGHT
 DARK += _HAB_DARK
+
+# Chrome (avisos, salud, toast): antes iban en azul fijo por cada sitio; ahora van con el tema.
+STYLE += '''
+QLabel#toast{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,242),stop:1 rgba(240,247,236,225));color:#23483f;border:1px solid rgba(168,193,172,150);border-radius:14px;padding:12px;}
+QFrame#healthbar{background:rgba(240,247,236,220);border:1px solid #9db8a7;border-radius:12px;}
+QFrame#askbar,QFrame#ask{background:rgba(255,246,222,232);border:1px solid #d9a24a;border-radius:12px;}
+'''
+DARK += '''
+QLabel#toast{background:rgba(12,8,12,238);color:#e4cdce;border:1px solid #ff2238;border-radius:14px;padding:12px;}
+QFrame#healthbar{background:rgba(12,8,12,228);border:1px solid #4a121e;border-radius:12px;}
+QFrame#askbar,QFrame#ask{background:rgba(42,10,16,238);border:1px solid #ff2238;border-radius:12px;}
+'''

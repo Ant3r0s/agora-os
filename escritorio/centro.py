@@ -361,9 +361,9 @@ class Screen(QWidget):
   self.apply_theme()
   self.heading()
   self.apply_theme()
-  self.askbar=QFrame();self.askbar.setObjectName('askbar');self.askbar.setStyleSheet('QFrame#askbar{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
+  self.askbar=QFrame();self.askbar.setObjectName('askbar');ar=QHBoxLayout(self.askbar);ar.setContentsMargins(14,6,10,6);ar.setSpacing(8)
   self.asktext=lbl('','',True);self.asktext.setStyleSheet('font-weight:bold;color:#6b4a14;');ar.addWidget(self.asktext,1);self.ask_yes=btn('Permitir esta vez',lambda:self.hub.answer_ask(True),True);self.ask_no=btn('No',lambda:self.hub.answer_ask(False));ar.addWidget(self.ask_yes);ar.addWidget(self.ask_no);self.ask_open=btn('Ver en la ciudad',lambda:self.hub.open_ask(self));ar.addWidget(self.ask_open);self.root.addWidget(self.askbar);self.askbar.hide()
-  self.healthbar=QFrame();self.healthbar.setObjectName('healthbar');self.healthbar.setStyleSheet('QFrame#healthbar{background:#eaf4fb;border:1px solid #9cc4de;border-radius:12px;}');hr=QHBoxLayout(self.healthbar);hr.setContentsMargins(14,5,10,5);self.healthtext=lbl('','',True);hr.addWidget(self.healthtext,1);hr.addWidget(btn('Que lo mire Vigía',self.fix_health,True));hr.addWidget(btn('Ahora no',self.healthbar.hide));self.root.addWidget(self.healthbar);self.healthbar.hide()
+  self.healthbar=QFrame();self.healthbar.setObjectName('healthbar');hr=QHBoxLayout(self.healthbar);hr.setContentsMargins(14,5,10,5);self.healthtext=lbl('','',True);hr.addWidget(self.healthtext,1);hr.addWidget(btn('Que lo mire Vigía',self.fix_health,True));hr.addWidget(btn('Ahora no',self.healthbar.hide));self.root.addWidget(self.healthbar);self.healthbar.hide()
   self.shell_content=hrow(self.root,12);self.shell_content.setContentsMargins(0,0,0,0)
   self.root.setStretchFactor(self.shell_content,1)
   self.make_rail()
@@ -499,7 +499,7 @@ class Screen(QWidget):
     item=QListWidgetItem(n['at']+'  '+str(n['app'])+' · '+str(n['title'])+'\n'+text);item.setData(Qt.ItemDataRole.UserRole,n['id']);self.noticeslist.addItem(item)
  def toast(self,title,body):
   if hasattr(self,'toastwidget'):self.toastwidget.deleteLater()
-  self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setStyleSheet('background:#f9fcff;color:#264a65;border:1px solid #5d9cc5;border-radius:10px;padding:12px;');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.width()-self.toastwidget.width()-20,self.height()-150);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
+  self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setObjectName('toast');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.width()-self.toastwidget.width()-20,self.height()-150);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
  def heading(self):
   self.header=hrow(self.root,9)
   self.seal=PlazaMark(self.hub.legacy);self.header.addWidget(self.seal)
