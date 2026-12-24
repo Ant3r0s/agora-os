@@ -915,8 +915,7 @@ class Legacy(QWidget):
         if not target:
             return self.toast('Escribe o elige un objetivo.')
         if exe not in ('torsocks', 'proxychains'):
-            action = 'exploit' if exe in ('sqlmap', 'hydra', 'medusa', 'commix') else 'scan'
-            if not self._scope_ok(target, action):
+            if not self._scope_ok(target, seg.action_for(exe)):
                 self.sim_status.setText('🔒 Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
                 return None
         plan = sim.plan(exe, target)
@@ -972,6 +971,7 @@ class Legacy(QWidget):
 
     def stop_sandbox(self):
         if self.sim_proc:
+            self.sim_proc.finished.disconnect()                                    # para que no llegue a _sandbox_done
             self.sim_proc.kill()
         self.sim_status.setText('Detenido.')
         self.sim_go.setEnabled(True)
@@ -995,6 +995,13 @@ class Legacy(QWidget):
         self.shodan_go = button('Shodan', self.do_shodan, 'Lo que Shodan ya sabe de esa IP (necesita API key)')
         line.addWidget(self.shodan_go)
         v.addLayout(line)
+        key_row = QHBoxLayout()
+        self.shodan_key = QLineEdit(seg.shodan_key())
+        self.shodan_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.shodan_key.setPlaceholderText('Clave de Shodan (gratis en shodan.io) — se guarda solo en tu PC')
+        key_row.addWidget(self.shodan_key, 1)
+        key_row.addWidget(button('Guardar clave', self._save_shodan_key))
+        v.addLayout(key_row)
         self.recon_verdict = head('', 14, '#c0ccd8')
         self.recon_verdict.setWordWrap(True)
         v.addWidget(self.recon_verdict)
@@ -1039,11 +1046,17 @@ class Legacy(QWidget):
         else:
             self.recon_out.setPlainText('')
 
+    def _save_shodan_key(self):
+        seg.set_shodan_key(self.shodan_key.text())
+        self.toast('Clave de Shodan guardada.' if self.shodan_key.text().strip() else 'Clave de Shodan borrada.')
+
     def do_shodan(self):
         target = self.recon_target.currentText().strip()
         if not target:
             return self.toast('Escribe un dominio o IP.')
-        key = seg.extra().get(seg.host_of(target), {}).get('shodan', '')
+        key = seg.shodan_key()
+        if not key:
+            return self.toast('Pega tu clave de Shodan arriba y dale a «Guardar clave» primero.')
         self.recon_verdict.setText('Consultando Shodan…')
         self.recon_verdict.setStyleSheet('color:#c0ccd8;font-weight:bold;font-size:14px;')
         self.work('shodan', lambda: seg.shodan(target, key), self.show_shodan)
@@ -1326,6 +1339,12 @@ class Legacy(QWidget):
         line.addWidget(self.newt, 1)
         line.addWidget(button('Es mío / tengo permiso → añadir', self.add_target))
         v.addLayout(line)
+        rmline = QHBoxLayout()
+        self.rmt = QLineEdit()
+        self.rmt.setPlaceholderText('Quitar uno de los que añadiste (ya no es tuyo, o te equivocaste)')
+        rmline.addWidget(self.rmt, 1)
+        rmline.addWidget(button('Quitar', self.remove_target))
+        v.addLayout(rmline)
         v.addWidget(text('PLATAFORMAS PARA APRENDER (autorizadas dentro de su cuenta o VPN)', 'eyebrow'))
         grid = QGridLayout()
         for i, (name, url, about) in enumerate(seg.PLATFORMS):
@@ -1367,6 +1386,16 @@ class Legacy(QWidget):
         self.newt.clear()
         self.sync_objetivos()
         self.toast('Añadido. Ya puedes auditarlo.')
+        return None
+
+    def remove_target(self):
+        host = seg.host_of(self.rmt.text().strip())
+        if not host or host not in seg.extra():
+            return self.toast('Ese no está en tus objetivos añadidos (los de siempre no se pueden quitar).')
+        seg.forget_target(host)
+        self.rmt.clear()
+        self.sync_objetivos()
+        self.toast('Quitado de tus objetivos.')
         return None
 
 
