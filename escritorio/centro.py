@@ -1403,7 +1403,7 @@ class Hub:
     if(String(w.desktopFileName)!=="nimbo-centro")continue;
     let s=workspace.screens.find(s=>String(w.caption).includes(s.name));
     if(!s)s=w.output;
-    if(s)w.frameGeometry=workspace.clientArea(KWin.FullScreenArea,s,workspace.currentDesktopForScreen(s));
+    if(s)w.frameGeometry=workspace.clientArea(KWin.MaximizeArea,s,workspace.currentDesktopForScreen(s));
     w.opacity=1;w.skipTaskbar=true;w.skipPager=true;w.desktops=workspace.desktops;
     const hasApp=s&&APP_SCREENS.includes(s.name);w.keepAbove=FOREGROUND&&!hasApp;w.keepBelow=!FOREGROUND;
   }return [];'''.replace('FOREGROUND','true' if self.foreground else 'false').replace('APP_SCREENS',json.dumps([name for name,(key,rect) in self.native.geometry.items() if key]))
