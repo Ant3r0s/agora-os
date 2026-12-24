@@ -31,7 +31,7 @@ import nimbo_telediario as telediario  # noqa: E402
 import nimbo_routing  # noqa: E402
 import workspace  # noqa: E402
 from globo import clear, move_to, surface  # noqa: E402
-from habitantes_mundo import FOOT, SIZE, Dweller, cast, ledges, walls  # noqa: E402
+from habitantes_mundo import FOOT, SCALE, SIZE, Dweller, cast, ledges, walls  # noqa: E402
 from habitantes_vida import ALONE, Life, News, Prop, Race, Versus  # noqa: E402
 
 HERE = Path(__file__).parent
@@ -89,6 +89,8 @@ def draw(c, who, t, mood=None):
         c.rotate(who.wall * math.pi / 2)
     else:
         c.translate(SIZE / 2, SIZE - FOOT)
+    if SCALE != 1:                                     # un pelín más pequeños, alrededor de los pies
+        c.scale(SCALE, SCALE)
     home, trick = c.get_matrix(), who.trick if s == 'cae' else ''
     turn = min(1, who.trick_t / who.trick_len) if trick else 0
     if who.sink > .01:                                 # lo que queda detrás de la ventana no se ve
@@ -142,7 +144,7 @@ def draw(c, who, t, mood=None):
     bob = abs(math.sin(t * pace)) * (3 if run else 1.8) if walk or run else abs(math.sin(t * 12.6 + who.phase)) * 4 if s in ('baila', 'rie') else math.sin(t * 2.2) * .7
     c.translate(0, -bob)
     swing = math.sin(t * pace) * (8 if run else 5) if walk or run else math.sin(t * 16) * 4 if air else math.sin(t * 12.6) * 4 if s == 'baila' else 0
-    (sheet if who.sheet else pluma if who.kind == 'pluma' else robot)(c, who, t, swing)
+    (sheet if who.sheet else pluma if who.kind == 'pluma' else codex if who.kind == 'codex' else robot)(c, who, t, swing)
     head = -45 if who.kind != 'pluma' else -39
     if who.sheet:
         pass
@@ -417,13 +419,53 @@ def pluma(c, who, t, swing):
     fill(c, beak)
 
 
+def codex(c, who, t, swing):
+    """La mascota de Codex: un robotito con cabeza de terminal que muestra «>_» con el cursor parpadeando."""
+    main, dark = rgb(who.color, 1, 1.18), rgb(who.color, 1, .72)
+    leg = rgb('#2f3b47')
+    if who.state in SEATED:
+        line(c, -4, -9, 7, -6, 4, leg)
+        line(c, 3, -8, 13, -5, 4, leg)
+    else:
+        kick = who.state == 'chuta' or (who.trick == 'chilena' and who.state == 'cae' and .25 < who.trick_t / who.trick_len < .6)
+        line(c, -4, -11, -4 + swing, -2, 4, leg)
+        line(c, 4, -11, *((13, -6) if kick else (4 - swing, -2)), 4, leg)
+    left, right = arms(who.state, t, swing)
+    line(c, -9, -19, *left, 3.6, leg)
+    line(c, 9, -19, *right, 3.6, leg)
+    box(c, -10, -25, 20, 17, 5)                         # cuerpo
+    fill(c, main, dark)
+    line(c, 0, -44, 0, -49, 1.6, dark)                 # antena
+    oval(c, 0, -50, 2.4, 2.4)
+    fill(c, rgb('#5fd38a'))
+    box(c, -13, -45, 26, 21, 4)                         # cabeza-pantalla
+    fill(c, rgb(who.color, 1, .5), dark)
+    box(c, -10.5, -42.5, 21, 16, 2.5)                   # el cristal de la terminal
+    fill(c, (0.05, 0.09, 0.07, 1))
+    asleep = who.state in ('duerme', 'cuenta')
+    if asleep:
+        line(c, -6, -34, -2, -34, 1.6, rgb('#5fd38a'))
+        line(c, 2, -34, 6, -34, 1.6, rgb('#5fd38a'))
+    else:
+        c.set_source_rgba(.37, .83, .54, 1)             # el prompt: >_
+        c.move_to(-7.5, -37.5)
+        c.line_to(-3.5, -34.5)
+        c.line_to(-7.5, -31.5)
+        c.set_line_width(1.6)
+        c.stroke()
+        if t % 1.0 < .55:                               # cursor parpadeante
+            box(c, -1, -36.5, 7, 4, .6)
+            fill(c, rgb('#5fd38a'))
+
+
 class Thing:
     """Un objeto: balón, bola, hoguera o regalo. Al balón también le puedes dar tú."""
 
     def __init__(self, town, prop, monitor):
         self.town, self.prop, self.size, self.g, self.at = town, prop, Prop.WIDTH[prop.kind], monitor.get_geometry(), None
         self.home = prop.area
-        self.w = surface(monitor, 'nimbo-habitante-cosa', self.size, self.size)
+        # la casita va en la capa de encima para que no se esconda tras una pestaña de Espacios
+        self.w = surface(monitor, 'nimbo-habitante-cosa', self.size, self.size, top=(prop.kind == 'casa'))
         self.w.connect('draw', self.paint)
         if prop.kind == 'balon':
             self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -681,7 +723,9 @@ class Town:
                 self.reset()
                 return True
             self.finished(talks + jobs)
-            wanted = self.travellers(cast(talks, jobs, engine))
+            pantallas = len(self.monitors())
+            residents = 2 * pantallas if pantallas > 1 else 3    # con la tele por HDMI, 2 por pantalla; a solas en el PC, 3
+            wanted = self.travellers(cast(talks, jobs, engine, residents))
             for ident, info in wanted.items():
                 skin = self.skins.get(ident)
                 if skin and skin.who.kind != info['kind']:

@@ -5,13 +5,14 @@ gi.require_version('Gtk','3.0')
 gi.require_version('GtkLayerShell','0.1')
 gi.require_version('PangoCairo','1.0')
 from gi.repository import Gdk,Gtk,Gio,GLib,Pango,PangoCairo,GtkLayerShell as Layer
-def surface(m,name,width,height):
+def surface(m,name,width,height,top=False):
     w=Gtk.Window()
     w.set_title(name)
     w.set_visual(w.get_screen().get_rgba_visual())
     w.set_app_paintable(True);w.set_accept_focus(False)
     Layer.init_for_window(w);Layer.set_namespace(w,name)
-    Layer.set_layer(w,Layer.Layer.TOP);Layer.set_monitor(w,m)
+    # OVERLAY queda por encima de las ventanas de las apps (p. ej. una pestaña de Espacios); TOP, por debajo
+    Layer.set_layer(w,Layer.Layer.OVERLAY if top else Layer.Layer.TOP);Layer.set_monitor(w,m)
     Layer.set_keyboard_mode(w,Layer.KeyboardMode.NONE)
     Layer.set_exclusive_zone(w,-1)
     for edge in (Layer.Edge.TOP,Layer.Edge.LEFT):Layer.set_anchor(w,edge,True)

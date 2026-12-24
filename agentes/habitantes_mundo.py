@@ -3,6 +3,7 @@ import random
 
 SIZE = 64                  # lado de cada superficie; los pies van en (SIZE/2, SIZE-4)
 FOOT = 4
+SCALE = 0.80               # el muñeco se dibuja a este tamaño (fuera de legacy los queremos algo más pequeños)
 SPEED, GRAVITY = 58.0, 1500.0
 
 
@@ -270,20 +271,31 @@ class Dweller:
         return self.state in ('anda', 'corre', 'cae', 'sube', 'vuela', 'lleva', 'agarrado', 'flota', 'baila', 'chuta', 'tira', 'choca', 'rie', 'habla', 'pino') or self.hit > 0 or (self.sink > 0 and abs(self.sink - self.low) > .03)
 
 
+# los compañeros de barrio (además del protagonista, que lo pone el motor elegido)
+RESIDENTS = (('#c4608f', 'Noa'), ('#3c9d8f', 'Teo'), ('#b8863c', 'Lía'))
+
+
 def cast(talks, jobs, engine, residents=3):
-    """Quién debe estar fuera ahora: {id: {kind, color, name, text}}."""
+    """Quién debe estar fuera ahora: {id: {kind, color, name, text}}.
+
+    El protagonista ('vecino') lleva la mascota del motor elegido: la pluma de Claude o el robot-terminal
+    de Codex. 'residents' marca cuántos vecinos en total (2 por pantalla con la tele, 3 en el PC a secas).
+    """
     from nimbo_equipo import TEAM
+    cupo = max(4, residents + 1)                        # deja sitio a los agentes reales y a los vecinos
     people = {}
     for source in [t for t in talks if t.get('status') == 'ejecutando'] + [j for j in jobs if j.get('status') == 'ejecutando']:
         for a in (source.get('agents') or {}).values():
-            if a.get('state') not in ('hecho', 'fallido') and len(people) < 4:
+            if a.get('state') not in ('hecho', 'fallido') and len(people) < cupo:
                 role = TEAM.get(a.get('role'), TEAM['nuevo'])
                 people[f"{source['id']}-{a['id']}"] = dict(kind='robot', color=role.color, name=a.get('name', ''), text=a.get('text', ''))
-        if len(people) < 4 and source.get('slot') in TEAM:
+        if len(people) < cupo and source.get('slot') in TEAM:
             role = TEAM[source['slot']]
             people['d-' + source['id']] = dict(kind='robot', color=role.color, name=role.title.capitalize(), text=source.get('last', ''))
-    people['vecino'] = dict(kind='pluma' if engine == 'claude' else 'robot', color='#3f8fc4', name='Pluma' if engine == 'claude' else 'Nimbo', text='')
-    for i, (color, name) in enumerate((('#c4608f', 'Noa'), ('#3c9d8f', 'Teo'))[:residents - 1]):
-        if len(people) < 4:
+    codex = engine != 'claude'
+    people['vecino'] = dict(kind='codex' if codex else 'pluma', color='#5b8f6a' if codex else '#3f8fc4',
+                            name='Codex' if codex else 'Pluma', text='')
+    for i, (color, name) in enumerate(RESIDENTS[:max(0, residents - 1)]):
+        if len(people) < cupo:
             people[f'vecino{i + 2}'] = dict(kind='robot', color=color, name=name, text='')
     return people
