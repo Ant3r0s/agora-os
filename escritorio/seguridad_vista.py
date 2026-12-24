@@ -18,7 +18,7 @@ from extras import text
 from utilidades_vista import fill
 from PyQt6.QtWidgets import QTableWidget, QHeaderView, QGridLayout as _Grid, QInputDialog
 
-RED = '#ff5a5a'
+RED = '#ff2740'
 ERRORS = (OSError, ValueError, RuntimeError)
 BADGE = {'mia': ('TUYO', '#1f8f7e'), 'lab': ('LAB', '#c23b4a'), 'autor-scan': ('SOLO ESCANEO', '#c9822b'),
          'autor-full': ('AUTORIZADO', '#2f7d5b'), 'propia': ('TUYO', '#1f8f7e'), 'desconocido': ('FUERA', '#8a2b2b')}
@@ -322,7 +322,8 @@ class Legacy(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         banner = QHBoxLayout()
-        banner.addWidget(head('Sala de operaciones', 28, '#f0d7c3'))
+        banner.addWidget(head('⚠ LEGACY', 30, RED))
+        banner.addWidget(text('SALA DE OPERACIONES · SOLO LO TUYO O AUTORIZADO', 'eyebrow'))
         banner.addStretch()
         banner.addWidget(text('CAMPAÑA:', 'eyebrow'))
         self.camp_pick = QComboBox()

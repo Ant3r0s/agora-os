@@ -1601,7 +1601,7 @@ def main():
  sys.excepthook=report_error
  QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
  os.environ['QTWEBENGINE_CHROMIUM_FLAGS']=(os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS','')+' --disable-gpu').strip()
- app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('ÁgoraGlass')
+ app=QApplication(sys.argv[:1]);app.setDesktopFileName('nimbo-centro');app.setQuitOnLastWindowClosed(False);QIcon.setThemeSearchPaths([str(Path.home()/'.local/share/icons'),'/usr/share/icons','/usr/local/share/icons']);QIcon.setThemeName('ÁgoraGlass');__import__('efectos').install(app)
  try:__import__('guardian').start()
  except Exception as error:print('Ágora: red de seguridad',str(error)[:160],flush=True)
  hub=Hub(app)

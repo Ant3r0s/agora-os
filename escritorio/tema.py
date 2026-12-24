@@ -101,31 +101,50 @@ def dark_background(size):
  finally:q.end()
  return p
 
-STYLE += '\nQFrame#habitatRail QPushButton {text-align:left;background:transparent;border:1px solid transparent;font-weight:500;padding:9px 7px;}\nQFrame#habitatRail QPushButton:hover {border-color:#9caf9e;}\nQFrame#habitatRail QPushButton:checked {background:#fafbf7;color:#193131;border-color:#d4dfd6;border-radius:11px;}\nQPushButton#habitatTile {text-align:left;background:rgba(232,239,226,225);border:1px solid #c9d9c9;border-radius:14px;padding:12px;font-weight:500;}\nQPushButton#habitatTile:hover {background:#f8fbf4;border-color:#799d88;}\n'
-DARK += '\nQFrame#habitatRail QPushButton {text-align:left;background:transparent;border:1px solid transparent;font-weight:500;padding:9px 7px;}\nQFrame#habitatRail QPushButton:hover {border-color:#9caf9e;}\nQFrame#habitatRail QPushButton:checked {background:#392926;color:#f1cbbb;border-color:#71513f;border-radius:11px;}\nQPushButton#habitatTile {text-align:left;background:rgba(39,38,44,240);border:1px solid #705143;border-radius:14px;padding:12px;font-weight:500;}\nQPushButton#habitatTile:hover {background:#402d2b;border-color:#799d88;}\n'
-
-STYLE += 'QLabel#habitatGreeting{font-size:30px;font-weight:550;color:#193131;}'
-DARK += 'QLabel#habitatGreeting{font-size:30px;font-weight:550;color:#f0d7c3;} QFrame#card{background:rgba(28,33,43,220);border:1px solid #55403a;border-radius:16px;} QLineEdit,QPlainTextEdit,QTextBrowser{background:#151c25;border-color:#55403a;}'
-
-STYLE += '''
-QFrame#habitatRail QPushButton {border:1px solid rgba(125,155,135,56);background:rgba(251,253,246,120);border-radius:11px;padding:8px 8px;color:#23483f;}
-QFrame#habitatRail QPushButton:hover {background:#f9fbf4;border-color:#94af9d;}
-QFrame#habitatRail QPushButton:checked {background:#d9e8d9;border:1px solid #8eac96;color:#244c42;}
-QFrame#habitatRail QPushButton#habitatLegacy {background:rgba(211,165,118,62);border-color:#bf9e7d;color:#74472f;}
-QFrame#habitatMain {background:qlineargradient(x1:0,y1:0,x2:0.95,y2:1,stop:0 rgba(255,255,255,228),stop:0.7 rgba(244,249,242,209),stop:1 rgba(226,239,226,194));border:1px solid #fdfefa;border-radius:22px;}
-QFrame#habitatGlass {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,226),stop:1 rgba(243,248,239,188));border:1px solid rgba(168,193,172,140);border-radius:15px;}
-QLabel#habitatGreeting {font-size:34px;font-weight:600;color:#193e35;}
-QLineEdit#habitatPrompt {background:#fbfdf8;border:1px solid #9db8a7;border-radius:14px;}
-QTabWidget#habitatSummary QTabBar::tab {background:rgba(248,250,242,148);color:#36594e;border:1px solid #c5d6c6;border-radius:8px;padding:6px 12px;margin:2px;}
-QTabWidget#habitatSummary QTabBar::tab:selected {background:#dbe9d9;border-color:#99b7a3;}
+# ===== Hábitat: tarjetas unificadas, glass y estados de ratón =====
+# Radios coherentes en todo el SO: panel 18 · tarjeta/glass 16 · baldosa 14 · rail 12 · prompt 13 · pestañas 9
+_HAB_LIGHT = '''
+QFrame#habitatRail{background:rgba(255,255,255,120);border:1px solid rgba(168,193,172,90);border-radius:20px;}
+QFrame#habitatRail QPushButton{text-align:left;background:rgba(251,253,246,110);border:1px solid rgba(125,155,135,46);border-radius:12px;padding:9px 11px;color:#23483f;font-weight:600;}
+QFrame#habitatRail QPushButton:hover{background:#f4faf2;border-color:#8fb49b;color:#16362d;}
+QFrame#habitatRail QPushButton:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #e6f2e6,stop:1 #d4e7d6);border:1px solid #8eac96;color:#1c4a3f;}
+QFrame#habitatRail QPushButton#habitatLegacy{background:rgba(211,165,118,70);border-color:#bf9e7d;color:#74472f;font-weight:700;}
+QFrame#habitatRail QPushButton#habitatLegacy:hover{background:#f0ddc7;border-color:#c98b56;}
+QFrame#habitatMain{background:qlineargradient(x1:0,y1:0,x2:0.9,y2:1,stop:0 rgba(255,255,255,232),stop:0.65 rgba(244,249,242,205),stop:1 rgba(224,238,225,188));border:1px solid rgba(255,255,255,235);border-radius:18px;}
+QFrame#habitatGlass{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,214),stop:1 rgba(240,247,236,170));border:1px solid rgba(168,193,172,130);border-radius:16px;}
+QFrame#card{border-radius:16px;}
+QTableWidget{background:rgba(255,255,255,205);border:1px solid #d5e4ee;border-radius:12px;}
+QPushButton#habitatTile{text-align:left;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(246,251,243,220),stop:1 rgba(226,238,224,196));border:1px solid rgba(168,193,172,150);border-radius:14px;padding:13px;color:#23483f;font-weight:600;}
+QPushButton#habitatTile:hover{background:#ffffff;border:1px solid #7fb193;color:#15372c;}
+QLabel#habitatGreeting{font-size:34px;font-weight:650;color:#17352c;}
+QLineEdit#habitatPrompt{background:rgba(255,255,255,235);border:1px solid #9db8a7;border-radius:13px;padding:11px 13px;}
+QLineEdit#habitatPrompt:focus{border:1px solid #5fa07f;background:#ffffff;}
+QTabWidget#habitatSummary QTabBar::tab{background:rgba(248,250,242,150);color:#36594e;border:1px solid #c5d6c6;border-radius:9px;padding:6px 13px;margin:2px;}
+QTabWidget#habitatSummary QTabBar::tab:selected{background:#dbe9d9;border-color:#99b7a3;color:#1c4a3f;}
+QToolButton#habitatGrip{background:#dcece0;color:#265e50;border:1px solid #8eac98;border-radius:7px;padding:0;}
+QSplitter::handle:horizontal:hover{background:#99b8a4;}
 '''
-DARK += '''
-QFrame#habitatRail QPushButton {border:1px solid #403d43;background:rgba(36,38,47,190);border-radius:11px;padding:8px 8px;}
-QFrame#habitatRail QPushButton:checked {background:#422e2a;border-color:#98674c;}
-QFrame#habitatMain,QFrame#habitatGlass {background:rgba(27,30,39,230);border:1px solid #564139;border-radius:18px;}
-QTabWidget#habitatSummary QTabBar::tab {background:#22262e;color:#ead8cb;border:1px solid #493b3a;border-radius:8px;padding:6px 12px;margin:2px;}
-QTabWidget#habitatSummary QTabBar::tab:selected {background:#422e2a;border-color:#98674c;}
+# Legacy = sala de guerra: rojo frío y duro sobre negro, bordes que cortan, nada de brasa.
+_HAB_DARK = '''
+QFrame#habitatRail{background:rgba(10,7,10,160);border:1px solid rgba(255,40,60,45);border-radius:20px;}
+QFrame#habitatRail QPushButton{text-align:left;background:rgba(14,10,14,210);border:1px solid #3a0d18;border-radius:12px;padding:9px 11px;color:#d7c3c6;font-weight:600;letter-spacing:.5px;}
+QFrame#habitatRail QPushButton:hover{background:#190a10;border-color:#ff2238;color:#ff6b7e;}
+QFrame#habitatRail QPushButton:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #2a0610,stop:1 #140308);border:1px solid #ff2238;color:#ff6b7e;}
+QFrame#habitatRail QPushButton#habitatLegacy{background:rgba(255,30,50,30);border:1px solid #ff2238;color:#ff6b7e;font-weight:800;letter-spacing:1px;}
+QFrame#habitatRail QPushButton#habitatLegacy:hover{background:rgba(255,30,50,65);color:#ff8a96;}
+QFrame#habitatMain{background:qlineargradient(x1:0,y1:0,x2:0.9,y2:1,stop:0 rgba(13,8,11,235),stop:1 rgba(6,6,10,242));border:1px solid rgba(255,40,60,60);border-radius:18px;}
+QFrame#habitatGlass{background:rgba(10,8,12,225);border:1px solid rgba(255,40,60,50);border-radius:16px;}
+QFrame#card{background:rgba(12,8,12,228);border:1px solid #4a121e;border-radius:16px;}
+QLineEdit,QPlainTextEdit,QTextBrowser{background:#0b0710;border-color:#4a121e;}
+QPushButton#habitatTile{text-align:left;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(20,10,14,235),stop:1 rgba(10,6,9,235));border:1px solid #4a121e;border-radius:14px;padding:13px;color:#e4cdce;font-weight:600;}
+QPushButton#habitatTile:hover{background:#230910;border:1px solid #ff2238;color:#ff8a96;}
+QLabel#habitatGreeting{font-size:34px;font-weight:700;color:#ff5667;letter-spacing:1px;}
+QLineEdit#habitatPrompt{background:#0b0710;border:1px solid #4a121e;border-radius:13px;padding:11px 13px;color:#e4cdce;}
+QLineEdit#habitatPrompt:focus{border:1px solid #ff2238;background:#120810;}
+QTabWidget#habitatSummary QTabBar::tab{background:#140308;color:#e0b8bc;border:1px solid #4a121e;border-radius:9px;padding:6px 13px;margin:2px;}
+QTabWidget#habitatSummary QTabBar::tab:selected{background:#2a0610;border-color:#ff2238;color:#ff6b7e;}
+QToolButton#habitatGrip{background:#2a0610;color:#ff6b7e;border:1px solid #ff2238;border-radius:7px;padding:0;}
+QSplitter::handle:horizontal:hover{background:#ff2238;}
 '''
-
-STYLE += 'QToolButton#habitatGrip{background:#dcece0;color:#265e50;border:1px solid #8eac98;border-radius:6px;padding:0;} QSplitter::handle:horizontal:hover{background:#99b8a4;}'
-DARK += 'QToolButton#habitatGrip{background:#473227;color:#f2c5a5;border:1px solid #9c7156;border-radius:6px;padding:0;} QSplitter::handle:horizontal:hover{background:#9c7156;}'
+STYLE += _HAB_LIGHT
+DARK += _HAB_DARK
