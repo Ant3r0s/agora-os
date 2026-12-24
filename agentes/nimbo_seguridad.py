@@ -131,27 +131,50 @@ def _run(args, timeout=6, **kw):
     try:
         return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                               env={**os.environ, 'LC_ALL': 'C.UTF-8', 'LANG': 'C.UTF-8'}, **kw)
+    except subprocess.TimeoutExpired as to:
+        class Fail:
+            returncode, timed_out = 1, True
+            stdout = (to.stdout or b'').decode('utf-8', 'replace') if isinstance(to.stdout, bytes) else (to.stdout or '')
+            stderr = (to.stderr or b'').decode('utf-8', 'replace') if isinstance(to.stderr, bytes) else (to.stderr or '')
+        return Fail()
     except (OSError, subprocess.SubprocessError):
         class Fail:
-            returncode, stdout, stderr = 1, '', ''
+            returncode, stdout, stderr, timed_out = 1, '', '', False
         return Fail()
 
 
 # ================= candado de alcance =================
+_HOSTNAME_RE = re.compile(r'^[a-z0-9]([a-z0-9-]{0,62})(\.[a-z0-9]([a-z0-9-]{0,62}))*$')
+
+
+def _valid_host(host):
+    """¿Tiene forma de IP, red o nombre de equipo de verdad? Corta la basura (comodines, flags de
+    línea de orden, símbolos sueltos) antes de que llegue a clasificarse como propia o de un vecino."""
+    if not host:
+        return False
+    try:
+        ipaddress.ip_network(host, strict=False)
+        return True
+    except ValueError:
+        pass
+    return bool(_HOSTNAME_RE.fullmatch(host))
+
+
 def host_of(target):
-    """Saca el host de una URL, un host:puerto, una IP o una red. '' si no hay."""
+    """Saca el host de una URL, un host:puerto, una IP o una red. '' si no hay o si no tiene forma válida."""
     target = (target or '').strip()
     if not target:
         return ''
     if '://' in target:
         target = urllib.parse.urlsplit(target).hostname or ''
     elif target.startswith('[') and ']' in target:                 # [IPv6]:puerto
-        return target[1:target.index(']')]
+        target = target[1:target.index(']')]
     elif target.count(':') == 1 and '/' not in target:             # host:puerto
         target = target.split(':', 1)[0]
     elif '/' in target and not target.replace('.', '').replace('/', '').isdigit():
         target = target.split('/', 1)[0]                           # host/ruta (no una red x.x.x.x/24)
-    return target.strip('/').lower()
+    host = target.strip('/').lower()
+    return host if _valid_host(host) else ''
 
 
 def _private(host):
@@ -191,6 +214,21 @@ def classify(target):
     return 'desconocido', 'No es tuyo ni está en la lista de objetivos que autorizan pruebas.'
 
 
+# Herramientas que solo descubren puertos/equipos o leen fuentes públicas (whois, DNS): es lo único
+# que un sitio "solo escaneo" como scanme.nmap.org autoriza. Cualquier otra cuenta como ataque real.
+PORT_SCAN_TOOLS = {'nmap', 'rustscan', 'masscan', 'arp-scan', 'whois', 'dnsrecon', 'amass', 'theHarvester',
+                    'sherlock', 'spiderfoot', 'recon-ng'}
+
+
+def action_for(exe):
+    """Clasifica una herramienta para el candado de alcance: 'scan' (descubrir) o 'exploit' (atacar).
+
+    Úsalo siempre que se vaya a lanzar una herramienta contra un objetivo, para no tener que acordarte
+    tú mismo de qué herramientas son "solo mirar" y cuáles "tocan": una lista sola, no una por sitio.
+    """
+    return 'scan' if exe in PORT_SCAN_TOOLS else 'exploit'
+
+
 def allowed(target, action='scan'):
     """¿Se puede? action: 'scan' | 'web' | 'exploit' | 'auditar'. Devuelve (sí, motivo)."""
     kind, why = classify(target)
@@ -207,6 +245,13 @@ def remember_target(host, nota='', mine=True):
     host = host_of(host)
     if not host or _private(host) or host in AUTHORIZED:
         raise ValueError('Ese objetivo ya está cubierto o no es válido')
+    if '/' in host:
+        raise ValueError('Esto es para un dominio o una IP tuya, no un rango entero: una red grande no es "tuya" solo por escribirla.')
+    try:
+        ipaddress.ip_address(host)                                                 # una IP suelta: siempre vale
+    except ValueError:
+        if '.' not in host:
+            raise ValueError('Eso parece un dominio de primer nivel (.com, .es…), no un sitio tuyo. Escribe el dominio completo (p. ej. "mi-web.es").')
     data = extra()
     data[host] = {'nota': ' '.join(nota.split())[:160] or 'Marcado por mí como propio o con permiso.', 'mío': bool(mine), 'at': time.time()}
     _save({'objetivos': data})
@@ -469,8 +514,13 @@ def aur_helper():
     return ''
 
 
-# herramientas que NO están en pacman/AUR y se instalan con pipx (desde PyPI, con sus dependencias resueltas)
-PIPX_TOOLS = {'theHarvester': 'theHarvester', 'dnsrecon': 'dnsrecon', 'recon-ng': 'recon-ng', 'sherlock': 'sherlock-project'}
+# herramientas que NO están en pacman/AUR y se instalan con pipx: desde PyPI si el paquete es el
+# bueno y de verdad (dnsrecon, sherlock-project), o si no, directo del propio repo del proyecto —
+# theHarvester y recon-ng NO se instalan desde su nombre en PyPI: ese paquete lo tiene otra persona
+# con una versión antigua (0.0.1) que no es la herramienta real, así que mejor ir a la fuente.
+PIPX_TOOLS = {'theHarvester': 'git+https://github.com/laramies/theHarvester.git',
+              'dnsrecon': 'dnsrecon', 'recon-ng': 'git+https://github.com/lanmaster53/recon-ng.git',
+              'sherlock': 'sherlock-project'}
 # herramientas que son webs: no se instalan, se abren
 WEB_TOOLS = {'cyberchef': 'https://gchq.github.io/CyberChef/'}
 
@@ -491,9 +541,10 @@ def install_one_argv(exe, pkg):
     if exe in WEB_TOOLS:
         return None                                                                # es una web: se abre, no se instala
     if exe in PIPX_TOOLS:
-        name = PIPX_TOOLS[exe]
+        source = PIPX_TOOLS[exe]
+        # «pipx upgrade» quiere el nombre ya instalado, no una URL de git; ahí va el ejecutable, que coincide
         return ['bash', '-lc', f'command -v pipx >/dev/null || sudo pacman -S --needed --noconfirm python-pipx; '
-                               f'pipx install {name} || pipx upgrade {name}; pipx ensurepath']
+                               f'pipx install {source} || pipx upgrade {exe}; pipx ensurepath']
     return install_argv(pkg)
 
 
@@ -509,7 +560,7 @@ def missing_packages():
 
 def missing_pipx():
     """Herramientas Python que faltan y se bajan con pipx."""
-    return [PIPX_TOOLS[e] for e in PIPX_TOOLS if not have(e)]
+    return [(e, PIPX_TOOLS[e]) for e in PIPX_TOOLS if not have(e)]
 
 
 def install_all_argv():
@@ -527,8 +578,8 @@ def install_all_argv():
         lines.append('command -v pipx >/dev/null || sudo pacman -S --needed --noconfirm python-pipx')
     for pkg in pac:
         lines.append(f'echo; echo "· {pkg}"; {pm} -S --needed --noconfirm {pkg} || fallos="$fallos {pkg}"')
-    for name in pipx:
-        lines.append(f'echo; echo "· {name} (pipx)"; pipx install {name} || pipx upgrade {name} || fallos="$fallos {name}"')
+    for exe, source in pipx:
+        lines.append(f'echo; echo "· {exe} (pipx)"; pipx install {source} || pipx upgrade {exe} || fallos="$fallos {exe}"')
     lines.append('echo; if [ -n "$fallos" ]; then echo "⚠ No entraron:$fallos"; echo "   Suelen estar en BlackArch: míralo en «Preparar el campo» → Instalar BlackArch."; else echo "✓ Todo instalado."; fi')
     return ['bash', '-lc', '; '.join(lines)]
 
@@ -622,12 +673,17 @@ def audit_cmd(kind, target, rango=''):
     return []
 
 
-def audit(kind, target, rango='', timeout=240):
+# algunos tipos tardan de más por su propia naturaleza (todos los puertos, scripts de vulnerabilidades)
+_TIMEOUTS = {'puertos_todos': 900, 'vuln': 400}
+
+
+def audit(kind, target, rango='', timeout=None):
     """Lanza una auditoría sobre un objetivo permitido. Esto es lo que Codex y Claude orquestan.
 
     Devuelve {'ok', 'resumen', 'orden', 'salida', 'objetivo', 'tipo'}. Si hace falta privilegios ('root':True),
     la UI debe abrirla en terminal en vez de capturar la salida aquí.
     """
+    timeout = timeout if timeout is not None else _TIMEOUTS.get(kind, 240)
     if kind not in AUDITS:
         return {'ok': False, 'resumen': 'No sé hacer esa auditoría.', 'orden': '', 'salida': '', 'objetivo': target, 'tipo': kind, 'root': False}
     ok, why = allowed(target, 'scan' if kind in SCAN_KINDS else 'web')
@@ -644,6 +700,9 @@ def audit(kind, target, rango='', timeout=240):
     done = _run(cmd, timeout=timeout)
     STATE.mkdir(parents=True, exist_ok=True)
     text = (done.stdout + done.stderr).strip()
+    if getattr(done, 'timed_out', False):
+        return {'ok': False, 'resumen': f'Se ha cortado a los {timeout}s sin terminar (no es que no haya nada: es que no dio tiempo). Prueba un rango de puertos más pequeño o un tipo más rápido.',
+                'orden': ' '.join(cmd), 'salida': text[:8000], 'objetivo': target, 'tipo': kind, 'root': False}
     return {'ok': done.returncode == 0 or bool(done.stdout), 'resumen': _summary(kind, text, why), 'orden': ' '.join(cmd), 'salida': text[:8000], 'objetivo': target, 'tipo': kind, 'root': False}
 
 
@@ -809,10 +868,23 @@ def recon(target, timeout=90):
             'bloques': bloques, 'objetivo': host}
 
 
+def shodan_key():
+    """La clave de Shodan guardada desde Recon, o la que exportaste en SHODAN_API_KEY."""
+    try:
+        saved = json.loads(CONFIG.read_text()).get('shodan_key', '')
+    except (OSError, ValueError):
+        saved = ''
+    return saved or os.environ.get('SHODAN_API_KEY', '')
+
+
+def set_shodan_key(key):
+    _save({'shodan_key': (key or '').strip()})
+
+
 def shodan(target, apikey=''):
     """Consulta Shodan (puertos y servicios que ya conoce de una IP, sin escanear). Necesita API key."""
     host = host_of(target)
-    apikey = (apikey or os.environ.get('SHODAN_API_KEY', '')).strip()
+    apikey = (apikey or shodan_key()).strip()
     if not apikey:
         return {'ok': False, 'resumen': 'Shodan necesita una API key. Consíguela gratis en shodan.io (cuenta) y pégala en Objetivos, o exporta SHODAN_API_KEY.'}
     import socket
@@ -892,7 +964,7 @@ def prepare(exe, target):
     if not have(exe):
         return {'ok': False, 'motivo': f'{exe} no está instalado.', 'orden': ' '.join(cmd), 'argv': None, 'gui': gui}
     if target and not gui:
-        ok, why = allowed(target, 'exploit' if exe in ('sqlmap', 'hydra', 'msfconsole', 'metasploit') else 'scan')
+        ok, why = allowed(target, action_for(exe))
         if not ok:
             return {'ok': False, 'motivo': '🔒 ' + why, 'orden': ' '.join(cmd), 'argv': None, 'gui': gui}
     return {'ok': True, 'motivo': 'Listo. Revisa la orden antes de darle a Enter.', 'orden': ' '.join(cmd), 'argv': None if gui else terminal_argv(cmd), 'gui': gui}
@@ -924,7 +996,7 @@ def raw(exe, target):
     if cmd and cmd[0] == 'sudo':
         return {'ok': False, 'motivo': 'Esa herramienta necesita privilegios: lánzala desde Herramientas (se abre en terminal).', 'argv': []}
     if target:
-        ok, why = allowed(target, 'exploit' if exe in ('sqlmap', 'hydra', 'msfconsole', 'metasploit') else 'scan')
+        ok, why = allowed(target, action_for(exe))
         if not ok:
             return {'ok': False, 'motivo': '🔒 ' + why, 'argv': []}
     return {'ok': True, 'motivo': 'Lanzando…', 'argv': cmd}

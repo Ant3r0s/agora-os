@@ -45,6 +45,27 @@ class Alcance(unittest.TestCase):
         S.forget_target('mi-servidor.es')
         self.assertEqual(S.classify('mi-servidor.es')[0], 'desconocido')
 
+    def test_basura_no_cuela_como_privada(self):
+        # texto con forma de "truco" que antes colaba como .local/.home por un simple endswith
+        for basura in ('evil.com?.local', '-iL.local', '--datadir=.home', '0.0.0.0/0'):
+            self.assertEqual(S.classify(basura)[0], 'desconocido', basura)
+
+    def test_no_se_puede_adoptar_un_tld_entero(self):
+        with self.assertRaises(ValueError):
+            S.remember_target('es')                                                # un TLD, no un dominio
+        with self.assertRaises(ValueError):
+            S.remember_target('10.0.0.0/8')                                        # un rango, no un host tuyo
+        self.assertEqual(S.classify('mibanco.es')[0], 'desconocido')               # sigue sin ser tuyo
+
+    def test_action_for_cierra_el_hueco_de_scan_only(self):
+        # estas herramientas atacan de verdad: no deben colar como "solo escaneo" en scanme.nmap.org
+        for exe in ('commix', 'medusa', 'nikto', 'gobuster', 'ffuf', 'wpscan', 'sqlmap', 'hydra'):
+            self.assertEqual(S.action_for(exe), 'exploit', exe)
+            self.assertFalse(S.allowed('scanme.nmap.org', S.action_for(exe))[0], exe)
+        for exe in ('nmap', 'rustscan', 'whois', 'dnsrecon'):
+            self.assertEqual(S.action_for(exe), 'scan', exe)
+            self.assertTrue(S.allowed('scanme.nmap.org', S.action_for(exe))[0], exe)
+
 
 class Laboratorios(unittest.TestCase):
     def test_orden_atada_a_local(self):
@@ -105,6 +126,15 @@ class Auditoria(unittest.TestCase):
 
 
 class PuertosAmpliados(unittest.TestCase):
+    def test_corte_por_tiempo_se_distingue_de_sin_resultados(self):
+        import types as T
+        S._run = lambda *a, **k: T.SimpleNamespace(returncode=1, stdout='', stderr='', timed_out=True)
+        rep = S.audit('puertos_todos', '127.0.0.1')
+        self.assertFalse(rep['ok'])
+        self.assertIn('cortado', rep['resumen'])
+        self.assertNotIn('No veo puertos', rep['resumen'])                          # no confundir corte con "nada abierto"
+        S._run = lambda *a, **k: T.SimpleNamespace(returncode=0, stdout='', stderr='')
+
     def test_mas_tipos(self):
         for k in ('puertos', 'puertos_todos', 'puertos_rango', 'puertos_udp', 'servicios', 'os', 'agresivo', 'vuln', 'web', 'cabeceras', 'tls'):
             self.assertIn(k, S.AUDITS)
@@ -184,6 +214,20 @@ class Sandbox(unittest.TestCase):
         S.have = lambda e: True
         self.assertFalse(S.raw('masscan', '127.0.0.1')['ok'])                       # necesita sudo
         self.assertFalse(S.raw('wireshark', '')['ok'])                              # gui
+
+    def test_hydra_dvwa_entra_primero_y_usa_el_mensaje_real(self):
+        import nimbo_simulacro as SIM
+        S.have = lambda e: True
+        SIM._dvwa_login = lambda base_url, timeout=8: 'PHPSESSID=abc; security=low'
+        plan = SIM.plan('hydra', '127.0.0.1:8080')
+        self.assertTrue(plan['ok'])
+        form = plan['argv'][-1]
+        self.assertIn('H=Cookie: PHPSESSID=abc; security=low', form)
+        self.assertIn('Username and/or password incorrect.', form)
+        self.assertNotIn('Login failed', form)                                      # ese mensaje no existe en DVWA
+        SIM._dvwa_login = lambda base_url, timeout=8: None                          # no se pudo entrar (DVWA caído)
+        bloq = SIM.plan('hydra', '127.0.0.1:8080')
+        self.assertFalse(bloq['ok'])
 
 
 class Lecturas(unittest.TestCase):
@@ -332,6 +376,13 @@ class ReconYSimulacro(unittest.TestCase):
     def test_shodan_sin_clave(self):
         self.assertFalse(S.shodan('1.1.1.1', '')['ok'])
 
+    def test_guardar_clave_shodan(self):
+        self.assertEqual(S.shodan_key(), '')
+        S.set_shodan_key('  una-clave-de-prueba  ')
+        self.assertEqual(S.shodan_key(), 'una-clave-de-prueba')
+        S.set_shodan_key('')
+        self.assertEqual(S.shodan_key(), '')
+
     def test_explica(self):
         import nimbo_simulacro as sim
         self.assertIn('puerto', sim.explica('nmap', 3, '22/tcp').lower())
@@ -377,6 +428,15 @@ class Masivo(unittest.TestCase):
         # pipx para los que no están en pacman/AUR
         self.assertIsNotNone(S.install_one_argv('theHarvester', 'theharvester'))
         self.assertIn('pipx', S.install_one_argv('dnsrecon', 'dnsrecon')[-1])
+        # theHarvester y recon-ng NO desde su nombre en PyPI (ahí hay un paquete ajeno, versión 0.0.1):
+        # directo del repo real, y «pipx upgrade» con el nombre del ejecutable, no con la URL de git
+        th = S.install_one_argv('theHarvester', 'theharvester')[-1]
+        self.assertIn('git+https://github.com/laramies/theHarvester.git', th)
+        self.assertNotIn('pipx install theHarvester ', th)
+        self.assertIn('pipx upgrade theHarvester', th)
+        rn = S.install_one_argv('recon-ng', 'recon-ng')[-1]
+        self.assertIn('git+https://github.com/lanmaster53/recon-ng.git', rn)
+        self.assertIn('pipx upgrade recon-ng', rn)
         # web para cyberchef: no se instala
         self.assertIsNone(S.install_one_argv('cyberchef', 'cyberchef'))
         # normal por pacman/AUR
