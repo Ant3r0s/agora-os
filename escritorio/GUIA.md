@@ -244,3 +244,21 @@ Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas
 
 - **Tecla de rescate: `Meta + Mayús + Esc`.** La ejecuta KWin, así que funciona aunque Centro no responda. Aparta Centro y los habitantes y devuelve todas las ventanas. Otra vez, y vuelve a encender Centro. No cierra ningún programa.
 - Si ni eso responde: `Ctrl + Alt + F3`, entra con tu usuario y escribe `systemctl --user stop nimbo-centro nimbo-habitantes`. Vuelve con `Ctrl + Alt + F2`.
+
+
+## Terminales y asistentes dentro de cada estancia
+
+Legacy → Kali operativo ofrece terminal normal o root dentro del contenedor y operaciones con salida real. El trabajo persiste en ~/Documents/Legacy; informes HTML, Markdown, PDF y salida original en ~/Documents/Informes/Legacy.
+
+Asistente aquí abre Codex o Claude sin salir de la pestaña actual, con contexto opcional y revisable. Las terminales tienen pestañas por estancia y mantienen su sesión al pasar de HDMI a portátil. Las preguntas y selectores propios de Ágora se muestran dentro de la interfaz; la autenticación externa de KDE mantiene su mecanismo.
+
+Telegram: /codex pregunta y /claude pregunta usan hilos separados. /ambos pregunta pide dos opiniones sin duplicar operaciones.
+
+
+## Investigación visual en Legacy
+
+Legacy → Investigación reúne mapa Cytoscape, capturas Gowitness, grabaciones/reproductor Asciinema, revisión Trivy, inspector HTTP Mitmproxy y conexión/importación/exportación de Reconmap. Las herramientas arrancan bajo demanda y sus ejecuciones aparecen también en Actividad.
+
+Selecciona una evidencia para Explicar, Comparar o ver su informe. El contexto de Codex/Claude es revisable y no incluye las coincidencias de secretos de Trivy. Los presupuestos de tiempo y vigilancia aproximada de RAM se aplican a sus ejecuciones controladas; las terminales interactivas grabadas son manuales. Reconmap completo no está desplegado.
+
+Guía completa: ~/Documents/Legacy/Investigacion - Guia.md. Resultados: ~/Documents/Informes/Legacy/Investigacion/.

@@ -52,15 +52,9 @@ QTableWidget::item{padding:6px;}QTableWidget::item:selected{background:#2a1017;c
 QHeaderView::section{background:#141b24;color:#d0414f;border:0;padding:7px;font-weight:bold;}
 QMenu{background:#0d131a;border:1px solid #2a3744;padding:5px;color:#c4d0dc;}QMenu::item{padding:8px 18px;}QMenu::item:selected{background:#2a1017;}
 '''
-def background(size,dark=False):
- if dark:return dark_background(size)
- from PyQt6.QtGui import QRadialGradient
- p=QPixmap(size);p.fill(QColor(BG));q=QPainter(p)
- try:
-  for x,y,r,color in [(.15,.16,.58,'#c3dff5'),(.83,.23,.55,'#e1d6f5'),(.59,.87,.63,'#cce8e7')]:
-   g=QRadialGradient(size.width()*x,size.height()*y,size.width()*r);c=QColor(color);g.setColorAt(0,c);c.setAlpha(0);g.setColorAt(1,c);q.fillRect(p.rect(),g)
- finally:q.end()
- return p
+from habitat import palette, background
+STYLE=palette(STYLE)
+DARK=palette(DARK, True)
 GLYPHS={'control':'◎','chat':'◫','apps':'▦','agents':'⬡','files':'▤','models':'◈','voice':'◉','settings':'⚙','net':'⌁','calendar':'▣','health':'◇','exit':'⏻','window':'▥','sound':'♫','search':'⌕'}
 def icon(name,size=64,color=CYAN):
  p=QPixmap(size,size);p.fill(Qt.GlobalColor.transparent);c=QPainter(p);c.setRenderHint(QPainter.RenderHint.Antialiasing);c.setPen(QPen(QColor(color),1.6));c.setBrush(QColor('#f6fcff'))
@@ -106,3 +100,32 @@ def dark_background(size):
   for yy in range(0,size.height(),3):q.drawLine(0,yy,size.width(),yy)
  finally:q.end()
  return p
+
+STYLE += '\nQFrame#habitatRail QPushButton {text-align:left;background:transparent;border:1px solid transparent;font-weight:500;padding:9px 7px;}\nQFrame#habitatRail QPushButton:hover {border-color:#9caf9e;}\nQFrame#habitatRail QPushButton:checked {background:#fafbf7;color:#193131;border-color:#d4dfd6;border-radius:11px;}\nQPushButton#habitatTile {text-align:left;background:rgba(232,239,226,225);border:1px solid #c9d9c9;border-radius:14px;padding:12px;font-weight:500;}\nQPushButton#habitatTile:hover {background:#f8fbf4;border-color:#799d88;}\n'
+DARK += '\nQFrame#habitatRail QPushButton {text-align:left;background:transparent;border:1px solid transparent;font-weight:500;padding:9px 7px;}\nQFrame#habitatRail QPushButton:hover {border-color:#9caf9e;}\nQFrame#habitatRail QPushButton:checked {background:#392926;color:#f1cbbb;border-color:#71513f;border-radius:11px;}\nQPushButton#habitatTile {text-align:left;background:rgba(39,38,44,240);border:1px solid #705143;border-radius:14px;padding:12px;font-weight:500;}\nQPushButton#habitatTile:hover {background:#402d2b;border-color:#799d88;}\n'
+
+STYLE += 'QLabel#habitatGreeting{font-size:30px;font-weight:550;color:#193131;}'
+DARK += 'QLabel#habitatGreeting{font-size:30px;font-weight:550;color:#f0d7c3;} QFrame#card{background:rgba(28,33,43,220);border:1px solid #55403a;border-radius:16px;} QLineEdit,QPlainTextEdit,QTextBrowser{background:#151c25;border-color:#55403a;}'
+
+STYLE += '''
+QFrame#habitatRail QPushButton {border:1px solid rgba(125,155,135,56);background:rgba(251,253,246,120);border-radius:11px;padding:8px 8px;color:#23483f;}
+QFrame#habitatRail QPushButton:hover {background:#f9fbf4;border-color:#94af9d;}
+QFrame#habitatRail QPushButton:checked {background:#d9e8d9;border:1px solid #8eac96;color:#244c42;}
+QFrame#habitatRail QPushButton#habitatLegacy {background:rgba(211,165,118,62);border-color:#bf9e7d;color:#74472f;}
+QFrame#habitatMain {background:qlineargradient(x1:0,y1:0,x2:0.95,y2:1,stop:0 rgba(255,255,255,228),stop:0.7 rgba(244,249,242,209),stop:1 rgba(226,239,226,194));border:1px solid #fdfefa;border-radius:22px;}
+QFrame#habitatGlass {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(255,255,255,226),stop:1 rgba(243,248,239,188));border:1px solid rgba(168,193,172,140);border-radius:15px;}
+QLabel#habitatGreeting {font-size:34px;font-weight:600;color:#193e35;}
+QLineEdit#habitatPrompt {background:#fbfdf8;border:1px solid #9db8a7;border-radius:14px;}
+QTabWidget#habitatSummary QTabBar::tab {background:rgba(248,250,242,148);color:#36594e;border:1px solid #c5d6c6;border-radius:8px;padding:6px 12px;margin:2px;}
+QTabWidget#habitatSummary QTabBar::tab:selected {background:#dbe9d9;border-color:#99b7a3;}
+'''
+DARK += '''
+QFrame#habitatRail QPushButton {border:1px solid #403d43;background:rgba(36,38,47,190);border-radius:11px;padding:8px 8px;}
+QFrame#habitatRail QPushButton:checked {background:#422e2a;border-color:#98674c;}
+QFrame#habitatMain,QFrame#habitatGlass {background:rgba(27,30,39,230);border:1px solid #564139;border-radius:18px;}
+QTabWidget#habitatSummary QTabBar::tab {background:#22262e;color:#ead8cb;border:1px solid #493b3a;border-radius:8px;padding:6px 12px;margin:2px;}
+QTabWidget#habitatSummary QTabBar::tab:selected {background:#422e2a;border-color:#98674c;}
+'''
+
+STYLE += 'QToolButton#habitatGrip{background:#dcece0;color:#265e50;border:1px solid #8eac98;border-radius:6px;padding:0;} QSplitter::handle:horizontal:hover{background:#99b8a4;}'
+DARK += 'QToolButton#habitatGrip{background:#473227;color:#f2c5a5;border:1px solid #9c7156;border-radius:6px;padding:0;} QSplitter::handle:horizontal:hover{background:#9c7156;}'

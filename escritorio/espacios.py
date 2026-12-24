@@ -138,6 +138,8 @@ class Native:
  def view(self,screen):
   view=Workspace(screen,self);self.views[screen.output_name]=view;return view
  def launch(self,app,screen):
+  import terminales_estancia
+  if terminales_estancia.intercept(self.hub,screen,app):return
   from centro_util import app_info
   info=app_info(app['id'])
   if info is None and not app.get('argv'):
@@ -267,6 +269,8 @@ class Native:
   active=view.screen.stack.currentWidget() is view
   key=view.current_id() if active else None
   area=view.port.mapToGlobal(QPoint(2,2));rect=[area.x(),area.y(),max(50,view.port.width()-4),max(50,view.port.height()-4)]
+  dock=getattr(view.screen,'terminal_dock',None)
+  if dock and dock.isVisible():rect[3]=min(rect[3],max(50,dock.mapToGlobal(QPoint(0,0)).y()-area.y()-5))
   name=view.screen.output_name;self.geometry[name]=(key,rect)
   if key:self.selection[name+'|'+str(view.space)]=key;self.save()
   region=QRegion(view.screen.rect())

@@ -5,7 +5,7 @@ import time
 from PyQt6.QtCore import Qt, QTimer, QPointF, QProcess, QProcessEnvironment
 from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                             QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+                             QMenu, QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 import nimbo_seguridad as seg
 import nimbo_simulacro as sim
@@ -322,33 +322,42 @@ class Legacy(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         banner = QHBoxLayout()
-        banner.addWidget(head('ÁGORA ▚ LEGACY', 23, RED))
-        banner.addWidget(text('CENTRO DE OPERACIONES · AUDITORÍA Y APRENDIZAJE', 'muted'))
+        banner.addWidget(head('Sala de operaciones', 28, '#f0d7c3'))
         banner.addStretch()
         banner.addWidget(text('CAMPAÑA:', 'eyebrow'))
         self.camp_pick = QComboBox()
         self.camp_pick.setMinimumWidth(170)
         self.camp_pick.activated.connect(self._pick_campaign)
         banner.addWidget(self.camp_pick)
-        self.scope = text('Solo lo tuyo o lo que autorice.', 'muted')
+        self.scope = text('Alcance autorizado', 'eyebrow')
         banner.addWidget(self.scope)
+        banner.addWidget(button('Asistente aquí', lambda: __import__('asistente_estancia').open_here(self.screen)))
         box.addLayout(banner)
         grid, self.tabs, self.stack = _Grid(), {}, QStackedWidget()
         grid.setSpacing(5)
         order = (('panel', 'Panel', self.make_panel), ('defensa', 'Defensa', self.make_defensa), ('campo', 'Campo de tiro', self.make_labs),
-                 ('tools', 'Herramientas', self.make_tools), ('kali', 'Kali operativo', self.make_kali), ('recon', 'Recon', self.make_recon),
+                 ('tools', 'Herramientas', self.make_tools), ('kali', 'Kali operativo', self.make_kali), ('investigacion', 'Investigación', self.make_investigacion), ('recon', 'Recon', self.make_recon),
                  ('auditar', 'Auditar', self.make_audit), ('simulacro', 'Simulacro', self.make_sandbox),
                  ('retos', 'Retos', self.make_retos), ('chuleta', 'Chuleta', self.make_chuleta),
                  ('campanas', 'Campañas', self.make_campaigns), ('actividad', 'Actividad', self.make_activity),
                  ('objetivos', 'Objetivos', self.make_targets))
-        per_row = (len(order) + 1) // 2                                             # dos filas que quepan sin scroll
-        for i, (key, name, make) in enumerate(order):
-            b = button(name, lambda k=key: self.show(k))
+        primary = {'investigacion': ('Mapa y evidencias', 0), 'campo': ('Laboratorios', 1),
+                   'campanas': ('Campañas', 2), 'kali': ('Terminal y Kali', 3), 'actividad': ('Actividad', 4)}
+        more = QMenu(self)
+        for key, name, make in order:
+            b = button(primary.get(key,(name,0))[0], lambda k=key: self.show(k))
             b.setCheckable(True)
-            grid.addWidget(b, i // per_row, i % per_row)
+            if key in primary:
+                grid.addWidget(b,0,primary[key][1])
+            else:
+                b.setParent(self);b.hide()
+                more.addAction(name,lambda checked=False,k=key:self.show(k))
             view = make()
             self.tabs[key] = (b, view)
             self.stack.addWidget(view)
+        menu_button = button('Más herramientas', lambda: None)
+        menu_button.setMenu(more)
+        grid.addWidget(menu_button,0,len(primary))
         box.addLayout(grid)
         box.addWidget(self.stack, 1)
         self.clock = QTimer(self)
@@ -384,6 +393,9 @@ class Legacy(QWidget):
             if k == key:
                 self.stack.setCurrentWidget(view)
         self.refresh()
+        import terminales_estancia
+        terminales_estancia.sync(self.screen)
+        if hasattr(self.screen,'card_editor'):self.screen.card_editor.schedule()
 
     def current(self):
         return next((k for k, (b, v) in self.tabs.items() if v is self.stack.currentWidget()), 'panel')
@@ -441,12 +453,17 @@ class Legacy(QWidget):
         from legacy_operaciones import Operations
         return Operations(self)
 
+    def make_investigacion(self):
+        from legacy_investigacion import Investigation
+        return Investigation(self)
+
     def make_panel(self):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(10)
-        top = QHBoxLayout()
+        from tablero import Board
+        board=Board(group="Estado")
         self.fw = QFrame()
         self.fw.setObjectName('card')
         fwl = QVBoxLayout(self.fw)
@@ -462,25 +479,30 @@ class Legacy(QWidget):
         self.net_state.setWordWrap(True)
         nl.addWidget(self.net_state, 1)
         nl.addWidget(button('Barrer mi LAN', self.do_sweep, 'Descubre qué equipos hay vivos en tu red (suave)'))
-        top.addWidget(self.fw, 1)
-        top.addWidget(self.net, 1)
-        v.addLayout(top)
-        grid = QHBoxLayout()
-        left = QVBoxLayout()
-        left.addWidget(text('PUERTOS A LA ESCUCHA EN TU MÁQUINA', 'eyebrow'))
+        board.add('cortafuegos',self.fw,(0,0,6,6))
+        board.add('red',self.net,(6,0,6,6))
+        def panel(title):
+            widget = QFrame()
+            widget.setObjectName('card')
+            widget.setProperty('habitatSizeKey',title)
+            layout = QVBoxLayout(widget)
+            layout.setContentsMargins(9,7,9,7)
+            layout.addWidget(text(title,'eyebrow'))
+            return widget,layout
+        ports,left = panel('Puertos a la escucha')
         self.ports = table('Proto', 'Dirección', 'Programa', wide=1)
         left.addWidget(self.ports, 1)
-        right = QVBoxLayout()
-        right.addWidget(text('ACCESOS RECIENTES', 'eyebrow'))
+        auth,right = panel('Accesos recientes')
         self.auth = QListWidget()
         right.addWidget(self.auth, 1)
-        grid.addLayout(left, 3)
-        grid.addLayout(right, 2)
-        v.addLayout(grid, 1)
-        v.addWidget(text('EQUIPOS EN TU LAN · doble clic para auditarlo', 'eyebrow'))
+        local,lan=panel('Equipos en tu LAN')
         self.lan_table = table('IP', 'MAC / proveedor', 'Nombre', wide=2)
         self.lan_table.cellDoubleClicked.connect(self._lan_pick)
-        v.addWidget(self.lan_table, 1)
+        lan.addWidget(self.lan_table, 1)
+        board.add('puertos',ports,(0,6,7,10))
+        board.add('accesos',auth,(7,6,5,10))
+        board.add('equipos',local,(0,16,12,8))
+        v.addWidget(board,1)
         return page
 
     def sync_panel(self):
@@ -1465,6 +1487,11 @@ class Legacy(QWidget):
         for key, role in TEAM.items():
             busy = labels.get(key, '◌ EN ESPERA')
             rows.append((role.title, '● ACTIVO' if busy and 'ESPERA' not in busy else '◌ en espera', busy.replace('◌ EN ESPERA', '—')))
+        from legacy_investigacion import core as research
+        for job in [r for r in research.records() if r.get('kind')][:8]:
+            state = job.get('status', '')
+            label = '● ACTIVO' if state == 'ejecutando' else 'Ⅱ PAUSADO' if state == 'pausado' else state
+            rows.append(('Investigación / ' + job.get('title', ''), label, str(job.get('target', ''))[:180]))
         fill(self.act_table, rows)
         for i, (_, estado, _t) in enumerate(rows):
             item = self.act_table.item(i, 1)

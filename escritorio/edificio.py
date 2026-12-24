@@ -131,6 +131,7 @@ class Building(QWidget):
         side.setWidget(body)
         root.addWidget(side)
         self.main = QVBoxLayout()
+        self.main.addWidget(button('Pasar a otro especialista', self.screen.city_handoff))
         root.addLayout(self.main, 1)
         self.beat = QTimer(self)
         self.beat.setInterval(700)
