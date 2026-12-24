@@ -15,14 +15,21 @@ CHATS = {
         ('¿Qué hay debajo del escritorio?', 'Más escritorio.'), ('Echo de menos la ciudad.', 'Si acabamos de salir.'), ('Te apuesto a que llego antes al borde.', 'El borde no se va a mover.', 'Eso dices tú.'),
         ('¿Cuánta memoria gastas?', 'Eso no se pregunta.'), ('He encontrado un píxel suelto.', 'Déjalo donde estaba.'), ('¿Hacemos algo?', 'Ya estamos haciendo algo.', 'Es verdad.'),
         ('Ese icono me ha mirado.', 'Es un icono.', 'Me ha mirado.'), ('¿Sabes silbar?', 'Con este cuerpo, no.'), ('Hoy no se ha caído nada.', '¡No lo digas en alto!'),
-        ('¿Vamos a la ventana de arriba?', 'Tengo vértigo.', 'Vives en un borde.')),
+        ('¿Vamos a la ventana de arriba?', 'Tengo vértigo.', 'Vives en un borde.'),
+        ('¿Tú sueñas?', 'Con escritorios más grandes.'), ('Me pica un píxel.', 'No te rasques, que se corre.'), ('¿Quién mueve el cursor?', 'El de siempre. No preguntes.'),
+        ('Hoy va rápido todo.', 'Habrá cerrado el navegador.'), ('¿Jugamos al balón?', 'Como se caiga por el borde, lo buscas tú.'), ('Qué calentito está el procesador.', 'No te acerques tanto.'),
+        ('¿Cuántos somos hoy?', 'Los de siempre y el nuevo.'), ('Ese de ahí no habla.', 'Es tímido. O es un icono.'), ('Tengo sueño.', 'Pues duerme, yo vigilo.'),
+        ('¿Y si saltamos al móvil?', 'Otro día, que estoy a gusto.'), ('Me he perdido.', 'Si no te has movido.')),
     'trabajo': (('Hay obra en la ciudad.', 'Se oyen los martillos desde aquí.'), ('¿No deberíamos ayudar?', 'Ya vigilamos nosotros.'), ('Van muy concentrados.', 'Chsss.')),
     'musica': (('¡Temazo!', '¡Súbelo!'), ('Esta me la sé.', 'No tiene letra.', 'Por eso.')),
     'noche': (('Qué tarde se ha hecho.', 'Y él sigue ahí.'), ('¿No duerme nunca?', 'Eso mismo dice de nosotros.')),
     'lluvia': (('Está lloviendo fuera.', 'Menos mal que vivimos dentro.'), ('¿Compartimos paraguas?', 'Si lo llevas tú.')),
     'nieve': (('¡Está nevando!', '¡Guerra de bolas!'),),
     'navidad': (('¿Qué has pedido?', 'Un núcleo más.'), ('Te queda bien el gorro.', 'Pica un poco.'), ('¡Felices fiestas!', '¡Y próspera RAM nueva!'))}
-ALONE = {'pesca': ('¿Pican?', 'Chsss… que se asustan los peces.'), 'lee': ('Está interesante.', 'No me cuentes el final.'), 'mareado': ('Todo me da vueltas…',), 'mira': ('Desde aquí se ve todo.', '¿Qué será aquello?')}
+ALONE = {'pesca': ('¿Pican?', 'Chsss… que se asustan los peces.', 'Hoy no es mi día.', 'Uno más y lo dejo.'),
+         'lee': ('Está interesante.', 'No me cuentes el final.', 'Un capítulo más.', '¿Esto quién lo escribe?'),
+         'mareado': ('Todo me da vueltas…', 'Necesito tierra firme.', 'No vuelvo a dar volteretas.'),
+         'mira': ('Desde aquí se ve todo.', '¿Qué será aquello?', 'Vaya vistas.', 'Me quedaría a vivir aquí.')}
 
 
 class Prop:

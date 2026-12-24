@@ -50,10 +50,10 @@ class Dweller:
         self.area, self.scene, self.pose, self.target, self.speed = tuple(area), None, 'quieto', None, 1.0
         self.curious, self.hit, self.holding, self.phase, self.trip = None, 0.0, False, 0, None
 
-    def say(self, text, seconds=6):
-        self.message, self.talk = text, seconds
+    def say(self, text, seconds=6, think=False):
+        self.message, self.talk, self.think = text, seconds, think
 
-    talk, crashed, trek, cross = 0.0, False, 0, 0
+    talk, crashed, trek, cross, think = 0.0, False, 0, 0, False
     trick, trick_t, trick_len = '', 0.0, 1.0            # voltereta, doble o chilena, en el aire
     pilot, exits, calm, hidden, sheet, spun = None, (), False, False, False, False      # pilot: {'x': -1|0|1, 'abajo': bool} cuando lo llevas tú
     sink, low, wall, going, rest, to = 0.0, 0.0, 0, False, 1.0, None      # sink: cuánto está metido detrás de una ventana

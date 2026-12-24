@@ -35,9 +35,16 @@ from habitantes_mundo import FOOT, SCALE, SIZE, Dweller, cast, ledges, walls  # 
 from habitantes_vida import ALONE, Life, News, Prop, Race, Versus  # noqa: E402
 
 HERE = Path(__file__).parent
-BUBBLE = 250
+BUBBLE = 250                                               # ancho máximo del bocadillo (la caja se ajusta al texto)
+BUBH = 108                                                 # alto de la superficie: deja sitio para 3-4 líneas
 ORDER = juegos.R / 'nimbo-orden-habitantes.json'          # lo que pide Centro: jugar
-ORACLE = ('Sí, pero mañana.', 'Ni se te ocurra.', 'Los píxeles dicen que sí.', 'Pregunta otra vez cuando hayas comido.', 'Claramente sí.', 'Claramente no.', 'Depende. Casi todo depende.', 'Haz una copia antes.', 'El balón dice que sí.', 'Mis fuentes no contestan.', 'Sí, y además te va a gustar.', 'Mejor duerme y lo ves.')
+ORACLE = ('Sí, pero mañana.', 'Ni se te ocurra.', 'Los píxeles dicen que sí.', 'Pregunta otra vez cuando hayas comido.', 'Claramente sí.', 'Claramente no.', 'Depende. Casi todo depende.', 'Haz una copia antes.', 'El balón dice que sí.', 'Mis fuentes no contestan.', 'Sí, y además te va a gustar.', 'Mejor duerme y lo ves.', 'Rotundamente quizá.', 'Dale a guardar y reza.', 'El caché dice que no.', 'Pregunta al de al lado.')
+# Expresiones cortas que saltan sin venir a cuento: pura vida de fondo.
+EMOTES = ('¡!', '¿?', '♪', '♫', '♥', '✨', 'zzz…', 'mmm…', 'ñam', '¡uy!', '¡ah!', '¡ja!', '…', '¡hop!', '¡ea!', 'brr', '✓')
+# Pensamientos: salen en nube (sin pico), como si lo rumiaran para sí.
+THOUGHTS = ('¿Y si el escritorio es redondo?', 'Tengo hambre de bytes.', 'Qué silencio hay hoy en la RAM.', '¿Habré cerrado la ventana?', 'Un día de estos salto al móvil.',
+            'Ese cursor va con prisas.', 'Me pregunto qué habrá fuera.', 'Creo que me he enamorado de un icono.', 'Debería hacer ejercicio.', '¿Cuántas pestañas serán demasiadas?',
+            'Hoy me siento optimizado.', 'Echo de menos la ciudad.', 'Si cierro los ojos, ¿sigo existiendo?', 'Qué a gusto se está aquí arriba.', 'Mañana madrugo. O no.')
 
 
 def rgb(color, alpha=1.0, light=1.0):
@@ -586,11 +593,11 @@ class Skin:
         self.w.connect('button-release-event', self.release)
         self.w.connect('key-press-event', lambda _w, e: self.town.key(self, e, True))
         self.w.connect('key-release-event', lambda _w, e: self.town.key(self, e, False))
-        self.b = surface(monitor, 'nimbo-habitante-dice', BUBBLE, 66)
+        self.b = surface(monitor, 'nimbo-habitante-dice', BUBBLE, BUBH)
         self.b.connect('draw', self.paint_bubble)
         self.layout = self.b.create_pango_layout('')
-        self.layout.set_width((BUBBLE - 24) * Pango.SCALE)
-        self.layout.set_height(-2)
+        self.layout.set_width((BUBBLE - 28) * Pango.SCALE)
+        self.layout.set_height(-3)
         self.layout.set_ellipsize(Pango.EllipsizeMode.END)
         self.layout.set_wrap(Pango.WrapMode.WORD_CHAR)
         self.layout.set_font_description(Pango.FontDescription('Noto Sans 9'))
@@ -620,9 +627,9 @@ class Skin:
             move_to(self.w, *at)
         if self.who.message:
             x = min(max(4, self.who.x - self.g.x - BUBBLE / 2), self.g.width - BUBBLE - 4)
-            y = self.who.y - self.g.y - SIZE - 64
+            y = self.who.y - self.g.y - SIZE - BUBH + 40
             self.under = y < 0
-            move_to(self.b, x, y if y >= 0 else self.who.y - self.g.y + 4)
+            move_to(self.b, x, y if y >= 0 else self.who.y - self.g.y + FOOT)
             self.tip = self.who.x - self.g.x - x
         if self.who.message != self.shown:
             self.shown = self.who.message
@@ -642,18 +649,28 @@ class Skin:
         clear(None, c)
         if not self.shown:
             return True
-        high = self.layout.get_pixel_size()[1] + 14
-        y = 6 if self.under else 58 - high
-        box(c, 3, y, BUBBLE - 6, high, 9)
+        tw, th = self.layout.get_pixel_size()
+        bw = max(30, min(BUBBLE - 6, tw + 26))             # la caja se ciñe al texto
+        bh = th + 14
+        bx = min(max(3, self.tip - bw / 2), BUBBLE - 3 - bw)
+        y = 8 if self.under else BUBH - 12 - bh
+        think = getattr(self.who, 'think', False)
+        box(c, bx, y, bw, bh, 14 if think else 9)
         fill(c, (1, 1, 1, .97), rgb(self.who.color), 1.5)
-        tip = min(max(self.tip, 16), BUBBLE - 16)
-        edge, far = (y, y - 6) if self.under else (y + high, y + high + 6)
-        c.move_to(tip - 6, edge)
-        c.line_to(tip, far)
-        c.line_to(tip + 6, edge)
-        fill(c, (1, 1, 1, 1))
+        tip = min(max(self.tip, bx + 14), bx + bw - 14)
+        if think:                                          # pensamiento: dos burbujitas hacia el habitante
+            base, d = (y, -1) if self.under else (y + bh, 1)
+            for rr, gap in ((4.6, 7), (2.7, 15)):
+                c.arc(tip - 3, base + d * gap, rr, 0, 6.2832)
+                fill(c, (1, 1, 1, .97), rgb(self.who.color), 1.3)
+        else:                                              # habla: pico triangular
+            edge, far = (y, y - 6) if self.under else (y + bh, y + bh + 6)
+            c.move_to(tip - 6, edge)
+            c.line_to(tip, far)
+            c.line_to(tip + 6, edge)
+            fill(c, (1, 1, 1, 1))
         c.set_source_rgba(.14, .24, .33, 1)
-        c.move_to(12, y + 7)
+        c.move_to(bx + 13, y + 7)
         PangoCairo.show_layout(c, self.layout)
         return True
 
@@ -699,7 +716,7 @@ class Skin:
 
 
 class Town:
-    JOKES = ('¿Te echo una mano?', 'Bonita ventana.', 'Desde aquí se ve todo.', 'Yo vigilo, tú sigue.', '¡Bájame, que me mareo!')
+    JOKES = ('¿Te echo una mano?', 'Bonita ventana.', 'Desde aquí se ve todo.', 'Yo vigilo, tú sigue.', '¡Bájame, que me mareo!', '¡Volando voy!', '¿A dónde me llevas?', '¡Más alto, más alto!', 'Esto es vida.', '¡Suéltame con cuidado!')
 
     def __init__(self):
         self.display = Gdk.Display.get_default()
@@ -1198,6 +1215,13 @@ class Town:
                     skin.who.say(self.life.rng.choice(self.house_lines()), 3)
                 else:
                     skin.who.say(self.life.rng.choice(ALONE[skin.who.state]), 2.6)
+            elif (skin.who.scene is None and not skin.who.calm and not skin.who.message
+                  and skin.who.state in ('quieto', 'sienta', 'anda', 'asoma', 'mira', 'lee')
+                  and self.life.rng.random() < dt * .055):
+                if self.life.rng.random() < .62:
+                    skin.who.say(self.life.rng.choice(EMOTES), 1.4)                 # expresión corta que salta sola
+                else:
+                    skin.who.say(self.life.rng.choice(THOUGHTS), 3.2, think=True)   # pensamiento en nube
             if skin.who.state == 'pesca' and skin.who.scene is None and self.life.rng.random() < dt * .045:
                 kind = juegos.fish(skin.who.name)
                 skin.who.say(juegos.FISH[kind][1] + ' ' + juegos.FISH[kind][3], 3.5)
