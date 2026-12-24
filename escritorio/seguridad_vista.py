@@ -335,7 +335,7 @@ class Legacy(QWidget):
         box.addLayout(banner)
         grid, self.tabs, self.stack = _Grid(), {}, QStackedWidget()
         grid.setSpacing(5)
-        order = (('panel', 'Panel', self.make_panel), ('campo', 'Campo de tiro', self.make_labs),
+        order = (('panel', 'Panel', self.make_panel), ('defensa', 'Defensa', self.make_defensa), ('campo', 'Campo de tiro', self.make_labs),
                  ('tools', 'Herramientas', self.make_tools), ('recon', 'Recon', self.make_recon),
                  ('auditar', 'Auditar', self.make_audit), ('simulacro', 'Simulacro', self.make_sandbox),
                  ('retos', 'Retos', self.make_retos), ('chuleta', 'Chuleta', self.make_chuleta),
@@ -473,11 +473,15 @@ class Legacy(QWidget):
         grid.addLayout(left, 3)
         grid.addLayout(right, 2)
         v.addLayout(grid, 1)
+        v.addWidget(text('EQUIPOS EN TU LAN · doble clic para auditarlo', 'eyebrow'))
+        self.lan_table = table('IP', 'MAC / proveedor', 'Nombre', wide=2)
+        self.lan_table.cellDoubleClicked.connect(self._lan_pick)
+        v.addWidget(self.lan_table, 1)
         return page
 
     def sync_panel(self):
         def done(data):
-            fw, ips, gw, ports, auth = data
+            fw, ips, gw, ports, auth, dispositivos = data
             self.fw_state.setText(fw)
             self.net_state.setText('\n'.join(f'{dev}: {ip}' for dev, ip in ips) + (f'\nPuerta de enlace: {gw}' if gw else '') or 'Sin red local visible.')
             fill(self.ports, [(p, a, prog) for p, a, prog in ports])
@@ -488,11 +492,90 @@ class Legacy(QWidget):
                     item = QListWidgetItem(('✗  ' if kind == 'fallo' else '•  ' if kind == 'info' else '✓  ') + line)
                     item.setForeground(QColor('#ff7a7a' if kind == 'fallo' else '#6d7d8c' if kind == 'info' else '#7fe0b0'))
                     self.auth.addItem(item)
-        self.work('panel', lambda: (seg.firewall(), seg.own_ips(), seg.gateway(), seg.listening(), seg.auth_events()), done)
+            self._fill_lan(dispositivos)
+        self.work('panel', lambda: (seg.firewall(), seg.own_ips(), seg.gateway(), seg.listening(), seg.auth_events(), seg.known_devices()), done)
+
+    def _fill_lan(self, dispositivos):
+        filas = sorted(dispositivos.values(), key=lambda d: tuple(int(x) for x in d['ip'].split('.')) if d['ip'].count('.') == 3 else (0,))
+        key = tuple((d['ip'], d.get('mac', ''), d.get('nombre', '')) for d in filas)
+        if key == self.seen.get('lan'):
+            return
+        self.seen['lan'] = key
+        fill(self.lan_table, [(d['ip'], d.get('mac') or '—', d.get('nombre') or '—') for d in filas])
+
+    def _lan_pick(self, row, _col):
+        item = self.lan_table.item(row, 0)
+        if not item:
+            return
+        self.target.setEditText(item.text())
+        self.show('auditar')
 
     def do_sweep(self):
         self.toast('Barriendo tu red…')
-        self.work('sweep', seg.sweep, lambda r: self.toast(r[1]))
+
+        def done(result):
+            encontrados, motivo, nuevos = result
+            self.toast(motivo + (f' · {len(nuevos)} nuevo(s): {", ".join(nuevos)}' if nuevos else ''))
+            self.sync_panel()
+        self.work('sweep', seg.sweep_y_recordar, done)
+
+    # ---------- Defensa: tu Panel, pero explicado ----------
+    def make_defensa(self):
+        page = QScrollArea()
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        v = QVBoxLayout(body)
+        v.setContentsMargins(2, 2, 2, 2)
+        v.setSpacing(8)
+        v.addWidget(text('Esto no es una auditoría contra nadie: es tu propio Panel, pero mirado al revés — qué tienes escuchando, qué significa y cómo cerrarlo si no lo necesitas.', 'muted'))
+        self.def_summary = head('', 14, '#c0ccd8')
+        self.def_summary.setWordWrap(True)
+        v.addWidget(self.def_summary)
+        self.def_body = QVBoxLayout()
+        v.addLayout(self.def_body)
+        v.addStretch()
+        page.setWidget(body)
+        return page
+
+    def sync_defensa(self):
+        self.work('defensa', seg.defensa, self.show_defensa)
+
+    def show_defensa(self, rep):
+        key = repr(rep['filas'])
+        if key == self.seen.get('defensa'):
+            return
+        self.seen['defensa'] = key
+        color = '#ff5a5a' if rep['alto'] else ('#c9822b' if rep['medio'] else '#7fe0b0')
+        self.def_summary.setText(rep['resumen'])
+        self.def_summary.setStyleSheet(f'color:{color};font-weight:bold;font-size:14px;')
+        while self.def_body.count():
+            old = self.def_body.takeAt(0).widget()
+            if old:
+                old.deleteLater()
+        if not rep['filas']:
+            self.def_body.addWidget(text('No tienes nada escuchando ahora mismo.', 'muted'))
+            return
+        orden_riesgo = {'alto': 0, 'medio': 1, 'bajo': 2, 'info': 3}
+        colores = {'alto': '#ff5a5a', 'medio': '#c9822b', 'bajo': '#6d7d8c', 'info': '#6d7d8c'}
+        for f in sorted(rep['filas'], key=lambda f: orden_riesgo[f['riesgo']]):
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QVBoxLayout(card)
+            lay.setContentsMargins(12, 8, 12, 8)
+            top = QHBoxLayout()
+            top.addWidget(head(f"{f['puerto']}/{f['proto']} · {f['nombre']}", 14, colores[f['riesgo']]), 1)
+            top.addWidget(text(f['riesgo'].upper(), 'muted'))
+            lay.addLayout(top)
+            que = text(f['que_es'] + ' ' + f['alcance'], 'muted')
+            que.setWordWrap(True)
+            lay.addWidget(que)
+            arreglo = text('→ ' + f['arreglo'], 'muted')
+            arreglo.setWordWrap(True)
+            lay.addWidget(arreglo)
+            if f.get('orden_cerrar'):
+                lay.addWidget(copybox(self.screen, 'Cerrarlo con el cortafuegos (para revertirlo, cambia deny por allow)', f['orden_cerrar']))
+            self.def_body.addWidget(card)
 
     # ---------- Campo de tiro: laboratorios ----------
     def make_labs(self):
