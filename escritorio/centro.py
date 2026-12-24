@@ -346,10 +346,17 @@ class Screen(QWidget):
  def resizeEvent(self,e):
   super().resizeEvent(e);self.fit()
  def fit(self):
-  '''Que el contenido se adapte a la altura real de la ventana (HDMI incluido): sin scroll de página.'''
+  '''Que el contenido se adapte a la ventana y NO quede tapado por los paneles de KDE (HDMI incluido).'''
   if not hasattr(self,'orb'):return
   h=self.height()
   self.orb.setMaximumHeight(max(150,min(215 if self.compact else 390,int(h*0.30))))   # el orbe cede alto cuando la pantalla es baja
+  # si la ventana cubre el panel de abajo (o el de arriba), aparto el contenido ese hueco
+  g=self.sc.geometry();ag=self.sc.availableGeometry()
+  covers=h>ag.height()+8
+  top_in=max(0,ag.top()-g.top()) if covers else 0
+  bot_in=max(0,g.bottom()-ag.bottom()) if covers else 0
+  bm=(12,9,12,7) if self.compact else (20,14,20,12)
+  self.root.setContentsMargins(bm[0],bm[1]+top_in,bm[2],bm[3]+bot_in)
   tight=h<980 and not self.compact
   if tight!=self._tight:
    self._tight=tight
