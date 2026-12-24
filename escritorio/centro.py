@@ -316,15 +316,17 @@ class Bridge(QObject):
  def NativeTitle(self,key,title):self.hub.native.retitle(key,title)
  @pyqtSlot(result=str)
  def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':bool(self.hub.notices.model is not None and self.hub.notices.model.property('valid'))})
+TIGHT_CSS='''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}'''
+
 class Screen(QWidget):
  def __init__(self,hub,screen,role):
   super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool)
-  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(plaza_icon());self._compact_css=''
-  self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(900,620)
+  self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(plaza_icon());self._compact_css='';self._tight=None
+  self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(820,560)
   self.root=QVBoxLayout(self);self.root.setContentsMargins(20,14,20,12);self.root.setSpacing(12)
   if self.compact:
    self.root.setContentsMargins(12,9,12,7);self.root.setSpacing(7)
-   self._compact_css='''QWidget{font-size:11px;}QPushButton{padding:5px 8px;}QLabel#eyebrow{font-size:9px;}QLabel#muted{font-size:10px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:17px;}'''
+   self._compact_css=TIGHT_CSS
   self.apply_theme()
   self.heading()
   self.apply_theme()
@@ -340,9 +342,22 @@ class Screen(QWidget):
   self.systembar()
   self.foot=lbl('ÁGORA  /  MADRID     ·     Meta abre el cajón     ·     Meta + Espacio vuelve al centro','muted',True);self.foot.hide()
   if not hub.locked:self.show()
+  QTimer.singleShot(0,self.fit)
+ def resizeEvent(self,e):
+  super().resizeEvent(e);self.fit()
+ def fit(self):
+  '''Que el contenido se adapte a la altura real de la ventana (HDMI incluido): sin scroll de página.'''
+  if not hasattr(self,'orb'):return
+  h=self.height()
+  self.orb.setMaximumHeight(max(150,min(215 if self.compact else 390,int(h*0.30))))   # el orbe cede alto cuando la pantalla es baja
+  tight=h<980 and not self.compact
+  if tight!=self._tight:
+   self._tight=tight
+   base=tema.DARK if getattr(self.hub,'legacy',False) else tema.STYLE
+   self.setStyleSheet(base+(TIGHT_CSS if (self.compact or tight) else ''))
  def apply_theme(self):
   base=tema.DARK if getattr(self.hub,'legacy',False) else tema.STYLE
-  self.setStyleSheet(base+self._compact_css)
+  self.setStyleSheet(base+(TIGHT_CSS if (self.compact or self._tight) else ''))
   if hasattr(self,'backdrop'):del self.backdrop
   if hasattr(self,'brandname'):self.brandname.setText('Á G O R A  ◚ LEGACY' if self.hub.legacy else 'Á G O R A')
   if hasattr(self,'seal'):self.seal.red=self.hub.legacy;self.seal.update()
@@ -476,7 +491,7 @@ class Screen(QWidget):
   from motores import Engines
   self.engines=Engines(self);cv.addWidget(self.engines);again=btn('↻',lambda:self.hub.refresh_limits(True));again.setToolTip('Actualizar límites. Con Claude puede hacer una petición mínima a tu cuenta.');again.setAccessibleName('Actualizar límites');r.addWidget(again)
   self.login=btn('Iniciar sesión en Claude',self.claude_login);self.login.setToolTip('Abre un terminal con el inicio de sesión oficial de Claude Code');cv.addWidget(self.login);self.login.hide()
-  self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving;self.orb.setMinimumSize(180,175 if self.compact else 275);self.orb.setMaximumHeight(215 if self.compact else 390);cv.addWidget(self.orb,3)
+  self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving;self.orb.setMinimumSize(180,150);self.orb.setMaximumHeight(215 if self.compact else 390);cv.addWidget(self.orb,3)
   from pluma import Pluma
   self.pluma=Pluma(self.orb)
   self.voicestate=lbl('¿QUÉ HACEMOS HOY?');self.voicestate.setAlignment(Qt.AlignmentFlag.AlignCenter);self.voicestate.setStyleSheet('font-size:16px;font-weight:bold;color:#477899;letter-spacing:2px;');cv.addWidget(self.voicestate)
@@ -1386,7 +1401,8 @@ class Hub:
   from bridge import run
   code='''for(const w of workspace.windowList()){
     if(String(w.desktopFileName)!=="nimbo-centro")continue;
-    const s=workspace.screens.find(s=>String(w.caption).includes(s.name));
+    let s=workspace.screens.find(s=>String(w.caption).includes(s.name));
+    if(!s)s=w.output;
     if(s)w.frameGeometry=workspace.clientArea(KWin.FullScreenArea,s,workspace.currentDesktopForScreen(s));
     w.opacity=1;w.skipTaskbar=true;w.skipPager=true;w.desktops=workspace.desktops;
     const hasApp=s&&APP_SCREENS.includes(s.name);w.keepAbove=FOREGROUND&&!hasApp;w.keepBelow=!FOREGROUND;
