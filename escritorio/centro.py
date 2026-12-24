@@ -489,7 +489,7 @@ class Screen(QWidget):
  def show_engine(self,animate=False):
   '''Textos, tarjeta y mascota según el motor elegido.'''
   name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Habla con Nimbo · '+name+' te ayuda…');self.corestate.setText('● '+name.upper()+' · BAJO DEMANDA')
-  self.pluma.enter(animate) if name=='Claude' else self.pluma.leave()
+  self.pluma.enter(animate,'pluma' if name=='Claude' else 'codex')
   if 'la ciudad ejecuta' in self.latest.text():self.latest.setText(name+' responde · la ciudad ejecuta · tú controlas')
   self.orb.update()
  def capabilities_menu(self):

@@ -89,6 +89,54 @@ def draw(p, x, y, s=1.0, t=0.0, squash=0.0, mood='idle', flip=False):
     p.restore()
 
 
+COD_BODY, COD_DARK, COD_SCREEN, COD_GREEN, COD_LEG = '#5b8f6a', '#3c6049', '#0d1710', '#5fd38a', '#2f3b47'
+
+
+def codex_draw(p, x, y, s=1.0, t=0.0, squash=0.0, mood='idle', flip=False):
+    """La mascota de Codex: robotito con cabeza de terminal que muestra «>_». Pies en (x, y)."""
+    p.save()
+    p.translate(x, y)
+    p.scale((-s if flip else s) * (1 + squash * .45), s * (1 - squash))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(20, 30, 24, 40))
+    p.drawEllipse(QPointF(0, 1), 20, 4)
+    swing = math.sin(t * (12 if mode_busy(mood) else 2.4)) * (7 if mode_busy(mood) else 3)
+    pen = QPen(QColor(COD_LEG), 3.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)                                           # patas
+    p.drawLine(QPointF(-6, -12), QPointF(-6 + swing, -1))
+    p.drawLine(QPointF(6, -12), QPointF(6 - swing, -1))
+    p.drawLine(QPointF(-11, -24), QPointF(-15, -14))       # brazos
+    p.drawLine(QPointF(11, -24), QPointF(15, -14 - (swing if mood == 'speak' else 0)))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(COD_BODY))                            # cuerpo
+    p.drawRoundedRect(QRectF(-13, -32, 26, 22), 6, 6)
+    p.setPen(QPen(QColor(COD_DARK), 2))                     # antena
+    p.drawLine(QPointF(0, -55), QPointF(0, -62))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(COD_GREEN))
+    p.drawEllipse(QPointF(0, -63), 3, 3)
+    p.setBrush(QColor(COD_BODY))                            # cabeza-pantalla
+    p.drawRoundedRect(QRectF(-17, -56, 34, 26), 5, 5)
+    p.setBrush(QColor(COD_SCREEN))                          # cristal
+    p.drawRoundedRect(QRectF(-13.5, -53, 27, 20), 3, 3)
+    asleep = mood == 'idle' and (t % 5.5) < .3
+    p.setPen(QPen(QColor(COD_GREEN), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    if asleep:
+        p.drawLine(QPointF(-8, -43), QPointF(-3, -43))
+        p.drawLine(QPointF(2, -43), QPointF(7, -43))
+    else:
+        path = QPainterPath(QPointF(-9, -48))              # el prompt >
+        path.lineTo(-4, -43)
+        path.lineTo(-9, -38)
+        p.drawPath(path)
+        blink = (mood == 'speak') or (t % 1.0) < .55
+        if blink:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(COD_GREEN))
+            p.drawRoundedRect(QRectF(-1, -42, 9, 5), 1, 1)
+    p.restore()
+
+
 def mode_busy(mood):
     return mood in ('jump', 'speak', 'think')
 
@@ -101,6 +149,7 @@ class Pluma(QWidget):
     def __init__(self, orb):
         super().__init__(orb)
         self.orb, self.on, self.since, self.sparks, self.greeting = orb, False, -99.0, [], ''
+        self.kind = 'pluma'
         self.clock = 0.0
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
@@ -109,10 +158,12 @@ class Pluma(QWidget):
         self.timer.timeout.connect(self.tick)
         self.hide()
 
-    def enter(self, animate=True):
-        if self.on:
+    def enter(self, animate=True, kind='pluma'):
+        if self.on and self.kind == kind:
             return
-        self.on, self.since, self.greeting = True, self.clock, 'Aquí Claude. ¿Por dónde empezamos?'
+        self.kind = kind
+        self.on, self.since = True, self.clock
+        self.greeting = 'Aquí Codex. ¿Por dónde empezamos?' if kind == 'codex' else 'Aquí Claude. ¿Por dónde empezamos?'
         if not animate or self.orb.low_power:
             self.since -= 60
         else:
@@ -177,22 +228,23 @@ class Pluma(QWidget):
                 squash = .3 * math.exp(-after * 7) * math.cos(after * 22)
             elif age < 60 and int(age) % 11 == 7:   # un saltito de vez en cuando
                 pos = QPointF(end.x(), end.y() - abs(math.sin((age % 1) * math.pi * 2)) * 9)
+        accent, accent2 = (COD_GREEN, COD_BODY) if self.kind == 'codex' else (GOLD, BODY)
         if self.JUMP < age < self.JUMP + 1.1:
             f = (age - self.JUMP) / 1.1
             for dx, dy, turn in self.sparks:
-                c = QColor(GOLD if turn > 3 else BODY)
+                c = QColor(accent if turn > 3 else accent2)
                 c.setAlphaF(max(0, 1 - f))
                 p.setPen(QPen(c, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 q = QPointF(pos.x() + dx * 62 * f, pos.y() - 24 + dy * 46 * f + 58 * f * f)
                 p.drawLine(q, QPointF(q.x() + math.cos(turn + f * 5) * 6, q.y() + math.sin(turn + f * 5) * 6))
-        draw(p, pos.x(), pos.y(), s, self.clock, squash, mood)
+        (codex_draw if self.kind == 'codex' else draw)(p, pos.x(), pos.y(), s, self.clock, squash, mood)
         if self.JUMP + .15 < age < 5.5:
             font = QFont('Noto Sans', 9)
             font.setBold(True)
             p.setFont(font)
             width = p.fontMetrics().horizontalAdvance(self.greeting) + 24
             box = QRectF(min(w - width - 4, pos.x() + 30 * s), max(3, pos.y() - 84 * s), width, 28)
-            p.setPen(QPen(QColor(BODY), 1.3))
+            p.setPen(QPen(QColor(accent2), 1.3))
             p.setBrush(QColor('#ffffff'))
             p.drawRoundedRect(box, 13, 13)
             p.setPen(QColor(INK))
