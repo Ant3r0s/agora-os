@@ -25,6 +25,18 @@ def missing():
     return f'sudo pacman -S --needed uv && uv venv --clear --python 3.12 {ENV} && uv pip install --python {ENV}/bin/python --no-deps mediapipe==0.10.21 && uv pip install --python {ENV}/bin/python "numpy<2" "protobuf<5" opencv-python-headless==4.11.0.86 absl-py flatbuffers attrs matplotlib'
 
 
+def missing_mouse():
+    """Lo que falta para mover el ratón con la mano. En Wayland hace falta ydotool y permiso de /dev/uinput."""
+    import shutil
+    if shutil.which('ydotool') and Path('/dev/uinput').exists():
+        return ''
+    return ('sudo pacman -S --needed ydotool && '
+            'systemctl --user enable --now ydotoold && '
+            'echo \'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"\' | sudo tee /etc/udev/rules.d/80-uinput.rules && '
+            'sudo udevadm control --reload-rules && sudo udevadm trigger && '
+            'sudo usermod -aG input $USER   # (cierra sesión y vuelve a entrar para que tome el grupo)')
+
+
 def pose(points):
     """Nombre de la postura a partir de los 21 puntos de la mano (en alturas de imagen; y crece hacia abajo)."""
     far = lambda a, b: math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1])        # noqa: E731
@@ -87,6 +99,49 @@ def act(name):
     subprocess.Popen(['qdbus6', 'org.kde.plasmashell', '/org/kde/osdService', 'org.kde.osdService.showText', icon, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _yd(*args):
+    try:
+        subprocess.Popen(['ydotool', *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+class Mouse:
+    """Mueve el ratón con la mano: el índice lo arrastra (tipo trackpad en el aire); pellizco pulgar+índice = clic y, si lo mantienes, arrastrar; puño o mano recogida = quieto."""
+    GAIN = 2700                                        # píxeles de cursor por unidad de movimiento del dedo
+
+    def __init__(self):
+        self.last, self.down = None, False
+
+    def move(self, points, now):
+        if not points:
+            if self.down:
+                _yd('click', '0x80')
+                self.down = False
+            self.last = None
+            return
+        far = lambda a, b: math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1])      # noqa: E731
+        size = far(0, 9) or .001
+        index_up = far(8, 0) > far(6, 0) * 1.12
+        pinch = far(4, 8) < size * .55
+        if pinch and not self.down:                    # empieza el pellizco: botón abajo (clic o arrastre)
+            _yd('click', '0x40')
+            self.down, self.last = True, None
+        elif not pinch and self.down:                  # suelta: botón arriba
+            _yd('click', '0x80')
+            self.down, self.last = False, None
+        track = points[9] if self.down else points[8]  # arrastrando sigo la palma; apuntando, la punta del índice
+        if not (self.down or index_up):                # mano recogida o puño: no muevo
+            self.last = None
+            return
+        if self.last is not None:
+            dx = -(track[0] - self.last[0]) * self.GAIN    # la cámara es un espejo: invierto la x
+            dy = (track[1] - self.last[1]) * self.GAIN
+            if abs(dx) > 1.2 or abs(dy) > 1.2:          # zona muerta contra el temblor
+                _yd('mousemove', '-x', str(int(dx)), '-y', str(int(dy)))
+        self.last = track
+
+
 def locked():
     try:
         out = subprocess.run(['qdbus6', 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver.GetActive'], capture_output=True, text=True, timeout=4)
@@ -111,13 +166,23 @@ def serve():
     import mediapipe
     sys.path.insert(0, str(Path(__file__).parent))
     import nimbo_permisos
+    import nimbo_extras
     hands = mediapipe.solutions.hands.Hands(max_num_hands=1, model_complexity=0, min_detection_confidence=.65, min_tracking_confidence=.55)
-    reader, camera, check, seen, fails = Reader(), None, 0.0, 0.0, 0
+    reader, mouse, camera, check, seen, fails = Reader(), Mouse(), None, 0.0, 0.0, 0
+    air, warned = False, False
     while True:
         now = time.monotonic()
         if now > check:
             check = now + 3
             nimbo_permisos.require('pantalla', 'Gestos con la webcam')
+            want = nimbo_extras.on('raton')             # ¿modo ratón pedido desde Extras?
+            if want and not missing_mouse():
+                air = True
+            else:
+                if want and not warned:                 # pedido pero falta ydotool: aviso una vez
+                    warned = True
+                    subprocess.run(['notify-send', '-a', 'Ágora', 'Ratón con la mano', 'Falta ydotool o el permiso de /dev/uinput. Míralo en Extras.'], check=False)
+                air = False
             if locked():                         # con la sesión bloqueada, la cámara se apaga
                 if camera is not None:
                     camera.release()
@@ -144,10 +209,14 @@ def serve():
         points = [(p.x * wide, p.y) for p in found[0].landmark] if found else None
         if points:
             seen = now
-        order = reader.see(points, now)
-        if order:
-            act(order)
-        time.sleep(max(.005, (.07 if now - seen < 3 else .22) - (time.monotonic() - now)))      # sin manos, casi parado
+        if air:
+            mouse.move(points, now)                     # el modo ratón sustituye a los gestos sueltos
+        else:
+            order = reader.see(points, now)
+            if order:
+                act(order)
+        quick = air and now - seen < 3                  # moviendo el ratón conviene ir más fino
+        time.sleep(max(.005, (.035 if quick else .07 if now - seen < 3 else .22) - (time.monotonic() - now)))
 
 
 if __name__ == '__main__':
