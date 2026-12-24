@@ -188,6 +188,8 @@ class Extras(QWidget):
         root.addWidget(sofa, 0, 0, 2, 1)
         self.hands = Card(self, 'gestos', 'Gestos con la webcam', 'Mueve la mano delante de la cámara. La imagen se mira en este PC y se tira: no se guarda nada. Se apaga sola al bloquear la sesión.')
         self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n✌  Dedos en V: abre Ágora'))
+        self.mouse_btn = button('🖐 Ratón con la mano: ' + ('SÍ' if nimbo_extras.on('raton') else 'no'), self.toggle_mouse, 'Mueve el cursor con el índice; junta pulgar e índice para clicar o arrastrar')
+        self.hands.box.addWidget(self.mouse_btn)
         self.hands.box.addStretch()
         root.addWidget(self.hands, 0, 1)
         self.away = Card(self, 'cerca', 'Se bloquea al irte', 'Si tu móvil se aleja y llevas un rato sin tocar el PC, se bloquea. Nunca se desbloquea solo. Algunos móviles duermen el Bluetooth y pueden dar un falso aviso.')
@@ -326,6 +328,21 @@ class Extras(QWidget):
                 self.screen.toast('Extras', problem)
             self.sync()
         self.hub.submit('extra-' + key, work, done)
+        return None
+
+    def toggle_mouse(self):
+        import nimbo_gestos
+        on = not nimbo_extras.on('raton')
+        if on:
+            need = nimbo_gestos.missing_mouse()
+            if need:
+                return self.explain('Falta ydotool', 'Para mover el ratón con la mano en Wayland hace falta ydotool y permiso de /dev/uinput. Pega esto en Konsole (te pedirá la contraseña; al final cierra sesión y vuelve a entrar):', need)
+            if not nimbo_extras.on('gestos'):
+                self.screen.toast('Ratón con la mano', 'Enciende antes «Gestos con la webcam»: usa la misma cámara.')
+        nimbo_extras.put('raton', on)
+        self.mouse_btn.setText('🖐 Ratón con la mano: ' + ('SÍ' if on else 'no'))
+        if on:
+            self.screen.toast('Ratón con la mano', 'Apunta con el índice para mover el cursor. Junta pulgar e índice para clicar o arrastrar.')
         return None
 
     def explain(self, title, about, command):
