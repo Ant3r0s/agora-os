@@ -67,6 +67,56 @@ class Alcance(unittest.TestCase):
             self.assertTrue(S.allowed('scanme.nmap.org', S.action_for(exe))[0], exe)
 
 
+class MapaLAN(unittest.TestCase):
+    def test_recuerda_y_avisa_de_lo_nuevo(self):
+        S.forget_device('192.168.1.5')
+        S.forget_device('192.168.1.9')
+        S.sweep = lambda timeout=40: ([('192.168.1.5', 'aa:bb', 'router'), ('192.168.1.9', '', '')], '2 equipos vivos.')
+        encontrados, motivo, nuevos = S.sweep_y_recordar()
+        self.assertEqual(set(nuevos), {'192.168.1.5', '192.168.1.9'})                # primera vez: las dos son nuevas
+        self.assertIn('192.168.1.5', S.known_devices())
+        encontrados2, motivo2, nuevos2 = S.sweep_y_recordar()
+        self.assertEqual(nuevos2, [])                                               # segunda vez: ya las conocía
+        S.forget_device('192.168.1.5')
+        self.assertNotIn('192.168.1.5', S.known_devices())
+        self.assertIn('192.168.1.9', S.known_devices())                             # solo se olvida la que pedí
+
+
+class Defensa(unittest.TestCase):
+    """Monta defensa() sobre _run (no sobre listening()) para no dejar un listening() de pega
+    pisando otras pruebas: _run ya se restaura solo al final de cada prueba de este fichero."""
+
+    def _con_ss(self, linea):
+        S._run = lambda *a, **k: (types.SimpleNamespace(returncode=0, stdout=linea, stderr='')
+                                   if a[0][0] == 'ss' else types.SimpleNamespace(returncode=1, stdout='', stderr=''))
+
+    def test_puerto_solo_local_es_riesgo_bajo(self):
+        self._con_ss('tcp   LISTEN 0 128  127.0.0.1:5432  0.0.0.0:*  users:(("postgres",pid=1,fd=3))')
+        rep = S.defensa()
+        self.assertEqual(rep['filas'][0]['riesgo'], 'bajo')
+        self.assertIn('no se ve desde tu red', rep['filas'][0]['alcance'])
+        self.assertEqual(rep['alto'], 0)
+
+    def test_puerto_expuesto_de_riesgo_alto(self):
+        self._con_ss('tcp   LISTEN 0 128  0.0.0.0:6379  0.0.0.0:*  users:(("redis-server",pid=1,fd=3))')
+        rep = S.defensa()
+        self.assertEqual(rep['filas'][0]['riesgo'], 'alto')
+        self.assertIn('requirepass', rep['filas'][0]['arreglo'])
+        self.assertEqual(rep['alto'], 1)
+        self.assertIn('riesgo alto', rep['resumen'])
+
+    def test_puerto_desconocido_no_revienta(self):
+        self._con_ss('tcp   LISTEN 0 128  0.0.0.0:54321  0.0.0.0:*  users:(("mi-programa",pid=1,fd=3))')
+        rep = S.defensa()
+        self.assertEqual(rep['filas'][0]['riesgo'], 'info')
+
+    def test_nada_escuchando(self):
+        self._con_ss('')
+        rep = S.defensa()
+        self.assertEqual(rep['filas'], [])
+        self.assertIn('No tienes nada', rep['resumen'])
+
+
 class Laboratorios(unittest.TestCase):
     def test_orden_atada_a_local(self):
         cmd = S.lab_run_cmd('docker', 'juice-shop')

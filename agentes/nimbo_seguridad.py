@@ -420,6 +420,116 @@ def sweep(timeout=40):
     return [(f[0], f[1], f[2]) for f in found], f'{len(found)} equipos vivos en {net}.'
 
 
+# ================= mapa de la LAN: recordar qué equipos ya conocías =================
+DEVICES = STATE / 'dispositivos.json'
+
+
+def _devices_load():
+    try:
+        return json.loads(DEVICES.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _devices_save(data):
+    STATE.mkdir(parents=True, exist_ok=True)
+    files._atomic(DEVICES, data)
+
+
+def known_devices():
+    """Equipos de tu LAN que ya has visto antes en este PC, por IP: {'ip','mac','nombre','primera_vez','vista'}."""
+    return _devices_load()
+
+
+def sweep_y_recordar(timeout=40):
+    """Como sweep(), pero recordando qué equipos conocías ya: para el Panel y para avisar de intrusos.
+
+    Devuelve (encontrados, motivo, nuevos): encontrados es la lista de sweep() tal cual, y nuevos son
+    las IPs de ese barrido que no habías visto antes desde este PC.
+    """
+    encontrados, motivo = sweep(timeout)
+    known = _devices_load()
+    nuevos = []
+    now = time.time()
+    for ip, mac, nombre in encontrados:
+        if ip not in known:
+            nuevos.append(ip)
+            known[ip] = {'ip': ip, 'mac': mac, 'nombre': nombre, 'primera_vez': now, 'vista': now}
+        else:
+            known[ip]['mac'] = mac or known[ip].get('mac', '')
+            known[ip]['nombre'] = nombre or known[ip].get('nombre', '')
+            known[ip]['vista'] = now
+    _devices_save(known)
+    return encontrados, motivo, nuevos
+
+
+def forget_device(ip):
+    """Quita un equipo de la lista de conocidos (por si cambió de dueño o quieres que vuelva a avisar de él)."""
+    known = _devices_load()
+    known.pop(ip, None)
+    _devices_save(known)
+
+
+# ================= parte defensivo: lo que escuchas, explicado =================
+# puerto -> (nombre, qué es, riesgo si escucha más allá de 127.0.0.1, cómo cerrarlo)
+PUERTOS_CONOCIDOS = {
+    21: ('FTP', 'Transferencia de archivos, a menudo sin cifrar: usuario y contraseña viajan en claro.', 'medio', 'Si lo necesitas, usa SFTP (va por SSH) en su lugar.'),
+    22: ('SSH', 'Acceso remoto a una terminal.', 'alto', 'Si no entras desde fuera de tu LAN, bloquéalo en el cortafuegos hacia internet. Si entras desde fuera, usa solo claves (nunca contraseña) e instala fail2ban.'),
+    23: ('Telnet', 'Terminal remota sin cifrar: la contraseña viaja en claro.', 'alto', 'Desactívalo del todo; usa SSH.'),
+    80: ('HTTP web', 'Un servidor web sin cifrar.', 'medio', 'Si no sirves nada a propósito, para ese servicio. Si sí, pasa a HTTPS (443).'),
+    139: ('NetBIOS/Samba', 'Compartir carpetas al estilo Windows.', 'medio', 'Átalo a tu LAN; nunca lo expongas a internet.'),
+    443: ('HTTPS web', 'Un servidor web cifrado.', 'bajo', 'Normal si sirves algo a propósito; comprueba que el certificado sea válido y esté al día.'),
+    445: ('SMB', 'Compartir carpetas (el puerto que usó WannaCry).', 'alto', 'Nunca lo expongas a internet; mantén el sistema actualizado.'),
+    631: ('CUPS (impresión)', 'Servicio de impresión.', 'bajo', 'Normal en un escritorio Linux; solo preocupa si escucha hacia fuera de tu LAN.'),
+    3306: ('MySQL/MariaDB', 'Una base de datos SQL.', 'alto', 'No debería escuchar fuera de 127.0.0.1 salvo que lo necesites de verdad: pon bind-address = 127.0.0.1 en su configuración.'),
+    3389: ('RDP (escritorio remoto Windows)', 'Acceso remoto de escritorio.', 'alto', 'No lo expongas nunca a internet sin VPN: es de los puntos de entrada más atacados que hay.'),
+    5432: ('PostgreSQL', 'Otra base de datos SQL.', 'alto', 'Igual que MySQL: átala a 127.0.0.1 si no la necesitas desde fuera.'),
+    5900: ('VNC', 'Escritorio remoto.', 'alto', 'Como RDP: nunca a internet sin VPN, y pon una contraseña fuerte.'),
+    6379: ('Redis', 'Caché/base en memoria que por defecto no pide contraseña.', 'alto', 'Pon requirepass en su configuración, o átalo a 127.0.0.1: Redis sin clave es de las fugas más típicas que hay.'),
+}
+
+
+def _addr_host(direccion):
+    """'0.0.0.0:22' -> '0.0.0.0'; '[::]:22' -> '::'; '192.168.1.5:80' -> '192.168.1.5'."""
+    if direccion.startswith('['):
+        return direccion[1:direccion.index(']')]
+    return direccion.rsplit(':', 1)[0]
+
+
+def defensa():
+    """Tu propio Panel, pero mirado al revés: qué tienes escuchando, qué significa y cómo cerrarlo si no
+    lo necesitas. No es una auditoría contra nadie más: es información de tu máquina, ya disponible en
+    el Panel, explicada para que se entienda sin tener que saber de memoria qué es cada puerto."""
+    filas = []
+    alto = medio = 0
+    ufw = _run(['systemctl', 'is-active', 'ufw']).stdout.strip() == 'active'
+    for proto, direccion, programa in listening():
+        puerto = _portnum(direccion)
+        solo_local = _addr_host(direccion) in ('127.0.0.1', '::1')
+        nombre, que_es, riesgo, arreglo = PUERTOS_CONOCIDOS.get(puerto, (programa, 'Puerto sin catalogar: revisa si el programa que lo abre te suena.', 'info', 'Si no lo reconoces, para el programa que lo tiene abierto (columna «Programa» del Panel) y mira qué era.'))
+        if solo_local:
+            riesgo_mostrado, alcance = 'bajo', 'Solo tu propia máquina (127.0.0.1): no se ve desde tu red.'
+        else:
+            riesgo_mostrado = riesgo
+            alcance = 'Visible desde tu red local' + (', y posiblemente desde internet si tu router lo reenvía.' if riesgo in ('alto', 'medio') else '.')
+            if riesgo == 'alto':
+                alto += 1
+            elif riesgo == 'medio':
+                medio += 1
+        fila = {'puerto': puerto, 'proto': proto, 'programa': programa, 'nombre': nombre, 'que_es': que_es,
+                'riesgo': riesgo_mostrado, 'alcance': alcance, 'arreglo': arreglo}
+        if not solo_local and riesgo in ('alto', 'medio') and ufw:
+            fila['orden_cerrar'] = f'sudo ufw deny {puerto}/{proto}'
+        filas.append(fila)
+    if not filas:
+        resumen = 'No tienes nada escuchando ahora mismo.'
+    elif not alto and not medio:
+        resumen = 'Nada que preocupe: lo que escucha hacia fuera es de riesgo bajo, o solo se ve desde tu propia máquina.'
+    else:
+        resumen = f'{alto} de riesgo alto y {medio} de riesgo medio visibles desde tu red (o más allá, si tu router los reenvía).'
+    return {'filas': filas, 'resumen': resumen, 'alto': alto, 'medio': medio}
+
+
 # ================= laboratorios (Docker/Podman, atados a 127.0.0.1) =================
 def engine():
     for e in ('docker', 'podman'):
