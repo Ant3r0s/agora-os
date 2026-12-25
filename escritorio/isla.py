@@ -47,7 +47,9 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Silencio"><arg type="u" direction="in"/></method>
 <method name="Cerrar"><arg type="u" direction="in"/></method>
 <method name="Limpiar"/>
-<method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+<method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
+<method name="Donde"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
+<signal name="Pantalla"><arg type="i"/><arg type="i"/><arg type="b"/></signal>
 <signal name="Llega"><arg type="s"/></signal>
 <signal name="Cerrado"><arg type="u"/></signal></interface></node>'''
 
@@ -98,7 +100,7 @@ class Isla:
         self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, []
         self.camera, self.mic, self.spoke, self.ear, self.lens = [], [], -9, Oido(), Oido()
         self.dark, self.still = True, False
-        self.place, self.monitor, self.moving = None, None, 0
+        self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -160,9 +162,9 @@ class Isla:
             self.wake()
         return False
 
-    def focus(self, x, y):
+    def focus(self, x, y, full=False):
         """La ventana activa ha cambiado de pantalla. Se espera un momento, por si solo va de paso."""
-        self.place = (x, y)
+        self.place, self.full = (x, y), full
         if not self.moving:
             self.moving = GLib.timeout_add(250, self.follow)
 
@@ -171,7 +173,13 @@ class Isla:
             return True
         self.moving = 0
         self.settle()
+        self.bus.emit_signal(None, '/Isla', 'org.nimbo.Isla', 'Pantalla', self.where())       # la mini cámara va detrás
         return False
+
+    def where(self):
+        g = self.monitor.get_geometry() if self.monitor else None
+        x, y = self.place or ((g.x, g.y) if g else (0, 0))
+        return GLib.Variant('(iib)', (x, y, self.full))
 
     @staticmethod
     def watch_focus():
@@ -218,6 +226,8 @@ class Isla:
             self.leave(a[0], 2)
         elif method == 'Foco':
             self.focus(*a)
+        elif method == 'Donde':
+            out = self.where()
         elif method == 'Limpiar':
             self.book.history.clear()
         reply.return_value(out)

@@ -763,9 +763,26 @@ class Escritorio:
     def orchestra_items(self):
         return [('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
-                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
+                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), ('Gestos: manda con la mano', self.gestures), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
                 ] + ([('Negociar con el sindicato', lambda: self.open_compa('sindicato'))] if self.hub.strike else [])
+
+    def gestures(self):
+        """Enciende la mini cámara o la apaga. Se ve en la franja de abajo, junto a la barra."""
+        import nimbo_extras
+        import nimbo_gestos
+        on = not nimbo_extras.on('gestos')
+        if on and nimbo_gestos.missing():
+            return self.page('extras')
+
+        def work():
+            try:
+                nimbo_extras.put('gestos', on)
+                return ''
+            except (OSError, RuntimeError, ValueError) as error:
+                return str(error)
+        self.hub.submit('extra-gestos', work, lambda problem: self.toast('Gestos', problem) if problem else None)
+        return None
 
     def new_cable(self, one, two):
         """Se ha tirado un cable en la ciudad: falta decir qué lleva."""

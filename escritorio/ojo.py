@@ -1,0 +1,652 @@
+"""La mini cámara de los gestos: un cristal en la franja de abajo, al lado de la barra, en la pantalla donde trabajas.
+
+Arranca el ojo (taller/nimbo_ojo.py), enseña lo que ve hecho vidriera, cumple los gestos y se lo cuenta a los habitantes.
+La cámara se apaga al cerrarla, al bloquear, al dormir y al salir. Nunca se enciende sola.
+"""
+import colorsys
+import json
+import math
+import os
+import random
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cairo
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('GtkLayerShell', '0.1')
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, PangoCairo, Pango  # noqa: E402
+
+from isla import rgb, rounded, spring  # noqa: E402
+
+TALLER = Path.home() / '.local/share/taller'
+PYTHON = Path.home() / '.local/share/nimbo-gestos/bin/python'
+CITY = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'nimbo-ciudad.json'
+KWIN = ('qdbus6', 'org.kde.kglobalaccel', '/component/kwin', 'org.kde.kglobalaccel.Component.invokeShortcut')
+SINK = '@DEFAULT_AUDIO_SINK@'
+COLORS = ('#2f7de0', '#25c0c8', '#1fbf83', '#f5b21d', '#ff8f3b', '#ee4f9b', '#8a6af0')
+BONES = ((0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (5, 9, 13, 17), (9, 10, 11, 12), (13, 14, 15, 16), (0, 17, 18, 19, 20))
+# gesto: (dibujo, lo que dice, color, orden)
+DO = {'palma': ('✋', 'Pausa o sigue', '#25c0c8', ('playerctl', 'play-pause')), 'puno': ('✊', 'Silencio', '#8a6af0', ('wpctl', 'set-mute', SINK, 'toggle')),
+      'arriba': ('👍', 'Más volumen', '#1fbf83', ('wpctl', 'set-volume', '-l', '1', SINK, '5%+')), 'abajo': ('👎', 'Menos volumen', '#ff8f3b', ('wpctl', 'set-volume', SINK, '5%-')),
+      'izquierda': ('👈', 'Escritorio anterior', '#2f7de0', (*KWIN, 'Switch One Desktop to the Left')), 'derecha': ('👉', 'Escritorio siguiente', '#2f7de0', (*KWIN, 'Switch One Desktop to the Right')),
+      'siguiente': ('⏭', 'Siguiente canción', '#ee4f9b', ('playerctl', 'next')), 'anterior': ('⏮', 'Canción anterior', '#ee4f9b', ('playerctl', 'previous')),
+      'uve': ('✌', 'Ágora', '#f5b21d', ('qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Open', 'control')),
+      'cuernos': ('🤘', '¡Fiesta!', '#ee4f9b', None), 'corazon': ('🫶', '¡Os queremos!', '#ee4f9b', None), 'circulo': ('👌', 'Retrato de vidrio', '#f5b21d', None)}
+LESSON = (('mano', '👋', 'Saluda a la cámara'), ('arriba', '👍', 'Pulgar arriba: sube el volumen'), ('abajo', '👎', 'Pulgar abajo: bájalo'), ('palma', '✋', 'Palma quieta: para la música'),
+          ('cuernos', '🤘', 'Cuernos: monta la fiesta'), ('corazon', '🫶', 'Un corazón con las dos manos'), ('circulo', '👌', 'Junta pulgar e índice: tu retrato'))
+SPEC = '''<node><interface name="org.nimbo.Ojo"><method name="Orden"><arg type="s" direction="in"/></method><method name="Estado"><arg type="s" direction="out"/></method></interface></node>'''
+
+
+def place(area, bars, big=False):
+    """Dónde va el cristal en esa pantalla: (x, y, ancho, alto), relativo a ella. A la derecha de la barra, dejando sitio a los habitantes."""
+    x, y, w, h = area
+    high = 270 if big and h > 500 else 84 if h < 900 else 98
+    wide = round(high * 16 / 9)
+    bar = next((b for b in bars if x <= b[0] < x + w and b[1] > y + h * .75), None)
+    left = w - wide - 14
+    if bar and not big:
+        left = min(left, bar[0] + bar[2] - x + 90)
+    return left, h - high - 8, wide, high
+
+
+class Shard:
+    """Un trozo de vidrio que sale volando."""
+
+    def __init__(self, x, y, color, rng=random, push=1.0):
+        a = rng.uniform(-math.pi * .95, -math.pi * .05)
+        v = rng.uniform(110, 420) * push
+        self.x, self.y, self.vx, self.vy = x, y, math.cos(a) * v, math.sin(a) * v
+        self.turn, self.spin, self.size, self.life = rng.uniform(0, 6), rng.uniform(-9, 9), rng.uniform(4, 13), rng.uniform(.8, 1.5)
+        self.color, self.whole = color, self.life
+        self.shape = [(math.cos(k * 2.1 + rng.uniform(-.4, .4)), math.sin(k * 2.1 + rng.uniform(-.4, .4))) for k in range(3)]
+
+    def step(self, dt):
+        self.life -= dt
+        self.vy += 520 * dt
+        self.vx *= 1 - .7 * dt
+        self.x, self.y, self.turn = self.x + self.vx * dt, self.y + self.vy * dt, self.turn + self.spin * dt
+        return self.life > 0
+
+    def draw(self, c):
+        a = min(1, self.life / self.whole * 1.6)
+        c.save()
+        c.translate(self.x, self.y)
+        c.rotate(self.turn)
+        c.scale(1, .35 + .65 * abs(math.cos(self.turn * 1.7)))             # gira en el aire y coge la luz
+        for k, (x, y) in enumerate(self.shape):
+            (c.line_to if k else c.move_to)(x * self.size, y * self.size)
+        c.close_path()
+        c.set_source_rgba(*rgb(self.color, .25), .85 * a)
+        c.fill_preserve()
+        c.set_source_rgba(1, 1, 1, .9 * a)
+        c.set_line_width(1.2)
+        c.stroke()
+        c.restore()
+
+
+class Ojo:
+    def __init__(self):
+        self.big, self.over, self.info, self.image, self.keep = False, '', {}, None, None
+        self.full_screen, self.at, self.monitor, self.box = False, None, None, (0, 0, 149, 84)
+        self.shards, self.burst, self.seen, self.born, self.last, self.trouble = [], None, 0.0, time.monotonic(), time.monotonic(), ''
+        self.child, self.locked, self.hand, self.ready, self.lesson, self.count, self.closing, self.wait = None, False, False, None, None, None, False, 0.0
+        self.beat = False
+        self.w = Gtk.Window()
+        self.w.set_app_paintable(True)
+        self.w.set_title('Gestos de Ágora')
+        self.w.set_visual(self.w.get_screen().get_rgba_visual() or self.w.get_visual())
+        GtkLayerShell.init_for_window(self.w)
+        GtkLayerShell.set_namespace(self.w, 'nimbo-ojo')
+        GtkLayerShell.set_layer(self.w, GtkLayerShell.Layer.OVERLAY)
+        for edge in (GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT):
+            GtkLayerShell.set_anchor(self.w, edge, True)
+        GtkLayerShell.set_exclusive_zone(self.w, -1)
+        GtkLayerShell.set_keyboard_mode(self.w, GtkLayerShell.KeyboardMode.NONE)
+        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.w.connect('draw', self.paint)
+        self.w.connect('button-release-event', self.click)
+        self.w.connect('motion-notify-event', lambda _w, e: self.hover(e.x, e.y))
+        self.w.connect('leave-notify-event', lambda *_: self.hover(None, None))
+        self.display = Gdk.Display.get_default()
+        for name in ('monitor-added', 'monitor-removed'):
+            self.display.connect(name, lambda *_: GLib.timeout_add(900, self.settle, True))
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.bus.register_object('/Ojo', Gio.DBusNodeInfo.new_for_xml(SPEC).interfaces[0], self.asked, None, None)
+        Gio.bus_own_name_on_connection(self.bus, 'org.nimbo.Ojo', Gio.BusNameOwnerFlags.NONE, None, None)
+        self.bus.signal_subscribe('org.nimbo.Isla', 'org.nimbo.Isla', 'Pantalla', '/Isla', None, 0, lambda *a: self.follow(*a[5].unpack()))
+        self.bus.signal_subscribe(None, 'org.freedesktop.ScreenSaver', 'ActiveChanged', '/ScreenSaver', None, 0, lambda *a: self.curtain(a[5].unpack()[0], 2))
+        try:                                                # al dormir se suelta la cámara, y al volver se espera: despertar con ella abierta colgaba el USB
+            self.system = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            self.system.signal_subscribe('org.freedesktop.login1', 'org.freedesktop.login1.Manager', 'PrepareForSleep', '/org/freedesktop/login1', None, 0, lambda *a: self.curtain(a[5].unpack()[0], 10))
+        except GLib.Error:
+            pass
+        try:
+            self.follow(*self.bus.call_sync('org.nimbo.Isla', '/Isla', 'org.nimbo.Isla', 'Donde', None, None, 0, 1500, None).unpack())
+        except GLib.Error:
+            self.settle()
+        self.open()
+        GLib.timeout_add(5000, self.pulse)
+
+    # ----- dónde -----
+    def follow(self, x, y, full):
+        self.at, self.full_screen = (x, y), full
+        self.settle()
+
+    def settle(self, again=False):
+        screens = [self.display.get_monitor(k) for k in range(self.display.get_n_monitors())]
+        if not screens:
+            return False
+        best = next((m for m in screens if (m.get_geometry().x, m.get_geometry().y) == self.at), screens[0])
+        g = best.get_geometry()
+        try:
+            bars = json.loads(CITY.read_text()).get('repisas', [])
+        except (OSError, ValueError, AttributeError):
+            bars = []
+        box = place((g.x, g.y, g.width, g.height), bars, self.big)
+        if (box, best) == (self.box, self.monitor) and not again:
+            return False
+        old, self.box = self.box, box
+        wide, high = box[2] + (180 if self.big else 230), box[3] + 262
+        left = max(0, min(g.width - wide, box[0] + box[2] // 2 - wide // 2))
+        self.cam = (box[0] - left, high - box[3] - 8, box[2], box[3])        # el cristal dentro de la superficie
+        moved = best is not self.monitor
+        if moved:
+            self.w.hide()
+            GtkLayerShell.set_monitor(self.w, best)
+            self.monitor, self.born = best, time.monotonic()
+        self.w.set_size_request(wide, high)
+        self.w.resize(wide, high)
+        GtkLayerShell.set_margin(self.w, GtkLayerShell.Edge.LEFT, left)
+        self.shards = []
+        if not self.locked:
+            self.w.show_all()
+        if old[2:] != box[2:]:
+            self.resize()
+        self.town()
+        self.shape()
+        self.w.queue_draw()
+        return False
+
+    def shape(self):
+        x, y, w, h = self.cam
+        self.w.input_shape_combine_region(cairo.Region(cairo.RectangleInt(int(x - 6), int(y - 6), int(w + 12), int(h + 12))) if self.visible() else cairo.Region())
+
+    def visible(self):
+        """En una película solo sale si enseñas la mano."""
+        return not self.full_screen or time.monotonic() - self.seen < 3 or self.burst or self.lesson is not None or self.count
+
+    # ----- el ojo -----
+    def open(self):
+        if self.child or self.locked or self.closing:
+            return False
+        import nimbo_permisos
+        if not nimbo_permisos.policy()['pantalla']:
+            self.trouble = 'La visión está apagada en los permisos'
+            return False
+        try:
+            self.child = subprocess.Popen([str(PYTHON), str(TALLER / 'nimbo_ojo.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                          env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'GLOG_minloglevel': '2', 'OPENCV_LOG_LEVEL': 'SILENT'})
+        except OSError:
+            self.trouble = 'Falta el lector de manos. Míralo en Extras'
+            return False
+        threading.Thread(target=self.read, args=(self.child,), daemon=True).start()
+        self.resize()
+        return False
+
+    def resize(self):
+        self.tell({'talla': [480, 270, 15] if self.big else [240, 136, 9]})
+
+    def tell(self, what):
+        try:
+            self.child.stdin.write(json.dumps(what).encode() + b'\n')
+            self.child.stdin.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    def read(self, child):
+        """Hilo: recoge fotogramas. Si el dibujo va atrasado, se salta los viejos, pero ninguna orden."""
+        pipe = child.stdout
+        while True:
+            head = pipe.read(16)
+            if len(head) < 16 or head[:4] != b'OJO1':
+                break
+            size, w, h = struct.unpack('<III', head[4:])
+            info = json.loads(pipe.read(size))
+            data = pipe.read(w * h * 4) if w else None
+            if self.ready is None or info.get('orden') or info.get('foto') or not self.beat:
+                self.beat = True
+                GLib.idle_add(self.fresh, child, info, data, w, h)
+        GLib.idle_add(self.gone, child)
+
+    def gone(self, child):
+        child.wait()
+        if child is self.child:
+            self.child = None
+            if not self.locked and not self.closing:            # se ha caído: otro intento con calma
+                self.trouble = self.trouble or 'Volviendo a mirar…'
+                GLib.timeout_add(6000, self.open)
+        return False
+
+    def shut(self):
+        child, self.child, self.image = self.child, None, None
+        if child:
+            try:
+                child.stdin.close()                             # se despide solo y suelta la cámara
+                child.wait(4)
+            except (OSError, subprocess.TimeoutExpired):
+                child.kill()
+                child.wait()
+
+    def curtain(self, on, pause):
+        self.locked = bool(on)
+        if on:
+            self.shut()
+            self.w.hide()
+            self.town(False)
+        else:
+            self.w.show_all()
+            self.shape()
+            self.trouble, self.born = '', time.monotonic()
+            GLib.timeout_add(pause * 1000, self.open)
+            self.town()
+
+    def fresh(self, child, info, data, w, h):
+        self.beat = False
+        if child is not self.child:
+            return False
+        now = time.monotonic()
+        self.trouble = info.get('mal', '')
+        if data:
+            self.keep = bytearray(data)
+            self.image = cairo.ImageSurface.create_for_data(self.keep, cairo.FORMAT_RGB24, w, h, w * 4)
+            self.info = info
+        hand = bool(info.get('manos'))
+        if hand:
+            self.seen = now
+            if self.lesson == 0:
+                self.learned('mano')
+        if hand != self.hand and (hand or now - self.seen > 1.5):
+            self.hand = hand
+            self.town(gesto='mano' if hand else 'nadie')
+        if info.get('orden'):
+            self.act(info['orden'])
+        if 'foto' in info:
+            self.developed(info['foto'])
+        dt, self.last = min(.1, now - self.last), now
+        self.shards = [s for s in self.shards if s.step(dt)]
+        if self.burst and now - self.burst['at'] > 1.7:
+            self.burst = None
+        if self.count and now > self.count:
+            self.count = None
+            self.snap()
+        self.shape()
+        self.w.queue_draw()
+        return False
+
+    # ----- los gestos -----
+    def act(self, name):
+        if name not in DO:
+            return
+        sign, words, color, command = DO[name]
+        self.burst = {'at': time.monotonic(), 'sign': sign, 'words': words, 'color': color, 'value': None}
+        x, y, w, _ = self.cam
+        many = 46 if name in ('cuernos', 'corazon') else 9 if name in ('arriba', 'abajo') else 22
+        self.shards = (self.shards + [Shard(x + w * random.random(), y + 6, random.choice(COLORS) if name != 'corazon' else random.choice(('#ee4f9b', '#ff6b81', '#ffb3c8'))) for _ in range(many)])[-90:]
+        if command:
+            burst = self.burst
+
+            def work():
+                try:
+                    done = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode
+                    if command[0] == 'wpctl':
+                        said = subprocess.run(['wpctl', 'get-volume', SINK], capture_output=True, text=True, timeout=3, env={**os.environ, 'LC_ALL': 'C'}).stdout.split()
+                        burst['value'] = float(said[1])
+                        burst['words'] = 'Silencio' if 'MUTED' in ' '.join(said) else f'Volumen {round(burst["value"] * 100)} %'
+                    elif command[0] == 'playerctl' and done:
+                        burst['words'] = 'No hay nada sonando'
+                except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+                    pass
+            threading.Thread(target=work, daemon=True).start()
+        if name == 'circulo' and not self.count:
+            self.count = time.monotonic() + 3.4
+        self.town(gesto=name)
+        self.learned(name)
+
+    def learned(self, name):
+        """El modo enseñar: una lección por gesto, con premio."""
+        if self.lesson is not None and self.lesson < len(LESSON) and LESSON[self.lesson][0] == name:
+            self.lesson += 1
+            if self.lesson == len(LESSON):
+                GLib.timeout_add(9000, self.finish)
+
+    def finish(self):
+        self.lesson = None
+        if self.big:
+            self.big = False
+            self.settle()
+        return False
+
+    def snap(self):
+        import pedidos
+        folder = pedidos.bases()['imagen'] / 'Fotos de la cámara'
+        folder.mkdir(parents=True, exist_ok=True)
+        self.tell({'foto': str(folder / time.strftime('Retrato de vidrio %Y-%m-%d %H.%M.%S.png'))})
+
+    def developed(self, path):
+        self.burst = {'at': time.monotonic(), 'sign': '🖼' if path else '😕', 'words': 'Retrato guardado' if path else 'No he podido guardarlo', 'color': '#f5b21d', 'value': None}
+        if path:
+            def work():
+                try:
+                    said = subprocess.run(['notify-send', '-a', 'Ágora', '-i', path, '-A', 'ver=Ver el retrato', 'Tu retrato de vidrio', 'Solo se guarda la vidriera, no la foto.'], capture_output=True, text=True, timeout=90).stdout.strip()
+                    if said == 'ver':
+                        subprocess.Popen(['xdg-open', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            threading.Thread(target=work, daemon=True).start()
+
+    # ----- los habitantes -----
+    def town(self, on=True, gesto=''):
+        if self.monitor is None:
+            return
+        g = self.monitor.get_geometry()
+        x, y, w, h = self.box
+        row = {'on': bool(on and not self.full_screen), 'pantalla': [g.x, g.y], 'caja': [g.x + x, g.y + y - 6, w, h + 14], 'gesto': gesto}
+        self.bus.call('org.nimbo.Habitantes', '/Habitantes', 'org.nimbo.Habitantes', 'Ojo', GLib.Variant('(s)', (json.dumps(row),)), None, Gio.DBusCallFlags.NO_AUTO_START, 1500, None, None)
+
+    def pulse(self):
+        if not self.locked:
+            self.settle()
+            self.town()
+            if self.child is None or self.trouble:
+                self.w.queue_draw()
+        return True
+
+    # ----- mandos -----
+    def asked(self, _bus, _sender, _path, _iface, method, params, reply):
+        if method == 'Estado':
+            return reply.return_value(GLib.Variant('(s)', (json.dumps({'mirando': bool(self.child), 'manos': len(self.info.get('manos', [])), 'postura': self.info.get('postura', ''), 'camaras': self.info.get('camaras', 0),
+                                                                       'lentas': self.info.get('lentas', []), 'ms': self.info.get('ms'), 'problema': self.trouble, 'grande': self.big, 'pantalla': self.at}),)))
+        self.do(params.unpack()[0])
+        return reply.return_value(None)
+
+    def do(self, what):
+        if what in ('grande', 'mini'):
+            self.big = what == 'grande'
+            self.settle()
+        elif what == 'ensenar':
+            self.lesson, self.big = 0, True
+            self.settle()
+        elif what == 'foto':
+            self.act('circulo')
+        elif what == 'cerrar':
+            self.close()
+        elif what.startswith('gesto:'):
+            self.act(what[6:])
+
+    def close(self):
+        if self.closing:
+            return
+        self.closing = True
+        self.town(False)
+        self.w.hide()
+
+        def work():
+            self.shut()
+            import nimbo_extras
+            nimbo_extras.put('gestos', False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def hover(self, x, y):
+        cx, cy, w, h = self.cam
+        over = '' if x is None or not (cx - 6 <= x <= cx + w + 6 and cy - 6 <= y <= cy + h + 6) else 'x' if x > cx + w - 26 and y < cy + 26 else 'cam'
+        if over != self.over:
+            self.over = over
+            self.w.get_window().set_cursor(Gdk.Cursor.new_from_name(self.display, 'pointer' if over else 'default'))
+            self.w.queue_draw()
+
+    def click(self, _w, event):
+        self.hover(event.x, event.y)
+        if event.button == 3:
+            menu = Gtk.Menu()
+            menu.attach_to_widget(self.w)
+            rows = [('Hacerla pequeña' if self.big else 'Hacerla grande', 'mini' if self.big else 'grande'), ('Enseñar los gestos uno a uno', 'ensenar'), ('Retrato de vidrio', 'foto'), ('Apagar la cámara', 'cerrar')]
+            for text, order in rows:
+                item = Gtk.MenuItem(label=text)
+                item.connect('activate', lambda _i, o=order: self.do(o))
+                menu.append(item)
+            menu.show_all()
+            menu.popup_at_pointer(event)
+        elif self.over == 'x':
+            self.close()
+        elif self.over:
+            self.lesson = None if self.big else self.lesson
+            self.do('mini' if self.big else 'grande')
+        return True
+
+    # ----- pintar -----
+    def text(self, c, words, px, wide=600):
+        t = PangoCairo.create_layout(c)
+        f = Pango.FontDescription('Adwaita Sans')
+        f.set_absolute_size(px * Pango.SCALE)
+        f.set_weight(Pango.Weight.BOLD)
+        t.set_font_description(f)
+        t.set_width(int(wide * Pango.SCALE))
+        t.set_wrap(Pango.WrapMode.WORD_CHAR)
+        t.set_ellipsize(Pango.EllipsizeMode.END)
+        t.set_text(words, -1)
+        return t
+
+    def pill(self, c, mid, y, words, px, color, a=1.0):
+        t = self.text(c, words, px)
+        w, h = t.get_pixel_size()
+        rounded(c, mid - w / 2 - 13, y, w + 26, h + 10, (h + 10) / 2)
+        c.set_source_rgba(.035, .125, .17, .93 * a)
+        c.fill_preserve()
+        c.set_source_rgba(*rgb(color, .2), a)
+        c.set_line_width(1.6)
+        c.stroke()
+        c.move_to(mid - w / 2, y + 5)
+        c.set_source_rgba(1, 1, 1, a)
+        PangoCairo.show_layout(c, t)
+        return h + 10
+
+    def paint(self, _w, c):
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgba(0, 0, 0, 0)
+        c.paint()
+        c.set_operator(cairo.OPERATOR_OVER)
+        if self.visible():
+            now = time.monotonic()
+            self.pane(c, now)
+            for s in self.shards:
+                s.draw(c)
+            self.show_burst(c, now)
+            self.show_lesson(c, now)
+        return True
+
+    def pane(self, c, now):
+        """El cristal: la imagen, su marco de vidrios de colores y la mano dibujada en luz."""
+        x, y, w, h = self.cam
+        grow = max(.04, spring((now - self.born) / .5))
+        c.save()
+        c.translate(x + w / 2, y + h)
+        c.scale(grow, grow)
+        c.translate(-x - w / 2, -y - h)
+        rim, r = (8, 18) if self.big else (5, 13)
+        for k in range(4):
+            rounded(c, x - rim - k, y - rim - k + 2, w + 2 * (rim + k), h + 2 * (rim + k), r + rim + k)
+            c.set_source_rgba(0, .05, .08, .07)
+            c.fill()
+        c.save()                                                # el marco: treinta y dos vidrios que se encienden en ola
+        rounded(c, x - rim, y - rim, w + 2 * rim, h + 2 * rim, r + rim)
+        c.clip()
+        lively = 1 if now - self.seen < 1 or self.burst else .35
+        mid, reach = (x + w / 2, y + h / 2), w
+        for k in range(32):
+            a, b = k * math.pi / 16, (k + 1) * math.pi / 16
+            wave = .5 + .5 * math.sin(now * 5 * lively - k * .59)
+            c.move_to(*mid)
+            c.line_to(mid[0] + math.cos(a) * reach, mid[1] + math.sin(a) * reach)
+            c.line_to(mid[0] + math.cos(b) * reach, mid[1] + math.sin(b) * reach)
+            c.close_path()
+            c.set_source_rgb(*rgb(COLORS[k % 7], wave * .32 * lively))
+            c.fill_preserve()
+            c.set_source_rgba(.05, .1, .13, .9)
+            c.set_line_width(1.2)
+            c.stroke()
+        c.restore()
+        c.save()
+        rounded(c, x, y, w, h, r)
+        c.clip()
+        c.set_source_rgb(.04, .13, .18)
+        c.paint()
+        if self.image and not self.trouble:
+            c.save()
+            c.translate(x, y)
+            c.scale(w / self.image.get_width(), h / self.image.get_height())
+            c.set_source_surface(self.image, 0, 0)
+            c.get_source().set_filter(cairo.FILTER_BILINEAR)
+            c.paint()
+            c.restore()
+            for hand in self.info.get('manos', []):
+                self.bones(c, [(x + px * w, y + py * h) for px, py in hand], now)
+        else:
+            t = self.text(c, self.trouble or 'Abriendo el ojo…', 13 if self.big else 11, w - 16)
+            t.set_alignment(Pango.Alignment.CENTER)
+            c.move_to(x + 8, y + (h - t.get_pixel_size()[1]) / 2)
+            c.set_source_rgba(1, 1, 1, .9)
+            PangoCairo.show_layout(c, t)
+        shine = cairo.LinearGradient(x, y, x + w * .5, y + h)
+        shine.add_color_stop_rgba(0, 1, 1, 1, .22)
+        shine.add_color_stop_rgba(.4, 1, 1, 1, .02)
+        shine.add_color_stop_rgba(1, 1, 1, 1, 0)
+        c.set_source(shine)
+        c.paint()
+        if self.count:
+            left = max(1, math.ceil(self.count - now))
+            t = self.text(c, str(left), h * .62)
+            tw, th = t.get_pixel_size()
+            c.move_to(x + (w - tw) / 2, y + (h - th) / 2)
+            c.set_source_rgba(1, 1, 1, .95)
+            PangoCairo.show_layout(c, t)
+        if self.info.get('camaras', 0) > 1:                     # las dos cámaras: dos luces, llenas si ven lo mismo
+            for k in range(2):
+                c.arc(x + 11 + k * 9, y + 11, 3, 0, 6.2832)
+                c.set_source_rgba(*rgb('#1fbf83' if self.info.get('seguras') else '#f5b21d', .2), .95)
+                c.fill()
+        c.restore()
+        if self.over:
+            cx, cy = x + w - 13, y + 13
+            c.arc(cx, cy, 10, 0, 6.2832)
+            c.set_source_rgba(*(rgb('#ee4438') if self.over == 'x' else (.03, .1, .14)), .92)
+            c.fill()
+            c.set_source_rgb(1, 1, 1)
+            c.set_line_width(2)
+            for d in (1, -1):
+                c.move_to(cx - 3.6, cy - 3.6 * d)
+                c.line_to(cx + 3.6, cy + 3.6 * d)
+                c.stroke()
+        c.restore()
+        if now - self.born < 7 and self.image and not self.burst and self.lesson is None and now - self.seen > 1:
+            self.pill(c, x + w / 2, y - 112, 'Enséñame la mano', 13, '#25c0c8', min(1, 7 - (now - self.born)))
+
+    def bones(self, c, p, now):
+        """La mano, en líneas de luz. El aro se llena mientras sostienes el gesto."""
+        thick = 3.2 if self.big else 1.7
+        c.set_line_cap(cairo.LINE_CAP_ROUND)
+        c.set_line_join(cairo.LINE_JOIN_ROUND)
+        for width, alpha in ((thick * 3.4, .22), (thick, 1)):
+            for k, line in enumerate(BONES):
+                for n, joint in enumerate(line):
+                    (c.line_to if n else c.move_to)(*p[joint])
+                c.set_source_rgba(*(rgb(COLORS[k], .45) if alpha == 1 else (1, .9, .5)), alpha)
+                c.set_line_width(width)
+                c.stroke()
+        for tip in (4, 8, 12, 16, 20):
+            c.arc(*p[tip], thick * (1.25 + .3 * math.sin(now * 8 + tip)), 0, 6.2832)
+            c.set_source_rgb(1, 1, 1)
+            c.fill()
+        full = self.info.get('lleno', 0)
+        if full:
+            c.arc(*p[9], thick * 7, -math.pi / 2, -math.pi / 2 + 6.2832 * full)
+            c.set_source_rgb(1, .85, .3)
+            c.set_line_width(thick * 1.5)
+            c.stroke()
+
+    def show_burst(self, c, now):
+        """El rosetón que se abre con cada gesto. Con el volumen, sus vidrios son el volumen."""
+        if not self.burst:
+            return
+        b, x, y, w = self.burst, *self.cam[:3]
+        age = now - b['at']
+        a = min(1, age / .12) * min(1, max(0, (1.7 - age) / .35))
+        big = 62 * max(.05, spring(age / .4))
+        mid = x + w / 2, y - 176              # por encima de los que están subidos
+        panes, value = 20, b['value']
+        for k in range(panes):
+            t0 = k * 2 * math.pi / panes - math.pi / 2 + (0 if value is not None else age * .9)
+            lit = value is None or k < round(value * panes)
+            c.arc(*mid, big, t0 + .03, t0 + 2 * math.pi / panes - .03)
+            c.arc_negative(*mid, big * .66, t0 + 2 * math.pi / panes - .03, t0 + .03)
+            c.close_path()
+            color = colorsys.hsv_to_rgb((.45 - .4 * k / panes) % 1, .75, .98) if value is not None else rgb(COLORS[k % 7], .15)
+            c.set_source_rgba(*(color if lit else (.1, .2, .25)), a * (.95 if lit else .6))
+            c.fill_preserve()
+            c.set_source_rgba(1, 1, 1, .75 * a)
+            c.set_line_width(1.1)
+            c.stroke()
+        c.arc(*mid, big * .62, 0, 6.2832)
+        c.set_source_rgba(.035, .125, .17, .93 * a)
+        c.fill()
+        t = self.text(c, b['sign'], max(1, big * .62))
+        tw, th = t.get_pixel_size()
+        c.push_group()
+        c.move_to(mid[0] - tw / 2, mid[1] - th / 2)
+        c.set_source_rgba(1, 1, 1, 1)
+        PangoCairo.show_layout(c, t)
+        c.pop_group_to_source()
+        c.paint_with_alpha(a)
+        self.pill(c, mid[0], mid[1] + 68, b['words'], 14, b['color'], a)
+
+    def show_lesson(self, c, now):
+        if self.lesson is None or self.burst:
+            return
+        x, y, w, _ = self.cam
+        if self.lesson >= len(LESSON):
+            self.pill(c, x + w / 2, y - 122, '¡Ya sabes hablarle con las manos!', 16, '#f5b21d')
+            return
+        _, sign, words = LESSON[self.lesson]
+        self.pill(c, x + w / 2, y - 122 + math.sin(now * 4) * 3, f'{sign}  {words}', 17, COLORS[self.lesson])
+        for k in range(len(LESSON)):
+            c.arc(x + w / 2 + (k - (len(LESSON) - 1) / 2) * 15, y - 142, 4.2, 0, 6.2832)
+            c.set_source_rgba(*(rgb(COLORS[k % 7], .2) if k < self.lesson else (.1, .2, .25)), .95)
+            c.fill()
+
+
+def main():
+    sys.path.insert(0, str(TALLER))
+    ojo = Ojo()
+
+    def stop():
+        ojo.closing = True
+        ojo.town(False)
+        ojo.bus.flush_sync(None)
+        ojo.shut()
+        Gtk.main_quit()
+        return False
+    for number in (2, 15):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, stop)
+    Gtk.main()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -187,7 +187,7 @@ class Extras(QWidget):
         box.addLayout(line)
         root.addWidget(sofa, 0, 0, 2, 1)
         self.hands = Card(self, 'gestos', 'Gestos con la webcam', 'Mueve la mano delante de la cámara. La imagen se mira en este PC y se tira: no se guarda nada. Se apaga sola al bloquear la sesión.')
-        self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n✌  Dedos en V: abre Ágora'))
+        self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue. Si la cierras: silencio\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n☝  Índice a un lado: otra canción\n✌  Dedos en V: abre Ágora\n👌  Pulgar e índice: retrato de vidrio\n🤘 🫶  Cuernos o corazón: míralo'))
         self.mouse_btn = button('🖐 Ratón con la mano: ' + ('SÍ' if nimbo_extras.on('raton') else 'no'), self.toggle_mouse, 'Mueve el cursor con el índice; junta pulgar e índice para clicar o arrastrar')
         self.hands.box.addWidget(self.mouse_btn)
         self.hands.box.addStretch()

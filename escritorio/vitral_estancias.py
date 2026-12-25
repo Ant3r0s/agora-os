@@ -149,6 +149,7 @@ class Sistema(QWidget):
             ('Wi-Fi', 'Redes y VPN', '#25c0c8', kcm('kcm_networkmanagement'), 'web'),
             ('Bluetooth', 'Auriculares, ratón y más', '#5a8df0', lambda: screen.open_compa('bluetooth'), 'conexiones'),
             ('Cámara', 'Mírate antes de una llamada', '#1fbf83', lambda: screen.open_compa('camara'), 'media'),
+            ('Gestos con la mano', 'Volumen, música, retrato y fiesta', '#ee4f9b', screen.gestures, 'juegos'),
             ('Entrada y salida de sonido', 'Altavoz, micrófono y HDMI', '#ff8f6b', kcm('kcm_pulseaudio'), 'juegos'),
             ('Archivos', 'Tu carpeta personal', '#4f9cf5', lambda: screen.command_app(['dolphin', '--new-window', str(Path.home())], 'org.kde.dolphin'), 'archivos'),
             ('Memoria y trabajos de IA', 'Qué hay en marcha y cómo pararlo', '#b78af0', screen.ram_menu, 'memoria'),
