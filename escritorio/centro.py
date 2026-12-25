@@ -498,6 +498,7 @@ class Screen(QWidget):
     text=__import__('re').sub('<[^>]+>','',str(n['body']))
     item=QListWidgetItem(n['at']+'  '+str(n['app'])+' · '+str(n['title'])+'\n'+text);item.setData(Qt.ItemDataRole.UserRole,n['id']);self.noticeslist.addItem(item)
  def toast(self,title,body):
+  if time.time()<getattr(self.hub,'dnd_until',0):return
   if hasattr(self,'toastwidget'):self.toastwidget.deleteLater()
   self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setObjectName('toast');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.width()-self.toastwidget.width()-20,self.height()-150);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
  def heading(self):
@@ -576,6 +577,55 @@ class Screen(QWidget):
   except Exception:active=False
   subprocess.Popen(['systemctl','--user','stop' if active else 'start','nimbo-habitantes.service'])
   self.toast('Habitantes','Apagando la ciudad…' if active else 'Despertando la ciudad…')
+ def focus_mode(self,minutes=30):
+  '''Modo concentración: silencia avisos y pausa la ciudad un rato.'''
+  self.toast('Concentración','Silencio '+str(minutes)+' min · ciudad en pausa.')
+  self.hub.dnd_until=time.time()+minutes*60
+  subprocess.Popen(['systemctl','--user','stop','nimbo-habitantes.service'])
+ def make_ambiente(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  v.addWidget(lbl('Media y energía','title'))
+  frame,c=card('Reproducción','AHORA SUENA');v.addWidget(frame)
+  self.now_playing=lbl('Sin reproducción activa','muted',True);c.addWidget(self.now_playing)
+  row=hrow(c)
+  for label,arg in [('⏮','previous'),('⏯','play-pause'),('⏭','next')]:row.addWidget(btn(label,lambda _=0,a=arg:self._player(a)))
+  row.addStretch()
+  frame,c=card('Energía y temperatura','SISTEMA');v.addWidget(frame)
+  self.power_state=lbl('','muted');c.addWidget(self.power_state)
+  row=hrow(c)
+  for label,prof in [('Ahorro','power-saver'),('Equilibrado','balanced'),('Turbo','performance')]:row.addWidget(btn(label,lambda _=0,p=prof:self._power_profile(p)))
+  row.addStretch()
+  self.thermal=lbl('Midiendo temperaturas…','muted',True);c.addWidget(self.thermal)
+  v.addStretch(1)
+  self._ambiente_root=root
+  t=QTimer(root);t.setInterval(4000);t.timeout.connect(self.refresh_ambiente);t.start()
+  return root
+ def _player(self,action):
+  try:subprocess.run(['playerctl',action],timeout=2)
+  except Exception:pass
+  self.refresh_ambiente()
+ def _power_profile(self,prof):
+  try:
+   if subprocess.run(['powerprofilesctl','set',prof],timeout=3).returncode:self.toast('Energía','Ese perfil no está disponible.')
+  except Exception:self.toast('Energía','No se pudo cambiar el perfil.')
+  self.refresh_ambiente()
+ def refresh_ambiente(self):
+  if not getattr(self,'_ambiente_root',None) or not self._ambiente_root.isVisible():return
+  try:
+   out=subprocess.run(['playerctl','metadata','--format','{{status}} · {{artist}} — {{title}}'],capture_output=True,text=True,timeout=2)
+   self.now_playing.setText(out.stdout.strip() if out.returncode==0 and out.stdout.strip() else 'Sin reproducción activa')
+  except Exception:self.now_playing.setText('Sin reproducción activa')
+  try:self.power_state.setText('Perfil: '+(subprocess.run(['powerprofilesctl','get'],capture_output=True,text=True,timeout=2).stdout.strip() or '—'))
+  except Exception:self.power_state.setText('Perfil: —')
+  try:
+   import psutil;parts=[]
+   for name,entries in (psutil.sensors_temperatures() or {}).items():
+    cur=max((e.current for e in entries if e.current),default=0)
+    if cur:parts.append(name+' '+str(round(cur))+'°')
+   rpm=max((e.current for es in (getattr(psutil,'sensors_fans',lambda:{})() or {}).values() for e in es),default=0)
+   if rpm:parts.append('ventilador '+str(int(rpm))+' rpm')
+   self.thermal.setText(' · '.join(parts) if parts else 'Sin sensores de temperatura')
+  except Exception:self.thermal.setText('Sin sensores de temperatura')
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -604,10 +654,11 @@ class Screen(QWidget):
     if 'investigacion' in getattr(view,'tabs',{}):view.show('investigacion')
  def habitat_menu(self):
   menu=QMenu(self)
-  routes=[('Buscar en el PC','palette'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
+  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
   for label,key in routes:
    menu.addAction(label,lambda checked=False,k=key:self.page(k))
   menu.addAction('Multimedia rápida',lambda:self.page('media'))
+  menu.addAction('🌙 Modo concentración (30 min)',lambda:self.focus_mode())
   menu.addAction('Liberar recursos',self.ram_menu)
   control=menu.addMenu('Control de Ágora')
   control.addAction('Motor y cuotas',lambda:self.page('models'))
