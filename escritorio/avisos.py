@@ -139,7 +139,7 @@ def camera_nodes(sys_root=Path('/sys/class/video4linux')):
     return awake
 
 
-NICE = {'chrome': 'Chrome', 'firefox': 'Firefox', 'obs': 'OBS', 'ffmpeg': 'ffmpeg', 'python': 'Ágora', 'python3': 'Ágora', 'claude-desktop': 'Claude', 'zoom': 'Zoom', 'electron': 'Una aplicación'}
+NICE = {'chrome': 'Chrome', 'firefox': 'Firefox', 'obs': 'OBS', 'ffmpeg': 'ffmpeg', 'python': 'Ágora', 'python3': 'Ágora', 'pw-record': 'Ágora', 'claude-desktop': 'Claude', 'zoom': 'Zoom', 'electron': 'Una aplicación'}
 
 
 def camera_users(nodes, proc=Path('/proc')):
@@ -173,6 +173,32 @@ def mic_users(outputs, sources):
             name = props.get('application.name') or binary or 'Una aplicación'
             names.add(NICE.get(binary, NICE.get(name, plain(name, 30))))
     return sorted(names)
+
+
+class Oido:
+    """Quién escucha, sin parpadeos: quien graba a trozos cuenta como uno solo, y se le nombra una vez."""
+
+    REST, AGAIN = 3.5, 90
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.live, self.last, self.told = clock, set(), {}, {}
+
+    def hear(self, names):
+        now = self.clock()
+        self.last.update({n: now for n in self.live | set(names)})
+        self.live = set(names)
+
+    def now(self):
+        now = self.clock()
+        self.last.update({n: now for n in self.live})
+        return sorted(n for n, t in self.last.items() if now - t < self.REST)
+
+    def fresh(self, names):
+        """Los que hay que decir en voz alta: los que no se han visto en un rato."""
+        now = self.clock()
+        found = [n for n in names if now - self.told.get(n, -1e9) > self.AGAIN]
+        self.told.update({n: now for n in names})
+        return found
 
 
 def hour():

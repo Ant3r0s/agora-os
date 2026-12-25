@@ -25,7 +25,7 @@ gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
-from avisos import ALARM, CAMERA, MIC, TONES, Book, camera_nodes, camera_users, hour, mic_users, plain, summary, tone_for  # noqa: E402
+from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, summary, tone_for  # noqa: E402
 
 WIDE, TALL, TOP, GAP = 380, 470, 6, 8
 
@@ -94,8 +94,8 @@ def leaded(c, x, y, s, color, alpha=1):
 
 class Isla:
     def __init__(self):
-        self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, {}
-        self.camera, self.mic, self.spoke, self.icons = [], [], 0, {}
+        self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, []
+        self.camera, self.mic, self.spoke, self.ear, self.lens = [], [], -9, Oido(), Oido()
         self.dark, self.still = True, False
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
@@ -269,7 +269,8 @@ class Isla:
 
     # ----- el chivato -----
     def watch_camera(self):
-        self.lights(camera_users(camera_nodes()), self.mic)
+        self.lens.hear(camera_users(camera_nodes()))
+        self.lights(self.lens.now(), self.ear.now())
         return True
 
     def watch_mic(self):
@@ -279,10 +280,13 @@ class Isla:
                 out = subprocess.run(['pactl', '-f', 'json', 'list', *what], capture_output=True, text=True, timeout=5, env={**os.environ, 'LC_ALL': 'C.UTF-8'}).stdout
                 return json.loads(out or '[]')
             try:
-                names = mic_users(get('source-outputs'), get('sources'))
+                rows = get('source-outputs')
+                if any(r.get('source') not in {s['index'] for s in self.sources} for r in rows):
+                    self.sources = get('sources')
+                names = mic_users(rows, self.sources)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 return
-            GLib.idle_add(lambda: self.lights(self.camera, names) and False)
+            GLib.idle_add(lambda: (self.ear.hear(names), self.lights(self.camera, self.ear.now()), False)[-1])
         pending = threading.Event()
         while True:
             ask()
@@ -300,10 +304,10 @@ class Isla:
             time.sleep(4)
 
     def lights(self, camera, mic):
+        said = self.lens.fresh(camera) + self.ear.fresh(mic)
         if (camera, mic) != (self.camera, self.mic):
-            more = set(camera) - set(self.camera) or set(mic) - set(self.mic)
             self.camera, self.mic = camera, mic
-            if more:
+            if said:
                 self.spoke = time.monotonic()
             self.wake()
 
