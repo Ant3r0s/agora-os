@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
+from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
 from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 import vitral_ciudad as ciudad
@@ -946,7 +946,16 @@ class Tones(QObject):
             obj.setStyleSheet(out)
 
 
+def unwatched(widget):
+    """Nadie mira: el ratón no está en esa pantalla. El adorno espera quieto y no gasta gráfica."""
+    return not widget.window().underMouse()
+
+
 def install(app):
+    letter = app.font()                             # hay temas de KDE que lo dan todo en negrita
+    letter.setFamilies(ciudad.FAMILIES)
+    letter.setWeight(QFont.Weight.Normal)
+    app.setFont(letter)
     app.vitral_tones = Tones(app)
     app.installEventFilter(app.vitral_tones)
     paint(app)

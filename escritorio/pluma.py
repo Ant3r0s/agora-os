@@ -192,6 +192,9 @@ class Pluma(QWidget):
         wanted = 33 if jumping or self.orb.visual_mode != 'idle' else 90
         if self.timer.interval() != wanted:
             self.timer.setInterval(wanted)
+        import vitral
+        if not jumping and self.orb.visual_mode == 'idle' and vitral.unwatched(self):
+            return
         self.update()
 
     def showEvent(self, event):

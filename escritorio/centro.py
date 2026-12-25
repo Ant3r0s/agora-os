@@ -78,6 +78,7 @@ class Orb(QWidget):
   target=self.source.voice_energy if speaking else 0.
   self.energy+=(target-self.energy)*(.72 if target>self.energy else .38)
   self.visual_mode='speak' if speaking else self.mode
+  if self.visual_mode=='idle' and self.energy<.01 and vitral.unwatched(self):return
   self.phase+=3.8 if self.visual_mode=='think' else 1.4 if self.visual_mode=='listen' else 1.8
   w,h=self.width(),self.height();rad=min(w*.40,h*.40);cx,cy=w/2,h*.47
   if self.mouse is not None:tx,ty=self.mouse[0]-cx,self.mouse[1]-cy

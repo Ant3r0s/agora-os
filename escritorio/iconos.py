@@ -203,6 +203,9 @@ class Sky(QWidget):
             self.timer.stop()
 
     def tick(self):
+        import vitral
+        if vitral.unwatched(self):
+            return
         self.clock += self.timer.interval() / 1000
         self.update()
 
