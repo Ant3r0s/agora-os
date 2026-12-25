@@ -273,7 +273,7 @@ class Editor(QObject):
             if sip.isdeleted(card):
                 return
             host=self.screen.dashboard if hasattr(self.screen,'dashboard') else None
-            if host and self.root is host and (host.verticalScrollBar().maximum()>0 or host.horizontalScrollBar().maximum()>0):
+            if host and self.root is host and hasattr(host,'verticalScrollBar') and (host.verticalScrollBar().maximum()>0 or host.horizontalScrollBar().maximum()>0):
                 self.restore(card,before)
                 self.screen.toast('Tamaño ajustado','La tarjeta no cabe con ese tamaño. Prueba un ajuste menor.')
             else:

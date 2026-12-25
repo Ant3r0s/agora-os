@@ -299,7 +299,7 @@ class Bridge(QObject):
   window=next((w for w in self.hub.windows if w.output_name==screen),self.hub.windows[0] if self.hub.windows else None)
   if window:self.hub.native.launch({'id':'google-chrome.desktop','name':parsed.hostname,'argv':['google-chrome-stable','--new-window',url]},window)
  @pyqtSlot(result=str)
- def Detail(self):return json.dumps({'screens':[{'name':w.output_name,'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'geometry':[w.x(),w.y(),w.width(),w.height()],'scroll':{'max':w.dashboard.verticalScrollBar().maximum(),'min':w.dashboard.widget().minimumSizeHint().height()}} for w in self.hub.windows],'clients':self.hub.native.clients,'areas':self.hub.native.geometry,'pending':len(self.hub.native.pending)})
+ def Detail(self):return json.dumps({'screens':[{'name':w.output_name,'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'geometry':[w.x(),w.y(),w.width(),w.height()],'scroll':{'max':(w.dashboard.verticalScrollBar().maximum() if hasattr(w.dashboard,'verticalScrollBar') else 0),'min':(w.dashboard.widget() if hasattr(w.dashboard,'widget') else w.dashboard).minimumSizeHint().height()}} for w in self.hub.windows],'clients':self.hub.native.clients,'areas':self.hub.native.geometry,'pending':len(self.hub.native.pending)})
  @pyqtSlot(str)
  def NativeEvent(self,data):
   try:self.hub.native.event(json.loads(data))

@@ -45,14 +45,24 @@ LESSON = (('mano', '👋', 'Saluda a la cámara'), ('arriba', '👍', 'Pulgar ar
 SPEC = '''<node><interface name="org.nimbo.Ojo"><method name="Orden"><arg type="s" direction="in"/></method><method name="Estado"><arg type="s" direction="out"/></method></interface></node>'''
 
 
-def place(area, bars, big=False):
+SIZES = (('Pequeña', 0), ('Mediana', 170), ('Grande', 270), ('Enorme', 420))      # alto en píxeles; 0 es la que cabe en la franja
+MEMORY = Path.home() / '.config/nimbo/ojo.json'
+
+
+def limits(area):
+    """El alto más pequeño y el más grande que caben en esa pantalla."""
+    return 84 if area[3] < 900 else 98, round(min(560, area[3] * .62, (area[2] - 40) * 9 / 16))
+
+
+def place(area, bars, high=0):
     """Dónde va el cristal en esa pantalla: (x, y, ancho, alto), relativo a ella. A la derecha de la barra, dejando sitio a los habitantes."""
     x, y, w, h = area
-    high = 270 if big and h > 500 else 84 if h < 900 else 98
+    low, top = limits(area)
+    high = min(max(low, round(high)), top)
     wide = round(high * 16 / 9)
     bar = next((b for b in bars if x <= b[0] < x + w and b[1] > y + h * .75), None)
     left = w - wide - 14
-    if bar and not big:
+    if bar and high <= low + 8:
         left = min(left, bar[0] + bar[2] - x + 90)
     return left, h - high - 8, wide, high
 
@@ -94,7 +104,9 @@ class Shard:
 
 class Ojo:
     def __init__(self):
-        self.big, self.over, self.info, self.image, self.keep = False, '', {}, None, None
+        self.over, self.info, self.image, self.keep = '', {}, None, None
+        self.high, self.drag, self.before, self.sharp = self.remembered(), False, None, None
+        self.usual = self.high or 270                       # a la que vuelve al tocarla
         self.full_screen, self.at, self.monitor, self.box = False, None, None, (0, 0, 149, 84)
         self.shards, self.burst, self.seen, self.born, self.last, self.trouble = [], None, 0.0, time.monotonic(), time.monotonic(), ''
         self.child, self.locked, self.hand, self.ready, self.lesson, self.count, self.closing, self.wait = None, False, False, None, None, None, False, 0.0
@@ -110,11 +122,14 @@ class Ojo:
             GtkLayerShell.set_anchor(self.w, edge, True)
         GtkLayerShell.set_exclusive_zone(self.w, -1)
         GtkLayerShell.set_keyboard_mode(self.w, GtkLayerShell.KeyboardMode.NONE)
-        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
+                          | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        self.w.connect('button-press-event', self.press)
+        self.w.connect('scroll-event', self.wheel)
         self.w.connect('draw', self.paint)
         self.w.connect('button-release-event', self.click)
-        self.w.connect('motion-notify-event', lambda _w, e: self.hover(e.x, e.y))
-        self.w.connect('leave-notify-event', lambda *_: self.hover(None, None))
+        self.w.connect('motion-notify-event', self.motion)
+        self.w.connect('leave-notify-event', lambda *_: None if self.drag else self.hover(None, None))
         self.display = Gdk.Display.get_default()
         for name in ('monitor-added', 'monitor-removed'):
             self.display.connect(name, lambda *_: GLib.timeout_add(900, self.settle, True))
@@ -135,6 +150,53 @@ class Ojo:
         self.open()
         GLib.timeout_add(5000, self.pulse)
 
+    # ----- tamaño -----
+    @property
+    def big(self):
+        return self.box[3] > 150
+
+    @staticmethod
+    def remembered():
+        try:
+            value = json.loads(MEMORY.read_text())['alto']
+            return value if type(value) is int and 0 <= value <= 560 else 0
+        except (OSError, ValueError, KeyError, TypeError):
+            return 0
+
+    def scale(self, high, keep=True):
+        """Cambia el alto. El ancho va detrás, y la cámara crece hacia arriba desde la franja."""
+        g = self.monitor.get_geometry()
+        low, top = limits((g.x, g.y, g.width, g.height))
+        self.high = 0 if high <= low + 8 else round(min(high, top))
+        self.settle()
+        if keep and not self.drag:
+            if self.high:
+                self.usual = self.high
+            try:
+                import nimbo_permisos
+                nimbo_permisos._atomic(MEMORY, {'alto': self.high})
+            except OSError:
+                pass
+
+    def press(self, _w, event):
+        if event.button == 1 and self.over == 'esquina':
+            self.drag = True
+            self.settle(True)                               # mientras arrastras, el lienzo no cambia de tamaño y no tiembla
+        return True
+
+    def motion(self, _w, event):
+        if self.drag:
+            self.scale(self.w.get_allocated_height() - 8 - event.y)
+        else:
+            self.hover(event.x, event.y)
+        return True
+
+    def wheel(self, _w, event):
+        turn = event.delta_y if event.direction == Gdk.ScrollDirection.SMOOTH else {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(event.direction, 0)
+        if turn:
+            self.scale(self.box[3] * 1.12 ** -max(-3, min(3, turn)))
+        return True
+
     # ----- dónde -----
     def follow(self, x, y, full):
         self.at, self.full_screen = (x, y), full
@@ -150,11 +212,12 @@ class Ojo:
             bars = json.loads(CITY.read_text()).get('repisas', [])
         except (OSError, ValueError, AttributeError):
             bars = []
-        box = place((g.x, g.y, g.width, g.height), bars, self.big)
+        box = place((g.x, g.y, g.width, g.height), bars, self.high)
         if (box, best) == (self.box, self.monitor) and not again:
             return False
         old, self.box = self.box, box
-        wide, high = box[2] + (180 if self.big else 230), box[3] + 262
+        most = limits((g.x, g.y, g.width, g.height))[1] if self.drag else box[3]
+        wide, high = round(most * 16 / 9) + (180 if most > 150 else 230), most + 262
         left = max(0, min(g.width - wide, box[0] + box[2] // 2 - wide // 2))
         self.cam = (box[0] - left, high - box[3] - 8, box[2], box[3])        # el cristal dentro de la superficie
         moved = best is not self.monitor
@@ -165,7 +228,8 @@ class Ojo:
         self.w.set_size_request(wide, high)
         self.w.resize(wide, high)
         GtkLayerShell.set_margin(self.w, GtkLayerShell.Edge.LEFT, left)
-        self.shards = []
+        if moved:
+            self.shards = []
         if not self.locked:
             self.w.show_all()
         if old[2:] != box[2:]:
@@ -198,11 +262,15 @@ class Ojo:
             self.trouble = 'Falta el lector de manos. Míralo en Extras'
             return False
         threading.Thread(target=self.read, args=(self.child,), daemon=True).start()
+        self.sharp = None
         self.resize()
         return False
 
     def resize(self):
-        self.tell({'talla': [480, 270, 15] if self.big else [240, 136, 9]})
+        want = [480, 270, 15] if self.big else [240, 136, 9]
+        if want != self.sharp:
+            self.sharp = want
+            self.tell({'talla': want})
 
     def tell(self, what):
         try:
@@ -329,9 +397,7 @@ class Ojo:
 
     def finish(self):
         self.lesson = None
-        if self.big:
-            self.big = False
-            self.settle()
+        self.scale(self.before or 0, False)
         return False
 
     def snap(self):
@@ -379,11 +445,12 @@ class Ojo:
 
     def do(self, what):
         if what in ('grande', 'mini'):
-            self.big = what == 'grande'
-            self.settle()
+            self.scale(self.usual if what == 'grande' else 0)
+        elif what.startswith('talla:') and what[6:].isdigit():
+            self.scale(int(what[6:]))
         elif what == 'ensenar':
-            self.lesson, self.big = 0, True
-            self.settle()
+            self.before, self.lesson = self.high, 0
+            self.scale(max(270, self.high), False)
         elif what == 'foto':
             self.act('circulo')
         elif what == 'cerrar':
@@ -406,18 +473,23 @@ class Ojo:
 
     def hover(self, x, y):
         cx, cy, w, h = self.cam
-        over = '' if x is None or not (cx - 6 <= x <= cx + w + 6 and cy - 6 <= y <= cy + h + 6) else 'x' if x > cx + w - 26 and y < cy + 26 else 'cam'
+        over = '' if x is None or not (cx - 6 <= x <= cx + w + 6 and cy - 6 <= y <= cy + h + 6) else 'x' if x > cx + w - 26 and y < cy + 26 else 'esquina' if x < cx + 24 and y < cy + 24 else 'cam'
         if over != self.over:
             self.over = over
-            self.w.get_window().set_cursor(Gdk.Cursor.new_from_name(self.display, 'pointer' if over else 'default'))
+            self.w.get_window().set_cursor(Gdk.Cursor.new_from_name(self.display, 'nw-resize' if over == 'esquina' else 'pointer' if over else 'default'))
             self.w.queue_draw()
 
     def click(self, _w, event):
+        if self.drag:
+            self.drag = False
+            self.settle(True)
+            self.scale(self.high)
+            return True
         self.hover(event.x, event.y)
         if event.button == 3:
             menu = Gtk.Menu()
             menu.attach_to_widget(self.w)
-            rows = [('Hacerla pequeña' if self.big else 'Hacerla grande', 'mini' if self.big else 'grande'), ('Enseñar los gestos uno a uno', 'ensenar'), ('Retrato de vidrio', 'foto'), ('Apagar la cámara', 'cerrar')]
+            rows = [*((name, f'talla:{high}') for name, high in SIZES), ('Enseñar los gestos uno a uno', 'ensenar'), ('Retrato de vidrio', 'foto'), ('Apagar la cámara', 'cerrar')]
             for text, order in rows:
                 item = Gtk.MenuItem(label=text)
                 item.connect('activate', lambda _i, o=order: self.do(o))
@@ -426,7 +498,7 @@ class Ojo:
             menu.popup_at_pointer(event)
         elif self.over == 'x':
             self.close()
-        elif self.over:
+        elif self.over == 'cam':
             self.lesson = None if self.big else self.lesson
             self.do('mini' if self.big else 'grande')
         return True
@@ -539,11 +611,17 @@ class Ojo:
             PangoCairo.show_layout(c, t)
         if self.info.get('camaras', 0) > 1:                     # las dos cámaras: dos luces, llenas si ven lo mismo
             for k in range(2):
-                c.arc(x + 11 + k * 9, y + 11, 3, 0, 6.2832)
+                c.arc(x + 11 + k * 9, y + h - 11, 3, 0, 6.2832)
                 c.set_source_rgba(*rgb('#1fbf83' if self.info.get('seguras') else '#f5b21d', .2), .95)
                 c.fill()
         c.restore()
-        if self.over:
+        if self.over or self.drag:                              # el tirador para cambiar el tamaño
+            for k in (0, 5, 10):
+                c.move_to(x + 5, y + 12 + k)
+                c.line_to(x + 12 + k, y + 5)
+            c.set_source_rgba(1, 1, 1, 1 if self.over == 'esquina' else .75)
+            c.set_line_width(2)
+            c.stroke()
             cx, cy = x + w - 13, y + 13
             c.arc(cx, cy, 10, 0, 6.2832)
             c.set_source_rgba(*(rgb('#ee4438') if self.over == 'x' else (.03, .1, .14)), .92)

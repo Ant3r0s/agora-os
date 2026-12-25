@@ -220,7 +220,7 @@ class Positions:
                 return
             screen=self.editor.screen
             dashboard=getattr(screen,'dashboard',None)
-            if screen.compact and self.editor.root is dashboard and dashboard and (
+            if screen.compact and self.editor.root is dashboard and dashboard and hasattr(dashboard,'verticalScrollBar') and (
                 dashboard.verticalScrollBar().maximum()>0 or dashboard.horizontalScrollBar().maximum()>0
             ):
                 self.swap(a,b)
