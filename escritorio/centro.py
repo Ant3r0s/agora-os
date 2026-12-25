@@ -225,6 +225,12 @@ class Bridge(QObject):
    self.hub.foreground=True;window.page(page);self.hub.place()
  @pyqtSlot()
  def CopyText(self):self.hub.copy_text()
+ @pyqtSlot(str)
+ def Utensilio(self,name):
+  '''Atajos de teclado: clavar, dibujar o coger un color.'''
+  if self.hub.locked:return
+  if name in ('clavar','dibujar'):self.hub.canvas(name)
+  elif name=='color':self.hub.pick_color()
  @pyqtSlot()
  def Palette(self):
   '''Barra de comandos global: trae Ágora al frente con el buscador abierto.'''
@@ -1679,6 +1685,26 @@ class Hub:
     from PyQt6.QtCore import QMetaType
     self.routines.rpc(*where,'UnInhibit',[QDBusArgument(int(self._hush),QMetaType.Type.UInt.value)]);self._hush=None
   except Exception as error:print('Ágora: no molestar',str(error)[:120],flush=True);self._hush=None
+ def canvas(self,what):
+  '''Clavar o dibujar encima de lo que haya. Lo hace un proceso aparte que se apaga solo.'''
+  subprocess.Popen(['/usr/bin/python',str(HERE/'lienzo.py'),what],stdin=subprocess.DEVNULL,start_new_session=True)
+ @property
+ def colors(self):
+  from vitral_escritorio import settings
+  rows=settings().value('colores') or [];return [c for c in ([rows] if isinstance(rows,str) else rows) if isinstance(c,str) and len(c)==7]
+ def pick_color(self):
+  import colores
+  from vitral_escritorio import settings
+  def work():
+   try:return colores.pick(),''
+   except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:return '',str(error)[:200]
+  def done(result):
+   color,problem=result
+   if color:
+    settings().setValue('colores',[color,*(c for c in self.colors if c!=color)][:12]);QApplication.clipboard().setText(color)
+    self.tell(color+' copiado: '+colores.name(color)+'.','Lo tienes en Taller, Cuentagotas.')
+   elif problem:self.tell('No he podido coger el color.',problem)
+  self.submit('color',work,done)
  def copy_text(self):
   import nimbo_texto
   def work():
@@ -1701,7 +1727,7 @@ class Hub:
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
- dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
+ ties=[];net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
  @property
  def note(self):
   '''Para que un hilo de trabajo pueda tocar la pantalla.'''
@@ -1756,12 +1782,24 @@ class Hub:
   for w in self.windows:
    view=w.pages.get('workspace')
    if view is not None:view.port.life.land(ident);view.port.nudge()
+ def new_notes(self):
+  '''Recados que acaban de dejarse: una chispa cruza la ciudad de quien lo deja a quien lo recibe.'''
+  known,fresh=getattr(self,'notes_seen',None),set()
+  for job in (self.state.get('conversaciones') or [])+(self.state.get('encargos') or []):
+   for r in job.get('recados') or []:fresh.add((job.get('id'),r.get('de'),r.get('para'),r.get('at')))
+  self.notes_seen=fresh
+  new=fresh-known if known is not None else set()
+  for w in self.windows:
+   view=w.pages.get('workspace')
+   if view is not None:
+    for _id,de,para,_at in new:view.port.life.ping('plaza' if de=='jefe' else de,None,para)
+  return bool(new)
  def neighbourhood(self):
   '''El hilo de la red, la paloma en vuelo, el juzgado y el sindicato. Nada de esto gasta motor.'''
   import barrio,paloma
   now,sample=time.monotonic(),self.state['sample'];last,self.net_last=getattr(self,'net_last',None),(now,sample['rx'],sample['tx'])
   if last and now>last[0]:
-   down,up=max(0,sample['rx']-last[1])/(now-last[0]),max(0,sample['tx']-last[2])/(now-last[0]);bird=paloma.flight()
+   down,up=max(0,sample['rx']-last[1])/(now-last[0]),max(0,sample['tx']-last[2])/(now-last[0]);bird=paloma.flight();self.net_log.append((down,up))
    for w in self.windows:
     view=w.pages.get('workspace')
     if view is not None:view.port.life.set_net(down,up);view.port.life.set_dove(bird)
@@ -1789,6 +1827,12 @@ class Hub:
    mark=cables.FILE.stat().st_mtime if cables.FILE.exists() else 0
    if mark!=self.cables_mark:self.cables_mark=mark;self.cable_rows=[(r['de'],r['a'],r['on']) for r in cables.rows()]
    if self.cable_rows:self.submit('cables',cables.turn,self.pulled)
+  if self.counter%60==3 or self.counter%5==3 and self.new_notes():
+   import nimbo_recados
+   jobs=list(self.state.get('encargos') or [])
+   def knit(rows):
+    if isinstance(rows,list):self.ties=rows
+   self.submit('lazos',lambda:nimbo_recados.ties(jobs),knit)
   if self.counter%30==7:
    import medico
    self.submit('medico',medico.turn,self.cured)

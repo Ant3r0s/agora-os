@@ -50,6 +50,9 @@ class Palette(QWidget):
   commands=[('Rutinas Trabajo Presentación Ahorro y permisos de Ágora','routines'),('Encargos avanzados Hermes Codex Telegram','advanced'),('Centro de mando','control'),('Vista global de los espacios','overview'),('Conversación con Ágora','chat'),('Agentes y actividad','agents'),('Guía y atajos','guide'),('Cuentas y conexiones','settings'),('Control del PC y todos los ajustes','system'),('Multimedia y reproducción','media'),('Notificaciones','notifications')]
   for name,page in commands:
    if matches(name):self.add('ACCIÓN  '+name,lambda p=page:self.screen.page(p))
+  for name,fn in (('Clavar un trozo de pantalla encima de todo',lambda:self.hub.canvas('clavar')),('Dibujar en la pantalla: lápiz, flecha, marco y foco',lambda:self.hub.canvas('dibujar')),('Cuentagotas: coger un color de la pantalla',lambda:self.hub.pick_color()),
+                  ('Copiar texto de la pantalla',self.hub.copy_text),('Tu internet: qué lo está usando',lambda:self.screen.open_compa('red')),('Quién habla con quién en la ciudad',lambda:self.screen.open_compa('lazos'))):
+   if matches(name):self.add('ACCIÓN  '+name,fn)
   from control_pc import catalog,matches as setting_matches,launch as setting_launch
   if query:
    for entry in catalog():

@@ -211,6 +211,10 @@ Pruebas: `python ~/.local/share/taller/pruebas/test_vida.py`
 
 Nada de esto gasta tokens.
 
+- **Clavar un trozo de pantalla.** `Meta + Mayús + V` (o Taller). Marcas un trozo y se queda flotando encima de todo: arrastra para moverlo, también a la otra pantalla; rueda para el tamaño; doble clic o botón derecho para quitarlo. Al pasar el ratón: Copiar y Guardar. Hasta ocho. Vive en memoria: al quitarlo no queda nada.
+- **Dibujar en la pantalla.** `Meta + Mayús + D`. Lápiz, flecha, marco y foco, con seis vidrios. «Se borra solo» deja el trazo tres segundos. `Esc` sale, `Ctrl + Z` deshace.
+- **Cuentagotas.** `Meta + Mayús + C`, tocas un punto y el color se copia. En Taller, Cuentagotas: tonos, colores que casan y si se lee texto encima.
+- **Tu internet.** Es el hilo que cuelga en la ciudad, con su etiqueta. Tócalo: noventa segundos de tráfico y qué programas tienen conexiones abiertas.
 - **Copiar texto de la pantalla.** `Meta + Mayús + T`, marca el trozo y va al portapapeles. Necesita `tesseract`.
 - **Seguir (Taller).** Al encender el PC, una tarjeta con lo que tenías abierto. Solo apunta qué aplicación era, no títulos.
 - **Gastos (Taller y móvil).** Foto del ticket desde Enviar. Se guarda en `Documents/Taller/Gastos/gastos.csv`.
@@ -291,6 +295,7 @@ Pruebas: `python ~/.local/share/taller/pruebas/test_legacy.py`
 
 Todo está en el botón Ciudad de la barra (clic derecho) y en el clic derecho del escritorio.
 
+- **Quién habla con quién.** Menú de Ciudad. Los hilos finos unen a quienes han trabajado juntos de verdad en los últimos 60 días; pon el ratón en un edificio y se encienden los suyos. En marcha: hilo continuo, un encargo o un recado; a rayas, solo comparten trabajo. Los especialistas de un mismo trabajo se dejan recados con `nimbo_recado`: son datos, nunca permisos.
 - **Cables.** Arrastra de un edificio a otro: cuando pase algo en uno, el otro hace su parte. Guardar, copiar, apuntar, avisar y abrir no gastan cuota. «Encargarlo al edificio» sí, y como mucho seis veces por hora. Al apuntar una factura busca el total. Nunca pisa ni borra archivos. Los cables se guardan en `~/.config/nimbo/cables.json`.
 - **Aprender de lo que repites.** Apagado hasta que lo marques, en Cables. Solo apunta tipos de archivo, aplicaciones y peticiones repetidas, y no sale del PC. «Olvidar lo aprendido» lo borra.
 - **Modo reserva.** Entra solo cuando Claude y ChatGPT se quedan sin cuota, y la ciudad se queda con la luz del Faro. Contesta sin IA lo que sabe (cuentas, hora, disco, buscar archivos, abrir aplicaciones, lanzar cables), usa la IA local para lo pequeño y OpenRouter para hablar, y pone en cola lo grande. La cola sigue sola cuando vuelve la cuota. «Ahorrar cuota» lo enciende a mano.

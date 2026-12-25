@@ -10,6 +10,10 @@ registerShortcut('NimboEspacios','Nimbo · Espacios de aplicaciones','Meta+E',()
 
 registerShortcut('NimboTexto','Nimbo · Copiar texto de la pantalla','Meta+Shift+T',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','CopyText'));
 
+registerShortcut('NimboClavar','Ágora · Clavar un trozo de pantalla','Meta+Shift+V',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','clavar'));
+registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
+registerShortcut('NimboColor','Ágora · Cuentagotas','Meta+Shift+C',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','color'));
+
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));
 
 /* Rescate: funciona aunque Centro no responda, porque lo ejecuta KWin y habla con systemd.

@@ -31,6 +31,13 @@ def tint(app):
     return next((c for k, c in APP_TINT if k in low), ciudad.AG[sum(map(ord, low)) % 24]['col'])
 
 
+NET_TIP = 'El hilo de tu internet: azul cuando baja, naranja cuando sube, y tiembla más cuanto más pasa. Tócalo para ver qué lo usa.'
+
+
+def speed(v):
+    return f'{v / 1e6:.1f} MB/s'.replace('.', ',') if v >= 1e6 else f'{v / 1e3:.0f} kB/s'
+
+
 class Mesa(QFrame):
     """La superficie del escritorio. Sin ventanas delante, la ciudad vive y sus edificios se tocan."""
 
@@ -54,6 +61,8 @@ class Mesa(QFrame):
         old, links, asked, self.life = self.life, self.life.links, self.life.asked, vida.Life(self.screen.glass.scene)
         self.life.set_links(links)
         self.life.set_cables([r[:3] for r in old.cables], old.strong)
+        self.life.set_ties([r[:3] for r in old.ties], old.open_ties)
+        self.life.rate = old.rate
         self.life.dark = old.dark
         self.light()
         self.life.set_asked(asked)
@@ -111,6 +120,46 @@ class Mesa(QFrame):
             self.life.set_cables(rows, strong)
             self.update()
 
+    def set_ties(self, rows, strong=False):
+        if ([r[:3] for r in self.life.ties], self.life.open_ties) != (rows, strong):
+            self.life.set_ties(rows, strong)
+            self.update()
+
+    # ---------- el hilo de la red ----------
+    def net_text(self):
+        down, up = self.life.rate
+        return f'{speed(down)} ↓', f'{speed(up)} ↑'
+
+    def net_box(self):
+        """La etiqueta que cuelga del hilo, para que se sepa qué es."""
+        glass = self.screen.glass
+        at = glass.to_screen(QPointF(self.life.THREAD.center().x(), 356)) - QPointF(self.mapTo(self.screen, QPoint(0, 0)))
+        return QRectF(at.x() - 48, at.y(), 96, 47)
+
+    def on_net(self, pos):
+        """¿El ratón está en el hilo o en su etiqueta?"""
+        if not self.free() or self.era is not None or self.screen.glass.cam is None:
+            return False
+        box = self.net_box()
+        if box.right() > self.width():
+            return False
+        return box.contains(QPointF(pos)) or abs(pos.x() - box.center().x()) < 20 and pos.y() < box.bottom()
+
+    def paint_net(self, p, night):
+        box = self.net_box()
+        if self.era is not None or box.right() > self.width() or not p.clipRegion().intersects(box.toAlignedRect()):
+            return
+        down, up = self.life.rate
+        p.setPen(QPen(QColor('#ff9a5c' if up > down else '#58b8f0'), 1.5))
+        p.setBrush(QColor(8, 30, 42, 210) if night else QColor(255, 255, 255, 226))
+        p.drawRoundedRect(box.adjusted(1, 1, -1, -1), 11, 11)
+        p.setPen(QColor('#f6f4ee' if night else '#10262d'))
+        p.setFont(ciudad.font(11, 600))
+        p.drawText(box.adjusted(0, 3, 0, -30), Qt.AlignmentFlag.AlignCenter, 'Tu internet')
+        p.setFont(ciudad.font(10, 500))
+        for k, row in enumerate(self.net_text()):
+            p.drawText(box.adjusted(0, 17 + 13 * k, 0, -17 + 13 * k), Qt.AlignmentFlag.AlignCenter, row)
+
     def set_dark(self, on):
         """Apagón: no hay cuota. Solo queda encendido el Faro."""
         if on != self.life.dark:
@@ -134,6 +183,9 @@ class Mesa(QFrame):
         if (now, coming, work) != (self.minute, *self.brief):
             self.minute, self.brief = now, (coming, work)
             self.update()
+        if self.awake() and self.screen.glass.cam and self.net_text() != getattr(self, 'net_said', None):
+            self.net_said = self.net_text()
+            self.update(self.net_box().toAlignedRect().adjusted(-1, -1, 1, 1))
         self.nudge()
 
     def showEvent(self, event):
@@ -161,15 +213,18 @@ class Mesa(QFrame):
                 self.wire = at
                 glass.set_hover(agent if agent not in (None, ciudad.PLAZA, self.press) else None)
                 return self.update()
-        if agent is not glass.hover:
+        net = agent is None and self.on_net(event.position().toPoint())
+        if agent is not glass.hover or net != getattr(self, 'net_hover', False):
             glass.set_hover(agent)
-            self.setCursor(Qt.CursorShape.PointingHandCursor if agent else Qt.CursorShape.ArrowCursor)
-            self.setToolTip(f"{agent['lugar']}: {agent['hace']}" if agent else '')
+            self.net_hover, self.life.focus = net, ('plaza' if agent is ciudad.PLAZA else agent['id']) if agent else None
+            self.setCursor(Qt.CursorShape.PointingHandCursor if agent or net else Qt.CursorShape.ArrowCursor)
+            self.setToolTip(NET_TIP if net else f"{agent['lugar']}: {agent['hace']}" + self.screen.friends(self.life.focus) if agent else '')
             self.update()
         return None
 
     def leaveEvent(self, _event):
         self.screen.glass.set_hover(None)
+        self.life.focus, self.net_hover = None, False
         self.update()
 
     def mousePressEvent(self, event):
@@ -189,6 +244,8 @@ class Mesa(QFrame):
                 self.screen.new_cable(agent['id'], here['id'])
         elif self.era is not None:
             return                                        # se está mirando otro día
+        elif agent is None and here is None and event.button() == Qt.MouseButton.LeftButton and self.on_net(event.position().toPoint()):
+            self.screen.open_compa('red')
         elif agent is here is ciudad.PLAZA:
             self.screen.open_compa('pedidos')
         elif agent and agent is here:
@@ -234,6 +291,7 @@ class Mesa(QFrame):
         p.restore()
         if glass.scene == 'bahia' and self.era is None:
             self.paint_clock(p, night)
+        self.paint_net(p, night)
         self.paint_names(p, glass, off, night)
 
     def paint_wire(self, p, glass):

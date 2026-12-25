@@ -27,7 +27,7 @@ def engine_of(row, default='codex'):
 def network(jobs, default='codex'):
     """Quién trabaja con quién: [(de, a, motor, texto)]. 'plaza' es quien reparte el trabajo.
 
-    Del jefe a cada ayudante, y entre los ayudantes que están a la vez en el mismo encargo."""
+    Del jefe a cada ayudante; entre dos ayudantes, con texto si uno le ha dejado un recado al otro y sin él si solo comparten encargo."""
     links = []
     for job in jobs:
         if job.get('status') not in ('ejecutando', 'preparando'):
@@ -40,7 +40,15 @@ def network(jobs, default='codex'):
             if a['role'] not in seen and a['role'] != lead:
                 links.append((lead, a['role'], motor, a.get('text') or a.get('goal') or ''))
                 seen.append(a['role'])
-        links += [(one, two, motor, '') for one, two in zip(seen, seen[1:])]
+        told = {}
+        for r in job.get('recados') or []:
+            a, b = (lead if x == 'jefe' else x for x in (r.get('de'), r.get('para')))
+            for b in ([lead, *(k for k in seen if k != a)] if b == 'todos' else [b]):
+                if a != b and all(k == 'plaza' or k in BY_ID for k in (a, b)):
+                    told[a, b] = r.get('texto') or 'recado'
+        links = [k for k in links if (k[0], k[1]) not in told]
+        links += [(a, b, motor, text) for (a, b), text in told.items()]
+        links += [(one, two, motor, '') for one, two in zip(seen, seen[1:]) if (one, two) not in told and (two, one) not in told]
         if not seen and lead != 'plaza':
             links.append(('plaza', lead, motor, job.get('last') or job.get('goal') or ''))
     return links
@@ -124,6 +132,7 @@ class Life:
         self.rng, self.movers, self.asked = random.Random(seed), [], []
         self.cables, self.strong, self.pings, self.dark = [], False, [], False
         self.falls, self.net, self.wish, self.dove = [], [0.0, 0.0], [0.0, 0.0], None
+        self.ties, self.focus, self.open_ties, self.rate = [], None, False, (0, 0)
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -170,6 +179,32 @@ class Life:
         self.strong = strong
         self.cables = [(a, b, on, self.strand(a, b)) for a, b, on in rows if a in BY_ID and b in BY_ID and a != b]
 
+    def set_ties(self, rows, strong=False):
+        """Lo ya vivido: [(uno, otro, veces)]. En reposo, una telaraña fina; fuertes, con su lámina abierta."""
+        known = {(a, b): path for a, b, _n, path in self.ties}
+        self.open_ties = strong
+        self.ties = [(a, b, n, known.get((a, b)) or thread(self.scene, a, b)) for a, b, n in rows if all(k == 'plaza' or k in BY_ID for k in (a, b))]
+
+    def lit(self, one, two):
+        """¿Se ve fuerte? Con el ratón encima de uno de los dos, o con la lámina abierta."""
+        return self.open_ties if self.focus is None else self.focus in (one, two)
+
+    def paint_ties(self, p, night):
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for one, two, times, path in self.ties:
+            c, wide = QColor(BY_ID[two]['col']), min(4.0, 1.3 + math.log2(1 + times) * .55)
+            lit = self.lit(one, two)
+            for w, alpha in ((wide * 3.6, 60), (wide, 245)) if lit else ((wide, 105 if night else 125),):
+                c.setAlpha(alpha)
+                p.setPen(QPen(c, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawPath(path)
+            if lit:
+                p.setPen(Qt.PenStyle.NoPen)
+                at = path.pointAtPercent((self.clock * .28 + times * .13) % 1)
+                self.glow(p, at.x(), at.y(), 14, BY_ID[two]['col'], 230)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(Qt.PenStyle.NoPen)
+
     def strand(self, one, two):
         """Un cable tendido: cuelga entre dos edificios."""
         a, b = place(self.scene, one), place(self.scene, two)
@@ -189,6 +224,7 @@ class Life:
 
     def set_net(self, down, up):
         """Bytes por segundo. De 1 KB a 20 MB, en escala de oído: lo poco también se nota."""
+        self.rate = (max(0, down), max(0, up))
         self.wish = [min(1.0, max(0.0, math.log10(max(1, v) / 1000) / 4.3)) for v in (down, up)]
 
     def set_dove(self, flight):
@@ -263,6 +299,7 @@ class Life:
             rows.append(QRectF(at.x() - 170, at.y() - 130, 340, 260))
         if self.strong:
             rows += [path.boundingRect().adjusted(-14, -14, 14, 14) for *_x, path in self.cables]
+        rows += [path.boundingRect().adjusted(-18, -18, 18, 18) for a, b, _n, path in self.ties if self.lit(a, b)]
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
 
     # ---------- dibujo, en coordenadas del mundo ----------
@@ -282,6 +319,7 @@ class Life:
         for m in self.movers:
             if m.kind != 'gente' or m.street:
                 self.paint_mover(p, m, night)
+        self.paint_ties(p, night)
         self.paint_cables(p, night)
         self.paint_links(p)
         self.paint_pings(p)

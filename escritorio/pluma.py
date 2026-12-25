@@ -5,7 +5,7 @@ Es un personaje propio de Ágora: un pájaro tintero con cola de plumín.
 import math
 import random
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QWidget
 
@@ -150,12 +150,13 @@ class Pluma(QWidget):
         super().__init__(orb)
         self.orb, self.on, self.since, self.sparks, self.greeting = orb, False, -99.0, [], ''
         self.kind = 'pluma'
-        self.clock = 0.0
+        self.clock, self.core = 0.0, QRectF(orb.rect())
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.tick)
+        orb.installEventFilter(self)
         self.hide()
 
     def enter(self, animate=True, kind='pluma'):
@@ -179,8 +180,27 @@ class Pluma(QWidget):
         self.timer.stop()
         self.hide()
 
+    ABOVE, BELOW, BESIDE = 26, 16, 300                       # lo que sobresale del núcleo: el salto, los pies y el globo
+
     def fit(self):
-        self.setGeometry(self.orb.rect())
+        """Vive en la página, no dentro del núcleo: si no, el pico y el globo salen cortados."""
+        host = self.orb.parentWidget()
+        if host is None:
+            return self.setGeometry(self.orb.rect())
+        if self.parentWidget() is not host:
+            shown = self.on
+            self.setParent(host)
+            self.setVisible(shown)
+        orb = self.orb.geometry()
+        box = orb.adjusted(-self.BELOW, -self.ABOVE, self.BESIDE, self.BELOW).intersected(host.rect())
+        self.core = QRectF(orb.translated(-box.topLeft()))
+        self.setGeometry(box)
+        return self.raise_()
+
+    def eventFilter(self, _orb, event):
+        if self.on and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self.fit()
+        return False
 
     def tick(self):
         if not self.isVisible() or not self.window().isVisible():
@@ -209,7 +229,9 @@ class Pluma(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h, age = self.width(), self.height(), self.clock - self.since
+        core, age = self.core, self.clock - self.since
+        p.translate(core.topLeft())
+        w, h, room = core.width(), core.height(), QRectF(self.rect()).translated(-core.topLeft())
         s = max(.7, min(1.35, h / 235))
         rad = min(w * .40, h * .40)
         end = QPointF(w / 2 + rad * .92 + 12 * s, h * .47 + rad * .93)
@@ -222,7 +244,7 @@ class Pluma(QWidget):
                 g = (f - .16) / .84
                 start = QPointF(w / 2 - rad * 1.1, h - 6)
                 pos = QPointF(start.x() + (end.x() - start.x()) * g, start.y() + (end.y() - start.y()) * g - math.sin(g * math.pi) * h * .62)
-                pos.setY(max(66 * s, pos.y()))
+                pos.setY(max(room.top() + 66 * s, pos.y()))
                 squash = -.12 * math.sin(g * math.pi)
             mood = 'jump'
         else:
@@ -246,7 +268,7 @@ class Pluma(QWidget):
             font.setBold(True)
             p.setFont(font)
             width = p.fontMetrics().horizontalAdvance(self.greeting) + 24
-            box = QRectF(min(w - width - 4, pos.x() + 30 * s), max(3, pos.y() - 84 * s), width, 28)
+            box = QRectF(min(room.right() - width - 4, pos.x() + 24 * s), h / 2 - 21, width, 32)              # justo encima del saludo, sin dejarlo a medias
             p.setPen(QPen(QColor(accent2), 1.3))
             p.setBrush(QColor('#ffffff'))
             p.drawRoundedRect(box, 13, 13)

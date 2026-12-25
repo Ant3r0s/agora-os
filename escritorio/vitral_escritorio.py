@@ -19,7 +19,7 @@ from vitral_iconos import app_icon
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -412,7 +412,7 @@ class Escritorio:
         rooms = [
             item('memoria', 'Memoria', self.go('mine'), [page('Memoria', 'mine'), page('Bóveda', 'boveda'), page('Historial', 'historial'), page('Cuaderno', 'opnotes')]),
             item('encargos', 'Encargos', self.go('advanced'), [page('Encargos', 'advanced'), page('Cola y actividad', 'cola'), page('Rutinas y permisos', 'routines'), page('Calendario', 'calendar'), ('Telegram', self.open_telegram)], 'aqui' if key in ('advanced', 'cola', 'routines') else ''),
-            item('taller', 'Taller', self.go('taller'), [page('Taller', 'taller'), page('Escenas', 'escenas'), page('Extras', 'extras'), ('Captura de pantalla', self.compose_photo), ('Copiar texto de la pantalla', self.hub.copy_text)]),
+            item('taller', 'Taller', self.go('taller'), [page('Taller', 'taller'), page('Escenas', 'escenas'), page('Extras', 'extras'), ('Captura de pantalla', self.compose_photo), ('Copiar texto de la pantalla', self.hub.copy_text), None, ('Clavar un trozo de pantalla', lambda: self.hub.canvas('clavar')), ('Dibujar en la pantalla', lambda: self.hub.canvas('dibujar')), ('Cuentagotas', lambda: self.open_compa('colores')), ('Tu internet', lambda: self.open_compa('red'))]),
             item('juegos', 'Juegos', self.go('juegos'), [page('Juegos', 'juegos'), page('Multimedia', 'media')]),
             item('fortaleza', 'Fortaleza', self.go('legacy'), [tab('Panel', 'panel'), tab('Defensa', 'defensa'), tab('Mapa y evidencias', 'investigacion'), tab('Laboratorios', 'campo'), tab('Terminal y Kali', 'kali'), tab('Herramientas', 'tools'), tab('Reconocimiento', 'recon'),
                                                                tab('Auditar', 'auditar'), tab('Simulacro', 'simulacro'), tab('Retos', 'retos'), tab('Chuleta', 'chuleta'), tab('Campañas', 'campanas'), tab('Actividad', 'actividad'), tab('Objetivos autorizados', 'objetivos'),
@@ -519,7 +519,8 @@ class Escritorio:
                 from aparatos_vista import SHEETS as DEVICES
                 from maravillas_vista import SHEETS as NEW
                 from orquesta_vista import SHEETS
-                found = {**SHEETS, **NEW, **DEVICES}[key](self)
+                from vecindad_vista import SHEETS as NEAR
+                found = {**SHEETS, **NEW, **DEVICES, **NEAR}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -756,13 +757,20 @@ class Escritorio:
             view.port.set_cables(self.hub.cable_rows, any(c.key == 'cables' for c in self.compas))
             jobs = (data.get('conversaciones') or []) + (data.get('encargos') or [])
             view.port.set_links(vida.network(jobs, self.hub.route))
+            view.port.set_ties([(r['de'], r['a'], r['encargo'] + r['recado'] + r['charla']) for r in self.hub.ties], any(c.key == 'lazos' for c in self.compas))
             view.port.set_asked(self.hub.plaza())
             view.port.tick(data)
         return self.show_talking()
 
+    def friends(self, ident):
+        """Con quién ha trabajado un edificio, para su letrero."""
+        from vecindad_vista import place_name, told
+        rows = [r for r in self.hub.ties if ident in (r['de'], r['a'])][:4]
+        return ''.join(f"\n{place_name(r['a'] if r['de'] == ident else r['de'])}: {told(r)}" for r in rows)
+
     # ---------- la orquesta ----------
     def orchestra_items(self):
-        return [('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
+        return [('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
                 ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
