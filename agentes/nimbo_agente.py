@@ -241,6 +241,7 @@ class Board:
 
     def close(self, ok):
         self.row['status'] = 'terminado' if ok else 'error'
+        self.row.pop('dice', None)
         for row in self.row['agents'].values():
             if row['state'] == 'trabajando':
                 row['state'] = 'hecho' if ok else 'fallido'
@@ -471,6 +472,9 @@ class Turn:
 
     def delta(self, text):
         self.parts.append(text)
+        if getattr(self, 'board', None) is not None:                           # lo que va diciendo, para el móvil y Telegram
+            self.board.row['dice'] = (self.board.row.get('dice', '') + text)[-4200:]
+            self.board.push()
         self.emit({'t': 'texto', 'text': text})
 
     def tool(self, ident, name, args, agent=None):
