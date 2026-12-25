@@ -1,0 +1,1046 @@
+"""El vidrio de Ágora: una sola capa que dibuja la ciudad y todos los marcos del escritorio.
+
+· Vidrio     capa de fondo de cada pantalla. Un sombreador pinta la ciudad y, encima, las láminas que
+             le digan. Las que están cerca se funden como líquido. Quieta no gasta: solo dibuja al cambiar.
+· Muelle     la barra inferior viva.
+· Compa      Claude, ChatGPT o un especialista como lámina junto a lo que tengas abierto.
+· Gota       el botón que cuelga de una unión. Nada pasa de un lado a otro hasta que se pulsa.
+· Pedir      escribir a la ciudad.
+"""
+import datetime
+import math
+import os
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
+from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+
+import vitral_ciudad as ciudad
+from vitral_ciudad import AG, BY_ID, CX, CY, HOURS, WH, WW, font, iso, rgb
+
+HERE = Path(__file__).parent
+N, NL = 14, 24
+AUTO = 'auto'
+
+
+# ---------- la hora del vidrio ----------
+def chosen():
+    value = QSettings('Ágora', 'Apariencia').value('hora_vidrio', 'tarde')
+    return value if value in (*HOURS, AUTO) else 'tarde'
+
+
+def hour():
+    key = chosen()
+    if key != AUTO:
+        return key
+    now = datetime.datetime.now().hour
+    return 'dia' if 8 <= now < 18 else 'tarde' if 18 <= now < 21 else 'noche'
+
+
+def choose(key):
+    QSettings('Ágora', 'Apariencia').setValue('hora_vidrio', key)
+
+
+def dark():
+    return HOURS[hour()]['dark']
+
+
+VS = '''#version 410 core
+void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}'''
+# R: centro y medio tamaño · C: color y actividad · Q: radio, grupo (0 ventanas, 1 barras) y opacidad.
+FS = '''#version 410 core
+out vec4 o;
+uniform sampler2D bg;uniform vec2 res,mundo,raton;uniform vec3 cam,vid;uniform float mz,osc,dpr;
+uniform int n,nl;uniform vec4 R[%d];uniform vec4 C[%d];uniform vec4 Q[%d];
+uniform vec4 L[%d];uniform vec4 LC[%d];uniform vec4 P;uniform vec4 PC;
+float caja(vec2 p,vec4 r,float q){vec2 d=abs(p-r.xy)-r.zw+q;return length(max(d,0.))+min(max(d.x,d.y),0.)-q;}
+float funde(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+float mapa(vec2 p){float d=1e4,e=1e4;for(int i=0;i<n;i++){float c=caja(p,R[i],Q[i].x);if(Q[i].y<.5)d=funde(d,c,Q[i].w);else e=funde(e,c,Q[i].w);}return min(d,e);}
+vec2 uv(vec2 p){return (cam.xy+(p-res*.5)/cam.z)/mundo;}
+vec3 luces(vec2 p){vec2 w=cam.xy+(p-res*.5)/cam.z;vec3 s=vec3(0);for(int i=0;i<nl;i++){vec2 d=(w-L[i].xy)*vec2(1.,1.7);float q=dot(d,d)/(L[i].z*L[i].z);s+=LC[i].rgb*L[i].w*(exp(-q*3.)+exp(-q*60.)*2.);}return s;}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,res.y*dpr-gl_FragCoord.y)/dpr;
+ float d=mapa(p);vec3 c;
+ if(d>0.){
+  c=texture(bg,uv(p)).rgb+luces(p);
+  if(d<120.){float s=mapa(p-vec2(0.,14.));c*=1.-osc*exp(-max(s,0.)/20.);
+   vec3 h=vec3(0);for(int i=0;i<n;i++)h+=C[i].rgb*C[i].a*exp(-max(caja(p,R[i],Q[i].x),0.)/26.);c+=h*.2;}
+ }else{
+  float t=clamp(-d/30.,0.,1.),b=1.-t;b=b*b*b;vec2 nr=vec2(0);
+  if(t<1.){vec2 e=vec2(1.5,0.);nr=vec2(mapa(p+e)-mapa(p-e),mapa(p+e.yx)-mapa(p-e.yx));nr/=max(length(nr),1e-4);}
+  vec2 k=-nr*b*74.;
+  float lod=mix(.4,4.3,smoothstep(.12,.8,t));
+  vec3 s=vec3(0);float a=fract(sin(dot(p,vec2(12.9,78.2)))*43758.5)*6.283;
+  for(int i=0;i<4;i++){float w=a*.12+float(i)*1.571;s+=textureLod(bg,uv(p+k+vec2(cos(w),sin(w))*15.),lod).rgb;}
+  c=s*.25;
+  if(t<.9){vec3 r;r.r=textureLod(bg,uv(p+k),lod).r;r.g=textureLod(bg,uv(p+k*1.16),lod).g;r.b=textureLod(bg,uv(p+k*1.34),lod).b;c=mix(r,c,smoothstep(.35,.9,t));}
+  c+=luces(p+k)*mix(.8,.22,t);
+  float ws=1e-4,ac=0.;vec3 tn=vec3(0);for(int i=0;i<n;i++){float w=exp(-max(caja(p,R[i],Q[i].x)+40.,0.)/26.);ws+=w;tn+=C[i].rgb*w;ac+=C[i].a*w;}
+  tn/=ws;ac/=ws;
+  float dia=step(.5,vid.r);
+  c=mix(c,mix(vid,vid*.8+tn*.2,.55),mz*smoothstep(.0,.75,t)*(.86+.14*ac));
+  vec2 lz=normalize(raton-p+vec2(.01));
+  float f=pow(max(dot(nr,lz),0.),3.),f2=pow(max(dot(nr,normalize(vec2(-.5,-1.))),0.),2.);
+  float fil=smoothstep(2.4,.6,-d)*smoothstep(-.2,.8,-d);
+  c*=1.-dia*(fil*.42+b*.16);float br=1.-.72*dia;
+  c+=br*fil*(.12+.6*f2+.6*f)*mix(vec3(1),tn+.35,.45);
+  c+=br*b*(tn*(.18+.4*ac)+vec3(.22)*f2+vec3(.14)*f);
+  float an=abs(-d-13.);c+=exp(-an*an*.12)*.09*f2;
+ }
+ vec2 q=p-P.xy;c+=PC.rgb*P.w*exp(-dot(q,q)/(P.z*P.z))*step(d,0.);
+ o=vec4(c,1);}''' % (N, N, N, NL, NL)
+
+
+class Pane:
+    """Una lámina: rectángulo con muelle, color y brillo."""
+    __slots__ = ('now', 'goal', 'vel', 'color', 'act', 'act_goal', 'radius', 'group', 'melt', 'dying', 'stiff')
+
+    def __init__(self, rect):
+        self.now, self.goal, self.vel = list(rect), list(rect), [0.0] * 4
+        self.color, self.act, self.act_goal, self.radius, self.group, self.melt, self.dying, self.stiff = (.7, .8, .85), 0.0, 0.0, 22, 0, 60, False, 260
+
+    def step(self, dt):
+        moving = False
+        for k in range(4):
+            self.vel[k] += ((self.goal[k] - self.now[k]) * self.stiff - self.vel[k] * 2 * math.sqrt(self.stiff) * .86) * dt
+            self.now[k] += self.vel[k] * dt
+            if abs(self.goal[k] - self.now[k]) > .3 or abs(self.vel[k]) > 3:
+                moving = True
+            else:
+                self.now[k], self.vel[k] = self.goal[k], 0.0
+        gap = self.act_goal - self.act
+        if abs(gap) > .02:
+            self.act += gap * min(1, dt * 9)
+            moving = True
+        else:
+            self.act = self.act_goal
+        return moving
+
+
+class Walker:
+    """Una luz que va de la plaza al edificio (o vuelve) por las calles."""
+
+    def __init__(self, agent, back=False):
+        i, j = agent['i'], agent['j']
+        path = [(3, 2), (3.5, 2.5), (i + .5, 2.5), (i + .5, j + .5)]
+        self.path, self.agent, self.t = path[::-1] if back else path, agent, 0.0
+        self.legs = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(self.path, self.path[1:])]
+
+    def step(self, dt):
+        self.t += dt * 3.4
+        return self.t < sum(self.legs)
+
+    def at(self):
+        left = self.t
+        for (a, b), leg in zip(zip(self.path, self.path[1:]), self.legs):
+            if left <= leg or leg == self.legs[-1]:
+                k = min(1, left / leg) if leg else 1
+                return iso(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+            left -= leg
+        return iso(*self.path[-1])
+
+
+class Core:
+    """Estado del vidrio, común a la versión con gráfica y a la de reserva."""
+
+    def setup(self):
+        self.panes, self.order, self.walkers, self.working, self.hover = {}, [], [], {}, None
+        self.mouse, self.pulse, self.wide, self.hour = QPointF(-999, -999), None, False, hour()
+        self.cam, self.cam_goal = None, None
+        self.saving, self.last, self.frames = False, 0.0, 0
+        self.engine = QTimer(self)
+        self.engine.setInterval(16)
+        self.engine.timeout.connect(self.advance)
+
+    # ----- cámara -----
+    def aim(self):
+        w, h = max(1, self.width()), max(1, self.height())
+        zoom = min(w / 2300, (h - 100) / 1180) if self.wide else max(w / WW, h / WH) * 1.32
+        self.cam_goal = [CX, CY + 26 / zoom if self.wide else CY - 20 / zoom, zoom]
+        if self.cam is None:
+            self.cam = list(self.cam_goal)
+
+    def view(self, wide):
+        if wide != self.wide:
+            self.wide = wide
+            self.aim()
+            self.wake()
+
+    def to_screen(self, p):
+        return QPointF((p.x() - self.cam[0]) * self.cam[2] + self.width() / 2, (p.y() - self.cam[1]) * self.cam[2] + self.height() / 2)
+
+    def agent_at(self, pos):
+        """El edificio que hay bajo ese punto; si se solapan, el de delante."""
+        if self.cam is None:
+            return None
+        best = None
+        for a in AG:
+            c, z = self.to_screen(QPointF(a['x'], a['y'])), self.cam[2]
+            tall = a['h'] * (1.9 if a['f'] in ('aguja', 'faro') else 1.35)
+            if abs(pos.x() - c.x()) < 78 * z and c.y() - tall * z < pos.y() < c.y() + 44 * z and (best is None or a['y'] > best['y']):
+                best = a
+        return best
+
+    # ----- láminas -----
+    def pane(self, name, rect, color=None, act=0.0, radius=22, group=0, melt=60, birth=None, stiff=260):
+        """Crea o mueve una lámina. rect: QRect en coordenadas de la pantalla."""
+        goal = [rect.x() + rect.width() / 2, rect.y() + rect.height() / 2, rect.width() / 2, rect.height() / 2]
+        p = self.panes.get(name)
+        if p is None or p.dying:
+            start = [birth.x(), birth.y(), 14, 14] if birth else [goal[0], goal[1] + 10, goal[2] * .94, goal[3] * .94]
+            p = self.panes[name] = Pane(start)
+        p.goal, p.color, p.act_goal, p.radius, p.group, p.melt, p.stiff, p.dying = goal, rgb(color) if color else p.color, act, radius, group, melt, stiff, False
+        if not self.isVisible() or self.saving:
+            p.now, p.vel, p.act = list(goal), [0.0] * 4, act
+        self.wake()
+
+    def drop(self, name):
+        if self.panes.pop(name, None):
+            self.wake()
+
+    def keep(self, names):
+        for name in [n for n in self.panes if n not in names]:
+            self.drop(name)
+
+    # ----- luz -----
+    def set_working(self, working):
+        """{id: texto} de los especialistas que trabajan de verdad ahora mismo."""
+        fresh = [k for k in working if k not in self.working and k in BY_ID]
+        gone = [k for k in self.working if k not in working and k in BY_ID]
+        changed = bool(fresh or gone)
+        self.working = {k: v for k, v in working.items() if k in BY_ID}
+        if changed and self.isVisible() and not self.saving:
+            self.walkers += [Walker(BY_ID[k]) for k in fresh] + [Walker(BY_ID[k], True) for k in gone]
+            self.walkers = self.walkers[-10:]
+        if changed:
+            self.wake()
+
+    def flash(self, a, b, color):
+        self.pulse = [QPointF(a), QPointF(b), rgb(color), 0.0]
+        self.wake()
+
+    def light_to(self, pos):
+        if (pos - self.mouse).manhattanLength() > 5:
+            self.mouse = QPointF(pos)
+            if not self.engine.isActive() and time.monotonic() - self.last > .03:
+                self.last = time.monotonic()
+                self.update()
+
+    def set_hover(self, agent):
+        if agent is not self.hover:
+            self.hover = agent
+            self.update()
+
+    def lights(self):
+        rows = [(w.at(), 46, 1.0, rgb(w.agent['col'])) for w in self.walkers]
+        rows += [(QPointF(BY_ID[k]['x'], BY_ID[k]['y'] - 20), 150, .62, rgb(BY_ID[k]['col'])) for k in self.working]
+        if self.hover:
+            rows.append((QPointF(self.hover['x'], self.hover['y'] - 20), 150, .5, rgb(self.hover['col'])))
+        return rows[:NL]
+
+    # ----- reloj: solo corre mientras algo se mueve -----
+    def wake(self):
+        if self.isVisible() and not self.engine.isActive():
+            self.last = time.monotonic()
+            self.engine.setInterval(33 if self.saving else 16)
+            self.engine.start()
+        self.update()
+
+    def advance(self):
+        now = time.monotonic()
+        dt, self.last, moving = min(.033, now - self.last), now, False
+        for p in self.panes.values():
+            moving |= p.step(dt / 2) | p.step(dt / 2)
+        if self.cam and self.cam_goal:
+            for k in range(3):
+                gap = self.cam_goal[k] - self.cam[k]
+                if abs(gap) > (.0006 if k == 2 else .3):
+                    self.cam[k] += gap * min(1, dt * 6)
+                    moving = True
+                else:
+                    self.cam[k] = self.cam_goal[k]
+        walking = bool(self.walkers)
+        self.walkers = [w for w in self.walkers if w.step(dt)]
+        if self.pulse:
+            self.pulse[3] += dt * 1.4
+            if self.pulse[3] >= 1:
+                self.pulse = None
+            moving = True
+        if not moving:
+            if walking:
+                self.engine.setInterval(33)
+            else:
+                self.engine.stop()
+        elif self.engine.interval() != 16 and not self.saving:
+            self.engine.setInterval(16)
+        self.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        for p in self.panes.values():
+            p.now, p.vel = list(p.goal), [0.0] * 4
+        self.update()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.engine.stop()
+        self.walkers = []
+
+
+def _gl_ready():
+    if os.environ.get('AGORA_SIN_GL') or QSettings('Ágora', 'Apariencia').value('vidrio_ligero', False, type=bool):
+        return False
+    try:
+        import PyQt6.QtOpenGLWidgets  # noqa: F401
+        import PyQt6.QtOpenGL  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def make(parent):
+    """La capa de vidrio de una pantalla. Sin gráfica usable, una versión pintada a mano."""
+    return GLGlass(parent) if _gl_ready() else FlatGlass(parent)
+
+
+class FlatGlass(Core, QWidget):
+    """De reserva: láminas translúcidas sobre la ciudad ya desenfocada. Mismo aspecto, sin refracción."""
+
+    def __init__(self, parent):
+        QWidget.__init__(self, parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.setup()
+        self.sharp = self.soft = None
+
+    def reload(self):
+        self.hour, self.sharp = hour(), None
+        self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.aim()
+        self.cam, self.sharp = list(self.cam_goal), None
+
+    def build(self):
+        image, (x, y, z) = ciudad.city(self.hour), self.cam
+        w, h = self.width() / z, self.height() / z
+        self.sharp = QPixmap(self.size())
+        p = QPainter(self.sharp)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.fillRect(self.sharp.rect(), QColor(HOURS[self.hour]['m']))
+        p.drawImage(QRectF(self.rect()), image, QRectF(x - w / 2, y - h / 2, w, h))
+        p.end()
+        small = self.sharp.scaled(max(1, self.width() // 24), max(1, self.height() // 24), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.soft = small.scaled(self.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.key = (tuple(round(v, 3) for v in self.cam), self.hour)
+
+    def paintEvent(self, _event):
+        if self.cam is None:
+            self.aim()
+        if self.sharp is None or self.key != (tuple(round(v, 3) for v in self.cam), self.hour):
+            self.build()
+        t = HOURS[self.hour]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.drawPixmap(0, 0, self.sharp)
+        p.setPen(Qt.PenStyle.NoPen)
+        from PyQt6.QtGui import QRadialGradient
+        for at, radius, force, color in self.lights():
+            c, r = self.to_screen(at), radius * self.cam[2]
+            glow = QRadialGradient(c, r)
+            glow.setColorAt(0, QColor.fromRgbF(*color, min(1, force)))
+            glow.setColorAt(1, QColor.fromRgbF(*color, 0))
+            p.setBrush(glow)
+            p.drawEllipse(c, r, r * .6)
+        for pane in self.panes.values():
+            x, y, w, h = pane.now
+            box, path = QRectF(x - w, y - h, 2 * w, 2 * h), QPainterPath()
+            path.addRoundedRect(box, min(pane.radius, h), min(pane.radius, h))
+            p.save()
+            p.setClipPath(path)
+            p.drawPixmap(box, self.soft, box)
+            p.fillPath(path, QColor.fromRgbF(*t['glass'], t['mz']))
+            p.restore()
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, 110) if t['dark'] else QColor(60, 100, 100, 70), 1.2))
+            p.drawPath(path)
+            p.setPen(Qt.PenStyle.NoPen)
+
+
+try:
+    from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture, QOpenGLVersionFunctionsFactory, QOpenGLVersionProfile, QOpenGLVertexArrayObject
+    from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+except ImportError:
+    QOpenGLWidget = None
+
+if QOpenGLWidget:
+    class GLGlass(Core, QOpenGLWidget):
+        failed = pyqtSignal(str)
+
+        def __init__(self, parent):
+            QOpenGLWidget.__init__(self, parent)
+            form = QSurfaceFormat()
+            form.setVersion(4, 1)
+            form.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+            form.setDepthBufferSize(0)
+            form.setStencilBufferSize(0)
+            form.setSwapInterval(1)
+            self.setFormat(form)
+            self.setup()
+            self.program = self.texture = self.vao = self.gl = None
+            self.broken = False
+
+        def initializeGL(self):
+            context = self.context()
+            context.aboutToBeDestroyed.connect(self.release)
+            try:
+                profile = QOpenGLVersionProfile()
+                profile.setVersion(4, 1)
+                profile.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+                self.gl = QOpenGLVersionFunctionsFactory.get(profile, context)
+                self.program = QOpenGLShaderProgram()
+                kinds = QOpenGLShader.ShaderTypeBit
+                if not (self.program.addShaderFromSourceCode(kinds.Vertex, VS) and self.program.addShaderFromSourceCode(kinds.Fragment, FS) and self.program.link()):
+                    raise RuntimeError(self.program.log())
+                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC')}
+                self.vao = QOpenGLVertexArrayObject()
+                self.vao.create()
+                self.load()
+            except Exception as error:
+                self.broken = True
+                QTimer.singleShot(0, lambda text=str(error)[:300]: self.failed.emit(text))
+
+        def load(self):
+            if self.texture:
+                self.texture.destroy()
+            self.texture = QOpenGLTexture(ciudad.city(self.hour), QOpenGLTexture.MipMapGeneration.GenerateMipMaps)
+            self.texture.setMinMagFilters(QOpenGLTexture.Filter.LinearMipMapLinear, QOpenGLTexture.Filter.Linear)
+            self.texture.setWrapMode(QOpenGLTexture.WrapMode.MirroredRepeat)
+
+        def reload(self):
+            self.hour = hour()
+            if self.program and not self.broken:
+                self.makeCurrent()
+                self.load()
+                self.doneCurrent()
+            self.update()
+
+        def release(self):
+            if self.texture or self.program:
+                self.makeCurrent()
+                if self.texture:
+                    self.texture.destroy()
+                if self.vao:
+                    self.vao.destroy()
+                self.texture = self.vao = self.program = None
+                self.doneCurrent()
+
+        def resizeGL(self, _w, _h):
+            self.aim()
+            self.cam = list(self.cam_goal)
+
+        def paintGL(self):
+            if self.broken or not self.program:
+                return
+            self.frames += 1
+            t, u, p = HOURS[self.hour], self.at, self.program
+            rows = list(self.panes.values())[-N:]
+            pad = [QVector4D()]
+            p.bind()
+            self.vao.bind()
+            self.texture.bind(0)
+            p.setUniformValue(u['bg'], 0)
+            p.setUniformValue(u['res'], QVector2D(self.width(), self.height()))
+            p.setUniformValue(u['mundo'], QVector2D(WW, WH))
+            p.setUniformValue(u['raton'], QVector2D(self.mouse))
+            p.setUniformValue(u['cam'], QVector3D(*self.cam))
+            p.setUniformValue(u['vid'], QVector3D(*t['glass']))
+            for key, value in (('mz', t['mz']), ('osc', t['osc']), ('dpr', self.devicePixelRatioF())):
+                p.setUniformValue(u[key], float(value))
+            p.setUniformValue(u['n'], len(rows))
+            p.setUniformValueArray(u['R'], [QVector4D(*r.now) for r in rows] or pad)
+            p.setUniformValueArray(u['C'], [QVector4D(*r.color, r.act) for r in rows] or pad)
+            p.setUniformValueArray(u['Q'], [QVector4D(min(r.radius, r.now[3], r.now[2]), r.group, 0, r.melt) for r in rows] or pad)
+            lit = self.lights()
+            p.setUniformValue(u['nl'], len(lit))
+            p.setUniformValueArray(u['L'], [QVector4D(at.x(), at.y(), r, f) for at, r, f, _c in lit] or pad)
+            p.setUniformValueArray(u['LC'], [QVector4D(*c, 0) for *_x, c in lit] or pad)
+            if self.pulse:
+                a, b, color, k = self.pulse
+                at = a + (b - a) * (1 - (1 - k) ** 2)
+                p.setUniformValue(u['P'], QVector4D(at.x(), at.y(), 170, .8 * math.sin(math.pi * k)))
+                p.setUniformValue(u['PC'], QVector4D(*color, 0))
+            else:
+                p.setUniformValue(u['P'], QVector4D(0, 0, 1, 0))
+                p.setUniformValue(u['PC'], QVector4D())
+            self.gl.glDisable(0x0B71)
+            self.gl.glDisable(0x0BE2)
+            self.gl.glDrawArrays(4, 0, 3)
+            self.texture.release()
+            self.vao.release()
+            p.release()
+
+
+# ---------- la barra viva ----------
+class Muelle(QWidget):
+    """Barra inferior. El icono crece y se levanta, el vidrio se abomba debajo y su nombre aparece al pie."""
+
+    def __init__(self, screen):
+        super().__init__(screen)
+        self.screen, self.items, self.sizes, self.x_mouse, self.index, self.focus, self.pressed = screen, [], [], None, -1, -1, -1
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName('Barra de Ágora')
+        self.base, self.high, self.over = (36, 56, 20) if screen.compact else (44, 66, 26)
+        self.beat = QTimer(self)
+        self.beat.setInterval(16)
+        self.beat.timeout.connect(self.step)
+
+    def set_items(self, items):
+        """items: (clave, título, QIcon, color, acción, menú|None, estado) y None como separador."""
+        keep = {i[0]: s for i, s in zip(self.items, self.sizes) if i}
+        self.items, self.sizes = items, [keep.get(i[0], self.base) if i else 0 for i in items]
+        self.setAccessibleDescription(', '.join(i[1] for i in items if i))
+        self.place()
+
+    def gaps(self):
+        count = max(1, sum(i is not None for i in self.items))
+        room = self.screen.width() - 60 - 16 * sum(i is None for i in self.items)
+        return min(self.base, room / count * .82), min(10 if not self.screen.compact else 8, room / count * .18)
+
+    def spots(self):
+        """[(índice, centro x, lado)] y el ancho total de la barra."""
+        base, gap = self.gaps()
+        x, rows = 14.0, []
+        for k, item in enumerate(self.items):
+            if item is None:
+                x += 14
+                continue
+            side = max(8, self.sizes[k] * base / self.base)
+            rows.append((k, x + side / 2, side))
+            x += side + gap
+        return rows, x - gap + 14
+
+    def place(self):
+        rows, wide = self.spots()
+        self.setGeometry(0, self.screen.height() - self.high - self.over - 8, self.screen.width(), self.high + self.over + 8)
+        self.left = (self.width() - wide) / 2
+        glass, bar = self.screen.glass, QRect(round(self.left), self.y() + self.over, round(wide), self.high)
+        glass.pane('barra', bar, '#cfe3e6', 0, 24, 1, 40, stiff=900)
+        if self.index >= 0:
+            _k, x, side = next((r for r in rows if r[0] == self.index), (0, 0, 0))
+            if side:
+                top = QRect(round(self.left + x - side * .62), self.y() + self.over - 8, round(side * 1.24), 34)
+                glass.pane('bulto', top, self.items[self.index][3], .9, 17, 1, 40, stiff=900)
+        else:
+            glass.drop('bulto')
+        self.update()
+
+    def goal(self, k, x):
+        if self.x_mouse is None:
+            return self.base
+        d = abs(self.left + x - self.x_mouse)
+        return self.base * (1 + (.46 * math.cos(d / 170 * math.pi / 2) ** 2 if d < 170 else 0))
+
+    def step(self):
+        rows, moving = self.spots()[0], False
+        for k, x, _side in rows:
+            gap = self.goal(k, x) - self.sizes[k]
+            if abs(gap) > .25:
+                self.sizes[k] += gap * .3
+                moving = True
+        self.place()
+        if not moving:
+            self.beat.stop()
+
+    def at(self, pos):
+        if pos.y() < self.over - 14:
+            return -1
+        for k, x, side in self.spots()[0]:
+            if abs(self.left + x - pos.x()) <= side / 2 + 5:
+                return k
+        return -1
+
+    def point(self, index, x):
+        self.x_mouse, changed, self.index = x, index != self.index, index
+        if changed:
+            self.setCursor(Qt.CursorShape.PointingHandCursor if index >= 0 else Qt.CursorShape.ArrowCursor)
+        if self.screen.glass.saving:
+            self.place()
+        elif not self.beat.isActive():
+            self.beat.start()
+
+    def mouseMoveEvent(self, event):
+        pos, (rows, wide) = event.position(), self.spots()
+        inside = self.left - 20 < pos.x() < self.left + wide + 20 and pos.y() > self.over - 16
+        self.point(self.at(pos) if inside else -1, pos.x() if inside else None)
+
+    def leaveEvent(self, _event):
+        self.pressed = -1
+        self.point(-1, None)
+
+    def mousePressEvent(self, event):
+        self.pressed = self.at(event.position())
+        self.update()
+        if event.button() == Qt.MouseButton.RightButton and self.pressed >= 0:
+            self.menu(self.pressed)
+
+    def mouseReleaseEvent(self, event):
+        k, self.pressed = self.pressed, -1
+        self.update()
+        if event.button() == Qt.MouseButton.LeftButton and k >= 0 and k == self.at(event.position()):
+            self.fire(k)
+
+    def fire(self, k):
+        if 0 <= k < len(self.items) and self.items[k]:
+            self.items[k][4]()
+
+    def menu(self, k):
+        entries = self.items[k][5]
+        entries = entries() if callable(entries) else entries
+        if entries:
+            menu = QMenu(self)
+            for row in entries:
+                if row is None:
+                    menu.addSeparator()
+                else:
+                    menu.addAction(row[0], lambda checked=False, fn=row[1]: fn())
+            x = next(x for i, x, _s in self.spots()[0] if i == k)
+            menu.exec(self.mapToGlobal(QPoint(round(self.left + x - menu.sizeHint().width() / 2), self.over - 10 - menu.sizeHint().height())))
+
+    def keyPressEvent(self, event):
+        real = [k for k, i in enumerate(self.items) if i]
+        here = real.index(self.index) if self.index in real else -1
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right) and real:
+            here = (here + (1 if event.key() == Qt.Key.Key_Right else -1)) % len(real)
+            spot = next(x for k, x, _s in self.spots()[0] if k == real[here])
+            self.point(real[here], self.left + spot)
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.fire(self.index)
+        elif event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Menu) and self.index >= 0:
+            self.menu(self.index)
+        else:
+            super().keyPressEvent(event)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        if not self.underMouse():
+            self.point(-1, None)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        ink, floor, ratio = QColor('#f8f5ef' if dark() else '#10262d'), self.over + self.high, self.devicePixelRatioF()
+        scale = self.gaps()[0] / self.base
+        rows, x = self.spots()[0], 14.0
+        for k, item in enumerate(self.items):
+            if item is None:
+                before = [r for r in rows if r[0] < k]
+                if before:
+                    at = self.left + before[-1][1] + before[-1][2] / 2 + 12
+                    ink.setAlpha(60)
+                    p.setPen(QPen(ink, 1.4))
+                    p.drawLine(QPointF(at, floor - self.high * .74), QPointF(at, floor - self.high * .26))
+        for k, x, side in rows:
+            key, title, icon, color, _fn, _menu, state = self.items[k]
+            grown = max(0.0, (side / scale - self.base) / (self.base * .46)) if self.base else 0
+            lift = (14 if self.screen.compact else 17) * max(0, grown * 2 - 1)
+            foot = floor - (self.high - self.base * scale) / 2 - lift + (2 if k == self.pressed else 0)
+            box = QRectF(self.left + x - side / 2, foot - side, side, side)
+            pix = icon.pixmap(QSize(96, 96)) if isinstance(icon, QIcon) else ciudad.pixmap(icon, 96)
+            p.setOpacity(.5 if k == self.pressed else 1)
+            p.drawPixmap(box, pix, QRectF(pix.rect()))
+            p.setOpacity(1)
+            if state:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(color))
+                long = 14 if state == 'aqui' else 5
+                if k != self.index:
+                    p.drawRoundedRect(QRectF(self.left + x - long / 2, floor - 7, long, 4), 2, 2)
+        if self.index >= 0 and self.items[self.index]:
+            x = next((x for k, x, _s in rows if k == self.index), None)
+            if x is not None:
+                p.setFont(font(11 if self.screen.compact else 12, 700))
+                width = p.fontMetrics().horizontalAdvance(self.items[self.index][1]) + 16
+                at = min(max(self.left + x, width / 2 + 6), self.width() - width / 2 - 6)
+                ink.setAlpha(255)
+                p.setPen(ink)
+                p.drawText(QRectF(at - width / 2, floor - 20, width, 16), Qt.AlignmentFlag.AlignCenter, self.items[self.index][1])
+
+
+# ---------- láminas de compañía ----------
+def small_button(text, fn, tip=''):
+    b = QPushButton(text)
+    b.setObjectName('mini')
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.clicked.connect(lambda _=False: fn())
+    b.setToolTip(tip)
+    b.setAccessibleName(tip or text)
+    return b
+
+
+class Compa(QFrame):
+    """Claude, ChatGPT o un especialista, al lado de lo que tengas abierto."""
+    KINDS = {'claude': ('Claude', ciudad.CLAUDE, 'claude'), 'gpt': ('ChatGPT', ciudad.GPT, 'codex')}
+
+    def __init__(self, screen, key):
+        super().__init__()
+        self.screen, self.key = screen, key
+        agent = BY_ID.get(key)
+        self.name, self.color, self.route = self.KINDS.get(key) or (f"{agent['n']} · {agent['lugar']}", agent['col'], None)
+        self.setObjectName('lamina')
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 10, 16, 12)
+        v.setSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        mark = QLabel()
+        mark.setPixmap(ciudad.pixmap(key if key in self.KINDS else 'ciudad', 20, screen.devicePixelRatioF()))
+        row.addWidget(mark)
+        title = QLabel(self.name)
+        title.setObjectName('laminaTitulo')
+        row.addWidget(title)
+        self.quota = QLabel()
+        self.quota.setObjectName('muted')
+        self.quota.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.quota, 1)
+        row.addWidget(small_button('✕', lambda: screen.close_compa(key), f'Cerrar {self.name}'))
+        v.addLayout(row)
+        from conversacion import ChatView
+        me = self
+
+        class Chat(ChatView):
+            def send(self):
+                route = me.route or me.screen.hub.route
+                if self.s.send(self.input.toPlainText(), self.files, route=route):
+                    self.input.clear()
+                    self.files = []
+                    self.show_files()
+                    self.refresh_bar()
+                    me.screen.glass_sync()
+                else:
+                    self.input.setFocus()
+        slot = f'vidrio-{key}' if key in self.KINDS else key
+        self.session = screen.hub.sesion(slot)
+        self.view = Chat(self.session, screen.toast, f'Escribe a {self.name}. Si hay otra ventana al lado, pulsa la gota para que la lea.', True)
+        self.view.input.setPlaceholderText(f'Escribe a {self.name}')
+        self.session.changed.connect(screen.glass_sync)
+        v.addWidget(self.view, 1)
+        self.setMinimumWidth(330 if screen.compact else 390)
+        self.setMaximumWidth(520 if screen.compact else 680)
+
+    def update_quota(self, state):
+        limits = (state.get('claude_limits' if self.key == 'claude' else 'codex_limits') or {}) if self.key in self.KINDS else {}
+        left = {row.get('minutes'): row.get('remaining') for row in limits.get('windows', [])}
+        text = ' · '.join(f'{name}: queda {left[m]:.0f} %' for m, name in ((300, '5 h'), (10080, 'semana')) if left.get(m) is not None)
+        self.quota.setText(text)
+
+    def ask(self, text, files=()):
+        """Manda el encargo; si había algo escrito en su caja, esa es la pregunta."""
+        written = self.view.input.toPlainText().strip()
+        if self.session.send(written or text, list(files), route=self.route or self.screen.hub.route):
+            if written:
+                self.view.input.clear()
+            self.screen.glass_sync()
+
+
+class Gota(QPushButton):
+    """Cuelga de la unión de dos láminas. Pulsarla es dar el permiso; arrastrarla, repartir el sitio."""
+    dragged = pyqtSignal(int)
+
+    def __init__(self, screen):
+        super().__init__(screen)
+        self.setObjectName('gota')
+        self.start, self.moved, self.can_drag = None, False, True
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        self.start, self.moved = event.globalPosition().x(), False
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.start is not None and self.can_drag:
+            delta = event.globalPosition().x() - self.start
+            if self.moved or abs(delta) > 8:
+                self.moved, self.start = True, event.globalPosition().x()
+                self.dragged.emit(round(delta))
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self.start = None
+        if self.moved:
+            self.setDown(False)
+            return
+        super().mouseReleaseEvent(event)
+
+
+class Pedir(QFrame):
+    """Pídele algo a la ciudad: mientras escribes se enciende el edificio de quien lo hará."""
+
+    def __init__(self, screen):
+        super().__init__(screen)
+        self.screen, self.agent = screen, None
+        self.setObjectName('lamina')
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 12, 16, 12)
+        v.setSpacing(8)
+        from nimbo_visuales import RichBubble
+        self.reply = RichBubble()
+        self.reply.setMinimumHeight(120)
+        self.reply.hide()
+        v.addWidget(self.reply, 1)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.input = QLineEdit()
+        self.input.setObjectName('pedir')
+        self.input.setPlaceholderText('¿Qué necesitas? Por ejemplo: resume las facturas de diciembre')
+        self.input.setAccessibleName('Pedir algo a Ágora')
+        self.input.textChanged.connect(self.think)
+        self.input.returnPressed.connect(self.send)
+        row.addWidget(self.input, 1)
+        self.go = QPushButton('Preguntar a Ágora')
+        self.go.setObjectName('primary')
+        self.go.clicked.connect(self.send)
+        row.addWidget(self.go)
+        self.other = QPushButton('Mejor a Ágora')
+        self.other.clicked.connect(lambda: self.send(False))
+        self.other.hide()
+        row.addWidget(self.other)
+        v.addLayout(row)
+        self.hide()
+
+    def toggle(self):
+        self.setVisible(not self.isVisible())
+        if self.isVisible():
+            self.show_reply()
+            self.raise_()
+            self.input.setFocus()
+        else:
+            self.screen.glass.set_hover(None)
+        self.screen.glass_sync()
+
+    def think(self, text):
+        self.agent = ciudad.specialist_for(text)
+        self.go.setText(f"Encargar a {self.agent['lugar']}" if self.agent else 'Preguntar a Ágora')
+        self.other.setVisible(bool(self.agent))
+        self.screen.glass.set_hover(self.agent)
+
+    def send(self, specialist=True):
+        text = self.input.text().strip()
+        if not text:
+            return
+        if self.agent and specialist:
+            agent = self.agent
+            self.hide()
+            self.input.clear()
+            self.screen.open_compa(agent['id']).ask(text)
+            return
+        if self.screen.hub.ask_quick(self.screen.output_name, text):
+            self.input.clear()
+            self.show_reply()
+        self.screen.glass_sync()
+
+    def show_reply(self):
+        state = self.screen.hub.quick_sessions.get(self.screen.output_name)
+        if state and not state.get('dismissed'):
+            self.reply.set_reply('**Tú** · ' + state['prompt'] + '\n\n**Ágora** · ' + (state.get('answer') or state.get('status', 'Preparando…')))
+            self.reply.show()
+        else:
+            self.reply.hide()
+
+    def place(self):
+        wide = min(720, self.screen.width() - 60)
+        tall = 330 if not self.reply.isHidden() else 62
+        self.setGeometry((self.screen.width() - wide) // 2, self.screen.dock.y() + self.screen.dock.over - tall - 34, wide, tall)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.toggle()
+        else:
+            super().keyPressEvent(event)
+
+
+# ---------- tonos: los estilos escritos a mano siguen a la hora ----------
+import re  # noqa: E402
+
+_PROP = re.compile(r'(?<![-\w])(background(?:-color)?|color|border(?:-(?:top|bottom|left|right|color|bottom-color))?)\s*:\s*([^;}{]+)')
+_COLOR = re.compile(r'#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)|\bwhite\b|\bblack\b')
+
+
+def _parse(text):
+    if text.startswith('rgb'):
+        parts = [float(x.strip().rstrip('%')) for x in text[text.index('(') + 1:-1].split(',')]
+        c = QColor(*(int(x) for x in parts[:3]))
+        if len(parts) > 3:
+            c.setAlphaF(parts[3] if parts[3] <= 1 else parts[3] / 255)
+        return c
+    return QColor(text)
+
+
+def tone(color, prop='color', night=None):
+    """Lleva un color suelto al tono de la hora sin cambiarle el matiz."""
+    night = dark() if night is None else night
+    c = _parse(color) if isinstance(color, str) else QColor(color)
+    h, s, l, a = c.hslHueF(), c.hslSaturationF(), c.lightnessF(), c.alphaF()
+    h = max(0.0, h)
+    if a < .02:
+        return c
+    if prop == 'color':
+        if night and l < .68:
+            return QColor.fromHslF(h, min(s, .75), .80, a)
+        if not night and l > .46:
+            return QColor.fromHslF(h, min(s, .7), .30, a)
+    elif prop == 'background':
+        if night and l > .5:
+            return QColor.fromHslF(h, min(1, s * 1.1), .72, min(a, .13 + .12 * min(1, s) * (l < .9)))
+        if not night and l < .4:
+            return QColor.fromHslF(h, s * .5, .93, min(a, .75))
+    else:
+        if night and l > .6:
+            return QColor.fromHslF(h, min(s, .6), .82, min(a, .30))
+        if not night and l < .35:
+            return QColor.fromHslF(h, s * .6, .62, min(a, .5))
+    return c
+
+
+def _css(c):
+    return f'rgba({c.red()},{c.green()},{c.blue()},{c.alpha()})'
+
+
+def convert(style, night=None):
+    def prop(m):
+        name = m[1]
+        kind = 'color' if name == 'color' else 'background' if name.startswith('background') else 'border'
+        return f'{name}:' + _COLOR.sub(lambda c: _css(tone(c[0], kind, night)), m[2])
+    return _PROP.sub(prop, style)
+
+
+class Tones(QObject):
+    """Reescribe los estilos sueltos de cada pantalla al tono de la hora y lleva la luz al cursor."""
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        if kind in (QEvent.Type.StyleChange, QEvent.Type.Polish) and isinstance(obj, QWidget):
+            self.dress(obj)
+        elif kind == QEvent.Type.Enter and isinstance(obj, QWidget):
+            glass = getattr(obj.window(), 'glass', None)
+            if glass is not None and isinstance(obj, QPushButton):
+                glass.light_to(QPointF(obj.mapTo(obj.window(), obj.rect().center())))
+        return False
+
+    @staticmethod
+    def dress(obj, force=False):
+        style = obj.styleSheet()
+        if not style or obj.objectName() == 'shell' or 'color' not in style and 'background' not in style and 'border' not in style:
+            return
+        if not force and obj.property('vitralSalida') == style:
+            return
+        source = obj.property('vitralOrigen') if force and obj.property('vitralSalida') == style else style
+        out = convert(source)
+        obj.setProperty('vitralOrigen', source)
+        obj.setProperty('vitralSalida', out)
+        if out != style:
+            obj.setStyleSheet(out)
+
+
+def install(app):
+    app.vitral_tones = Tones(app)
+    app.installEventFilter(app.vitral_tones)
+    paint(app)
+
+
+def paint(app):
+    """La paleta de Qt: menús, listas y diálogos nacen ya del color de la hora."""
+    from PyQt6.QtGui import QPalette
+    night, pal, roles = dark(), app.palette(), QPalette.ColorRole
+    ink, base = ('#f1f3ee', '#12323f') if night else ('#10262d', '#f6faf7')
+    for role, color in ((roles.Window, base), (roles.Base, base), (roles.AlternateBase, base), (roles.Button, base), (roles.ToolTipBase, base), (roles.WindowText, ink), (roles.Text, ink),
+                        (roles.ButtonText, ink), (roles.ToolTipText, ink), (roles.Highlight, '#ff8f6b'), (roles.HighlightedText, '#10262d'), (roles.PlaceholderText, '#a9bcc0' if night else '#5f7a7c'), (roles.Link, '#9fd8f0' if night else '#1c6b8c')):
+        pal.setColor(role, QColor(color))
+    app.setPalette(pal)
+
+
+def redress(app):
+    paint(app)
+    for widget in app.allWidgets():
+        if widget.property('vitralOrigen'):
+            Tones.dress(widget, True)
+        widget.update()
+
+
+# ---------- el texto de los estilos ----------
+def sheet(night=None):
+    night = dark() if night is None else night
+    v = dict(ink='#f6f4ee', soft='#c9d6d8', faint='rgba(255,255,255,26)', line='rgba(255,255,255,44)', fill='rgba(255,255,255,20)', over='rgba(255,255,255,44)', field='rgba(4,22,32,105)', card='rgba(6,28,40,78)',
+             solid='#143645', solidline='#3d6474', accent='#ff8f6b', accentink='#1b2a30', on='rgba(255,143,107,70)', good='#8ff0cd', bad='#ffb3ab', badfill='rgba(238,68,56,60)', warn='rgba(245,178,29,60)', warnline='#f5b21d') if night else \
+        dict(ink='#10262d', soft='#3d565c', faint='rgba(16,60,70,20)', line='rgba(16,60,70,46)', fill='rgba(255,255,255,120)', over='rgba(255,255,255,220)', field='rgba(255,255,255,165)', card='rgba(255,255,255,105)',
+             solid='#f6faf7', solidline='#b9cdcb', accent='#e0603a', accentink='#ffffff', on='rgba(255,143,107,90)', good='#0f7a5c', bad='#a8281e', badfill='rgba(238,68,56,40)', warn='rgba(255,214,130,190)', warnline='#c98a14')
+    names = ','.join(f'"{f}"' for f in ciudad.FAMILIES)
+    return ('''
+QWidget{background:transparent;color:%(ink)s;font-family:NAMES;font-size:13px;}
+QWidget#shell{background:%(solid)s;}
+QFrame#card,QFrame#habitatGlass{background:%(card)s;border:1px solid %(faint)s;border-radius:16px;}
+QFrame#opaco{background:%(solid)s;border:1px solid %(solidline)s;border-radius:20px;}
+QFrame#habitatMain{background:%(card)s;border:1px solid %(line)s;border-radius:20px;}
+QLabel#eyebrow{color:%(soft)s;font-size:12px;font-weight:600;}
+QLabel#title{font-size:21px;font-weight:700;color:%(ink)s;}
+QLabel#muted{color:%(soft)s;font-size:12px;}
+QLabel#metric{font-size:22px;font-weight:700;color:%(ink)s;}
+QLabel#habitatGreeting{font-size:34px;font-weight:700;color:%(ink)s;}
+QLabel#marca{font-size:16px;font-weight:700;color:%(ink)s;}
+QLabel#laminaTitulo{font-size:14px;font-weight:700;color:%(ink)s;}
+QLabel#mono,QPlainTextEdit#mono,QTextBrowser#mono{font-family:"Hack","Noto Sans Mono",monospace;color:%(good)s;}
+QPushButton{background:%(fill)s;border:1px solid %(line)s;border-radius:11px;padding:7px 12px;color:%(ink)s;font-weight:600;}
+QPushButton:hover{background:%(over)s;border-color:%(accent)s;}
+QPushButton:pressed{background:%(on)s;}
+QPushButton:focus{border:1px solid %(accent)s;}
+QPushButton:checked{background:%(on)s;border:1px solid %(accent)s;}
+QPushButton#primary{background:%(accent)s;border:1px solid %(accent)s;color:%(accentink)s;}
+QPushButton#primary:hover{background:#ffa587;}
+QPushButton:disabled{color:%(soft)s;border-color:%(faint)s;}
+QPushButton#danger{background:%(badfill)s;border:1px solid %(bad)s;color:%(bad)s;}
+QPushButton#ok{border-color:%(good)s;color:%(good)s;}
+QPushButton#mini,QFrame#systembar QPushButton{background:transparent;border:1px solid transparent;border-radius:9px;padding:4px 8px;font-size:12px;}
+QPushButton#mini:hover,QFrame#systembar QPushButton:hover{background:%(over)s;}
+QPushButton#mini:checked{background:%(on)s;}
+QPushButton#mini:focus{border-color:%(accent)s;}
+QPushButton#gota{background:transparent;border:0;padding:0 14px;font-size:13px;font-weight:700;color:%(ink)s;}
+QPushButton#gota:focus{text-decoration:underline;}
+QPushButton#habitatTile{text-align:left;background:%(fill)s;border:1px solid %(line)s;border-radius:14px;padding:11px 13px;}
+QPushButton#habitatTile:hover{background:%(over)s;border-color:%(accent)s;}
+QLineEdit,QPlainTextEdit,QTextBrowser,QTextEdit{background:%(field)s;border:1px solid %(faint)s;border-radius:12px;color:%(ink)s;padding:8px;selection-background-color:%(accent)s;selection-color:%(accentink)s;}
+QLineEdit:focus,QPlainTextEdit:focus{border-color:%(accent)s;}
+QLineEdit#habitatPrompt,QLineEdit#pedir{border-radius:15px;padding:9px 14px;font-size:15px;}
+QScrollArea{border:0;background:transparent;}QScrollArea>QWidget>QWidget{background:transparent;}
+QScrollBar:vertical{background:transparent;width:8px;border:0;}QScrollBar::handle:vertical{background:%(line)s;min-height:24px;border-radius:4px;}QScrollBar::handle:vertical:hover{background:%(accent)s;}
+QScrollBar:horizontal{background:transparent;height:8px;border:0;}QScrollBar::handle:horizontal{background:%(line)s;min-width:24px;border-radius:4px;}
+QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;}QScrollBar::add-page,QScrollBar::sub-page{background:transparent;}
+QListWidget,QTreeWidget,QTreeView,QListView{background:transparent;border:0;outline:0;}
+QListWidget::item{padding:8px;border-radius:10px;color:%(ink)s;}QListWidget::item:hover{background:%(fill)s;}QListWidget::item:selected{background:%(on)s;color:%(ink)s;}
+QComboBox,QSpinBox,QDoubleSpinBox,QTimeEdit,QDateEdit{background:%(field)s;border:1px solid %(line)s;border-radius:11px;padding:6px 9px;color:%(ink)s;}
+QComboBox::drop-down{border:0;width:18px;}
+QComboBox QAbstractItemView{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;selection-background-color:%(accent)s;selection-color:%(accentink)s;}
+QCheckBox,QRadioButton{color:%(ink)s;spacing:7px;}
+QTabWidget::pane{border:0;}
+QTabBar::tab{background:%(fill)s;color:%(ink)s;border:1px solid %(faint)s;border-radius:10px;padding:6px 13px;margin:2px;}
+QTabBar::tab:hover{background:%(over)s;}QTabBar::tab:selected{background:%(on)s;border-color:%(accent)s;}
+QToolTip{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;padding:6px;}
+QProgressBar{border:0;background:%(faint)s;height:5px;border-radius:3px;font-size:1px;}QProgressBar::chunk{background:%(accent)s;border-radius:3px;}
+QSlider::groove:horizontal{height:5px;border-radius:2px;background:%(line)s;}QSlider::handle:horizontal{background:%(accent)s;width:16px;margin:-6px 0;border-radius:8px;}QSlider::sub-page:horizontal{background:%(accent)s;border-radius:2px;}
+QTableWidget,QTableView{background:%(field)s;alternate-background-color:%(fill)s;border:1px solid %(faint)s;border-radius:12px;color:%(ink)s;gridline-color:%(faint)s;}
+QTableWidget::item{padding:6px;}QTableWidget::item:selected{background:%(on)s;color:%(ink)s;}
+QHeaderView{background:transparent;}QHeaderView::section{background:%(fill)s;color:%(soft)s;border:0;padding:7px;font-weight:600;}QTableCornerButton::section{background:transparent;border:0;}
+QMenu{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;padding:6px;}QMenu::item{padding:8px 20px;border-radius:8px;}QMenu::item:selected{background:%(accent)s;color:%(accentink)s;}QMenu::item:disabled{color:%(soft)s;}QMenu::separator{height:1px;background:%(line)s;margin:5px 10px;}
+QDialog,QMessageBox{background:%(solid)s;}
+QToolButton#habitatGrip{background:%(accent)s;color:%(accentink)s;border:0;border-radius:7px;padding:0;}
+QSplitter::handle:hover{background:%(accent)s;}
+QLabel#toast{background:transparent;color:%(ink)s;border:0;padding:14px 18px;font-size:13px;}
+QFrame#healthbar,QFrame#askbar{background:transparent;border:0;}
+QFrame#ask{background:%(warn)s;border:1px solid %(warnline)s;border-radius:14px;}
+''' % v).replace('NAMES', names)
+
+
+TIGHT = '''QWidget{font-size:12px;}QPushButton{padding:5px 9px;}QLabel#eyebrow,QLabel#muted{font-size:11px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:18px;}QLabel#habitatGreeting{font-size:24px;}'''

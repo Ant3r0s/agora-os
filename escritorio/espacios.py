@@ -12,81 +12,14 @@ def native_snapshot():
  from bridge import run
  return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),rows:all.filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
 
-class Workspace(QWidget):
- def __init__(self,screen,manager):
-  super().__init__();self.screen=screen;self.m=manager;self.compact=screen.compact;self.space=manager.current.get(screen.output_name,0)
-  v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);v.setSpacing(5 if self.compact else 9)
-  r=QHBoxLayout();v.addLayout(r);title=QLabel('ESPACIOS' if self.compact else 'ESPACIOS DE APLICACIONES');title.setStyleSheet('color:#5585a5;font-weight:bold;');r.addWidget(title);r.addStretch()
-  self.buttons=[]
-  for i in range(4):
-   b=QPushButton('Espacio '+str(i+1));b.setCheckable(True);b.clicked.connect(lambda _,k=i:self.change(k));r.addWidget(b);self.buttons.append(b)
-  b=QPushButton('Vista global');b.clicked.connect(lambda:screen.page('overview'));r.addWidget(b)
-  b=QPushButton('＋ Aplicación');b.clicked.connect(lambda:screen.page('apps'));r.addWidget(b)
-  self.tabs=QTabBar();self.tabs.setExpanding(False);self.tabs.setMovable(False);self.tabs.setTabsClosable(True);self.tabs.setUsesScrollButtons(True);self.tabs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.tabs.customContextMenuRequested.connect(self.tab_menu);self.tabs.currentChanged.connect(self.selected);self.tabs.tabCloseRequested.connect(self.close_client);
-  if self.compact:
-   for i in range(r.count()-1,-1,-1):
-    if r.itemAt(i).spacerItem():r.takeAt(i)
-   r.insertWidget(1,self.tabs,1)
-   self.tabs.setMaximumHeight(27)
-   for b in self.buttons:b.setStyleSheet('font-size:10px;padding:3px 5px;')
-  else:v.addWidget(self.tabs)
-  self.port=QFrame();self.port.setObjectName('card');v.addWidget(self.port,1)
-  pv=QVBoxLayout(self.port);pv.addStretch();label=QLabel('Tu espacio de trabajo');label.setStyleSheet('font-size:25px;font-weight:bold;color:#477ba2');label.setAlignment(Qt.AlignmentFlag.AlignCenter);pv.addWidget(label)
-  label=QLabel('Abre una aplicación desde Ágora. Sus ventanas aparecerán aquí.\nPuedes mantener varias y cambiar entre pestañas y espacios.');label.setAlignment(Qt.AlignmentFlag.AlignCenter);label.setStyleSheet('color:#6c8597');pv.addWidget(label);pv.addStretch()
-  if self.compact:
-   more=QPushButton('⋯');menu=QMenu(more);more.setMenu(menu);r.addWidget(more)
-   menu.addAction('Pantalla completa / volver',lambda:self.m.fullscreen(self.current_id()))
-   menu.addAction('Sacar de Ágora',lambda:self.m.detach(self.current_id()))
-   menu.addAction('Actualizar ventanas',self.m.refresh)
-   menu.addAction('Recuperar vista sin cerrar',lambda:self.m.recover_surfaces(self.screen.output_name))
-  else:
-   row=QHBoxLayout();v.addLayout(row)
-   self.note=QLabel('Aplicaciones nativas · área gestionada por Ágora');self.note.setStyleSheet('color:#6c8597');row.addWidget(self.note,1)
-   b=QPushButton('⛶ Pantalla completa');b.clicked.connect(lambda:self.m.fullscreen(self.current_id()));row.addWidget(b)
-   b=QPushButton('Sacar de Ágora');b.clicked.connect(lambda:self.m.detach(self.current_id()));row.addWidget(b)
-   b=QPushButton('Recuperar vista');b.setToolTip('Vuelve a mostrar la aplicación sin cerrarla ni recargar sus pestañas');b.clicked.connect(lambda:self.m.recover_surfaces(self.screen.output_name));row.addWidget(b)
-  self.update_tabs()
- def ids(self):return [key for key,meta in self.m.clients.items() if meta['screen']==self.screen.output_name and meta['space']==self.space]
- def current_id(self):return self.tabs.tabData(self.tabs.currentIndex()) if self.tabs.currentIndex()>=0 else None
- def update_tabs(self):
-  current=self.m.selection.get(self.screen.output_name+'|'+str(self.space),self.current_id());self.tabs.blockSignals(True)
-  while self.tabs.count():self.tabs.removeTab(0)
-  for key in self.ids():
-   meta=self.m.clients[key];idx=self.tabs.addTab(meta['title'][:45] or meta.get('app','Aplicación'));self.tabs.setTabData(idx,key)
-   self.tabs.setTabToolTip(idx,meta['title'])
-   icon=Path(__file__).parent/'assets/app-icons'/(meta.get('app','')+'.desktop.png')
-   if icon.is_file():self.tabs.setTabIcon(idx,QIcon(str(icon)))
-   if key==current:self.tabs.setCurrentIndex(idx)
-  for i,b in enumerate(self.buttons):
-   b.setChecked(i==self.space);count=sum(1 for m in self.m.clients.values() if m['screen']==self.screen.output_name and m['space']==i);b.setText('Espacio '+str(i+1)+((' · '+str(count)) if count else ''))
-  self.tabs.blockSignals(False)
- def change(self,space):
-  if self.current_id():self.m.selection[self.screen.output_name+'|'+str(self.space)]=self.current_id()
-  self.space=space;self.m.current[self.screen.output_name]=space;self.m.save();self.update_tabs();self.m.focus_target=self.current_id();self.m.intent_until=time.monotonic()+1.2;self.m.fit(self)
- def selected(self,*_):
-  if self.current_id():self.m.selection[self.screen.output_name+'|'+str(self.space)]=self.current_id()
-  self.m.save();self.m.focus_target=self.current_id();self.m.intent_until=time.monotonic()+1.2;self.m.fit(self)
- def tab_menu(self,pos):
-  index=self.tabs.tabAt(pos)
-  if index<0:return
-  key=self.tabs.tabData(index);menu=QMenu(self)
-  menu.addAction('Pantalla completa / volver',lambda:self.m.fullscreen(key))
-  move=menu.addMenu('Mover a espacio')
-  for i in range(4):move.addAction('Espacio '+str(i+1),lambda _,n=i:self.m.move(key,self.screen.output_name,n))
-  monitors=menu.addMenu('Mover a pantalla')
-  for window in self.m.hub.windows:monitors.addAction(window.output_name,lambda _,name=window.output_name:self.m.move(key,name,self.space))
-  menu.addSeparator();menu.addAction('Sacar de Ágora',lambda:self.m.detach(key));menu.addAction('Cerrar ventana',lambda:self.m.close(key));menu.exec(self.tabs.mapToGlobal(pos))
- def close_client(self,index):
-  key=self.tabs.tabData(index)
-  if key:self.m.close(key)
- def resizeEvent(self,e):
-  super().resizeEvent(e);QTimer.singleShot(70,lambda:self.m.fit(self))
+from espacio_vista import Workspace
+
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.focus_target=None;self.intent_until=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.joined={};self.shares={};self.tiles={};self.focus_target=None;self.intent_until=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
-   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{})
+   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.joined=data.get('joined',{});self.shares=data.get('shares',{})
   except Exception:pass
   self.clients={k:m for k,m in self.clients.items() if m.get('klass') not in ('kwin_wayland','plasmashell') and m.get('app')!='nimbo-centro'}
   from ventanas_estado import Presence
@@ -109,7 +42,7 @@ class Native:
   self.save()
   for v in self.views.values():v.update_tabs()
  def save(self):
-  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection}));pending.chmod(0o600);pending.replace(self.file)
+  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'joined':self.joined,'shares':self.shares}));pending.chmod(0o600);pending.replace(self.file)
  def topology(self,names):
   if not names:return
   selected={key for key,rect in self.geometry.values() if key};previous_selection=dict(self.selection)
@@ -208,8 +141,9 @@ class Native:
   # Re-present only selected windows; no process restart, URL reload or focus change.
   if screen is not None and not any(key in self.clients for name,(key,_) in self.geometry.items() if name==screen):self.missing();return
   self.represent_serial+=1
-  for output,(key,rect) in self.geometry.items():
-   if (screen is None or screen==output) and key in self.clients:self.represent[key]=self.represent_serial
+  for output,tiles in self.tiles.items():
+   for key in tiles:
+    if (screen is None or screen==output) and key in self.clients:self.represent[key]=self.represent_serial
   self.last_applied=None;self.apply()
  @staticmethod
  def drift(row,meta,selected,rect,foreground):
@@ -242,9 +176,9 @@ class Native:
     key=row['id']
     if key in self.clients:
      if self.clients[key]['title']!=row['title']:self.clients[key]['title']=row['title'];changed=True
-     meta=self.clients[key];selected,rect=self.geometry.get(meta['screen'],(None,None))
+     meta=self.clients[key];rect=self.tiles.get(meta['screen'],{}).get(key)
      if meta.get('fullscreen',False)!=row.get('fullscreen',False):meta['fullscreen']=row.get('fullscreen',False);self.last_applied=None;changed=True
-     if self.drift(row,meta,selected==key,rect,getattr(self.hub,'foreground',True)):self.last_applied=None;changed=True
+     if self.drift(row,meta,rect is not None,rect,getattr(self.hub,'foreground',True)):self.last_applied=None;changed=True
     else:
      row['fresh']=key not in self.known
      self.event(row);changed=changed or key in self.clients
@@ -266,22 +200,17 @@ class Native:
   from PyQt6 import sip
   if sip.isdeleted(view) or sip.isdeleted(view.screen) or sip.isdeleted(view.screen.sc):return
   if view.screen.output_name not in [w.output_name for w in self.hub.windows]:return
-  active=view.screen.stack.currentWidget() is view
-  key=view.current_id() if active else None
-  area=view.port.mapToGlobal(QPoint(2,2));rect=[area.x(),area.y(),max(50,view.port.width()-4),max(50,view.port.height()-4)]
-  dock=getattr(view.screen,'terminal_dock',None)
-  if dock and dock.isVisible():rect[3]=min(rect[3],max(50,dock.mapToGlobal(QPoint(0,0)).y()-area.y()-5))
-  name=view.screen.output_name;self.geometry[name]=(key,rect)
-  if key:self.selection[name+'|'+str(view.space)]=key;self.save()
-  region=QRegion(view.screen.rect())
-  if key:
-   local=view.port.mapTo(view.screen,QPoint(2,2));region=region.subtracted(QRegion(local.x(),local.y(),rect[2],rect[3]))
-  view.port.setStyleSheet('QFrame#card{background:transparent;border:1px solid #bfd6e5;}' if key else '')
-  for label in view.port.findChildren(QLabel):label.setVisible(not bool(key))
-  view.screen.clearMask();view.screen.update()
+  active=view.screen.stack.currentWidget() is view and not view.screen.city_mode
+  frames=view.frames() if active else {};key=view.current_id() if frames else None
+  name=view.screen.output_name;tiles={}
+  for k,(frame,hole) in frames.items():
+   at=view.port.mapToGlobal(hole.topLeft());tiles[k]=[at.x(),at.y(),max(50,hole.width()),max(50,hole.height())]
+  self.tiles[name]=tiles;self.geometry[name]=(key,tiles.get(key,[0,0,1,1]))
+  if key:self.selection[view.slot()]=key;self.save()
+  view.place_heads();view.screen.glass_sync()
   self.hub.place();self.apply()
  def hide(self,screen):
-  screen.clearMask();screen.update();name=screen.output_name
+  name=screen.output_name;self.tiles[name]={}
   self.geometry[name]=(None,[0,0,1,1]);self.hub.place();self.apply()
  def apply(self):
   if self.paused() or not self.presence.ready():return
@@ -290,7 +219,7 @@ class Native:
   self.busy=True;self.dirty=False
   metadata=[]
   for key,m in self.clients.items():
-   selected,rect=self.geometry.get(m['screen'],(None,[0,0,1,1]));metadata.append({'id':key,'active':selected==key,'rect':rect,'screen':m['screen'],'above':self.hub.foreground,'focus':self.focus_target==key,'represent':self.represent.get(key,0)})
+   rect=self.tiles.get(m['screen'],{}).get(key);metadata.append({'id':key,'active':rect is not None,'rect':rect or [0,0,1,1],'screen':m['screen'],'above':self.hub.foreground,'focus':self.focus_target==key,'represent':self.represent.get(key,0)})
   code='''const rows=DATA;
 const previous=workspace.activeWindow;let restoreActive=false;
 for(const info of rows){const w=workspace.windowList().find(w=>String(w.internalId)===info.id);if(!w)continue;
@@ -331,7 +260,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
   self.save();self.hub.bridge.Select(key)
  def missing(self):
   for w in self.hub.windows:
-   if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋ Aplicación».');return
+   if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋».');return
  def fullscreen(self,key):
   if key not in self.clients:self.missing();return
   from bridge import run

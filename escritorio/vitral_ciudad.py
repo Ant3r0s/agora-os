@@ -1,0 +1,384 @@
+"""La ciudad de Vitral: 24 edificios de vidrio de color, los iconos y el sello.
+
+Todo se dibuja con QPainter en memoria normal (no toca la gráfica) y se guarda en
+~/.cache/agora-vitral, así que solo se calcula una vez por hora del día. El escritorio,
+el bloqueo, el acceso y el arranque salen de aquí: por eso cuadran entre sí.
+"""
+import colorsys
+import math
+import re
+from pathlib import Path
+
+from PyQt6.QtCore import QByteArray, QPointF, QRectF, Qt
+from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient
+
+VERSION = 3                                        # súbelo al cambiar el dibujo: invalida la caché
+CACHE = Path.home() / '.cache/agora-vitral'
+FAMILIES = ['Familjen Grotesk', 'Adwaita Sans', 'Noto Sans']
+
+AG = [dict(zip(('id', 'n', 'lugar', 'col', 'hace', 'f', 're'), row)) for row in (
+    ('seguridad', 'Escudo', 'Fortaleza', '#4f7fd6', 'Seguridad del código, la red y el equipo', 'fort', 'segur|red local|puerto|vulner|ataque'),
+    ('forge', 'Código', 'Fábrica', '#f08a24', 'Programar', 'sierra', r'códig|codig|program|web nueva|script|\bapp\b'),
+    ('research', 'Lector', 'Biblioteca', '#5a8df0', 'Documentos y fuentes', 'esc', r'\blee\b|document|investig|\bpdf\b'),
+    ('cuentas', 'Cuentas', 'Banco', '#7cc043', 'Presupuestos y facturas', 'templo', 'factur|gasto|presupuest|dinero|cuentas'),
+    ('diseno', 'Diseño', 'Atelier', '#ee4f9b', 'Interfaces y estilo', 'gem', 'diseñ|logo|interfaz|bonit'),
+    ('producto', 'Producto', 'Ayuntamiento', '#29a3e0', 'Qué hacer y por qué', 'aguja', 'producto|decid|priori'),
+    ('files', 'Archivo', 'Archivo', '#d6457c', 'Carpetas y archivos', 'caja', 'archiv|carpeta|orden|descarg'),
+    ('datos', 'Datos', 'Laboratorio', '#12b5c9', 'Análisis y cálculos', 'cil', 'datos|gráfic|calcul|analiz'),
+    ('web', 'Navegante', 'Estación', '#17b39b', 'Web y aplicaciones', 'bov', 'reserv|compra|navega|página'),
+    ('redactor', 'Redactor', 'Periódico', '#c79a5b', 'Textos y documentos', 'esc', 'escrib|redact|correo|carta'),
+    ('arquitecto', 'Arquitecto', 'Estudio', '#6fa1c9', 'Planos y estructura', 'gemelas', 'arquitect|estructur|plano'),
+    ('media', 'Sonido', 'Teatro', '#c4c21f', 'Audio y vídeo', 'bov', 'músic|vídeo|video|sonido|audio'),
+    ('pruebas', 'Pruebas', 'Circuito', '#ee4438', 'Probar y romper', 'cil', r'prueba|\btest|romp'),
+    ('system', 'Vigía', 'Faro', '#22c08f', 'Estado del equipo', 'faro', r'lento|batería|equipo|memoria|\bram\b'),
+    ('docker', 'Operador', 'Muelle', '#9b6be0', 'Contenedores y despliegue', 'cajas', 'docker|desplieg|contened|servidor'),
+    ('profe', 'Profe', 'Escuela', '#f5b21d', 'Explicar y enseñar', 'templo', 'explic|enseñ|aprend|qué es'),
+    ('audit', 'Lupa', 'Observatorio', '#3f8fe0', 'Revisión crítica', 'bov', 'revis|critic|compar'),
+    ('idiomas', 'Idiomas', 'Embajada', '#55b86f', 'Traducción y adaptación', 'caja', 'traduc|inglés|idioma'),
+    ('redes', 'Redes', 'Quiosco', '#ff5d73', 'Redes sociales', 'gem', r'instagram|redes|\bpost\b|publica'),
+    ('seo', 'SEO', 'Mirador', '#19b8a6', 'Buscadores e IA', 'aguja', r'\bseo\b|google|posicion'),
+    ('flujos', 'Flujos', 'Central', '#1fbf83', 'Automatizar tareas', 'sierra', 'automat|cada (día|lunes|semana|mes)|rutina'),
+    ('ilustrador', 'Ilustrador', 'Galería', '#ff8038', 'SVG y diagramas', 'esc', 'dibuj|ilustr|diagram'),
+    ('normas', 'Normas', 'Juzgado', '#8c79d8', 'Privacidad y normativa', 'templo', 'legal|privac|norma|contrato'),
+    ('nuevo', 'Vivero', 'Vivero', '#6cc24a', 'Crear especialistas a medida', 'bov', 'especialista|crea un agente'))]
+CLAUDE, GPT = '#ff8a63', '#2fd3a0'
+
+WW, WH, HW, HH = 2560, 1440, 128, 66
+CX, CY, PI0, PJ0 = WW / 2, WH / 2 + 34, 3, 2
+
+
+def iso(i, j, z=0):
+    return QPointF(CX + ((i - PI0) - (j - PJ0)) * HW, CY + ((i - PI0) + (j - PJ0)) * HH - z)
+
+
+def _sites():
+    cells = []
+    for i in range(-6, 13):
+        for j in range(-7, 12):
+            p, q = i - 3 - (j - 2), i - 3 + j - 2
+            if p % 2 == 0 and (q - p) % 4 == 0 and (p or q):
+                cells.append((i, j))
+    cells.sort(key=lambda c: math.hypot((iso(*c).x() - CX) / 1.9, iso(*c).y() - CY))
+    for k, a in enumerate(AG):
+        a['i'], a['j'] = cells[k]
+        a['h'] = 84 + ((k * 47) % 84)
+        a['x'], a['y'] = iso(a['i'], a['j']).x(), iso(a['i'], a['j']).y()
+
+
+_sites()
+BY_ID = {a['id']: a for a in AG}
+HOURS = {
+    'dia': dict(name='Día', a='#f8f9f5', m='#edf3ef', b='#dfe9e6', via='#ffffffff', rel=(186, 14, 84), l=0, som=.8, glass=(.965, .98, .97), mz=.7, osc=.16, dark=False),
+    'tarde': dict(name='Tarde', a='#17566f', m='#8a6c94', b='#ffab7d', via='#38ffe3cf', rel=(200, 42, 62), l=4, som=.85, glass=(.06, .175, .24), mz=.82, osc=.3, dark=True),
+    'noche': dict(name='Noche', a='#0a2333', m='#12364a', b='#1d4a5c', via='#1c8fd0d8', rel=(200, 34, 24), l=-2, som=.7, glass=(.035, .12, .17), mz=.8, osc=.4, dark=True)}
+
+
+def rgb(color):
+    c = QColor(color)
+    return c.redF(), c.greenF(), c.blueF()
+
+
+def specialist_for(text):
+    """El especialista al que mejor le va ese encargo, o None."""
+    return next((a for a in AG if re.search(a['re'], text, re.I)), None) if len(text.strip()) > 3 else None
+
+
+def _hsl(color):
+    h, l, s = colorsys.rgb_to_hls(*rgb(color))
+    return h * 360, s * 100, l * 100
+
+
+def hsla(h, s, l, a=1.0):
+    return QColor.fromHslF((h % 360) / 360, min(1, max(0, s / 100)), min(1, max(0, l / 100)), min(1, max(0, a)))
+
+
+class Painter:
+    """Dibuja la ciudad. Es determinista: la misma semilla da siempre la misma vidriera."""
+
+    def __init__(self, hour):
+        self.t, self.seed, self.p = HOURS[hour], 7, None
+
+    def rnd(self):
+        self.seed = (self.seed * 16807) % 2147483647
+        return self.seed / 2147483647
+
+    def quad(self, pts, fill, line=None):
+        self.p.setPen(QPen(QColor(line), 1.1) if line else Qt.PenStyle.NoPen)
+        self.p.setBrush(fill)
+        self.p.drawPolygon(QPolygonF(pts))
+
+    @staticmethod
+    def mix(a, b, t):
+        return QPointF(a.x() + (b.x() - a.x()) * t, a.y() + (b.y() - a.y()) * t)
+
+    def face(self, a, b, c, d, col, nx, ny, light, al):
+        """Una cara de vidriera: paneles de tonos vecinos y junta clara."""
+        m = self.mix
+        for x in range(nx):
+            for y in range(ny):
+                def at(u, v):
+                    return m(m(a, b, u / nx), m(d, c, u / nx), v / ny)
+                fill = hsla(col[0] + (self.rnd() - .5) * 38, col[1], col[2] + light + (self.rnd() - .5) * 20, al)
+                self.quad([at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)], fill)
+        self.p.setPen(QPen(QColor(255, 255, 255, 102), 1.1))
+        for x in range(nx + 1):
+            self.p.drawLine(m(a, b, x / nx), m(d, c, x / nx))
+        for y in range(ny + 1):
+            self.p.drawLine(m(a, d, y / ny), m(b, c, y / ny))
+
+    def prism(self, i, j, sx, sy, z, h, col, al=.84):
+        A, B, C, D = iso(i - sx, j + sy, z), iso(i + sx, j + sy, z), iso(i + sx, j - sy, z), iso(i - sx, j - sy, z)
+        up = QPointF(0, -h)
+        f, nx, ny = max(1, round(h / 26)), max(1, round(sx * 8)), max(1, round(sy * 8))
+        self.face(A + up, B + up, B, A, col, nx, f, -3, al)
+        self.face(B + up, C + up, C, B, col, ny, f, -15, al)
+        self.face(A + up, B + up, C + up, D + up, col, nx, ny, 15, al)
+
+    def pyramid(self, i, j, s, z, h, col):
+        T, A, B, C = iso(i, j, z + h), iso(i - s, j + s, z), iso(i + s, j + s, z), iso(i + s, j - s, z)
+        for k in range(3):
+            tone = col[0] + k * 13 - 13
+            self.quad([self.mix(A, B, k / 3), self.mix(A, B, (k + 1) / 3), T], hsla(tone, col[1], col[2] + 7, .88), '#66ffffff')
+            self.quad([self.mix(B, C, k / 3), self.mix(B, C, (k + 1) / 3), T], hsla(tone, col[1], col[2] - 12, .88), '#66ffffff')
+
+    def cylinder(self, i, j, r, z, h, col, dome=False):
+        c, rx, ry, n, f = iso(i, j, z), r * HW * 1.42, r * HH * 1.42, 10, max(1, round(h / 28))
+        x, y = c.x(), c.y()
+        for k in range(n):
+            a, b, light = math.pi * (1 - k / n), math.pi * (1 - (k + 1) / n), col[2] + 14 - k * 3.4
+            for q in range(f):
+                pts = [QPointF(x + rx * math.cos(t), y + ry * math.sin(t) - h * v / f) for t, v in ((a, q + 1), (b, q + 1), (b, q), (a, q))]
+                self.quad(pts, hsla(col[0] + (self.rnd() - .5) * 36, col[1], light + (self.rnd() - .5) * 14, .86), '#50ffffff')
+            if dome:
+                def at(t, m):
+                    e = m * math.pi / 8
+                    return QPointF(x + rx * math.cos(t) * math.cos(e), y - h + ry * math.sin(t) * math.cos(e) - rx * .95 * math.sin(e))
+                for q in range(4):
+                    self.quad([at(a, q), at(b, q), at(b, q + 1), at(a, q + 1)], hsla(col[0] + (self.rnd() - .5) * 44, col[1], light + 6 + q * 3, .86), '#66ffffff')
+        if not dome:
+            self.p.setPen(QPen(QColor(255, 255, 255, 80), 1.1))
+            self.p.setBrush(hsla(col[0], col[1], col[2] + 18, .9))
+            self.p.drawEllipse(QPointF(x, y - h), rx, ry)
+
+    def building(self, a, col):
+        i, j, h, P, Y, C = a['i'], a['j'], a['h'], self.prism, self.pyramid, self.cylinder
+        kind = a['f']
+        if kind == 'caja':
+            P(i, j, .29, .29, 0, h, col)
+        elif kind == 'esc':
+            P(i, j, .32, .32, 0, h * .4, col); P(i - .03, j - .03, .22, .22, h * .4, h * .4, col); P(i - .05, j - .05, .12, .12, h * .8, h * .45, col)
+        elif kind == 'gem':
+            P(i, j, .2, .2, 0, h * .7, col); Y(i, j, .2, h * .7, h * .6, col)
+        elif kind == 'templo':
+            P(i, j, .33, .27, 0, h * .55, col); Y(i, j, .3, h * .55, h * .45, col)
+        elif kind == 'aguja':
+            P(i, j, .26, .26, 0, h * .5, col); P(i, j, .14, .14, h * .5, h * .6, col); Y(i, j, .14, h * 1.1, h * .75, col)
+        elif kind == 'cil':
+            C(i, j, .27, 0, h, col)
+        elif kind == 'bov':
+            C(i, j, .28, 0, h * .45, col, True)
+        elif kind == 'faro':
+            C(i, j, .17, 0, h * 1.5, col); C(i, j, .1, h * 1.5, 18, (46, 96, 70), True)
+        elif kind == 'gemelas':
+            P(i - .16, j - .1, .12, .2, 0, h * 1.3, col); P(i + .17, j + .08, .12, .2, 0, h * .95, col)
+        elif kind == 'cajas':
+            for di, dj, k in ((-.15, -.15, .8), (.17, -.13, .5), (-.14, .17, .45), (.17, .17, .3)):
+                P(i + di, j + dj, .13, .13, 0, h * k, col)
+        elif kind == 'sierra':
+            P(i, j, .32, .28, 0, h * .5, col)
+            for d in (-.2, 0, .2):
+                Y(i + d, j, .1, h * .5, h * .35, col)
+        elif kind == 'fort':
+            P(i - .24, j - .24, .08, .08, 0, h * 1.1, col); P(i + .24, j - .24, .08, .08, 0, h * 1.1, col)
+            P(i, j, .22, .22, 0, h * .65, col)
+            P(i - .24, j + .24, .08, .08, 0, h * 1.1, col); P(i + .24, j + .24, .08, .08, 0, h * 1.1, col)
+
+    def cast(self):
+        """La luz atraviesa el vidrio y tiñe el suelo. A un cuarto de tamaño: ampliada queda difusa."""
+        low = QImage(WW // 4, WH // 4, QImage.Format.Format_ARGB32_Premultiplied)
+        low.fill(0)
+        self.p = QPainter(low)
+        self.p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.p.scale(.25, .25)
+        for a in AG:
+            c, n, length = _hsl(a['col']), 5, a['h'] * 2.3
+            for k in range(n):
+                s, e, d = iso(a['i'] - .3 + .6 * k / n, a['j'] + .3), iso(a['i'] - .3 + .6 * (k + 1) / n, a['j'] + .3), QPointF(length * .62, length * .66)
+                fade = QLinearGradient(s, s + d)
+                tone = (c[0] + (k - 2) * 15, c[1], min(66, max(45, c[2] + 8)))
+                fade.setColorAt(0, hsla(*tone, self.t['som']))
+                fade.setColorAt(1, hsla(*tone, 0))
+                self.quad([s, e, e + d, s + d], QBrush(fade))
+        self.p.end()
+        return low
+
+    def draw(self):
+        low, img = self.cast(), QImage(WW, WH, QImage.Format.Format_RGB32)
+        p = self.p = QPainter(img)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        sky = QLinearGradient(WW * .25, 0, WW * .75, WH)
+        for at, key in ((0, 'a'), (.5, 'm'), (1, 'b')):
+            sky.setColorAt(at, QColor(self.t[key]))
+        p.fillRect(img.rect(), sky)
+        p.setPen(QPen(QColor(self.t['via']), 26))
+        for k in range(-9, 16):
+            p.drawLine(iso(k + .5, -14), iso(k + .5, 20))
+            p.drawLine(iso(-14, k - .5), iso(22, k - .5))
+        p.drawImage(QRectF(0, 0, WW, WH), low)
+        plaza = iso(PI0, PJ0)
+        p.setPen(QPen(QColor(255, 255, 255, 144), 2))
+        for r, alpha in ((1.05, 38), (.8, 46), (.5, 85)):
+            p.setBrush(QColor(255, 255, 255, alpha))
+            p.drawEllipse(plaza, HW * r, HH * r)
+        taken = {(a['i'], a['j']): a for a in AG}
+        for s in range(-14, 26):
+            for i in range(-10, 18):
+                j = s - i
+                if not -10 <= j <= 15:
+                    continue
+                if (i, j) == (PI0, PJ0):
+                    self.columns(plaza)
+                elif (i, j) in taken:
+                    c = _hsl(taken[i, j]['col'])
+                    self.building(taken[i, j], (c[0], min(92, c[1] + 8), min(66, max(44, c[2] + self.t['l']))))
+                else:
+                    h, n = 14 + self.rnd() * 34, self.rnd()
+                    if n > .62:
+                        self.prism(i - .02, j, .14 + self.rnd() * .1, .14 + self.rnd() * .1, 0, h, self.t['rel'], .3 if self.t['dark'] else .6)
+        p.end()
+        return img
+
+    def columns(self, c):
+        self.p.setPen(Qt.PenStyle.NoPen)
+        for k in sorted(range(12), key=lambda k: math.sin(k / 12 * math.tau)):
+            t = k / 12 * math.tau
+            x, y = c.x() + math.cos(t) * HW * .8, c.y() + math.sin(t) * HH * .8
+            g = QLinearGradient(0, y - 58, 0, y)
+            g.setColorAt(0, QColor(255, 255, 255))
+            g.setColorAt(1, QColor(255, 255, 255, 64))
+            self.p.fillRect(QRectF(x - 4, y - 58, 8, 58), g)
+
+
+def city(hour):
+    """La imagen de la ciudad a esa hora (QImage RGB32 de 2560×1440), de la caché si ya existe."""
+    path = CACHE / f'ciudad-{hour}-{VERSION}.png'
+    image = QImage(str(path)) if path.is_file() else QImage()
+    if image.isNull():
+        image = Painter(hour).draw()
+        CACHE.mkdir(parents=True, exist_ok=True)
+        image.save(str(path))
+    return image if image.format() == QImage.Format.Format_RGB32 else image.convertToFormat(QImage.Format.Format_RGB32)
+
+
+# ---------- iconos: piezas de vidrio superpuestas ----------
+def _ring(r, q, w):
+    return ''.join(f'<circle cx="{w + r * math.cos(k / 12 * math.tau):.1f}" cy="{w + r * math.sin(k / 12 * math.tau):.1f}" r="{q}"/>' for k in range(12))
+
+
+ICONS = {
+    'agora': f'<g fill="#ffd38a">{_ring(19, 3.3, 24)}</g><circle cx="24" cy="24" r="10" fill="#ff8f6b"/><path d="M24 14a10 10 0 0 1 0 20z" fill="#ffd38a"/>',
+    'claude': '<path d="M41 5C22 6 10 18 9 38c14 0 28-8 32-33z" fill="#ff8a63"/><path d="M41 5C30 12 17 24 9 38c14 0 28-8 32-33z" fill="#e0552f"/><path d="M5 44 24 22" fill="none" stroke-width="2.4" stroke-opacity=".95"/>',
+    'gpt': '<rect x="15" y="4" width="18" height="40" rx="9" fill="#2fd3a0"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#0f9e78" transform="rotate(60 24 24)"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#8ff0cd" transform="rotate(120 24 24)" fill-opacity=".6"/>',
+    'ciudad': '<path d="M4 22 14 16l10 6v20l-10 4-10-4z" fill="#2aa4e4"/><path d="m16 10 9-6 9 6v32l-9 4-9-4z" fill="#ee4f9b"/><path d="m27 24 8-5 9 5v18l-9 4-8-4z" fill="#f5b21d"/>',
+    'apps': ''.join(f'<rect x="{5 + 14 * (k % 3)}" y="{5 + 14 * (k // 3)}" width="11" height="11" rx="3.5" fill="{c}"/>' for k, c in enumerate(('#29a3e0', '#7cc043', '#f5b21d', '#ee4f9b', '#ffffff', '#ff8038', '#9b6be0', '#2fd3a0', '#ee4438'))),
+    'archivos': '<path d="M5 12a4 4 0 0 1 4-4h10l5 6h15a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#2f7de0"/><path d="M5 22h38v14a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#8cc8ff"/>',
+    'web': '<circle cx="24" cy="24" r="19" fill="#12a9c0"/><ellipse cx="24" cy="24" rx="9" ry="19" fill="#8fe9e4"/><path d="M5 24a19 19 0 0 0 38 0z" fill="#1c74c9" fill-opacity=".6"/>',
+    'terminal': '<rect x="4" y="7" width="40" height="34" rx="9" fill="#23414e"/><path d="M12 16 24 24 12 32z" fill="#7cf0b4"/><rect x="25" y="29" width="12" height="5" rx="2" fill="#ffd38a"/>',
+    'memoria': '<circle cx="17" cy="17" r="12" fill="#9b6be0"/><circle cx="32" cy="20" r="11" fill="#ee6fae"/><circle cx="23" cy="33" r="11" fill="#5a8df0"/>',
+    'encargos': '<rect x="6" y="6" width="28" height="13" rx="5" fill="#f5b21d"/><rect x="10" y="17" width="32" height="13" rx="5" fill="#ff8038"/><rect x="6" y="28" width="22" height="13" rx="5" fill="#ee4438"/>',
+    'taller': '<path d="m24 3 13 13-13 13-13-13z" fill="#ffb03a"/><path d="m14 19 13 13-13 13L1 32z" fill="#ee4f9b"/><path d="m34 19 13 13-13 13-13-13z" fill="#29a3e0"/>',
+    'juegos': '<circle cx="24" cy="12" r="9" fill="#f5b21d"/><circle cx="36" cy="24" r="9" fill="#ff5d73"/><circle cx="24" cy="36" r="9" fill="#29a3e0"/><circle cx="12" cy="24" r="9" fill="#55c06f"/>',
+    'fortaleza': '<path d="M24 4 6 10v13c0 11 8 18 18 21z" fill="#6f9cf0"/><path d="M24 4l18 6v13c0 11-8 18-18 21z" fill="#2c55b0"/><path d="m24 14 8 9-8 11-8-11z" fill="#9fe7ff"/>',
+    'conexiones': '<rect x="3" y="15" width="28" height="18" rx="9" fill="#2fb8a0"/><rect x="17" y="15" width="28" height="18" rx="9" fill="#ff8a63"/>',
+    'sistema': '<path d="M24 5a19 19 0 0 1 19 19H24z" fill="#7cc043"/><path d="M43 24a19 19 0 0 1-19 19V24z" fill="#f5b21d"/><path d="M24 43A19 19 0 0 1 24 5z" fill="#29a3e0"/><circle cx="24" cy="24" r="8" fill="#ffffff"/>',
+    'telegram': '<path d="M4 23 44 6l-7 35-13-9z" fill="#29a3e0"/><path d="M44 6 18 28l2 13 5-8z" fill="#9fe7ff"/>',
+    'dia': '<circle cx="24" cy="24" r="10" fill="#f5b21d"/><g fill="#ffd38a">' + _ring(18, 2.6, 24) + '</g>',
+    'tarde': '<circle cx="24" cy="26" r="12" fill="#ff8f6b"/><rect x="4" y="26" width="40" height="7" rx="3.5" fill="#ee4f9b"/><rect x="10" y="35" width="28" height="6" rx="3" fill="#9b6be0"/>',
+    'noche': '<path d="M30 6a19 19 0 1 0 12 28A16 16 0 0 1 30 6z" fill="#8c9ff0"/><circle cx="37" cy="13" r="4" fill="#ffd38a"/>',
+    'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
+}
+TINT = dict(agora='#ffd38a', claude=CLAUDE, gpt=GPT, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
+            taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff')
+
+
+def svg(name):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g fill-opacity=".9" stroke="#fff" stroke-opacity=".6" stroke-width=".9">{ICONS[name]}</g></svg>'
+
+
+_pix = {}
+
+
+def pixmap(name, size, ratio=1.0):
+    key = name, size, ratio
+    if key not in _pix:
+        from PyQt6.QtSvg import QSvgRenderer
+        pix = QPixmap(round(size * ratio), round(size * ratio))
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        QSvgRenderer(QByteArray(svg(name).encode())).render(p)
+        p.end()
+        pix.setDevicePixelRatio(ratio)
+        _pix[key] = pix
+    return _pix[key]
+
+
+def icon(name):
+    result = QIcon()
+    for size in (24, 48, 96):
+        result.addPixmap(pixmap(name, size))
+    return result
+
+
+def seal(p, center, radius, phase=0.0, energy=0.0, ink='#ffffff', core='#ff8f6b'):
+    """El sello de Ágora: doce columnas alrededor de una plaza. La voz enciende las columnas."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    glow = QRadialGradient(center, radius * 1.5)
+    c = QColor(core)
+    c.setAlphaF(.20 + .35 * energy)
+    glow.setColorAt(0, c)
+    c = QColor(core)
+    c.setAlpha(0)
+    glow.setColorAt(1, c)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(glow)
+    p.drawEllipse(center, radius * 1.5, radius * 1.5)
+    colors = [a['col'] for a in AG[:12]]
+    for k in range(12):
+        t = k / 12 * math.tau - math.pi / 2 + phase * .05
+        beat = max(0.0, math.cos(t - phase)) ** 6
+        q = radius * (.115 + .03 * beat + .07 * energy * (.5 + .5 * math.sin(phase * 3 + k * 2)))
+        at = center + QPointF(math.cos(t) * radius * .84, math.sin(t) * radius * .84)
+        col = QColor(ink) if ink != 'vidrio' else QColor(colors[k])
+        col.setAlphaF(min(1, .72 + .28 * beat + .2 * energy))
+        p.setBrush(col)
+        p.setPen(QPen(QColor(255, 255, 255, 130), max(.6, radius * .012)))
+        p.drawEllipse(at, q, q)
+    p.setPen(QPen(QColor(255, 255, 255, 150), max(.6, radius * .014)))
+    r = radius * (.40 + .06 * energy)
+    p.setBrush(QColor(core))
+    p.drawEllipse(center, r, r)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 211, 138, 235))
+    p.drawPie(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r), -90 * 16, 180 * 16)
+    p.restore()
+
+
+def font(px, weight=QFont.Weight.Medium):
+    f = QFont()
+    f.setFamilies(FAMILIES)
+    f.setPixelSize(max(1, round(px)))
+    f.setWeight(weight)
+    return f
+
+
+if __name__ == '__main__':
+    import sys
+    import time
+    from PyQt6.QtGui import QGuiApplication
+    app = QGuiApplication(sys.argv)
+    for key in HOURS:
+        began = time.time()
+        Painter(key).draw().save(f'{sys.argv[1]}/ciudad-{key}.png')
+        print(key, round(time.time() - began, 2), 's')

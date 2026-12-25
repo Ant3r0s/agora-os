@@ -54,33 +54,9 @@ def background(size, dark=False):
 
 
 def atom(painter, center, radius, phase=0, dark=False, energy=0):
-    painter.save()
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.translate(center)
-    radius *= 1 + .12*energy
-    glow = QRadialGradient(QPointF(-radius*.27, -radius*.31), radius*1.35)
-    glow.setColorAt(0, QColor('#8a0f1e' if dark else '#ffffff'))
-    glow.setColorAt(.74, QColor('#2e0912' if dark else '#c1d5c1'))
-    glow.setColorAt(1, QColor('#06060a' if dark else '#7e9c88'))
-    painter.setPen(QPen(QColor('#ff4d63' if dark else '#f7fff0'), 1))
-    painter.setBrush(glow)
-    painter.drawEllipse(QPointF(), radius*.74, radius*.74)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    for index, tilt in enumerate((-39, 20, 77)):
-        painter.save()
-        painter.rotate(tilt + 8*math.sin(phase*.2 + index))
-        ink = QColor(('#ff3348','#c01828','#ff5e74')[index] if dark else ('#3b7464','#ae844d','#719986')[index])
-        painter.setPen(QPen(ink, 1.2))
-        painter.drawEllipse(QRectF(-radius*1.18, -radius*.43, radius*2.36, radius*.86))
-        t = phase*(.82 + index*.16) + index*2
-        painter.setBrush(ink)
-        painter.drawEllipse(QPointF(radius*1.18*math.cos(t), radius*.43*math.sin(t)), max(2, radius*.055), max(2, radius*.055))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.restore()
-    painter.setPen(QPen(QColor('#ffd9dc' if dark else '#214e43'), max(1.3, radius*.028), cap=Qt.PenCapStyle.RoundCap))
-    painter.drawPolyline(QPointF(-radius*.19, radius*.24), QPointF(0,-radius*.24), QPointF(radius*.19,radius*.24))
-    painter.drawLine(QPointF(-radius*.11,radius*.082),QPointF(radius*.11,radius*.082))
-    painter.restore()
+    """El núcleo de Ágora: doce columnas alrededor de la plaza."""
+    import vitral_ciudad
+    vitral_ciudad.seal(painter, center, radius*1.15, phase, energy, ink='vidrio')
 
 
 def wallpaper(path, size, title=True, atom_mark=True):

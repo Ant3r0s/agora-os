@@ -119,7 +119,7 @@ class Editor(QObject):
         )
 
     def scope(self):
-        return 'v1/'+self.screen.output_name+'/'+('legacy' if self.screen.hub.legacy else 'normal')+'/'
+        return 'v1/'+self.screen.output_name+'/'+('legacy' if self.screen.here()=='legacy' else 'normal')+'/'
 
     def toggle(self):
         self.active=not self.active

@@ -242,7 +242,7 @@ class Board(QWidget):
         if not self.preview:
             return
         painter=QPainter(self)
-        dark=bool(self.editor and self.editor.screen.hub.legacy)
+        dark=__import__('vitral').dark()
         color=QColor('#d2a27a' if dark else '#65907f')
         color.setAlpha(110)
         painter.setPen(QPen(color,1,Qt.PenStyle.DotLine))

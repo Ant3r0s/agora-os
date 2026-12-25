@@ -47,7 +47,7 @@ class Terminal(QPlainTextEdit):
   self.flush.start()
  def render(self):
   if not self.isVisible():return
-  follow=self.verticalScrollBar().value()>=self.verticalScrollBar().maximum()-3;scroll=self.verticalScrollBar().value();rows=list(self.buffer.history.top)+[self.buffer.buffer[y] for y in range(self.buffer.lines)];default='#c2ced8' if self.manager.hub.legacy else '#243d55';palette={'black':'#1c2028','red':'#ff5a5a','green':'#69bb94','brown':'#d0a76b','blue':'#72a5d2','magenta':'#ba91cb','cyan':'#72bdc9','white':'#d6dee6','default':default};cursor=QTextCursor(self.document());cursor.beginEditBlock();cursor.select(QTextCursor.SelectionType.Document);cursor.removeSelectedText();cursor.clearSelection()
+  follow=self.verticalScrollBar().value()>=self.verticalScrollBar().maximum()-3;scroll=self.verticalScrollBar().value();rows=list(self.buffer.history.top)+[self.buffer.buffer[y] for y in range(self.buffer.lines)];default='#dfe9ea' if __import__('vitral').dark() else '#17394a';palette={'black':'#1c2028','red':'#ff5a5a','green':'#69bb94','brown':'#d0a76b','blue':'#72a5d2','magenta':'#ba91cb','cyan':'#72bdc9','white':'#d6dee6','default':default};cursor=QTextCursor(self.document());cursor.beginEditBlock();cursor.select(QTextCursor.SelectionType.Document);cursor.removeSelectedText();cursor.clearSelection()
   for y,line in enumerate(rows):
    color=None;run=''
    for x in range(self.buffer.columns):
@@ -78,7 +78,7 @@ class Terminal(QPlainTextEdit):
   self.hide();self.deleteLater()
 class Dock(QFrame):
  def __init__(self,screen,manager):
-  super().__init__(screen);self.screen=screen;self.manager=manager;self.setObjectName('card');v=QVBoxLayout(self);v.setContentsMargins(8,5,8,7);v.setSpacing(3);row=QHBoxLayout();self.title=QLabel();self.title.setObjectName('eyebrow');row.addWidget(self.title,1)
+  super().__init__(screen);self.screen=screen;self.manager=manager;self.setObjectName('opaco');v=QVBoxLayout(self);v.setContentsMargins(10,7,10,9);v.setSpacing(3);row=QHBoxLayout();self.title=QLabel();self.title.setObjectName('eyebrow');row.addWidget(self.title,1)
   for label,fn in [('+ Terminal',lambda:manager.new(screen)),('Asistente',lambda:__import__('asistente_estancia').open_here(screen)),('↕',self.expand),('Ocultar',self.hide_room)]:b=QPushButton(label);b.clicked.connect(fn);row.addWidget(b)
   self.tabs=QTabWidget();self.tabs.setTabsClosable(True);self.tabs.tabCloseRequested.connect(self.close_tab);v.addLayout(row);v.addWidget(self.tabs,1);self.height_hint=280;screen.installEventFilter(self);self.hide()
  def eventFilter(self,obj,event):
