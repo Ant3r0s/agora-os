@@ -632,11 +632,10 @@ class Screen(QWidget):
   grid.addLayout(left,0,0);grid.addLayout(right,0,2);grid.setColumnMinimumWidth(0,234);grid.setColumnMinimumWidth(2,288);grid.setColumnStretch(1,1)
   frame,v=card('Diagnóstico del sistema','EN VIVO');left.addWidget(frame)
   self.readouts={}
-  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
+  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco'),('battery','Energía')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
   self.cpu_plot=Plot();
   if self.compact:self.cpu_plot.setMinimumHeight(15);self.cpu_plot.setMaximumHeight(15)
   v.addWidget(self.cpu_plot);self.uptime=lbl('','muted');v.addWidget(self.uptime)
-  bframe,bv=card('Energía','BATERÍA');left.addWidget(bframe);self.readouts['battery']=Readout('Energía');bv.addWidget(self.readouts['battery'])
   frame,v=card('Tu PC','ACCESOS');left.addWidget(frame)
   tiles=QGridLayout();tiles.setSpacing(5 if self.compact else 8);v.addLayout(tiles)
   from iconos import Shortcut,Sky,Working
@@ -710,12 +709,12 @@ class Screen(QWidget):
    board.add('nucleo',center,(0,0,9,24))
    _groups=[
     ('En curso',right,[('actividad',(9,0,3,7)),('motor',(9,7,3,5)),('red',(9,12,3,6)),('control',(9,18,3,6))]),
-    ('Mi equipo',left,[('diagnostico',(9,0,3,6)),('energia',(9,6,3,4)),('accesos',(9,10,3,7)),('agenda',(9,17,3,7))])]
+    ('Mi equipo',left,[('diagnostico',(9,0,3,8)),('accesos',(9,8,3,8)),('agenda',(9,16,3,8))])]
   else:
    board.add('nucleo',center,(0,0,7,23))
    _groups=[
     ('En curso',right,[('actividad',(7,0,5,7)),('motor',(7,7,2,7)),('red',(9,7,3,7)),('control',(7,14,5,8))]),
-    ('Mi equipo',left,[('diagnostico',(7,0,5,6)),('energia',(7,6,5,4)),('accesos',(7,10,5,7)),('agenda',(7,17,5,7))])]
+    ('Mi equipo',left,[('diagnostico',(7,0,5,8)),('accesos',(7,8,5,8)),('agenda',(7,16,5,8))])]
   for name,box,cards in _groups:
    for key,rect in cards:
     tile=box.takeAt(0).widget()
