@@ -16,10 +16,10 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.joined={};self.shares={};self.tiles={};self.focus_target=None;self.intent_until=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
-   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.joined=data.get('joined',{});self.shares=data.get('shares',{})
+   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{})
   except Exception:pass
   self.clients={k:m for k,m in self.clients.items() if m.get('klass') not in ('kwin_wayland','plasmashell') and m.get('app')!='nimbo-centro'}
   from ventanas_estado import Presence
@@ -42,7 +42,7 @@ class Native:
   self.save()
   for v in self.views.values():v.update_tabs()
  def save(self):
-  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'joined':self.joined,'shares':self.shares}));pending.chmod(0o600);pending.replace(self.file)
+  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'trees':self.trees}));pending.chmod(0o600);pending.replace(self.file)
  def topology(self,names):
   if not names:return
   selected={key for key,rect in self.geometry.values() if key};previous_selection=dict(self.selection)

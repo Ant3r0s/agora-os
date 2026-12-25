@@ -12,7 +12,7 @@ from pathlib import Path
 from PyQt6.QtCore import QByteArray, QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient
 
-VERSION = 3                                        # súbelo al cambiar el dibujo: invalida la caché
+VERSION = 4                                        # súbelo al cambiar el dibujo: invalida la caché
 CACHE = Path.home() / '.cache/agora-vitral'
 FAMILIES = ['Familjen Grotesk', 'Adwaita Sans', 'Noto Sans']
 
@@ -259,12 +259,161 @@ class Painter:
             self.p.fillRect(QRectF(x - 4, y - 58, 8, 58), g)
 
 
-def city(hour):
-    """La imagen de la ciudad a esa hora (QImage RGB32 de 2560×1440), de la caché si ya existe."""
-    path = CACHE / f'ciudad-{hour}-{VERSION}.png'
+# ---------- la bahía: el otro escritorio ----------
+SEA = 985                                          # la línea del agua
+SCENES = {'ciudad': 'La ciudad', 'bahia': 'La bahía'}
+_ROW = ('normas', 'files', 'idiomas', 'profe', 'cuentas', 'research', 'datos', 'redactor', 'diseno', 'producto', 'arquitecto', 'forge',
+        'seo', 'pruebas', 'web', 'ilustrador', 'seguridad', 'audit', 'media', 'redes', 'flujos', 'docker', 'nuevo', 'system')
+_BAY = {}
+for _k, _id in enumerate(_ROW):
+    _bell = math.exp(-((_k - 11.2) / 6.2) ** 2)
+    _BAY[_id] = dict(x=128 + _k * 100.2, y=SEA, h=130 + 330 * _bell + ((_k * 61) % 97) * (.5 + _bell * .5), w=36 + (_k * 23) % 9)
+
+
+def site(scene, ident):
+    """Dónde está un especialista en ese escritorio: centro, pie, alto y medio ancho."""
+    a = BY_ID[ident]
+    if scene == 'bahia':
+        return _BAY[ident]
+    return dict(x=a['x'], y=a['y'], h=a['h'] * (1.9 if a['f'] in ('aguja', 'faro') else 1.35), w=78)
+
+
+SKY = {'dia': ('#d9eef4', '#f4f3e4', '#ffe3c2', '#8fc7d2', '#4d93a8'),
+       'tarde': ('#2a2f6b', '#a4508f', '#ff9a6b', '#7a4a86', '#1c3157'),
+       'noche': ('#070d26', '#14264f', '#2c4a78', '#13264a', '#050c1e')}
+
+
+class Bay(Painter):
+    """La misma ciudad vista desde el mar: torres de vidrio de frente, sol bajo y su reflejo."""
+
+    def __init__(self, hour):
+        super().__init__(hour)
+        self.hour, self.seed = hour, 23
+
+    def slab(self, x, w, top, h, col, al=.9, nx=0):
+        q = lambda u, v: QPointF(x + u, top + v)
+        self.face(q(-w, 0), q(w, 0), q(w, h), q(-w, h), col, nx or max(2, round(w / 13)), max(1, round(h / 34)), 0, al)
+        shade = QLinearGradient(x - w, 0, x + w, 0)
+        shade.setColorAt(0, QColor(255, 255, 255, 60))
+        shade.setColorAt(.35, QColor(255, 255, 255, 0))
+        shade.setColorAt(1, QColor(6, 10, 40, 110))
+        self.p.fillRect(QRectF(x - w, top, 2 * w, h), shade)
+
+    def peak(self, x, w, base, h, col):
+        for k in range(4):
+            u = -w + w * k / 2
+            self.quad([QPointF(x + u, base), QPointF(x + u + w / 2, base), QPointF(x, base - h)], hsla(col[0] + k * 12 - 18, col[1], col[2] + 10 - k * 6, .92), '#78ffffff')
+
+    def tower(self, a, s, col):
+        x, w, h, kind, top = s['x'], s['w'], s['h'], a['f'], SEA - s['h']
+        if kind == 'esc':
+            self.slab(x, w, SEA - h * .55, h * .55, col); self.slab(x, w * .72, SEA - h * .82, h * .27, col); self.slab(x, w * .4, top, h * .18, col)
+        elif kind == 'gem':
+            self.slab(x, w * .84, SEA - h * .7, h * .7, col); self.peak(x, w * .84, SEA - h * .7, h * .3, col)
+        elif kind == 'templo':
+            self.slab(x, w, SEA - h * .78, h * .78, col); self.peak(x, w * 1.12, SEA - h * .78, h * .22, col)
+        elif kind == 'aguja':
+            self.slab(x, w * .9, SEA - h * .6, h * .6, col); self.slab(x, w * .55, SEA - h * .84, h * .24, col); self.peak(x, w * .3, SEA - h * .84, h * .32, col)
+        elif kind in ('cil', 'bov', 'faro'):
+            slim = w * (.42 if kind == 'faro' else .9)
+            self.slab(x, slim, SEA - h * .86, h * .86, col)
+            for k in range(5):
+                t0, t1 = math.pi * k / 5, math.pi * (k + 1) / 5
+                self.quad([QPointF(x, SEA - h * .86)] + [QPointF(x - slim * math.cos(t), SEA - h * .86 - min(slim, h * .14) * math.sin(t)) for t in (t0, (t0 + t1) / 2, t1)], hsla(col[0] + k * 9 - 18, col[1], col[2] + 14 - k * 4, .94), '#78ffffff')
+        elif kind == 'gemelas':
+            self.slab(x - w * .52, w * .42, top, h, col); self.slab(x + w * .52, w * .42, SEA - h * .84, h * .84, col); self.slab(x, w * .3, SEA - h * .6, h * .07, col)
+        elif kind == 'cajas':
+            for u, k in ((-.6, .8), (.05, .52), (.66, .95)):
+                self.slab(x + u * w, w * .32, SEA - h * k, h * k, (col[0] + u * 34, col[1], col[2]))
+        elif kind == 'sierra':
+            self.slab(x, w, SEA - h * .82, h * .82, col)
+            for u in (-.66, 0, .66):
+                self.peak(x + u * w, w * .33, SEA - h * .82, h * .15, col)
+        elif kind == 'fort':
+            self.slab(x, w * .7, SEA - h * .74, h * .74, col); self.slab(x - w * .8, w * .26, top, h, col); self.slab(x + w * .8, w * .26, top, h, col)
+        else:
+            self.slab(x, w, top, h, col)
+
+    def draw(self):
+        high, middle, low, near, deep = SKY[self.hour]
+        img = QImage(WW, WH, QImage.Format.Format_RGB32)
+        p = self.p = QPainter(img)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        sky = QLinearGradient(0, 0, 0, SEA)
+        for at, color in ((0, high), (.58, middle), (1, low)):
+            sky.setColorAt(at, QColor(color))
+        p.fillRect(img.rect(), sky)
+        # el cielo también es vidriera: grandes piezas con la junta apenas visible
+        for k in range(26):
+            x, y, r = self.rnd() * WW, self.rnd() * SEA * .8, 160 + self.rnd() * 300
+            pts = [QPointF(x + r * math.cos(t + self.rnd() * .5), y + r * .5 * math.sin(t + self.rnd() * .5)) for t in (0, 1.4, 2.7, 4.2, 5.3)]
+            self.quad(pts, QColor(255, 255, 255, 4 + int(self.rnd() * 8)), '#0effffff')
+        sun, r = QPointF(1770, SEA - 330), 175
+        glow = QRadialGradient(sun, r * 3.2)
+        warm = QColor('#ffe9b8' if self.hour != 'noche' else '#c9d8ff')
+        for at, alpha in ((0, 190), (.3, 80), (1, 0)):
+            c = QColor(warm)
+            c.setAlpha(alpha)
+            glow.setColorAt(at, c)
+        p.fillRect(QRectF(0, 0, WW, SEA), glow)
+        base = _hsl('#ffb35c' if self.hour != 'noche' else '#dfe7ff')
+        for k in range(12):
+            t0, t1 = math.tau * k / 12, math.tau * (k + 1) / 12
+            for ring in (1, .62):
+                pts = [sun] + [QPointF(sun.x() + r * ring * math.cos(t0 + (t1 - t0) * q / 5), sun.y() + r * ring * math.sin(t0 + (t1 - t0) * q / 5)) for q in range(6)]
+                self.quad(pts, hsla(base[0] + (self.rnd() - .5) * 26, base[1], base[2] + (9 if ring < 1 else 0) + (self.rnd() - .5) * 10, .92), '#66ffffff')
+        # sierra de vidrio al fondo
+        for layer, (tall, alpha) in enumerate(((210, 90), (130, 130))):
+            x = -80.0
+            while x < WW + 80:
+                w, h = 130 + self.rnd() * 170, tall * (.6 + self.rnd() * .7)
+                c = QColor(middle if layer == 0 else near)
+                c.setAlpha(alpha)
+                self.quad([QPointF(x - w * .7, SEA), QPointF(x + w * .2, SEA - h), QPointF(x + w * .35, SEA)], c, '#20ffffff')
+                self.quad([QPointF(x + w * .35, SEA), QPointF(x + w * .2, SEA - h), QPointF(x + w * 1.1, SEA)], c.darker(118), '#20ffffff')
+                x += w
+        for k in range(46):
+            x, w, h = k * 57 + self.rnd() * 26, 13 + self.rnd() * 15, 60 + self.rnd() * 190
+            c = QColor(near).lighter(118 if self.hour != 'noche' else 150)
+            c.setAlpha(120)
+            p.fillRect(QRectF(x - w, SEA - h, 2 * w, h), c)
+        for ident in _ROW:
+            a, c = BY_ID[ident], _hsl(BY_ID[ident]['col'])
+            self.tower(a, _BAY[ident], (c[0], min(88, c[1] + 4), min(64, max(42, c[2] + self.t['l'])), ))
+        # el agua devuelve la ciudad en tiras rotas
+        p.end()
+        up = img.copy(0, 0, WW, SEA).mirrored(False, True) if hasattr(img, 'mirrored') else img.copy(0, 0, WW, SEA).flipped(Qt.Orientation.Vertical)
+        p.begin(img)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        deepest, y, k = WH - SEA, 0.0, 0
+        while y < deepest:
+            step = 3 + y / 34
+            slide = math.sin(k * 1.9) * (1.5 + y / 26) + math.sin(k * .53) * y / 40
+            p.drawImage(QRectF(slide - 24, SEA + y, WW + 48, step + 1), up, QRectF(0, y * 1.75, WW, step * 1.75))
+            y, k = y + step, k + 1
+        water = QLinearGradient(0, SEA, 0, WH)
+        for at, color, alpha in ((0, near, 70), (.35, near, 150), (1, deep, 242)):
+            c = QColor(color)
+            c.setAlpha(alpha)
+            water.setColorAt(at, c)
+        p.fillRect(QRectF(0, SEA, WW, deepest), water)
+        p.setPen(QPen(QColor(255, 255, 255, 120), 2))
+        p.drawLine(QPointF(0, SEA), QPointF(WW, SEA))
+        for k in range(150):
+            y = self.rnd() ** 1.6 * deepest
+            x, long = self.rnd() * WW, 14 + self.rnd() * (30 + y / 3)
+            p.setPen(QPen(QColor(255, 255, 255, int(20 + self.rnd() * 40)), 1 + y / 220))
+            p.drawLine(QPointF(x, SEA + y), QPointF(x + long, SEA + y))
+        p.end()
+        return img
+
+
+def city(hour, scene='ciudad'):
+    """La imagen de ese escritorio a esa hora (QImage RGB32 de 2560×1440), de la caché si ya existe."""
+    path = CACHE / f'{scene}-{hour}-{VERSION}.png'
     image = QImage(str(path)) if path.is_file() else QImage()
     if image.isNull():
-        image = Painter(hour).draw()
+        image = (Bay if scene == 'bahia' else Painter)(hour).draw()
         CACHE.mkdir(parents=True, exist_ok=True)
         image.save(str(path))
     return image if image.format() == QImage.Format.Format_RGB32 else image.convertToFormat(QImage.Format.Format_RGB32)
@@ -277,6 +426,7 @@ def _ring(r, q, w):
 
 ICONS = {
     'agora': f'<g fill="#ffd38a">{_ring(19, 3.3, 24)}</g><circle cx="24" cy="24" r="10" fill="#ff8f6b"/><path d="M24 14a10 10 0 0 1 0 20z" fill="#ffd38a"/>',
+    'dia_tuyo': '<path d="M4 30a20 20 0 0 1 40 0z" fill="#8cc8ff"/><path d="M4 30a20 20 0 0 1 20-20v20z" fill="#ff8f6b"/><circle cx="24" cy="27" r="9.5" fill="#ffd38a"/><rect x="3" y="31" width="42" height="6" rx="3" fill="#ee4f9b"/><rect x="10" y="39" width="28" height="5" rx="2.5" fill="#9b6be0"/>',
     'claude': '<path d="M41 5C22 6 10 18 9 38c14 0 28-8 32-33z" fill="#ff8a63"/><path d="M41 5C30 12 17 24 9 38c14 0 28-8 32-33z" fill="#e0552f"/><path d="M5 44 24 22" fill="none" stroke-width="2.4" stroke-opacity=".95"/>',
     'gpt': '<rect x="15" y="4" width="18" height="40" rx="9" fill="#2fd3a0"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#0f9e78" transform="rotate(60 24 24)"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#8ff0cd" transform="rotate(120 24 24)" fill-opacity=".6"/>',
     'ciudad': '<path d="M4 22 14 16l10 6v20l-10 4-10-4z" fill="#2aa4e4"/><path d="m16 10 9-6 9 6v32l-9 4-9-4z" fill="#ee4f9b"/><path d="m27 24 8-5 9 5v18l-9 4-8-4z" fill="#f5b21d"/>',
@@ -297,7 +447,7 @@ ICONS = {
     'noche': '<path d="M30 6a19 19 0 1 0 12 28A16 16 0 0 1 30 6z" fill="#8c9ff0"/><circle cx="37" cy="13" r="4" fill="#ffd38a"/>',
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
-TINT = dict(agora='#ffd38a', claude=CLAUDE, gpt=GPT, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
+TINT = dict(agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
             taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff')
 
 

@@ -1,30 +1,24 @@
 """El escritorio de Ágora: la ciudad al fondo y, encima, tus aplicaciones de verdad en marcos de vidrio.
 
-Cada espacio enseña una aplicación o varias unidas. Unidas comparten borde: el vidrio se funde
-entre ellas y de la unión cuelga una gota (ver vitral.Gota). Ninguna tapa a otra.
+Cada espacio enseña una aplicación o varias. Se mueven por la cabecera y se estiran por la junta:
+las demás ocupan siempre el hueco que queda (mosaico.py). Ninguna tapa a otra.
 """
 import time
 from pathlib import Path
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QIcon, QPainter
+from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
+import mosaico
 import vitral
 import vitral_ciudad as ciudad
+import vitral_vida as vida
+from vitral_escritorio import Costura
+from vitral_iconos import app_icon
 
 HERE = Path(__file__).parent
 SEAM = 12                       # hueco entre dos marcos unidos: con esto el vidrio se funde
-
-
-def app_icon(app):
-    path = HERE / 'assets/app-icons' / (app + '.desktop.png')
-    if path.is_file():
-        return QIcon(str(path))
-    for name in (app, app.split('.')[-1], app.lower()):
-        if name and QIcon.hasThemeIcon(name):
-            return QIcon.fromTheme(name)
-    return ciudad.icon('apps')
 
 
 APP_TINT = (('chrome', '#25c0c8'), ('firefox', '#ff8038'), ('claude', ciudad.CLAUDE), ('chatgpt', ciudad.GPT), ('konsole', '#7cf0b4'), ('dolphin', '#4f9cf5'), ('steam', '#5a8df0'), ('kate', '#29a3e0'), ('code', '#29a3e0'), ('discover', '#9b6be0'), ('systemsettings', '#cfd9da'))
@@ -36,18 +30,88 @@ def tint(app):
 
 
 class Mesa(QFrame):
-    """La superficie del escritorio. Sin ventanas delante, los edificios se tocan."""
+    """La superficie del escritorio. Sin ventanas delante, la ciudad vive y sus edificios se tocan."""
 
     def __init__(self, view):
         super().__init__()
         self.view, self.screen = view, view.screen
         self.setObjectName('mesa')
         self.setMouseTracking(True)
-        self.press = None
+        self.press, self.minute, self.brief, self.last = None, '', ('', ''), time.monotonic()
+        self.life = vida.Life(self.screen.glass.scene)
+        self.beat = QTimer(self)
+        self.beat.setInterval(vida.BEAT)
+        self.beat.timeout.connect(self.live)
 
+    # ---------- la vida ----------
     def free(self):
         return not self.view.shown()
 
+    def new_scene(self):
+        links, self.life = self.life.links, vida.Life(self.screen.glass.scene)
+        self.life.set_links(links)
+        self.update()
+
+    def awake(self):
+        """Hay alguien a quien enseñárselo: escritorio a la vista, sin ahorro y sin ventanas encima."""
+        return self.isVisible() and self.free() and not self.screen.glass.saving and self.screen.hub.foreground and not self.screen.hub.locked
+
+    def nudge(self):
+        if self.awake():
+            if not self.beat.isActive():
+                self.last = time.monotonic()
+                self.beat.start()
+        else:
+            self.beat.stop()
+
+    def live(self):
+        if not self.awake():
+            return self.beat.stop()
+        glass = self.screen.glass
+        if glass.cam is None:
+            return None
+        before = self.moving()
+        now = time.monotonic()
+        self.life.step(min(.25, now - self.last))
+        self.last = now
+        for box in before + self.moving():
+            self.update(box)
+        return None
+
+    def moving(self):
+        glass, off = self.screen.glass, self.mapTo(self.screen, QPoint(0, 0))
+        rows = []
+        for box in self.life.areas():
+            a = glass.to_screen(box.topLeft()) - QPointF(off)
+            rows.append(QRectF(a.x(), a.y(), box.width() * glass.cam[2], box.height() * glass.cam[2]).toAlignedRect().adjusted(-2, -2, 2, 2))
+        return rows
+
+    def set_links(self, links):
+        if links != self.life.links:
+            self.life.set_links(links)
+            self.update()
+
+    def tick(self, data):
+        """Una vez por segundo, con el estado de Ágora."""
+        now = time.strftime('%H:%M')
+        jobs = sum(j.get('status') in ('ejecutando', 'preparando') for j in (data.get('conversaciones') or []) + (data.get('encargos') or []))
+        events = [e for e in (data.get('connections') or {}).get('calendar', []) if e.get('start', '') > time.strftime('%Y-%m-%dT%H:%M')]
+        coming = f"{events[0]['start'][11:16]}  {events[0]['title'][:46]}" if events else data.get('proxima') or ''
+        work = f"{jobs} {'trabajo' if jobs == 1 else 'trabajos'} en marcha" if jobs else ''
+        if (now, coming, work) != (self.minute, *self.brief):
+            self.minute, self.brief = now, (coming, work)
+            self.update()
+        self.nudge()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.nudge()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.beat.stop()
+
+    # ---------- el ratón ----------
     def spot(self, pos):
         return QPointF(self.mapTo(self.screen, pos))
 
@@ -76,48 +140,99 @@ class Mesa(QFrame):
         if agent and agent is here:
             if event.button() == Qt.MouseButton.RightButton:
                 menu = QMenu(self)
+                menu.addAction(f"Hablar con {agent['n']} aquí al lado", lambda: self.screen.open_compa(agent['id']))
                 menu.addAction(f"Entrar en {agent['lugar']}", lambda: self.screen.enter_building(agent['id']))
-                menu.addAction(f"Tener a {agent['n']} al lado", lambda: self.screen.open_compa(agent['id']))
                 menu.exec(event.globalPosition().toPoint())
-            else:
-                self.screen.enter_building(agent['id'])
+            else:                                        # al lado: la ciudad no se pierde de vista
+                self.screen.open_compa(agent['id'])
         elif agent is None and here is None and event.button() == Qt.MouseButton.RightButton:
             self.screen.desk_menu(event.globalPosition().toPoint())
 
-    def paintEvent(self, _event):
+    def mouseDoubleClickEvent(self, event):
+        if self.free() and self.screen.glass.agent_at(self.spot(event.position().toPoint())) is None and not self.screen.pedir.isVisible():
+            self.screen.pedir.toggle()
+
+    # ---------- dibujo ----------
+    def paintEvent(self, event):
         if not self.free():
             return
         glass = self.screen.glass
         if glass.cam is None:
             return
-        rows = {}
-        if glass.wide:
-            rows = {a['id']: (a['lugar'], a['n']) for a in ciudad.AG}
-        for key, text in glass.working.items():
-            rows[key] = (ciudad.BY_ID[key]['lugar'], text)
-        if glass.hover:
-            a = glass.hover
-            rows[a['id']] = (a['lugar'], a['hace'])
-        if not rows:
-            return
-        night, off = vitral.dark(), self.mapTo(self.screen, QPoint(0, 0))
+        off, night = QPointF(self.mapTo(self.screen, QPoint(0, 0))), vitral.dark()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        big, small = ciudad.font(13, 700), ciudad.font(11, 500)
-        for key, (name, text) in sorted(rows.items(), key=lambda r: (glass.hover is not None and r[0] == glass.hover['id'], ciudad.BY_ID[r[0]]['y'])):
-            a = ciudad.BY_ID[key]
-            at = glass.to_screen(QPointF(a['x'], a['y'] + 58)) - QPointF(off)
+        p.setClipRegion(event.region().intersected(self.view.room()))      # nada asoma por debajo de la terminal
+        p.save()
+        p.translate(glass.to_screen(QPointF(0, 0)) - off)
+        p.scale(glass.cam[2], glass.cam[2])
+        self.life.paint(p, night)
+        p.restore()
+        if glass.scene == 'bahia':
+            self.paint_clock(p, night)
+        self.paint_names(p, glass, off, night)
+
+    def paint_clock(self, p, night):
+        """La segunda pantalla se mira de lejos: la hora en grande y lo que viene."""
+        big = min(170, self.height() * .2)
+        ink = QColor('#fff7ea' if night else '#1c3f4e')
+        x, y = 46, 18
+        p.setPen(ink)
+        p.setFont(ciudad.font(big, 200))
+        p.drawText(QRectF(x, y, self.width(), big * 1.1), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, time.strftime('%H:%M'))
+        days = ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')
+        months = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre')
+        t = time.localtime()
+        rows = [f'{days[t.tm_wday].capitalize()}, {t.tm_mday} de {months[t.tm_mon - 1]}', *(r for r in self.brief if r)]
+        at = y + big * 1.1
+        for k, row in enumerate(rows):
+            p.setFont(ciudad.font(26 if k == 0 else 18, 500))
+            ink.setAlpha(255 if k == 0 else 215)
+            p.setPen(ink)
+            p.drawText(QRectF(x + 8, at, self.width() * .5, 34), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, row)
+            at += 36 if k == 0 else 27
+
+    def paint_names(self, p, glass, off, night):
+        """Los nombres: discretos siempre, y con lo que están haciendo los que trabajan."""
+        full = {a['id']: a['hace'] for a in ciudad.AG} if glass.wide else {}
+        full.update(glass.working)
+        if glass.hover:
+            full[glass.hover['id']] = glass.working.get(glass.hover['id']) or glass.hover['hace']
+        bay, small, bold = glass.scene == 'bahia', ciudad.font(11, 500), ciudad.font(11 if self.view.compact else 12, 600)
+        rows = sorted(ciudad.AG, key=lambda a: (glass.hover is a, a['id'] in full, a['y']))
+        taken = []
+        for a in rows:
+            s, text = ciudad.site(glass.scene, a['id']), full.get(a['id'])
+            at = glass.to_screen(QPointF(s['x'], s['y'] + (16 if bay else 50))) - off
+            if bay and text is None and ciudad._ROW.index(a['id']) % 2:
+                at.setY(at.y() + 17)                      # en fila no caben todos: al tresbolillo
+            p.setFont(bold)
+            wide = p.fontMetrics().horizontalAdvance(a['lugar'])
+            if text is None:
+                box = QRectF(at.x() - wide / 2 - 7, at.y(), wide + 14, 17)
+                if not p.clipRegion().intersects(box.toAlignedRect()):
+                    continue
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(8, 30, 42, 120) if night else QColor(255, 255, 255, 170))
+                p.drawRoundedRect(box, 8, 8)
+                p.setPen(QColor('#f6f4ee' if night else '#10262d'))
+                p.drawText(box, Qt.AlignmentFlag.AlignCenter, a['lugar'])
+                continue
             p.setFont(small)
-            text = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 250)
-            wide = p.fontMetrics().horizontalAdvance(text)
-            p.setFont(big)
-            wide = max(wide, p.fontMetrics().horizontalAdvance(name)) + 22
+            text = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 230)
+            wide = max(wide, p.fontMetrics().horizontalAdvance(text)) + 22
             box = QRectF(min(max(4, at.x() - wide / 2), max(4, self.width() - wide - 4)), min(at.y(), self.height() - 40), wide, 36)
-            p.setPen(QColor(a['col']))
-            p.setBrush(QColor(8, 30, 42, 214) if night else QColor(255, 255, 255, 228))
+            while bay and any(box.adjusted(-4, 0, 4, 0).intersects(b) for b in taken):
+                box.translate(0, 41)                      # juntos y con mucho que contar: uno debajo de otro
+            taken.append(QRectF(box))
+            if not p.clipRegion().intersects(box.toAlignedRect()):
+                continue
+            p.setPen(QPen(QColor(a['col']), 1.6))
+            p.setBrush(QColor(8, 30, 42, 224) if night else QColor(255, 255, 255, 236))
             p.drawRoundedRect(box, 12, 12)
             p.setPen(QColor('#f6f4ee' if night else '#10262d'))
-            p.drawText(box.adjusted(0, 3, 0, -16), Qt.AlignmentFlag.AlignCenter, name)
+            p.setFont(bold)
+            p.drawText(box.adjusted(0, 3, 0, -16), Qt.AlignmentFlag.AlignCenter, a['lugar'])
             p.setFont(small)
             p.setPen(QColor('#cfdcde' if night else '#3d565c'))
             p.drawText(box.adjusted(0, 17, 0, -2), Qt.AlignmentFlag.AlignCenter, text)
@@ -128,7 +243,9 @@ class Cabeza(QWidget):
 
     def __init__(self, view, key):
         super().__init__(view.port)
-        self.view, self.key = view, key
+        self.view, self.key, self.start, self.moving = view, key, None, False
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip('Arrástrala para cambiar la ventana de sitio. Doble clic: sola o con las demás')
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 2, 6, 0)
         row.setSpacing(3)
@@ -139,11 +256,43 @@ class Cabeza(QWidget):
         row.addWidget(self.icon)
         row.addSpacing(4)
         row.addWidget(self.title, 1)
-        self.join = vitral.small_button('Unir', self.join_menu, 'Unir con otra ventana, Claude, ChatGPT o un especialista')
+        self.join = vitral.small_button('Unir', self.join_menu, 'Poner al lado otra ventana, Claude, ChatGPT o un especialista')
         row.addWidget(self.join)
         row.addWidget(vitral.small_button('⛶', lambda: view.m.fullscreen(key), 'Pantalla completa'))
         row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta de Plasma'))
         row.addWidget(vitral.small_button('✕', lambda: view.m.close(key), 'Cerrar'))
+        for button in self.findChildren(QPushButton):
+            button.setCursor(Qt.CursorShape.ArrowCursor)
+
+    # ---------- moverla ----------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.start, self.moving = event.position().toPoint(), False
+        self.view.touch(self.key)
+
+    def mouseMoveEvent(self, event):
+        if self.start is None:
+            return
+        at = event.position().toPoint()
+        if not self.moving and (at - self.start).manhattanLength() < 12:
+            return
+        if not self.moving:
+            self.moving = True
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.view.lift(self.key)
+        self.view.carry(self.key, self.mapTo(self.view.port, at))
+
+    def mouseReleaseEvent(self, _event):
+        if self.moving:
+            self.view.drop(self.key)
+        self.start, self.moving = None, False
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def mouseDoubleClickEvent(self, _event):
+        self.view.alone(self.key)
+
+    def contextMenuEvent(self, event):
+        self.view.window_menu(self.key).exec(event.globalPos())
 
     def show_meta(self, meta):
         self.icon.setPixmap(app_icon(meta.get('app', '')).pixmap(QSize(18, 18)))
@@ -159,7 +308,7 @@ class Workspace(QWidget):
     def __init__(self, screen, manager):
         super().__init__()
         self.screen, self.m, self.compact = screen, manager, screen.compact
-        self.space, self.heads, self.last_shown = manager.current.get(screen.output_name, 0), {}, None
+        self.space, self.heads, self.held, self.seams, self.seam_at = manager.current.get(screen.output_name, 0), {}, None, {}, {}
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         self.port = Mesa(self)
@@ -197,6 +346,7 @@ class Workspace(QWidget):
         menu = QMenu(more)
         more.setMenu(menu)
         more.setStyleSheet('QPushButton::menu-indicator{image:none;width:0;}')
+        menu.addAction('Repartir todas las ventanas', self.spread)
         menu.addAction('Vista global de los espacios', lambda: self.screen.page('overview'))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(self.current_id()))
         menu.addAction('Sacar de Ágora', lambda: self.m.detach(self.current_id()))
@@ -215,34 +365,115 @@ class Workspace(QWidget):
         return self.tabs.tabData(self.tabs.currentIndex()) if self.tabs.currentIndex() >= 0 else None
 
     def limit(self):
-        return 2 if self.compact else 3
+        return 3 if self.compact else 4
+
+    def tree(self):
+        """El reparto de este espacio, sin las ventanas que ya no están."""
+        return mosaico.only(mosaico.valid(self.m.trees.get(self.slot())), set(self.ids()))
+
+    def set_tree(self, tree):
+        self.m.trees[self.slot()] = tree if isinstance(tree, dict) else None
 
     def shown(self):
-        """Las aplicaciones que se ven ahora, de izquierda a derecha."""
+        """Las aplicaciones que se ven ahora."""
         current = self.current_id()
         if not current or self.screen.city_mode:
             return []
-        mine, joined = set(self.ids()), [k for k in self.m.joined.get(self.slot(), []) if k in self.m.clients]
-        joined = [k for k in joined if k in mine]
-        return joined[:self.limit()] if current in joined[:self.limit()] else [current]
+        rows = mosaico.leaves(self.tree())
+        return rows if current in rows else [current]
 
-    def join(self, key, other):
-        """Pone other al lado de key y los une."""
-        row = [k for k in self.m.joined.get(self.slot(), []) if k in self.ids() and k != other]
-        if key not in row:
-            row = [key]
-        row.insert(row.index(key) + 1, other)
-        if len(row) > self.limit():
-            row = [k for k in row if k in (key, other)] if self.limit() == 2 else [k for k in row if k in (key, other)] + [k for k in row if k not in (key, other)][:self.limit() - 2]
-        self.m.joined[self.slot()] = row
-        self.m.shares.pop(self.slot(), None)
+    def layout_now(self):
+        tree, current = self.tree(), self.current_id()
+        return None if not self.shown() else tree if current in mosaico.leaves(tree) else current
+
+    def join(self, key, other, side='derecha'):
+        """Pone other pegada a key; si no caben más, sale la que lleva más tiempo sin mirarse."""
+        tree = self.tree()
+        if key not in mosaico.leaves(tree):
+            tree = key
+        tree = mosaico.beside(tree, key, other, side)
+        for old in mosaico.leaves(tree):
+            if len(mosaico.leaves(tree)) > self.limit() and old not in (key, other):
+                tree = mosaico.without(tree, old)
+        self.set_tree(tree)
         self.show_only(other)
 
     def split(self, key):
-        row = [k for k in self.m.joined.get(self.slot(), []) if k != key]
-        self.m.joined[self.slot()] = row if len(row) > 1 else []
-        self.m.shares.pop(self.slot(), None)
-        self.show_only(row[0] if row else key)
+        tree = mosaico.without(self.tree(), key)
+        self.set_tree(tree)
+        rows = mosaico.leaves(tree)
+        self.show_only(rows[0] if rows else key)
+
+    def spread(self):
+        """Todas las de este espacio a la vista, repartidas."""
+        keys = self.ids()
+        now = self.current_id()
+        keys = ([now] if now in keys else []) + [k for k in keys if k != now]
+        if len(keys) < 2:
+            return self.screen.toast('Ventanas', 'Abre al menos dos aplicaciones para repartirlas.')
+        self.set_tree(mosaico.spread(keys[:self.limit()]))
+        self.show_only(keys[0])
+
+    def alone(self, key):
+        """Doble clic en la cabecera: sola a lo grande; otra vez, con las de antes."""
+        rows = mosaico.leaves(self.tree())
+        if len(rows) > 1:
+            self.m.trees[self.slot() + '|antes'] = self.tree()
+            self.set_tree(None)
+        else:
+            old = mosaico.only(mosaico.valid(self.m.trees.get(self.slot() + '|antes')), set(self.ids()))
+            if key not in mosaico.leaves(old):
+                return self.spread() if len(self.ids()) > 1 else None
+            self.set_tree(old)
+        return self.show_only(key)
+
+    def touch(self, key):
+        """Tocar la cabecera deja esa ventana delante, sin recolocar nada."""
+        if key != self.current_id():
+            self.show_only(key)
+
+    # ---------- mover y estirar ----------
+    def lift(self, key):
+        self.held = self.layout_now()
+
+    def carry(self, key, at):
+        """Mientras se arrastra: el reparto se va probando en vivo y las demás se adaptan."""
+        base, room = self.held, self.room()
+        rows = mosaico.leaves(base)
+        others = [k for k in rows if k != key]
+        if not others:
+            mate = next((k for k in reversed(self.ids()) if k != key), None)
+            u = (at.x() - room.x()) / max(1, room.width())
+            v = (at.y() - room.y()) / max(1, room.height())
+            if mate is None or .3 < u < .7 and v < .55:
+                tree = base
+            else:
+                tree = mosaico.beside(mate, mate, key, mosaico.zone(room.getRect(), at.x(), at.y()) if not .34 < u < .66 else 'abajo')
+        else:
+            rest = mosaico.without(base, key)
+            boxes = mosaico.rects(rest, room.getRect(), SEAM)
+            target = min(boxes, key=lambda k: max(boxes[k][0] - at.x(), at.x() - boxes[k][0] - boxes[k][2], 0) + max(boxes[k][1] - at.y(), at.y() - boxes[k][1] - boxes[k][3], 0))
+            side = mosaico.zone(boxes[target], at.x(), at.y())
+            tree = mosaico.swap(base, key, target) if side == 'cambio' else mosaico.beside(rest, target, key, side)
+        if tree != self.layout_now():
+            self.set_tree(tree)
+            self.arranged()
+
+    def drop(self, key):
+        self.held = None
+        self.show_only(key)
+
+    def stretch(self, path, room, delta):
+        tree = self.tree()
+        if isinstance(tree, dict):
+            self.set_tree(mosaico.stretch(tree, path, delta / max(1, room)))
+            self.arranged()
+
+    def arranged(self):
+        """El vidrio va al momento; las ventanas de verdad, en cuanto el gesto da un respiro."""
+        self.place_heads()
+        self.screen.glass_sync()
+        self._settle()
 
     def show_only(self, key):
         self.m.selection[self.slot()] = key
@@ -252,7 +483,7 @@ class Workspace(QWidget):
         self.m.fit(self)
 
     def join_menu(self, key):
-        menu, row = QMenu(self), self.m.joined.get(self.slot(), [])
+        menu, row = QMenu(self), mosaico.leaves(self.tree())
         for other in self.ids():
             if other != key and not (other in row and key in row):
                 meta = self.m.clients[other]
@@ -266,51 +497,63 @@ class Workspace(QWidget):
             people.addAction(f"{a['n']} · {a['hace']}", lambda checked=False, k=a['id']: self.screen.open_compa(k))
         if key in row and len(row) > 1:
             menu.addSeparator()
-            menu.addAction('Cambiar de lado', lambda: (self.m.joined.update({self.slot(): row[::-1]}), self.show_only(key)))
             menu.addAction('Separar', lambda: self.split(key))
         return menu
 
+    def window_menu(self, key):
+        menu = QMenu(self)
+        for side in ('izquierda', 'derecha', 'arriba', 'abajo'):
+            menu.addAction('Llevar ' + ('a la ' if side in ('izquierda', 'derecha') else '') + side, lambda checked=False, s=side: self.push(key, s))
+        menu.addSeparator()
+        menu.addAction('Repartir todas', self.spread)
+        menu.addAction('Sola / con las demás', lambda: self.alone(key))
+        app = self.m.clients[key].get('app', '')
+        if app:
+            on = self.screen.pinned(app)
+            menu.addAction('Quitar de la barra' if on else 'Anclar a la barra', lambda: self.screen.pin(app, not on))
+        spots = menu.addMenu('Pasar a')
+        for window in self.m.hub.windows:
+            if window is not self.screen:
+                spots.addAction('La otra pantalla', lambda checked=False, name=window.output_name: self.m.move(key, name, self.space))
+        for i in range(4):
+            if i != self.space:
+                spots.addAction(f'Espacio {i + 1}', lambda checked=False, n=i: self.m.move(key, self.screen.output_name, n))
+        return menu
+
+    def push(self, key, side):
+        """Llevarla a un borde del espacio entero."""
+        rest = mosaico.without(self.tree(), key) or next((k for k in reversed(self.ids()) if k != key), None)
+        if rest is None:
+            return self.screen.toast('Ventanas', 'Es la única de este espacio: ya lo ocupa entero.')
+        way, first = ('h' if side in ('izquierda', 'derecha') else 'v'), side in ('izquierda', 'arriba')
+        self.set_tree({'d': way, 's': .5, 'a': key if first else rest, 'b': rest if first else key})
+        return self.show_only(key)
+
     # ---------- dónde ----------
-    def frames(self):
-        """{clave: (marco de vidrio, hueco de la ventana)} en coordenadas de port."""
-        keys = self.shown()
-        if not keys:
-            return {}
-        share = self.m.shares.get(self.slot(), [])
-        if len(share) != len(keys):
-            share = [1 / len(keys)] * len(keys)
+    def room(self):
         room, dock = self.port.rect(), getattr(self.screen, 'terminal_dock', None)
         if dock and dock.isVisible():
-            room.setBottom(max(80, dock.mapTo(self.screen, QPoint(0, 0)).y() - self.port.mapTo(self.screen, QPoint(0, 0)).y() - 8))
-        wide, x, result = room.width() - SEAM * (len(keys) - 1), room.x(), {}
-        head = 27 if self.compact else 32
-        for k, key in enumerate(keys):
-            w = round(wide * share[k]) if k < len(keys) - 1 else room.right() + 1 - x
-            frame = QRect(x, room.y(), w, room.height())
-            result[key] = (frame, frame.adjusted(8, head, -8, -8))
-            x += w + SEAM
-        return result
+            room.setBottom(max(80, dock.mapTo(self.screen, QPoint(0, 0)).y() - self.port.mapTo(self.screen, QPoint(0, 0)).y() - SEAM))
+        return room
 
-    def resize_seam(self, index, delta):
-        keys = self.shown()
-        share = self.m.shares.get(self.slot()) or [1 / len(keys)] * len(keys)
-        if len(share) != len(keys) or index + 1 >= len(keys):
-            return
-        step = delta / max(1, self.port.width())
-        step = max(.2 - share[index], min(share[index + 1] - .2, step))
-        share[index] += step
-        share[index + 1] -= step
-        self.m.shares[self.slot()] = share
-        self.place_heads()
-        self.screen.glass_sync()
-        self.settle.start() if hasattr(self, 'settle') else self._settle()
+    def frames(self):
+        """{clave: (marco de vidrio, hueco de la ventana)} en coordenadas de port."""
+        head = 27 if self.compact else 32
+        boxes = mosaico.rects(self.layout_now(), self.room().getRect(), SEAM)
+        return {key: (QRect(*box), QRect(*box).adjusted(8, head, -8, -8)) for key, box in boxes.items()}
+
+    def pairs(self):
+        """Las uniones entre dos ventanas sueltas: ahí cuelga una gota."""
+        return [(way, QRect(*line), a[0], b[0]) for _path, way, line, _room, a, b in mosaico.seams(self.layout_now(), self.room().getRect(), SEAM) if len(a) == len(b) == 1]
 
     def _settle(self):
-        self.settle = QTimer(self)
-        self.settle.setSingleShot(True)
-        self.settle.setInterval(120)
-        self.settle.timeout.connect(lambda: self.m.fit(self))
-        self.settle.start()
+        if not hasattr(self, 'settle'):
+            self.settle = QTimer(self)
+            self.settle.setSingleShot(True)
+            self.settle.setInterval(90)
+            self.settle.timeout.connect(lambda: self.m.fit(self))
+        if not self.settle.isActive():                   # a tirones regulares, no solo al final
+            self.settle.start()
 
     def place_heads(self):
         frames, high = self.frames(), 27 if self.compact else 32
@@ -323,7 +566,23 @@ class Workspace(QWidget):
             head.show_meta(self.m.clients[key])
             head.setGeometry(frame.x(), frame.y() + 1, frame.width(), high - 2)
             head.show()
+        self.place_seams()
         self.port.update()
+        self.port.nudge()
+
+    def place_seams(self):
+        rows = {path + way: (path, way, line, room) for path, way, line, room, _a, _b in mosaico.seams(self.layout_now(), self.room().getRect(), SEAM)}
+        for key in [k for k in self.seams if k not in rows]:
+            self.seams.pop(key).deleteLater()
+        for key, (path, way, line, room) in rows.items():
+            seam = self.seams.get(key)
+            if seam is None:
+                seam = self.seams[key] = Costura(self.port, way)
+                seam.pulled.connect(lambda delta, k=key: self.stretch(*self.seam_at[k], delta))
+                seam.done.connect(lambda: self.m.fit(self))
+                seam.show()
+            seam.setGeometry(*line)
+        self.seam_at = {key: (path, room) for key, (path, _w, _l, room) in rows.items()}
 
     # ---------- pestañas ----------
     def update_tabs(self):
@@ -373,7 +632,8 @@ class Workspace(QWidget):
         menu = QMenu(self)
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
         if key != self.current_id():
-            menu.addAction('Unir con la de delante', lambda: self.join(self.current_id(), key))
+            menu.addAction('Poner al lado de la de delante', lambda: self.join(self.current_id(), key))
+            menu.addAction('Poner debajo de la de delante', lambda: self.join(self.current_id(), key, 'abajo'))
         move = menu.addMenu('Mover a espacio')
         for i in range(4):
             move.addAction('Espacio ' + str(i + 1), lambda _=False, n=i: self.m.move(key, self.screen.output_name, n))

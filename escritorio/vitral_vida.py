@@ -1,0 +1,318 @@
+"""La vida de los escritorios: coches, tranvía, gente, barcos y gaviotas; y los hilos de luz entre
+los agentes que trabajan juntos.
+
+Se pinta por encima de la ciudad, no dentro del vidrio: así la gráfica no tiene que redibujar el
+fondo. Solo corre con el escritorio a la vista, a 12 imágenes por segundo, y repinta solo lo que se mueve.
+"""
+import math
+import random
+
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
+
+import vitral_ciudad as ciudad
+from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, PI0, PJ0, SEA, WH, WW, iso, site
+
+BEAT = 80
+DONE = ('hecho', 'fallido')
+ENGINE = {'claude': CLAUDE, 'codex': GPT}
+
+
+def engine_of(row, default='codex'):
+    route = str(row.get('route') or row.get('engine') or default).lower()
+    return 'claude' if route.startswith('claude') else 'codex'
+
+
+def network(jobs, default='codex'):
+    """Quién trabaja con quién: [(de, a, motor, texto)]. 'plaza' es quien reparte el trabajo.
+
+    Del jefe a cada ayudante, y entre los ayudantes que están a la vez en el mismo encargo."""
+    links = []
+    for job in jobs:
+        if job.get('status') not in ('ejecutando', 'preparando'):
+            continue
+        motor = engine_of(job, default)
+        lead = job.get('place') if job.get('place') in BY_ID else 'plaza'
+        team = [a for a in (job.get('agents') or {}).values() if a.get('state') not in DONE and a.get('role') in BY_ID]
+        seen = []
+        for a in team:
+            if a['role'] not in seen and a['role'] != lead:
+                links.append((lead, a['role'], motor, a.get('text') or a.get('goal') or ''))
+                seen.append(a['role'])
+        links += [(one, two, motor, '') for one, two in zip(seen, seen[1:])]
+        if not seen and lead != 'plaza':
+            links.append(('plaza', lead, motor, job.get('last') or job.get('goal') or ''))
+    return links
+
+
+def place(scene, ident):
+    """El punto del edificio del que salen los hilos."""
+    if ident == 'plaza':
+        return iso(PI0, PJ0, 30) if scene == 'ciudad' else QPointF(WW / 2, SEA + 150)
+    s = site(scene, ident)
+    return QPointF(s['x'], s['y'] - s['h'] * (.72 if scene == 'ciudad' else 1.02))
+
+
+def thread(scene, one, two):
+    """El arco de luz entre dos edificios."""
+    a, b = place(scene, one), place(scene, two)
+    lift = 60 + math.hypot(a.x() - b.x(), a.y() - b.y()) * .28
+    path = QPainterPath(a)
+    path.quadTo(QPointF((a.x() + b.x()) / 2, min(a.y(), b.y()) - lift), b)
+    return path
+
+
+def _covered(x, y):
+    """Una calle pasa por detrás de ese edificio."""
+    return any(abs(a['x'] - x) < 62 and a['y'] - a['h'] * 1.15 < y < a['y'] - 8 for a in AG)
+
+
+class Street:
+    """Un tramo de calle con los trozos que tapan los edificios ya calculados."""
+
+    def __init__(self, a, b):
+        self.a, self.b, self.long = a, b, math.hypot(b.x() - a.x(), b.y() - a.y())
+        n = max(2, int(self.long / 14))
+        self.open = [not _covered(*(lambda p: (p.x(), p.y()))(self.at(k / n))) for k in range(n + 1)]
+
+    def at(self, t):
+        return QPointF(self.a.x() + (self.b.x() - self.a.x()) * t, self.a.y() + (self.b.y() - self.a.y()) * t)
+
+    def clear(self, t):
+        return self.open[min(len(self.open) - 1, max(0, int(t * (len(self.open) - 1))))]
+
+
+class Mover:
+    __slots__ = ('kind', 'street', 't', 'speed', 'color', 'x', 'y', 'seed', 'size')
+
+    def __init__(self, kind, **k):
+        self.kind, self.street, self.t, self.speed, self.color, self.x, self.y, self.seed, self.size = kind, None, 0.0, 0.0, '#ffffff', 0.0, 0.0, random.random() * 100, 1.0
+        for key, value in k.items():
+            setattr(self, key, value)
+
+
+class Life:
+    def __init__(self, scene, seed=5):
+        self.scene, self.clock, self.links, self.arcs = scene, 0.0, [], {}
+        self.rng, self.movers = random.Random(seed), []
+        getattr(self, 'fill_' + scene)()
+
+    # ---------- quién hay ----------
+    def fill_ciudad(self):
+        r = self.rng
+        roads = [Street(iso(k + .5, -9), iso(k + .5, 15)) for k in range(-6, 12)] + [Street(iso(-9, k - .5), iso(17, k - .5)) for k in range(-7, 12)]
+        tones = ('#ffd38a', '#ff8a63', '#8fe9e4', '#f6f4ee', '#ff6f8f', '#9fd8ff')
+        for k in range(30):
+            self.movers.append(Mover('coche', street=r.choice(roads), t=r.random(), speed=r.choice((-1, 1)) * r.uniform(46, 92), color=r.choice(tones)))
+        for k in range(2):
+            self.movers.append(Mover('tranvia', street=roads[7 + k * 18], t=r.random(), speed=52 * (1 - 2 * k), color=('#ff8f6b', '#2fd3a0')[k]))
+        for k in range(16):
+            self.movers.append(Mover('gente', x=r.uniform(-.9, .9), y=r.uniform(-.9, .9), speed=r.uniform(.05, .14), color=r.choice(tones), seed=r.random() * 100))
+        self.movers.append(Mover('globo', x=r.uniform(300, 2000), y=330, speed=11, color='#ff8f6b'))
+        self.movers.append(Mover('globo', x=r.uniform(300, 2000), y=1090, speed=-8, color='#5a8df0', size=.8))
+        for k in range(2):
+            self.movers.append(Mover('bandada', x=r.uniform(0, WW), y=r.uniform(250, 900), speed=r.uniform(38, 56)))
+        self.windows = [(QPointF(a['x'] + r.uniform(-46, 46), a['y'] - r.uniform(4, a['h'] * .8)), a['col'], r.random() * 9) for a in AG for _ in range(3)]
+
+    def fill_bahia(self):
+        r = self.rng
+        for k in range(7):
+            y = SEA + 38 + k * 52
+            self.movers.append(Mover('velero', x=r.uniform(0, WW), y=y, speed=r.choice((-1, 1)) * r.uniform(7, 17) * (1 + k * .12), color=r.choice(('#ff8a63', '#ffd38a', '#8fe9e4', '#ee6fae', '#9fd8ff', '#f6f4ee')), size=.55 + k * .17))
+        self.movers.append(Mover('barco', x=r.uniform(400, 2000), y=SEA + 20, speed=21, color='#f6f4ee', size=.9))
+        for k in range(3):
+            self.movers.append(Mover('bandada', x=r.uniform(0, WW), y=r.uniform(330, 760), speed=r.uniform(26, 48)))
+        self.movers.append(Mover('globo', x=640, y=300, speed=9, color='#ee6fae', size=1.2))
+        self.movers.append(Mover('faro', x=site('bahia', 'system')['x'], y=SEA - site('bahia', 'system')['h'], color='#fff2c4'))
+        self.windows = [(QPointF(s['x'] + r.uniform(-.8, .8) * s['w'], SEA - r.uniform(12, s['h'] * .8)), a['col'], r.random() * 9) for a in AG for s in (site('bahia', a['id']),) for _ in range(4)]
+
+    def set_links(self, links):
+        self.links = links
+        self.arcs = {(a, b): self.arcs.get((a, b)) or thread(self.scene, a, b) for a, b, *_ in links}
+
+    # ---------- el paso del tiempo ----------
+    def step(self, dt):
+        self.clock += dt
+        for m in self.movers:
+            if m.street:
+                m.t += m.speed * dt / m.street.long
+                if not 0 <= m.t <= 1:
+                    m.t %= 1.0
+            elif m.kind == 'gente':
+                m.t += m.speed * dt
+            elif m.kind != 'faro':
+                m.x += m.speed * dt
+                if m.x > WW + 160:
+                    m.x = -150
+                elif m.x < -160:
+                    m.x = WW + 150
+
+    def spot(self, m):
+        """Punto y radio que ocupa, en el mundo; None si algo lo tapa."""
+        if m.street:
+            return (m.street.at(m.t), 34 if m.kind == 'tranvia' else 22) if m.street.clear(m.t) else None
+        if m.kind == 'gente':
+            t = m.t * 3 + m.seed
+            u, v = m.x * .55 + math.sin(t) * .28, m.y * .55 + math.cos(t * .73) * .28
+            return iso(PI0 + u, PJ0 + v), 12
+        if m.kind == 'faro':
+            return QPointF(m.x, m.y), 420
+        bob = math.sin(self.clock * .9 + m.seed) * (7 if m.kind == 'globo' else 2)
+        return QPointF(m.x, m.y + bob), {'velero': 78, 'barco': 95, 'bandada': 74, 'globo': 84}[m.kind] * m.size
+
+    def areas(self):
+        """Los rectángulos del mundo que hay que repintar."""
+        rows = [QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r) for p, r in filter(None, map(self.spot, self.movers))]
+        rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows]
+        return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
+
+    # ---------- dibujo, en coordenadas del mundo ----------
+    def paint(self, p, night=True):
+        p.setPen(Qt.PenStyle.NoPen)
+        for at, color, seed in self.windows:
+            glow = math.sin(self.clock * .7 + seed * 5) - .35
+            if glow > 0:
+                c = QColor('#fff4cf')
+                c.setAlphaF(min(.95, glow * 1.3))
+                p.setBrush(c)
+                p.drawRect(QRectF(at.x() - 3.2, at.y() - 5, 6.4, 10))
+        for m in self.movers:
+            spot = self.spot(m)
+            if spot:
+                p.save()
+                p.translate(spot[0])
+                getattr(self, 'draw_' + m.kind)(p, m, night)
+                p.restore()
+        self.paint_links(p)
+
+    @staticmethod
+    def glow(p, x, y, r, color, alpha=170):
+        g = QRadialGradient(QPointF(x, y), r)
+        c = QColor(color)
+        c.setAlpha(alpha)
+        g.setColorAt(0, c)
+        c = QColor(color)
+        c.setAlpha(0)
+        g.setColorAt(1, c)
+        p.setBrush(QBrush(g))
+        p.drawEllipse(QPointF(x, y), r, r)
+
+    def draw_coche(self, p, m, night, long=11, wide=5):
+        s = m.street
+        way = math.copysign(1, m.speed)
+        ux, uy = (s.b.x() - s.a.x()) / s.long * way, (s.b.y() - s.a.y()) / s.long * way
+        side = QPointF(-uy * 5, ux * 5)                      # cada sentido por su carril
+        p.translate(side)
+        self.glow(p, ux * long, uy * long, 11, '#fff1c0', 150 if night else 90)
+        px, py = -uy * wide * .8, ux * wide * .5
+        a, b = QPointF(ux * long * .8, uy * long * .8), QPointF(-ux * long * .8, -uy * long * .8)
+        p.setBrush(QColor(m.color))
+        p.drawPolygon(QPolygonF([a + QPointF(px, py), a - QPointF(px, py), b - QPointF(px, py), b + QPointF(px, py)]))
+        p.setBrush(QColor('#ff4f5e'))
+        p.drawEllipse(b, 1.7, 1.7)
+
+    def draw_tranvia(self, p, m, night):
+        self.draw_coche(p, m, night, 26, 9)
+        p.setBrush(QColor(255, 255, 255, 170))
+        for k in (-13, -4, 5):
+            s, way = m.street, math.copysign(1, m.speed)
+            ux, uy = (s.b.x() - s.a.x()) / s.long * way, (s.b.y() - s.a.y()) / s.long * way
+            p.drawEllipse(QPointF(ux * k, uy * k), 2.6, 2.2)
+
+    def draw_gente(self, p, m, _night):
+        p.setBrush(QColor(10, 30, 45, 90))
+        p.drawEllipse(QPointF(0, 1), 4, 1.8)
+        p.setBrush(QColor(m.color))
+        p.drawRoundedRect(QRectF(-2.4, -9, 4.8, 9), 2.2, 2.2)
+        p.setBrush(QColor('#ffe3cb'))
+        p.drawEllipse(QPointF(0, -11), 2.5, 2.5)
+
+    def draw_globo(self, p, m, _night):
+        s = m.size
+        base = QColor(m.color)
+        for k in range(5):
+            c = QColor.fromHsl((base.hslHue() + k * 14 - 28) % 360, base.hslSaturation(), min(235, base.lightness() + 26 - k * 9), 232)
+            p.setBrush(c)
+            p.setPen(QPen(QColor(255, 255, 255, 130), .9))
+            u0, u1 = -1 + k * .4, -1 + (k + 1) * .4
+            piece = QPainterPath(QPointF(0, -64 * s))
+            piece.quadTo(QPointF(u0 * 62 * s, -36 * s), QPointF(u0 * 9 * s, 20 * s))
+            piece.lineTo(QPointF(u1 * 9 * s, 20 * s))
+            piece.quadTo(QPointF(u1 * 62 * s, -36 * s), QPointF(0, -64 * s))
+            p.drawPath(piece)
+        p.drawLine(QPointF(-7 * s, 20 * s), QPointF(-5 * s, 32 * s))
+        p.drawLine(QPointF(7 * s, 20 * s), QPointF(5 * s, 32 * s))
+        p.setBrush(QColor('#c79a5b'))
+        p.drawRoundedRect(QRectF(-6 * s, 32 * s, 12 * s, 9 * s), 2, 2)
+        p.setPen(Qt.PenStyle.NoPen)
+
+    def draw_bandada(self, p, m, night):
+        p.setPen(QPen(QColor(255, 255, 255, 215 if night else 150), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        way = math.copysign(1, m.speed)
+        for k, (x, y) in enumerate(((0, 0), (-22, -12), (-24, 13), (-46, -22), (-48, 25))):
+            flap = 4 + 4 * math.sin(self.clock * 7 + k * 1.3 + m.seed)
+            wing = QPainterPath(QPointF(x * way - 8, y - flap))
+            wing.quadTo(QPointF(x * way - 3, y - 1), QPointF(x * way, y + 1))
+            wing.quadTo(QPointF(x * way + 3, y - 1), QPointF(x * way + 8, y - flap))
+            p.drawPath(wing)
+        p.setPen(Qt.PenStyle.NoPen)
+
+    def draw_velero(self, p, m, _night):
+        s, way = m.size, math.copysign(1, m.speed)
+        p.rotate(math.sin(self.clock * 1.1 + m.seed) * 2.2)
+        p.scale(way * s, s)
+        base = QColor(m.color)
+        for flip in (1, -1):                               # la vela y su reflejo
+            p.setOpacity(1 if flip > 0 else .24)
+            for pts, light in (((0, -66, 0, -8, 34, -8), 100), ((0, -44, 0, -8, 18, -8), 122), ((-4, -56, -4, -8, -26, -8), 84)):
+                c = QColor(base).lighter(light)
+                c.setAlpha(235)
+                p.setBrush(c)
+                p.drawPolygon(QPolygonF([QPointF(pts[i], pts[i + 1] * flip * (1 if flip > 0 else .7)) for i in (0, 2, 4)]))
+            p.setBrush(QColor('#fff6e6' if flip > 0 else '#9fb4c8'))
+            p.drawPolygon(QPolygonF([QPointF(-34, -4 * flip), QPointF(38, -4 * flip), QPointF(26, 7 * flip), QPointF(-26, 7 * flip)]))
+        p.setOpacity(1)
+
+    def draw_barco(self, p, m, _night):
+        s = m.size
+        p.scale(math.copysign(s, m.speed), s)
+        p.setBrush(QColor('#f6f4ee'))
+        p.drawPolygon(QPolygonF([QPointF(-70, -6), QPointF(78, -10), QPointF(60, 8), QPointF(-62, 8)]))
+        for k, c in enumerate(('#29a3e0', '#2fd3a0', '#f5b21d', '#ff8038', '#ee4f9b')):
+            p.setBrush(QColor(c))
+            p.drawRect(QRectF(-52 + k * 20, -24, 18, 16))
+        p.setBrush(QColor(255, 244, 207))
+        p.drawEllipse(QPointF(74, -12), 3, 3)
+
+    def draw_faro(self, p, m, night):
+        turn = self.clock * .55
+        for k in (0, math.pi):
+            u = math.cos(turn + k)
+            if abs(u) < .08:
+                continue
+            reach = 400 * u
+            beam = QLinearGradient(0, 0, reach, 0)
+            beam.setColorAt(0, QColor(255, 244, 200, 120 if night else 60))
+            beam.setColorAt(1, QColor(255, 244, 200, 0))
+            p.setBrush(QBrush(beam))
+            p.drawPolygon(QPolygonF([QPointF(0, 0), QPointF(reach, -52), QPointF(reach, 34)]))
+        self.glow(p, 0, 0, 26, '#fff2c4', 230)
+
+    def paint_links(self, p):
+        for a, b, motor, text in self.links:
+            arc, color = self.arcs[a, b], QColor(ENGINE[motor])
+            boss = bool(text) or a == 'plaza'
+            for wide, alpha in ((11, 34), (5, 80), (2, 235)) if boss else ((2, 120),):
+                c = QColor(color)
+                c.setAlpha(alpha)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(c, wide, Qt.PenStyle.SolidLine if boss else Qt.PenStyle.DashLine, Qt.PenCapStyle.RoundCap))
+                p.drawPath(arc)
+            p.setPen(Qt.PenStyle.NoPen)
+            for k in range(3 if boss else 2):               # el encargo va y el resultado vuelve
+                t = (self.clock * .22 + k / 3) % 1
+                at = arc.pointAtPercent(1 - t if k == 1 else t)
+                self.glow(p, at.x(), at.y(), 19, color, 220)
+                p.setBrush(QColor('#ffffff'))
+                p.drawEllipse(at, 4, 4)

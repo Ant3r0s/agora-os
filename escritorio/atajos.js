@@ -1,6 +1,8 @@
 function open(page){callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Open',page);}
 registerShortcut('NimboCentro','Nimbo · Centro de mando','Meta+Space',()=>open('control'));
 registerShortcut('NimboAplicaciones','Nimbo · Aplicaciones','Meta+A',()=>open('apps'));
+/* La tecla Windows sola. Se la cede Plasma con tecla_windows.py, que también sabe devolvérsela. */
+registerShortcut('NimboCajon','Ágora · Aplicaciones con la tecla Windows','Meta',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Cajon'));
 registerShortcut('NimboConversacion','Nimbo · Conversación','Meta+N',()=>open('chat'));
 registerShortcut('NimboVentanas','Nimbo · Ventanas abiertas','Meta+W',()=>open('windows'));
 
