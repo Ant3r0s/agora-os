@@ -16,7 +16,7 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={}
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
    data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{})
@@ -178,6 +178,7 @@ class Native:
      if self.clients[key]['title']!=row['title']:self.clients[key]['title']=row['title'];changed=True
      meta=self.clients[key];rect=self.tiles.get(meta['screen'],{}).get(key)
      if meta.get('fullscreen',False)!=row.get('fullscreen',False):meta['fullscreen']=row.get('fullscreen',False);self.last_applied=None;changed=True
+     if self.moving.get(key,(0,))[0]>time.monotonic():continue          # la tienes en la mano
      if self.drift(row,meta,rect is not None,rect,getattr(self.hub,'foreground',True)):self.last_applied=None;changed=True
     else:
      row['fresh']=key not in self.known
@@ -258,6 +259,42 @@ return [];'''.replace('DATA',json.dumps(metadata))
   meta=self.clients[key];meta['screen']=screen;meta['preferred']=screen;meta['space']=space
   for view in self.views.values():view.update_tabs();self.fit(view)
   self.save();self.hub.bridge.Select(key)
+ def moved(self,key,output):
+  """KWin avisa de que una ventana ha cambiado de pantalla; output vacío: la acabas de coger."""
+  if key not in self.clients:return
+  self.moving[key]=(time.monotonic()+(1.5 if output else 30),output)
+  if output:QTimer.singleShot(450,lambda:self.landed(key,output))
+ def landed(self,key,output):
+  if self.moving.get(key,(0,None))[1]!=output:return
+  self.moving.pop(key,None);m=self.clients.get(key);names=[w.output_name for w in self.hub.windows]
+  # Al enchufar o quitar una pantalla también se mueven, pero eso no lo has pedido tú: manda topology().
+  if not m or self.paused() or not self.presence.ready() or output not in names or m['screen'] not in names:return
+  if output==m['screen']:self.refresh();return
+  self.move(key,output,self.current.get(output,0))
+ def under(self,x,y):
+  """La aplicación cuya cabecera, marco o pestaña está en ese punto."""
+  from PyQt6 import sip
+  for view in self.views.values():
+   if sip.isdeleted(view) or not view.isVisible():continue
+   index=view.tabs.tabAt(view.tabs.mapFromGlobal(QPoint(x,y))) if view.tabs.isVisible() else -1
+   if index>=0:return view.tabs.tabData(index)
+   at=view.port.mapFromGlobal(QPoint(x,y))
+   for key,(frame,_hole) in view.frames().items():
+    if frame.contains(at):return key
+  return ''
+ def pinch(self,key,phase,x,y):
+  """Un pellizco ante la cámara lleva la ventana como si la arrastraras por la cabecera."""
+  if self.paused():return {}
+  if phase=='coge':
+   key=key or self.under(x,y);m=self.clients.get(key)
+   if not m:return {}
+   if key not in self.views[m['screen']].shown():self.hub.bridge.Select(key)
+  m=self.clients.get(key);view=self.views.get(m['screen']) if m else None
+  if view is None:return {}
+  if phase=='coge' or view.held is None:view.lift(key)
+  if phase!='coge':view.carry(key,view.port.mapFromGlobal(QPoint(x,y)))
+  if phase=='suelta':view.drop(key)
+  return {'key':key,'title':m.get('title') or m.get('app',''),'app':m.get('app','')}
  def missing(self):
   for w in self.hub.windows:
    if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋».');return

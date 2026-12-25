@@ -351,7 +351,7 @@ class Cabeza(QWidget):
         super().__init__(view.port)
         self.view, self.key, self.start, self.moving = view, key, None, False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip('Arrástrala para cambiar la ventana de sitio. Doble clic: sola o con las demás')
+        self.setToolTip('Arrástrala para cambiar la ventana de sitio o de pantalla. Doble clic: sola o con las demás')
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 2, 6, 0)
         row.setSpacing(3)
@@ -364,6 +364,8 @@ class Cabeza(QWidget):
         row.addWidget(self.title, 1)
         self.join = vitral.small_button('Unir', self.join_menu, 'Poner al lado otra ventana, Claude, ChatGPT o un especialista')
         row.addWidget(self.join)
+        self.other = vitral.small_button('⇄', lambda: view.send(key), 'Pasar a la otra pantalla')
+        row.addWidget(self.other)
         row.addWidget(vitral.small_button('⛶', lambda: view.m.fullscreen(key), 'Pantalla completa'))
         row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta de Plasma'))
         row.addWidget(vitral.small_button('✕', lambda: view.m.close(key), 'Cerrar'))
@@ -404,6 +406,7 @@ class Cabeza(QWidget):
         self.icon.setPixmap(app_icon(meta.get('app', '')).pixmap(QSize(18, 18)))
         self.title.setText(meta.get('title') or meta.get('app', 'Aplicación'))
         self.title.setToolTip(meta.get('title', ''))
+        self.other.setVisible(len(self.view.m.hub.windows) > 1)
 
     def join_menu(self):
         menu = self.view.join_menu(self.key)
@@ -545,6 +548,12 @@ class Workspace(QWidget):
     def carry(self, key, at):
         """Mientras se arrastra: el reparto se va probando en vivo y las demás se adaptan."""
         base, room = self.held, self.room()
+        self.bound = self.beyond(self.port.mapToGlobal(at))
+        if self.bound:                                      # va camino de la otra pantalla: aquí todo vuelve a su sitio
+            if base != self.layout_now():
+                self.set_tree(base)
+                self.arranged()
+            return
         rows = mosaico.leaves(base)
         others = [k for k in rows if k != key]
         if not others:
@@ -566,8 +575,24 @@ class Workspace(QWidget):
             self.arranged()
 
     def drop(self, key):
-        self.held = None
-        self.show_only(key)
+        self.held, bound, self.bound = None, self.bound, None
+        if bound:
+            return self.m.move(key, bound, self.m.current.get(bound, 0))
+        return self.show_only(key)
+
+    held = bound = None
+
+    def beyond(self, point):
+        """La otra pantalla, si ese punto cae en ella."""
+        return next((w.output_name for w in self.m.hub.windows if w is not self.screen and w.geometry().contains(point)), None)
+
+    def send(self, key):
+        """A la siguiente pantalla, al espacio que se vea en ella."""
+        names = [w.output_name for w in self.m.hub.windows]
+        if len(names) < 2:
+            return self.screen.toast('Ventanas', 'Solo hay una pantalla encendida.')
+        there = names[(names.index(self.screen.output_name) + 1) % len(names)]
+        return self.m.move(key, there, self.m.current.get(there, 0))
 
     def stretch(self, path, room, delta):
         tree = self.tree()
@@ -622,7 +647,7 @@ class Workspace(QWidget):
         spots = menu.addMenu('Pasar a')
         for window in self.m.hub.windows:
             if window is not self.screen:
-                spots.addAction('La otra pantalla', lambda checked=False, name=window.output_name: self.m.move(key, name, self.space))
+                spots.addAction('La otra pantalla', lambda checked=False, name=window.output_name: self.m.move(key, name, self.m.current.get(name, 0)))
         for i in range(4):
             if i != self.space:
                 spots.addAction(f'Espacio {i + 1}', lambda checked=False, n=i: self.m.move(key, self.screen.output_name, n))
@@ -747,7 +772,7 @@ class Workspace(QWidget):
             move.addAction('Espacio ' + str(i + 1), lambda _=False, n=i: self.m.move(key, self.screen.output_name, n))
         monitors = menu.addMenu('Mover a pantalla')
         for window in self.m.hub.windows:
-            monitors.addAction(window.output_name, lambda _=False, name=window.output_name: self.m.move(key, name, self.space))
+            monitors.addAction(window.output_name, lambda _=False, name=window.output_name: self.m.move(key, name, self.m.current.get(name, 0)))
         menu.addSeparator()
         menu.addAction('Sacar de Ágora', lambda: self.m.detach(key))
         menu.addAction('Cerrar ventana', lambda: self.m.close(key))

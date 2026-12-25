@@ -9,6 +9,7 @@ from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, Q
 from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget
 
+import datos
 import vitral
 import ia_local
 import vitral_ciudad as ciudad
@@ -763,9 +764,38 @@ class Escritorio:
     def orchestra_items(self):
         return [('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
-                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), ('Gestos: manda con la mano', self.gestures), None,
+                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
                 ] + ([('Negociar con el sindicato', lambda: self.open_compa('sindicato'))] if self.hub.strike else [])
+
+    def show_gestures(self):
+        """El botón de la barra se enciende con la cámara."""
+        import nimbo_extras
+        on = nimbo_extras.CAMERA_ON.exists()
+        if on != getattr(self, 'gestures_on', None):
+            self.gestures_on = on
+            self.sysgest.setText('Gestos ●' if on else 'Gestos')
+            self.sysgest.setToolTip('Gestos con la mano: la cámara está encendida' if on else 'Gestos con la mano: apagados')
+
+    def gestures_menu(self):
+        menu, on = QMenu(self), getattr(self, 'gestures_on', False)
+        menu.addAction('Apagar la cámara' if on else 'Encender los gestos', self.gestures)
+        if on:
+            def tell(what):
+                return lambda: datos.command(['gdbus', 'call', '--session', '--dest', 'org.nimbo.Ojo', '--object-path', '/Ojo', '--method', 'org.nimbo.Ojo.Orden', what])
+            menu.addSeparator()
+            menu.addAction('Enseñar los gestos uno a uno', tell('ensenar'))
+            menu.addAction('Retrato de vidrio', tell('foto'))
+            size = menu.addMenu('Tamaño de la cámara')
+            for name, high in (('Pequeña', 0), ('Mediana', 170), ('Grande', 270), ('Enorme', 420)):
+                size.addAction(name, tell(f'talla:{high}'))
+            menu.addAction('Devolverla a su sitio', tell('casa'))
+        menu.addSeparator()
+        guide = menu.addMenu('Qué hace cada gesto')
+        for text in ('🤏  Pellizca y mueve: lleva la ventana que hay bajo el ratón', '✋  Palma quieta: pausa o sigue', '✊  Cerrar la palma: silencio', '👍 👎  Pulgar: volumen', '👋  Mano abierta a un lado: escritorio',
+                     '☝  Índice a un lado: canción', '✌  Uve: abre Ágora', '👌  Círculo quieto: retrato', '🤘 🫶  Cuernos o corazón: fiesta'):
+            guide.addAction(text).setEnabled(False)
+        menu.exec(self.sysgest.mapToGlobal(QPoint(0, self.sysgest.height() + 4)))
 
     def gestures(self):
         """Enciende la mini cámara o la apaga. Se ve en la franja de abajo, junto a la barra."""

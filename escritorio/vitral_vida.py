@@ -64,24 +64,49 @@ def thread(scene, one, two):
     return path
 
 
-def _covered(x, y):
-    """Una calle pasa por detrás de ese edificio."""
-    return any(abs(a['x'] - x) < 62 and a['y'] - a['h'] * 1.15 < y < a['y'] - 8 for a in AG)
+class Veil:
+    """Qué edificios tapan un punto de la calle: los que están delante, con su silueta de verdad."""
+
+    def __init__(self):
+        self.rows = [(i, j, path.boundingRect(), path) for (i, j), path in ciudad.Shadow().shapes.items()]
+        self.near, self.merged = {}, {}
+
+    def over(self, x, y, r):
+        """(silueta que tapa o None, si no se ve nada). El punto es donde pisa."""
+        key = round(x / 10), round(y / 8), r
+        if key not in self.near:
+            x, y = key[0] * 10, key[1] * 8
+            i, j = PI0 + ((x - ciudad.CX) / HW + (y - ciudad.CY) / HH) / 2, PJ0 + ((y - ciudad.CY) / HH - (x - ciudad.CX) / HW) / 2
+            box = QRectF(x - r, y - r, 2 * r, 2 * r)
+            front = tuple(k for k, (bi, bj, area, _p) in enumerate(self.rows) if i < bi + .3 and j < bj + .3 and area.intersects(box))
+            if front and front not in self.merged:
+                whole = QPainterPath()
+                for k in front:
+                    whole = whole.united(self.rows[k][3])
+                self.merged[front] = whole
+            hole = self.merged.get(front)
+            self.near[key] = (None, False) if hole is None or not hole.intersects(box) else (hole, hole.contains(QRectF(x - r * .6, y - r * .6, r * 1.2, r * 1.1)))
+        return self.near[key]
+
+
+_VEIL = None
+
+
+def veil():
+    global _VEIL
+    _VEIL = _VEIL or Veil()
+    return _VEIL
 
 
 class Street:
-    """Un tramo de calle con los trozos que tapan los edificios ya calculados."""
+    """Un tramo de calle."""
 
     def __init__(self, a, b):
         self.a, self.b, self.long = a, b, math.hypot(b.x() - a.x(), b.y() - a.y())
-        n = max(2, int(self.long / 14))
-        self.open = [not _covered(*(lambda p: (p.x(), p.y()))(self.at(k / n))) for k in range(n + 1)]
+        self.side = QPointF(-(b.y() - a.y()) / self.long, (b.x() - a.x()) / self.long)
 
     def at(self, t):
         return QPointF(self.a.x() + (self.b.x() - self.a.x()) * t, self.a.y() + (self.b.y() - self.a.y()) * t)
-
-    def clear(self, t):
-        return self.open[min(len(self.open) - 1, max(0, int(t * (len(self.open) - 1))))]
 
 
 class Mover:
@@ -112,6 +137,8 @@ class Life:
             self.movers.append(Mover('tranvia', street=roads[7 + k * 18], t=r.random(), speed=52 * (1 - 2 * k), color=('#ff8f6b', '#2fd3a0')[k]))
         for k in range(16):
             self.movers.append(Mover('gente', x=r.uniform(-.9, .9), y=r.uniform(-.9, .9), speed=r.uniform(.05, .14), color=r.choice(tones), seed=r.random() * 100))
+        for k in range(18):                                 # y por las aceras, cada cual a su paso
+            self.movers.append(Mover('gente', street=r.choice(roads), t=r.random(), speed=r.choice((-1, 1)) * r.uniform(9, 17), y=r.choice((-17, 17)), color=r.choice(tones)))
         self.movers.append(Mover('globo', x=r.uniform(300, 2000), y=330, speed=11, color='#ff8f6b'))
         self.movers.append(Mover('globo', x=r.uniform(300, 2000), y=1090, speed=-8, color='#5a8df0', size=.8))
         for k in range(2):
@@ -209,11 +236,13 @@ class Life:
     def spot(self, m):
         """Punto y radio que ocupa, en el mundo; None si algo lo tapa."""
         if m.street:
-            return (m.street.at(m.t), 34 if m.kind == 'tranvia' else 22) if m.street.clear(m.t) else None
+            at, r = m.street.at(m.t) + m.street.side * m.y, {'tranvia': 34, 'gente': 14}.get(m.kind, 22)
+            return None if veil().over(at.x(), at.y(), r)[1] else (at, r)
         if m.kind == 'gente':
             t = m.t * 3 + m.seed
-            u, v = m.x * .55 + math.sin(t) * .28, m.y * .55 + math.cos(t * .73) * .28
-            return iso(PI0 + u, PJ0 + v), 12
+            u, v = m.x * .22 + math.sin(t) * .2, m.y * .22 + math.cos(t * .73) * .2        # sin salirse del círculo de la plaza
+            at = iso(PI0 + u, PJ0 + v)
+            return None if veil().over(at.x(), at.y(), 14)[1] else (at, 14)
         if m.kind == 'faro':
             return QPointF(m.x, m.y), 420
         bob = math.sin(self.clock * .9 + m.seed) * (7 if m.kind == 'globo' else 2)
@@ -246,14 +275,13 @@ class Life:
                 c.setAlphaF(min(.95, glow * 1.3))
                 p.setBrush(c)
                 p.drawRect(QRectF(at.x() - 3.2, at.y() - 5, 6.4, 10))
+        for m in self.movers:                               # los de la plaza van detrás de sus columnas
+            if m.kind == 'gente' and not m.street:
+                self.paint_mover(p, m, night)
         self.paint_plaza(p, night)
         for m in self.movers:
-            spot = self.spot(m)
-            if spot:
-                p.save()
-                p.translate(spot[0])
-                getattr(self, 'draw_' + m.kind)(p, m, night)
-                p.restore()
+            if m.kind != 'gente' or m.street:
+                self.paint_mover(p, m, night)
         self.paint_cables(p, night)
         self.paint_links(p)
         self.paint_pings(p)
@@ -262,6 +290,22 @@ class Life:
             self.paint_fall(p, ident, t)
         if self.dove:
             self.paint_dove(p)
+
+    def paint_mover(self, p, m, night):
+        spot = self.spot(m)
+        if spot is None:
+            return
+        at, r = spot
+        p.save()
+        if m.street or m.kind == 'gente':
+            hole = veil().over(at.x(), at.y(), r)[0]
+            if hole is not None:                            # se mete por detrás del edificio, no por encima
+                clip = QPainterPath()
+                clip.addRect(QRectF(at.x() - r * 2, at.y() - r * 2, r * 4, r * 4))
+                p.setClipPath(clip.subtracted(hole), Qt.ClipOperation.IntersectClip)
+        p.translate(at)
+        getattr(self, 'draw_' + m.kind)(p, m, night)
+        p.restore()
 
     def paint_thread(self, p, night):
         """El hilo de la red: cuelga quieto si no pasa nada y tiembla con el tráfico. Azul lo que baja, naranja lo que sube."""
@@ -396,6 +440,7 @@ class Life:
     def draw_gente(self, p, m, _night):
         p.setBrush(QColor(10, 30, 45, 90))
         p.drawEllipse(QPointF(0, 1), 4, 1.8)
+        p.translate(0, -abs(math.sin(self.clock * 6 + m.seed)) * 1.4)         # a pasitos
         p.setBrush(QColor(m.color))
         p.drawRoundedRect(QRectF(-2.4, -9, 4.8, 9), 2.2, 2.2)
         p.setBrush(QColor('#ffe3cb'))

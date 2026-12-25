@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient
+from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 
 VERSION = 4                                        # súbelo al cambiar el dibujo: invalida la caché
 CACHE = Path.home() / '.cache/agora-vitral'
@@ -232,12 +232,22 @@ class Painter:
         for r, alpha in ((1.05, 38), (.8, 46), (.5, 85)):
             p.setBrush(QColor(255, 255, 255, alpha))
             p.drawEllipse(plaza, HW * r, HH * r)
+        self.blocks(plaza)
+        p.end()
+        return img
+
+    def cell(self, i, j):
+        """Empieza una parcela. Aquí no hace nada; Shadow apunta qué tapa cada una."""
+
+    def blocks(self, plaza):
+        """Los edificios, de atrás adelante."""
         taken = {(a['i'], a['j']): a for a in AG}
         for s in range(-14, 26):
             for i in range(-10, 18):
                 j = s - i
                 if not -10 <= j <= 15:
                     continue
+                self.cell(i, j)
                 if (i, j) == (PI0, PJ0):
                     self.columns(plaza)
                 elif (i, j) in taken:
@@ -247,8 +257,6 @@ class Painter:
                     h, n = 14 + self.rnd() * 34, self.rnd()
                     if n > .62:
                         self.prism(i - .02, j, .14 + self.rnd() * .1, .14 + self.rnd() * .1, 0, h, self.t['rel'], .3 if self.t['dark'] else .6)
-        p.end()
-        return img
 
     def columns(self, c):
         self.p.setPen(Qt.PenStyle.NoPen)
@@ -259,6 +267,45 @@ class Painter:
             g.setColorAt(0, QColor(255, 255, 255))
             g.setColorAt(1, QColor(255, 255, 255, 64))
             self.p.fillRect(QRectF(x - 4, y - 58, 8, 58), g)
+
+
+class Shadow(Painter):
+    """La misma ciudad, pero en vez de pintarla apunta la silueta de cada parcela: así la vida sabe qué edificio la tapa."""
+
+    def __init__(self):
+        super().__init__('dia')
+        self.p, self.shapes, self.path = self, {}, QPainterPath()
+        self.blocks(iso(PI0, PJ0))
+        self.shapes = {at: path for at, path in self.shapes.items() if not path.isEmpty()}
+
+    def cell(self, i, j):
+        self.path = self.shapes[i, j] = QPainterPath()
+        self.path.setFillRule(Qt.FillRule.WindingFill)
+
+    def add(self, pts):
+        """Todas las caras giran hacia el mismo lado: sumadas no dejan huecos."""
+        area = sum(a.x() * b.y() - b.x() * a.y() for a, b in zip(pts, [*pts[1:], pts[0]]))
+        self.path.addPolygon(QPolygonF(pts if area > 0 else pts[::-1]))
+        self.path.closeSubpath()
+
+    def quad(self, pts, fill, line=None):
+        self.add(pts)
+
+    def face(self, a, b, c, d, col, nx, ny, light, al):
+        for _ in range(2 * nx * ny):                    # gasta los mismos números que el dibujo: los edificios de relleno salen iguales
+            self.rnd()
+        self.add([a, b, c, d])
+
+    def columns(self, c):
+        """Las de la plaza van aparte: se pasea entre ellas."""
+
+    def setPen(self, *_):
+        pass
+
+    setBrush = setPen
+
+    def drawEllipse(self, c, rx, ry):
+        self.add([QPointF(c.x() + rx * math.cos(k * math.pi / 8), c.y() + ry * math.sin(k * math.pi / 8)) for k in range(16)])
 
 
 # ---------- la bahía: el otro escritorio ----------
