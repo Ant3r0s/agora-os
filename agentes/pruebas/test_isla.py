@@ -118,6 +118,28 @@ class Chivato(unittest.TestCase):
         self.assertEqual(o.fresh(['Ágora']), ['Ágora'])
 
 
+    def test_de_quien_es_la_grabadora(self):
+        import pathlib, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            proc = pathlib.Path(folder)
+
+            def put(pid, comm, parent, words):
+                (proc / str(pid)).mkdir()
+                (proc / str(pid) / 'comm').write_text(comm + '\n')
+                (proc / str(pid) / 'stat').write_text(f'{pid} ({comm}) S {parent} 1')
+                (proc / str(pid) / 'cmdline').write_text(words)
+            self.assertEqual(isla.recorder(proc), '')
+            put(5, 'python', 1, 'python\0/home/x/.local/share/taller/oido.py')
+            put(6, 'pw-record', 5, 'pw-record')
+            self.assertEqual(isla.recorder(proc), isla.WAITING)
+            put(7, 'python', 1, 'python\0/home/x/.local/share/taller/voz_mascota.py')
+            put(8, 'pw-record', 7, 'pw-record')
+            self.assertEqual(isla.recorder(proc), 'Ágora')
+            put(9, 'zsh', 1, 'zsh')
+            put(10, 'pw-record', 9, 'pw-record')
+            self.assertEqual(isla.recorder(proc), 'pw-record')
+
+
 class Azul(unittest.TestCase):
     def test_orden_y_nombres(self):
         dev = lambda **k: {azul.DEVICE: k}
