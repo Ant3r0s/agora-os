@@ -16,7 +16,7 @@ from vitral_iconos import app_icon
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
-SIDE = ('trabajo', 'pedidos')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -329,6 +329,8 @@ class Escritorio:
         who, name = ('claude', 'Claude') if motor == 'claude' else ('gpt', 'ChatGPT')
         if not route.startswith(('claude', 'codex')):
             who, name = 'agora', 'OpenRouter'
+        if self.hub.dark:
+            who, name = 'agora', 'Reserva'
         other = next((c.key for c in chats if c.key in ('claude', 'gpt') and c.key != who), '')
         busy = near.session.busy if near else self.hub.thinking()
         what = f'Hablas con {name}' + (f", en la voz de {near.name}" if near and near.key not in ('claude', 'gpt') else '') + (f". También está abierto {'Claude' if other == 'claude' else 'ChatGPT'}" if other else '')
@@ -392,7 +394,7 @@ class Escritorio:
             item('gpt', 'ChatGPT', lambda: self.toggle_compa('gpt'), [('Abrir o cerrar al lado', lambda: self.toggle_compa('gpt')), ('Pensar siempre con ChatGPT', lambda: self.choose_brain('codex')), ('ChatGPT en la web', lambda: self.web('https://chatgpt.com/'))],
                  'aqui' if 'gpt' in open_ia else ''),
             item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
-                 lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
+                 lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
                           ('Habitantes: encender o apagar', self.toggle_habitantes)], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
             None,
             item('apps', 'Aplicaciones', self.go('apps'), [page('Todas', 'apps'), page('Vista global', 'overview'), page('Ventanas abiertas', 'windows')])]
@@ -503,6 +505,9 @@ class Escritorio:
             if key == 'pedidos':
                 from pedidos_vista import Pedidos
                 found = Pedidos(self)
+            elif key in SIDE and key != 'trabajo':
+                from orquesta_vista import SHEETS
+                found = SHEETS[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -519,6 +524,9 @@ class Escritorio:
             found.installEventFilter(self)
             found.update_quota(self.hub.state)
         (found.input if key in SIDE else found.view.input).setFocus()
+        toast = getattr(self, 'toastwidget', None)
+        if toast is not None and toast.isVisible():      # que un aviso de antes no tape su título
+            QTimer.singleShot(40, lambda: toast is self.toastwidget and toast.move(self.toast_x(), 64))
         self.glass_sync()
         self.fill_dock()
         self.show_talking()
@@ -537,6 +545,8 @@ class Escritorio:
     def close_compa(self, key):
         for c in [c for c in self.compas if c.key == key]:
             self.compas.remove(c)
+            if hasattr(c, 'leave'):
+                c.leave()
             self.shell_content.removeWidget(c)
             c.hide()
             if key != 'trabajo':
@@ -597,13 +607,17 @@ class Escritorio:
             self.pedir.place()
             names.add('pedir')
             g.pane('pedir', local(self.pedir), '#ffd38a', .6, 24, 1, 30)
+        if self.traveling():
+            self.viaje.place()
+            names.add('viaje')
+            g.pane('viaje', local(self.viaje), '#ffd38a', .4, 24, 1, 30)
         toast = getattr(self, 'toastwidget', None)
         if toast is not None and not sip.isdeleted(toast) and toast.isVisible():
             names.add('aviso')
             g.pane('aviso', local(toast), '#ffd38a', .5, 20, 1, 20)
         g.keep(names)
         self.dock.raise_()
-        for w in (self.pedir, *self.gotas.values(), toast):
+        for w in (self.viaje, self.pedir, *self.gotas.values(), toast, self.rosa):
             if w is not None and not sip.isdeleted(w) and w.isVisible():
                 w.raise_()
 
@@ -701,8 +715,12 @@ class Escritorio:
         """Esc cierra lo de encima: nunca te quedas encerrado en una página."""
         if event.key() != Qt.Key.Key_Escape:
             return super().keyPressEvent(event)
-        if self.pedir.isVisible():
+        if getattr(self, 'rosa', None) is not None and self.rosa.isVisible():
+            self.rosa.leave()
+        elif self.pedir.isVisible():
             self.pedir.toggle()
+        elif self.traveling():
+            self.travel()
         elif self.here() != 'workspace':
             self.page('workspace')
         elif side := next((c.key for c in self.compas if c.key in SIDE), None):
@@ -717,11 +735,37 @@ class Escritorio:
 
     def tell_city(self, data):
         """Lo que se ve moverse: quién trabaja y con quién."""
-        self.glass.set_working(self.hub.city_work(data))
         view = self.pages.get('workspace')
+        if self.traveling():                              # se está mirando otro día: lo de ahora espera
+            return self.show_talking()
+        self.glass.set_working(self.hub.city_work(data))
         if view is not None:
+            view.port.set_dark(self.hub.dark)
+            view.port.set_cables(self.hub.cable_rows, any(c.key == 'cables' for c in self.compas))
             jobs = (data.get('conversaciones') or []) + (data.get('encargos') or [])
             view.port.set_links(vida.network(jobs, self.hub.route))
             view.port.set_asked(self.hub.plaza())
             view.port.tick(data)
-        self.show_talking()
+        return self.show_talking()
+
+    # ---------- la orquesta ----------
+    def orchestra_items(self):
+        return [('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
+                ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva'))]
+
+    def new_cable(self, one, two):
+        """Se ha tirado un cable en la ciudad: falta decir qué lleva."""
+        import cables
+        self.open_compa('cables').edit(cables.draft(one, two))
+
+    viaje, rosa = None, None
+
+    def traveling(self):
+        return self.viaje is not None and self.viaje.isVisible()
+
+    def travel(self):
+        if self.viaje is None:
+            from tiempo_vista import Viaje
+            self.viaje = Viaje(self)
+            self.viaje.installEventFilter(self)
+        self.viaje.toggle()

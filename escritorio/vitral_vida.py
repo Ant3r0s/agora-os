@@ -96,6 +96,7 @@ class Life:
     def __init__(self, scene, seed=5):
         self.scene, self.clock, self.links, self.arcs = scene, 0.0, [], {}
         self.rng, self.movers, self.asked = random.Random(seed), [], []
+        self.cables, self.strong, self.pings, self.dark = [], False, [], False
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -135,6 +136,23 @@ class Life:
         """Los últimos doce pedidos, [(color, en marcha)]: cada uno es una columna de la plaza."""
         self.asked = rows[:12]
 
+    def set_cables(self, rows, strong=False):
+        """[(de, a, encendido)]. strong: se está trabajando con ellos y se ven bien."""
+        self.strong = strong
+        self.cables = [(a, b, on, self.strand(a, b)) for a, b, on in rows if a in BY_ID and b in BY_ID and a != b]
+
+    def strand(self, one, two):
+        """Un cable tendido: cuelga entre dos edificios."""
+        a, b = place(self.scene, one), place(self.scene, two)
+        path = QPainterPath(a)
+        path.quadTo(QPointF((a.x() + b.x()) / 2, max(a.y(), b.y()) + 26 + math.hypot(a.x() - b.x(), a.y() - b.y()) * .13), b)
+        return path
+
+    def ping(self, ident, color=None, goal=None):
+        """Algo ha pasado en ese edificio; con goal, la chispa viaja hasta el otro."""
+        if ident in BY_ID or ident == 'plaza':
+            self.pings = [*self.pings, [ident, color or (BY_ID[ident]['col'] if ident in BY_ID else '#ffd38a'), 0.0, self.strand(ident, goal) if goal in BY_ID and ident in BY_ID and goal != ident else None]][-24:]
+
     def posts(self):
         """Dónde va cada columna, de atrás adelante."""
         s = site(self.scene, 'pedidos')
@@ -144,6 +162,9 @@ class Life:
     # ---------- el paso del tiempo ----------
     def step(self, dt):
         self.clock += dt
+        for p in self.pings:
+            p[2] += dt / 1.5
+        self.pings = [p for p in self.pings if p[2] < 1]
         for m in self.movers:
             if m.street:
                 m.t += m.speed * dt / m.street.long
@@ -176,6 +197,9 @@ class Life:
         rows = [QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r) for p, r in filter(None, map(self.spot, self.movers))]
         rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows]
         rows += [QRectF(x - 20, y - 92, 40, 100) for k, x, y in self.posts() if k < len(self.asked) and self.asked[k][1]]
+        rows += [QRectF(at.x() - 95, at.y() - 95, 190, 190) for who, _c, _t, _w in self.pings for at in (place(self.scene, who),)] + [w.boundingRect().adjusted(-30, -30, 30, 30) for *_x, w in self.pings if w]
+        if self.strong:
+            rows += [path.boundingRect().adjusted(-14, -14, 14, 14) for *_x, path in self.cables]
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
 
     # ---------- dibujo, en coordenadas del mundo ----------
@@ -183,7 +207,7 @@ class Life:
         p.setPen(Qt.PenStyle.NoPen)
         for at, color, seed in self.windows:
             glow = math.sin(self.clock * .7 + seed * 5) - .35
-            if glow > 0:
+            if glow > 0 and not self.dark:
                 c = QColor('#fff4cf')
                 c.setAlphaF(min(.95, glow * 1.3))
                 p.setBrush(c)
@@ -196,7 +220,9 @@ class Life:
                 p.translate(spot[0])
                 getattr(self, 'draw_' + m.kind)(p, m, night)
                 p.restore()
+        self.paint_cables(p, night)
         self.paint_links(p)
+        self.paint_pings(p)
 
     def paint_plaza(self, p, night):
         """Tus pedidos, en pie: una columna de vidrio por cada uno, del color de quien lo hizo."""
@@ -349,6 +375,39 @@ class Life:
             p.setBrush(QBrush(beam))
             p.drawPolygon(QPolygonF([QPointF(0, 0), QPointF(reach, -52), QPointF(reach, 34)]))
         self.glow(p, 0, 0, 26, '#fff2c4', 230)
+
+    def paint_cables(self, p, night):
+        for one, _two, on, path in self.cables:
+            c = QColor(BY_ID[one]['col'] if on else '#8fa3aa')
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for wide, alpha in ((7, 70), (2.6, 255)) if self.strong and on else ((1.8, 150 if on else 80),):
+                c.setAlpha(alpha)
+                p.setPen(QPen(c, wide, Qt.PenStyle.SolidLine if on else Qt.PenStyle.DotLine, Qt.PenCapStyle.RoundCap))
+                p.drawPath(path)
+            p.setPen(Qt.PenStyle.NoPen)
+            if self.strong and on:                          # la luz corre hacia donde va el cable
+                at = path.pointAtPercent((self.clock * .35) % 1)
+                self.glow(p, at.x(), at.y(), 13, BY_ID[one]['col'], 230)
+            end = path.pointAtPercent(1)
+            c.setAlpha(255 if self.strong else 170)
+            p.setBrush(c)
+            p.drawEllipse(end, 5, 5)
+
+    def paint_pings(self, p):
+        for who, color, t, wire in self.pings:
+            at = place(self.scene, who)
+            if wire is not None:
+                spark = wire.pointAtPercent(min(1, t * 1.15))
+                self.glow(p, spark.x(), spark.y(), 28, color, 250)
+                p.setBrush(QColor('#ffffff'))
+                p.drawEllipse(spark, 5, 5)
+            self.glow(p, at.x(), at.y(), 22 + 60 * t, color, int(210 * (1 - t)))
+            c = QColor(color).lighter(140)
+            c.setAlpha(int(230 * (1 - t)))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(c, 3 * (1 - t) + .6))
+            p.drawEllipse(at, 14 + 74 * t, (14 + 74 * t) * .55)
+            p.setPen(Qt.PenStyle.NoPen)
 
     def paint_links(self, p):
         for a, b, motor, text in self.links:

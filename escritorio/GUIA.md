@@ -256,6 +256,20 @@ Arriba a la derecha, el selector de **campaña activa**: elige una (o crea una n
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_legacy.py`
 
+## La ciudad, por dentro
+
+Todo está en el botón Ciudad de la barra (clic derecho) y en el clic derecho del escritorio.
+
+- **Cables.** Arrastra de un edificio a otro: cuando pase algo en uno, el otro hace su parte. Guardar, copiar, apuntar, avisar y abrir no gastan cuota. «Encargarlo al edificio» sí, y como mucho seis veces por hora. Al apuntar una factura busca el total. Nunca pisa ni borra archivos. Los cables se guardan en `~/.config/nimbo/cables.json`.
+- **Aprender de lo que repites.** Apagado hasta que lo marques, en Cables. Solo apunta tipos de archivo, aplicaciones y peticiones repetidas, y no sale del PC. «Olvidar lo aprendido» lo borra.
+- **Modo reserva.** Entra solo cuando Claude y ChatGPT se quedan sin cuota, y la ciudad se queda con la luz del Faro. Contesta sin IA lo que sabe (cuentas, hora, disco, buscar archivos, abrir aplicaciones, lanzar cables), usa OpenRouter para hablar y pone en cola lo que necesita tus archivos. La cola sigue sola cuando vuelve la cuota. «Ahorrar cuota» lo enciende a mano.
+- **Esta noche.** En la caja de Pedir: deja el encargo en cola para las dos. El PC tiene que estar encendido.
+- **Llave.** Arriba, en cada edificio. Con llave solo ve su taller y las carpetas que le des. Vale cuando hablas con ese edificio, con los cables, el pleno y las rutinas; no cuando el trabajo lo reparte Ágora.
+- **Médico de guardia.** Explica por qué se ha cerrado una aplicación, sin IA. «Que lo investigue la Fortaleza» deja la pregunta escrita; no la envía.
+- **Pleno.** Tres edificios discuten una decisión en dos rondas y tú votas. Unas seis respuestas de cuota.
+- **Volver a otro día.** Arrastra el sol; por los bordes se cambia de día. Llega hasta 90 días atrás. Enseña lo que pasó, no cambia tus archivos.
+- **Escuchar este día.** Cada edificio que trabajó es un instrumento: Claude suena a madera y ChatGPT a campana. Al final queda la vidriera de ese día, que se guarda en Imágenes, Vidrieras.
+
 ## Si algo se queda atascado
 
 Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas apagadas; `espacios.js` avisa de los cambios. Los habitantes se retiran si se apagan todas las pantallas. Sin cámara, los gestos se apagan solos.

@@ -337,7 +337,7 @@ class Pedidos(QFrame):
 
     def update_quota(self, _state):
         """Cada segundo: solo se repinta si hay algo nuevo."""
-        mark = repr([(r['id'], r['busy'], r['fail'], r['answer'][:40], r['files'], r['team']) for r in self.screen.hub.pedidos])
+        mark = repr([(r['id'], r['busy'], r['fail'], r['answer'][:40], r['files'], r['team'], r.get('wait')) for r in self.screen.hub.pedidos])
         if mark != self.seen:
             self.seen = mark
             self.paint()
@@ -384,7 +384,7 @@ class Pedidos(QFrame):
         name.setToolTip(r['text'][:900])
         v.addWidget(name)
         v.addWidget(label(' · '.join(filter(None, (ago(r['at']), self.who(r).strip(' ·'))))))
-        state = 'En marcha' if r['busy'] else 'No terminó: ' + r['fail'][:110] if r['fail'] else ''
+        state = r['wait'] if r.get('wait') else 'En marcha' if r['busy'] else 'No terminó: ' + r['fail'][:110] if r['fail'] else ''
         if state:
             v.addWidget(label(state, 'pedidoAviso' if r['fail'] and not r['busy'] else 'pedidoVivo'))
         for f in r['files'][:3]:

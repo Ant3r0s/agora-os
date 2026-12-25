@@ -3,11 +3,12 @@
 Cada espacio enseña una aplicación o varias. Se mueven por la cabecera y se estiran por la junta:
 las demás ocupan siempre el hueco que queda (mosaico.py). Ninguna tapa a otra.
 """
+import math
 import time
 from pathlib import Path
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPen, QRegion
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
 import mosaico
@@ -39,6 +40,7 @@ class Mesa(QFrame):
         self.setMouseTracking(True)
         self.press, self.minute, self.brief, self.last = None, '', ('', ''), time.monotonic()
         self.life = vida.Life(self.screen.glass.scene)
+        self.wire, self.era, self.rush = None, None, 1.0        # cable que se está tirando · hora a la que se ha vuelto · prisa
         self.beat = QTimer(self)
         self.beat.setInterval(vida.BEAT)
         self.beat.timeout.connect(self.live)
@@ -48,8 +50,11 @@ class Mesa(QFrame):
         return not self.view.shown()
 
     def new_scene(self):
-        links, asked, self.life = self.life.links, self.life.asked, vida.Life(self.screen.glass.scene)
+        old, links, asked, self.life = self.life, self.life.links, self.life.asked, vida.Life(self.screen.glass.scene)
         self.life.set_links(links)
+        self.life.set_cables([r[:3] for r in old.cables], old.strong)
+        self.life.dark = old.dark
+        self.light()
         self.life.set_asked(asked)
         self.update()
 
@@ -76,7 +81,7 @@ class Mesa(QFrame):
             self.beat.setInterval(calm)
         before = self.moving()
         now = time.monotonic()
-        self.life.step(min(.25, now - self.last))
+        self.life.step(min(.25, now - self.last) * self.rush)
         self.last = now
         for box in before + self.moving():
             self.update(box)
@@ -99,6 +104,24 @@ class Mesa(QFrame):
         if rows[:12] != self.life.asked:
             self.life.set_asked(rows)
             self.update()
+
+    def set_cables(self, rows, strong=False):
+        if ([r[:3] for r in self.life.cables], self.life.strong) != (rows, strong):
+            self.life.set_cables(rows, strong)
+            self.update()
+
+    def set_dark(self, on):
+        """Apagón: no hay cuota. Solo queda encendido el Faro."""
+        if on != self.life.dark:
+            self.life.dark = on
+            self.light()
+            self.update()
+
+    def set_era(self, hour, rush=1.0):
+        """La ciudad a otra hora; None: ahora."""
+        self.era, self.rush = hour, rush
+        self.light()
+        self.update()
 
     def tick(self, data):
         """Una vez por segundo, con el estado de Ágora."""
@@ -128,25 +151,44 @@ class Mesa(QFrame):
         glass, at = self.screen.glass, self.spot(event.position().toPoint())
         glass.light_to(at)
         agent = glass.agent_at(at) if self.free() else None
+        if self.press not in (None, ciudad.PLAZA) and event.buttons() & Qt.MouseButton.LeftButton and self.era is None:
+            if self.wire is None and (at - self.press_at).manhattanLength() > 26 and agent is not self.press:
+                self.setCursor(Qt.CursorShape.CrossCursor)
+                self.setToolTip('')
+                self.wire = at
+            if self.wire is not None:                    # de un edificio a otro: un cable
+                self.wire = at
+                glass.set_hover(agent if agent not in (None, ciudad.PLAZA, self.press) else None)
+                return self.update()
         if agent is not glass.hover:
             glass.set_hover(agent)
             self.setCursor(Qt.CursorShape.PointingHandCursor if agent else Qt.CursorShape.ArrowCursor)
             self.setToolTip(f"{agent['lugar']}: {agent['hace']}" if agent else '')
             self.update()
+        return None
 
     def leaveEvent(self, _event):
         self.screen.glass.set_hover(None)
         self.update()
 
     def mousePressEvent(self, event):
-        self.press = self.screen.glass.agent_at(self.spot(event.position().toPoint())) if self.free() else None
+        self.press_at = self.spot(event.position().toPoint())
+        self.press = self.screen.glass.agent_at(self.press_at) if self.free() else None
 
     def mouseReleaseEvent(self, event):
         agent, self.press = self.press, None
+        wire, self.wire = self.wire, None
         if not self.free():
             return
         here = self.screen.glass.agent_at(self.spot(event.position().toPoint()))
-        if agent is here is ciudad.PLAZA:
+        if wire is not None:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.update()
+            if here not in (None, ciudad.PLAZA, agent):
+                self.screen.new_cable(agent['id'], here['id'])
+        elif self.era is not None:
+            return                                        # se está mirando otro día
+        elif agent is here is ciudad.PLAZA:
             self.screen.open_compa('pedidos')
         elif agent and agent is here:
             if event.button() == Qt.MouseButton.RightButton:
@@ -176,15 +218,64 @@ class Mesa(QFrame):
         free = event.region().intersected(self.view.room())                # nada asoma por debajo de la terminal ni de la caja de pedir
         if self.screen.pedir.isVisible():
             free = free.subtracted(QRegion(self.screen.pedir.geometry().translated(-off.toPoint())))
+        for w in (getattr(self.screen, 'viaje', None),):
+            if w is not None and w.isVisible():
+                free = free.subtracted(QRegion(w.geometry().translated(-off.toPoint())))
         p.setClipRegion(free)
+        if self.era is not None:
+            self.paint_sun(p, off)
         p.save()
         p.translate(glass.to_screen(QPointF(0, 0)) - off)
         p.scale(glass.cam[2], glass.cam[2])
         self.life.paint(p, night)
+        if self.wire is not None and self.press:
+            self.paint_wire(p, glass)
         p.restore()
-        if glass.scene == 'bahia':
+        if glass.scene == 'bahia' and self.era is None:
             self.paint_clock(p, night)
         self.paint_names(p, glass, off, night)
+
+    def paint_wire(self, p, glass):
+        a, z = vida.place(glass.scene, self.press['id']), glass.cam[2]
+        b = (self.wire - glass.to_screen(QPointF(0, 0))) / z
+        path = QPainterPath(a)
+        path.quadTo(QPointF((a.x() + b.x()) / 2, max(a.y(), b.y()) + 40), b)
+        c = QColor(self.press['col'])
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for wide, alpha in ((12, 70), (4, 255)):
+            c.setAlpha(alpha)
+            p.setPen(QPen(c, wide, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawPath(path)
+        p.setPen(Qt.PenStyle.NoPen)
+        self.life.glow(p, b.x(), b.y(), 26, self.press['col'], 230)
+
+    def light(self):
+        """La luz de otra hora, o la del Faro cuando no queda cuota. La pone el cristal: llega a toda la pantalla."""
+        glass = self.screen.glass
+        if self.era is not None and glass.cam:
+            from vitral_dia import sky
+            at, up = self.sun()
+            world = QPointF((at.x() - glass.width() / 2) / glass.cam[2] + glass.cam[0], (at.y() - glass.height() / 2) / glass.cam[2] + glass.cam[1])
+            glass.set_light(sky(self.era).name(), .30 if 9 < self.era < 18 else .46, lamp=(world, 420 if up else 240, .6, (1, .84, .55) if up else (.7, .8, 1)), now=True)
+        elif self.life.dark:
+            s = ciudad.site(glass.scene, 'system')
+            at = QPointF(s['x'], s['y'] - s['h'] * .8)
+            glass.set_light('#040e18', .74, (at.x(), at.y(), 760), (at, 260, .75 if vitral.dark() else .3, (1, .86, .55)))
+        else:
+            glass.set_light()
+
+    def sun(self):
+        """Dónde está el sol, o la luna, a la hora que se mira. En coordenadas de la pantalla."""
+        h, room = self.era, self.screen.glass
+        up = 6.5 <= h <= 21
+        t = (h - 6.5) / 14.5 if up else ((h - 21) % 24) / 9.5
+        return QPointF(room.width() * (.04 + .92 * t), 90 + room.height() * .36 * (1 - math.sin(math.pi * t))), up
+
+    def paint_sun(self, p, off):
+        at, up = self.sun()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor('#fff6da' if up else '#eef3ff'))
+        p.drawEllipse(at - off, 34 if up else 22, 34 if up else 22)
 
     def paint_clock(self, p, night):
         """La segunda pantalla se mira de lejos: la hora en grande y lo que viene."""

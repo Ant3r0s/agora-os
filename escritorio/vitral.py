@@ -54,17 +54,18 @@ FS = '''#version 410 core
 out vec4 o;
 uniform sampler2D bg;uniform vec2 res,mundo,raton;uniform vec3 cam,vid;uniform float mz,osc,dpr;
 uniform int n,nl;uniform vec4 R[%d];uniform vec4 C[%d];uniform vec4 Q[%d];
-uniform vec4 L[%d];uniform vec4 LC[%d];uniform vec4 P;uniform vec4 PC;
+uniform vec4 L[%d];uniform vec4 LC[%d];uniform vec4 P;uniform vec4 PC;uniform vec4 T;uniform vec4 F;
 float caja(vec2 p,vec4 r,float q){vec2 d=abs(p-r.xy)-r.zw+q;return length(max(d,0.))+min(max(d.x,d.y),0.)-q;}
 float funde(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float mapa(vec2 p){float d=1e4,e=1e4;for(int i=0;i<n;i++){float c=caja(p,R[i],Q[i].x);if(Q[i].y<.5)d=funde(d,c,Q[i].w);else e=funde(e,c,Q[i].w);}return min(d,e);}
 vec2 uv(vec2 p){return (cam.xy+(p-res*.5)/cam.z)/mundo;}
 vec3 luces(vec2 p){vec2 w=cam.xy+(p-res*.5)/cam.z;vec3 s=vec3(0);for(int i=0;i<nl;i++){vec2 d=(w-L[i].xy)*vec2(1.,1.7);float q=dot(d,d)/(L[i].z*L[i].z);s+=LC[i].rgb*L[i].w*(exp(-q*3.)+exp(-q*60.)*2.);}return s;}
+vec3 tinta(vec2 p,vec3 c){float k=T.a;if(F.z>0.)k*=smoothstep(.12,1.,length(cam.xy+(p-res*.5)/cam.z-F.xy)/F.z);return mix(c,T.rgb,k);}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,res.y*dpr-gl_FragCoord.y)/dpr;
  float d=mapa(p);vec3 c;
  if(d>0.){
-  c=texture(bg,uv(p)).rgb+luces(p);
+  c=tinta(p,texture(bg,uv(p)).rgb)+luces(p);
   if(d<120.){float s=mapa(p-vec2(0.,14.));c*=1.-osc*exp(-max(s,0.)/20.);
    vec3 h=vec3(0);for(int i=0;i<n;i++)h+=C[i].rgb*C[i].a*exp(-max(caja(p,R[i],Q[i].x),0.)/26.);c+=h*.2;}
  }else{
@@ -76,7 +77,7 @@ void main(){
   for(int i=0;i<4;i++){float w=a*.12+float(i)*1.571;s+=textureLod(bg,uv(p+k+vec2(cos(w),sin(w))*15.),lod).rgb;}
   c=s*.25;
   if(t<.9){vec3 r;r.r=textureLod(bg,uv(p+k),lod).r;r.g=textureLod(bg,uv(p+k*1.16),lod).g;r.b=textureLod(bg,uv(p+k*1.34),lod).b;c=mix(r,c,smoothstep(.35,.9,t));}
-  c+=luces(p+k)*mix(.8,.22,t);
+  c=mix(c,tinta(p+k,c),.55);c+=luces(p+k)*mix(.8,.22,t);
   float ws=1e-4,ac=0.;vec3 tn=vec3(0);for(int i=0;i<n;i++){float w=exp(-max(caja(p,R[i],Q[i].x)+40.,0.)/26.);ws+=w;tn+=C[i].rgb*w;ac+=C[i].a*w;}
   tn/=ws;ac/=ws;
   float dia=step(.5,vid.r);
@@ -150,6 +151,7 @@ class Core:
         self.panes, self.order, self.walkers, self.working, self.hover = {}, [], [], {}, None
         self.mouse, self.pulse, self.wide, self.hour = QPointF(-999, -999), None, False, hour()
         self.cam, self.cam_goal = None, None
+        self.tint, self.tint_goal, self.beam, self.lamp = [0.0] * 4, 0.0, (0, 0, 0), None      # luz de otra hora o del apagón, hueco del Faro y lámpara
         self.saving, self.last, self.frames = False, 0.0, 0
         self.engine = QTimer(self)
         self.engine.setInterval(16)
@@ -237,6 +239,17 @@ class Core:
         if changed:
             self.wake()
 
+    def set_light(self, color=None, alpha=0.0, beam=(0, 0, 0), lamp=None, now=False):
+        """Teñir el paisaje entero. beam: (x, y, radio) que se libra. lamp: una luz más, como las de lights()."""
+        if color is not None:
+            self.tint[:3], self.beam = rgb(color), beam
+        self.lamp, self.tint_goal = lamp, alpha
+        if now:
+            self.tint[3] = alpha
+            self.update()
+        else:
+            self.wake()
+
     def flash(self, a, b, color):
         self.pulse = [QPointF(a), QPointF(b), rgb(color), 0.0]
         self.wake()
@@ -254,7 +267,8 @@ class Core:
             self.update()
 
     def lights(self):
-        rows = [(w.at(), 46, 1.0, rgb(w.agent['col'])) for w in self.walkers]
+        rows = [self.lamp] if self.lamp else []
+        rows += [(w.at(), 46, 1.0, rgb(w.agent['col'])) for w in self.walkers]
         for k, force in [(k, .62) for k in self.working] + ([(self.hover['id'], .5)] if self.hover else []):
             at = ciudad.site(self.scene, k)
             rows.append((QPointF(at['x'], at['y'] - (20 if self.scene == 'ciudad' else at['h'] * .45)), 150, force, rgb((BY_ID.get(k) or ciudad.PLAZA)['col'])))
@@ -281,6 +295,12 @@ class Core:
                     moving = True
                 else:
                     self.cam[k] = self.cam_goal[k]
+        gap = self.tint_goal - self.tint[3]
+        if abs(gap) > .004:
+            self.tint[3] += gap * min(1, dt * 2.6)
+            moving = True
+        else:
+            self.tint[3] = self.tint_goal
         walking = bool(self.walkers)
         self.walkers = [w for w in self.walkers if w.step(dt)]
         if self.pulse:
@@ -367,6 +387,15 @@ class FlatGlass(Core, QWidget):
         p.drawPixmap(0, 0, self.sharp)
         p.setPen(Qt.PenStyle.NoPen)
         from PyQt6.QtGui import QRadialGradient
+        if self.tint[3] > 0:
+            full = QColor.fromRgbF(*self.tint)
+            if self.beam[2]:
+                shade = QRadialGradient(self.to_screen(QPointF(*self.beam[:2])), self.beam[2] * self.cam[2])
+                shade.setColorAt(.12, QColor.fromRgbF(*self.tint[:3], 0))
+                shade.setColorAt(1, full)
+                p.fillRect(self.rect(), shade)
+            else:
+                p.fillRect(self.rect(), full)
         for at, radius, force, color in self.lights():
             c, r = self.to_screen(at), radius * self.cam[2]
             glow = QRadialGradient(c, r)
@@ -424,7 +453,7 @@ if QOpenGLWidget:
                 kinds = QOpenGLShader.ShaderTypeBit
                 if not (self.program.addShaderFromSourceCode(kinds.Vertex, VS) and self.program.addShaderFromSourceCode(kinds.Fragment, FS) and self.program.link()):
                     raise RuntimeError(self.program.log())
-                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC')}
+                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC', 'T', 'F')}
                 self.vao = QOpenGLVertexArrayObject()
                 self.vao.create()
                 self.load()
@@ -483,6 +512,8 @@ if QOpenGLWidget:
             p.setUniformValueArray(u['R'], [QVector4D(*r.now) for r in rows] or pad)
             p.setUniformValueArray(u['C'], [QVector4D(*r.color, r.act) for r in rows] or pad)
             p.setUniformValueArray(u['Q'], [QVector4D(min(r.radius, r.now[3], r.now[2]), r.group, 0, r.melt) for r in rows] or pad)
+            p.setUniformValue(u['T'], QVector4D(*self.tint[:3], self.tint[3]))
+            p.setUniformValue(u['F'], QVector4D(*self.beam, 0))
             lit = self.lights()
             p.setUniformValue(u['nl'], len(lit))
             p.setUniformValueArray(u['L'], [QVector4D(at.x(), at.y(), r, f) for at, r, f, _c in lit] or pad)
@@ -769,6 +800,11 @@ class Compa(QFrame):
         self.quota.setObjectName('muted')
         self.quota.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.quota, 1)
+        self.lock = None
+        if agent:
+            self.lock = small_button('Llave', self.locks, 'Decidir qué carpetas puede ver este edificio')
+            row.addWidget(self.lock)
+            self.show_key()
         row.addWidget(small_button('✕', lambda: screen.close_compa(key), f'Cerrar {self.name}'))
         v.addLayout(row)
         self.tied = QPushButton()
@@ -807,6 +843,18 @@ class Compa(QFrame):
         left = {row.get('minutes'): row.get('remaining') for row in limits.get('windows', [])}
         text = ' · '.join(f'{name}: queda {left[m]:.0f} %' for m, name in ((300, '5 h'), (10080, 'semana')) if left.get(m) is not None)
         self.quota.setText(text)
+
+    def show_key(self):
+        import nimbo_llaves
+        mine = nimbo_llaves.folders(self.key)
+        self.lock.setText('Llave' if mine is None else 'Con llave')
+        self.lock.setCheckable(True)
+        self.lock.setChecked(mine is not None)
+
+    def locks(self):
+        from orquesta_vista import key_menu
+        self.show_key()
+        key_menu(self, self.lock.mapToGlobal(QPoint(0, self.lock.height())))
 
     # ---------- unida a una ventana ----------
     def partner_name(self):
@@ -963,6 +1011,7 @@ class Pedir(QFrame):
         self.share.setToolTip('Para algo grande: varios especialistas a la vez. Los verás trabajar y pasarse cosas. Gasta más cuota')
         self.share.toggled.connect(lambda _: self.think(self.input.text()))
         line.addWidget(self.share)
+        line.addWidget(small_button('Esta noche', self.tonight, 'Dejarlo en cola para las dos de la madrugada, si el PC está encendido'))
         v.addLayout(line)
         from pedidos_vista import Destino
         self.who = label_of('')
@@ -1002,6 +1051,33 @@ class Pedir(QFrame):
         self.hide()
         hub.refresh_jobs()
         self.screen.page('agents')
+
+    def tonight(self):
+        """A la cola, para cuando no estés usando la cuota tú."""
+        import reserva
+        text, hub = self.input.text().strip(), self.screen.hub
+        if not text:
+            self.screen.toast('Esta noche', 'Escribe primero qué quieres dejar hecho.')
+            return self.input.setFocus()
+        if self.mind == 'dos' and not self.share.isChecked():
+            slots = ('vidrio-claude', 'vidrio-gpt')
+        else:
+            slots = ('vidrio-claude' if str(hub.route).startswith('claude') else 'vidrio-gpt',) if self.share.isChecked() else (self.agent['id'],) if self.agent else ('centro',)
+        for slot in slots:
+            session = hub.sesion(slot)
+            orders = self.place_for.prepare(session, text, self.team, {'vidrio-claude': 'Claude', 'vidrio-gpt': 'ChatGPT'}[slot] if len(slots) > 1 else '', self.share.isChecked())
+            if orders is None:
+                return None
+            more = 'La persona quiere que esto lo haga la ciudad: lánzalo por partes a los especialistas que encajen y da un solo resultado. ' if self.share.isChecked() else ''
+            more += 'Es de noche y nadie mira: si algo necesita permiso y no llega respuesta, deja hecho lo demás y dilo al final. '
+            try:
+                reserva.add(slot, session.conv['id'], text, (), more + orders, {'vidrio-claude': 'claude', 'vidrio-gpt': 'codex'}.get(slot), reserva.tonight())
+            except ValueError as error:
+                return self.screen.toast('Esta noche', str(error))
+        self.input.clear()
+        self.place_for.reset()
+        self.toggle()
+        return self.screen.toast('Esta noche', 'En cola para las dos, si el PC está encendido. Lo ves en Ciudad, Modo reserva y cola.')
 
     def toggle(self):
         self.setVisible(not self.isVisible())
@@ -1209,10 +1285,18 @@ def sheet(night=None):
              solid='#143645', solidline='#3d6474', accent='#ff8f6b', accentink='#1b2a30', on='rgba(255,143,107,70)', good='#8ff0cd', bad='#ffb3ab', badfill='rgba(238,68,56,60)', warn='rgba(245,178,29,60)', warnline='#f5b21d') if night else \
         dict(ink='#10262d', soft='#3d565c', faint='rgba(16,60,70,20)', line='rgba(16,60,70,46)', fill='rgba(255,255,255,120)', over='rgba(255,255,255,220)', field='rgba(255,255,255,165)', card='rgba(255,255,255,105)',
              solid='#f6faf7', solidline='#b9cdcb', accent='#e0603a', accentink='#ffffff', on='rgba(255,143,107,90)', good='#0f7a5c', bad='#a8281e', badfill='rgba(238,68,56,40)', warn='rgba(255,214,130,190)', warnline='#c98a14')
+    tick = ciudad.CACHE / 'marca.svg'
+    if not tick.exists():
+        ciudad.CACHE.mkdir(parents=True, exist_ok=True)
+        tick.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
     names = ','.join(f'"{f}"' for f in ciudad.FAMILIES)
     return ('''
 QWidget{background:transparent;color:%(ink)s;font-family:NAMES;font-size:13px;}
 QWidget#shell{background:%(solid)s;}
+QCheckBox{color:%(ink)s;spacing:8px;}
+QCheckBox::indicator{width:15px;height:15px;border:1px solid %(soft)s;border-radius:5px;background:%(field)s;}
+QCheckBox::indicator:checked{background:%(accent)s;border-color:%(accent)s;image:url(TICK);}
+QCheckBox:focus{text-decoration:underline;}
 QFrame#pedido{background:%(card)s;border:1px solid %(faint)s;border-radius:14px;}
 QLabel#pedidoTexto{font-weight:600;font-size:13px;}QLabel#tejaTexto{font-size:12px;}QLabel#pedidoVivo{color:%(accent)s;font-weight:600;}QLabel#pedidoAviso{color:#e0705f;}
 QPushButton#teja{background:%(fill)s;border:1px solid %(line)s;border-radius:11px;padding:0;text-align:left;}
@@ -1276,7 +1360,7 @@ QSplitter::handle:hover{background:%(accent)s;}
 QLabel#toast{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;border-radius:18px;padding:14px 18px;font-size:13px;}
 QFrame#healthbar,QFrame#askbar{background:transparent;border:0;}
 QFrame#ask{background:%(warn)s;border:1px solid %(warnline)s;border-radius:14px;}
-''' % v).replace('NAMES', names)
+''' % v).replace('NAMES', names).replace('TICK', str(tick))
 
 
 TIGHT = '''QWidget{font-size:12px;}QPushButton{padding:5px 9px;}QLabel#eyebrow,QLabel#muted{font-size:11px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:18px;}QLabel#habitatGreeting{font-size:24px;}'''

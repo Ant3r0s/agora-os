@@ -243,7 +243,7 @@ def _made(folder, since, until):
 
 def stamp():
     """Cambia cuando hay algo nuevo que contar."""
-    paths = [*agente.STATE.glob('c*.jsonl'), FILE, *(HOME / '.local/state/nimbo/encargos').glob('*.json')]
+    paths = [*agente.STATE.glob('c*.jsonl'), FILE, HOME / '.local/state/nimbo/cola-reserva.json', *(HOME / '.local/state/nimbo/encargos').glob('*.json')]
     total = 0.0
     for p in paths:
         try:
@@ -263,7 +263,7 @@ def collect(limit=300):
             continue
         if _cache.get(path, (0,))[0] != mark:
             conv = agente.load(path.stem)
-            _cache[path] = (mark, _turns(path, conv) if conv else [])
+            _cache[path] = (mark, _turns(path, conv) if conv and not str(conv.get('title', '')).startswith('Pleno: ') else [])
         rows += [{**r, 'files': list(r['files']), 'team': list(r['team']), 'motor': list(r['motor'])} for r in _cache[path][1]]
     rows.sort(key=lambda r: r['at'])
     for note in _book():                                 # un mensaje en cola empieza más tarde de cuando se escribió
@@ -298,6 +298,13 @@ def collect(limit=300):
                            'fail': str(j.get('error') or 'No terminó')[:200] if j.get('status') not in ('terminado', 'ejecutando', 'preparando') else '', 'folder': j.get('project', ''), 'busy': j.get('status') in ('ejecutando', 'preparando')})
     except Exception as error:                            # sin encargos, la plaza sigue
         print('Ágora: encargos de la plaza', type(error).__name__, flush=True)
+    try:
+        import reserva
+        for q in reserva.queue():                        # lo que espera a que vuelva la cuota, o a esta noche
+            joined.append({'id': 'q' + q['id'], 'conv': q['conv'], 'slot': q['slot'], 'text': q['text'], 'at': q['at'], 'end': q['at'], 'files': [], 'team': [q['slot']] if q['slot'] in TEAM else [], 'motor': [], 'answer': '', 'fail': '', 'folder': '', 'job': '',
+                           'busy': False, 'wait': 'En cola: ' + (reserva.moment(max(q['after'], reserva.back())) or 'en cuanto se pueda')})
+    except Exception as error:
+        print('Ágora: la cola en la plaza', type(error).__name__, flush=True)
     joined.sort(key=lambda r: -r['at'])
     for r in joined[:limit]:
         r['files'] = [f for f in r['files'] if os.path.isfile(f)]
