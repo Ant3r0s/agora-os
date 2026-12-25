@@ -9,13 +9,13 @@ Item {
 
     property bool signingIn: false
     property string status: ""
-    readonly property color ink: "#e4f0e8"
-    readonly property color muted: "#7fae99"
-    readonly property color accent: "#1f9c6f"
-    readonly property color fieldBg: "#0a140f"
-    readonly property color line: "#33594a"
+    readonly property color ink: "#183a31"
+    readonly property color muted: "#4a6b5d"
+    readonly property color accent: "#1f7a56"
+    readonly property color fieldBg: "#ffffff"
+    readonly property color line: "#c7dccb"
 
-    // El fondo ya trae el átomo + "AgoraIA" + lema a la izquierda (login-bg.png).
+    // El fondo es el mismo del inicio (mint claro) con el átomo + "AgoraIA" a la izquierda.
     Image {
         anchors.fill: parent
         source: "login-bg.png"
@@ -29,8 +29,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         x: Math.min(root.width - width - 70, root.width * 0.58)
         radius: 22
-        color: "#ec0c1612"
-        border.color: "#4a6a5a"
+        color: "#dcffffff"
+        border.color: "#bcd4c2"
         border.width: 1
 
         ColumnLayout {
@@ -89,13 +89,13 @@ Item {
                 onClicked: root.login()
                 background: Rectangle {
                     radius: 12
-                    color: enter.enabled ? (enter.down ? "#157854" : root.accent) : "#2b4238"
+                    color: enter.enabled ? (enter.down ? "#18603f" : root.accent) : "#9cbcab"
                 }
                 contentItem: Label { text: enter.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
             }
             Label {
                 text: root.status
-                color: "#ff9a8a"
+                color: "#b23a2a"
                 visible: text.length > 0
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -116,7 +116,7 @@ Item {
     component Field: Controls.TextField {
         color: root.ink
         padding: 12
-        placeholderTextColor: "#5f8571"
+        placeholderTextColor: "#8aa89a"
         background: Rectangle { radius: 11; color: root.fieldBg; border.color: parent.activeFocus ? root.accent : root.line }
     }
     component Picker: Controls.ComboBox {

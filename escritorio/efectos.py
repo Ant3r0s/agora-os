@@ -1,43 +1,48 @@
-"""Efectos dinámicos de ratón para AgoraIA: las tarjetas de cristal se elevan al pasar por encima.
+"""Efectos dinámicos de ratón para AgoraIA: tarjetas, botones y la barra lateral se elevan al pasar por encima.
 
 Un único filtro de eventos global (instalado sobre la QApplication) atiende a cualquier tarjeta
-con los objectName de LIFT, también a las que se crean después. Anima una sombra para dar
-sensación de profundidad y de cristal flotante, sin tocar el layout ni repintar toda la pantalla.
+(por objectName), a cualquier botón y a la barra lateral, también a los que se crean después.
+Anima una sombra para dar sensación de profundidad y de cristal flotante, sin tocar el layout
+ni repintar toda la pantalla. Los botones se elevan más sutil que las tarjetas.
 """
 from PyQt6.QtCore import QAbstractAnimation, QEvent, QObject, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget
+from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QWidget, QPushButton, QToolButton
 
-LIFT = {'habitatTile', 'habitatGlass', 'card'}
+# Tarjetas / superficies de cristal que se elevan con fuerza.
+CARDS = {'card', 'habitatTile', 'habitatGlass', 'habitatPanel', 'habitatRail'}
 
 
 class _Hover(QObject):
     def eventFilter(self, obj, event):
         kind = event.type()
         if kind == QEvent.Type.Enter or kind == QEvent.Type.Leave:
-            if isinstance(obj, QWidget) and obj.objectName() in LIFT:
-                self._lift(obj, kind == QEvent.Type.Enter)
+            up = kind == QEvent.Type.Enter
+            if isinstance(obj, (QPushButton, QToolButton)) and obj.isEnabled():
+                self._lift(obj, up, blur=15.0, drop=5.0, alpha=120)
+            elif isinstance(obj, QWidget) and obj.objectName() in CARDS:
+                self._lift(obj, up, blur=26.0, drop=8.0, alpha=150)
         return False
 
     @staticmethod
-    def _lift(widget, raise_up):
+    def _lift(widget, raise_up, blur, drop, alpha):
         effect = widget.graphicsEffect()
         if not isinstance(effect, QGraphicsDropShadowEffect):
             effect = QGraphicsDropShadowEffect(widget)
-            effect.setColor(QColor(0, 0, 0, 150))
+            effect.setColor(QColor(0, 0, 0, alpha))
             effect.setXOffset(0)
             effect.setBlurRadius(0)
             effect.setYOffset(1)
             widget.setGraphicsEffect(effect)
-        blur = QPropertyAnimation(effect, b'blurRadius', widget)
-        blur.setDuration(150)
-        blur.setEasingCurve(QEasingCurve.Type.OutCubic)
-        blur.setEndValue(26.0 if raise_up else 0.0)
-        drop = QPropertyAnimation(effect, b'yOffset', widget)
-        drop.setDuration(150)
-        drop.setEasingCurve(QEasingCurve.Type.OutCubic)
-        drop.setEndValue(8.0 if raise_up else 1.0)
-        for animation in (blur, drop):
+        blur_anim = QPropertyAnimation(effect, b'blurRadius', widget)
+        blur_anim.setDuration(150)
+        blur_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        blur_anim.setEndValue(blur if raise_up else 0.0)
+        drop_anim = QPropertyAnimation(effect, b'yOffset', widget)
+        drop_anim.setDuration(150)
+        drop_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        drop_anim.setEndValue(drop if raise_up else 1.0)
+        for animation in (blur_anim, drop_anim):
             animation.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
 
 
