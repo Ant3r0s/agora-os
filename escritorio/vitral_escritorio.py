@@ -404,7 +404,7 @@ class Escritorio:
                     'aqui' if 'local' in open_ia else '')] if ia_local.motor.ready() else []),
             item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
                  lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
-                          ('Habitantes: encender o apagar', self.toggle_habitantes)], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
+                          ('Habitantes: que salgan o vuelvan', self.toggle_habitantes), ('Vestir a los habitantes', lambda: self.page('juegos'))], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
             None,
             item('apps', 'Aplicaciones', self.go('apps'), [page('Todas', 'apps'), page('Vista global', 'overview'), page('Ventanas abiertas', 'windows')])]
         rows += self.app_items()

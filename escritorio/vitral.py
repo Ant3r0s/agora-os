@@ -592,6 +592,17 @@ class Muelle(QWidget):
             glass.drop('bulto')
         self.update()
 
+    def spot_of(self, key):
+        """Centro de un icono en la pantalla, o None si no está."""
+        for k, x, _side in self.spots()[0]:
+            if self.items[k][0] == key:
+                return QPoint(round(self.left + x), self.bar().center().y())
+        return None
+
+    def bar(self):
+        wide = self.spots()[1]
+        return QRect(round((self.width() - wide) / 2), self.y() + self.over, round(wide), self.high)
+
     def goal(self, k, x):
         if self.x_mouse is None:
             return self.base

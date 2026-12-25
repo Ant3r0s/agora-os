@@ -631,12 +631,16 @@ class Screen(Escritorio,QWidget):
    return self.toast('Captura','No se pudo capturar la pantalla.')
   self.toast('Captura','Guardada: '+shot.name);self.hub.log_action('captura','Captura de pantalla: '+shot.name,{'op':'rmfile','path':str(shot)})
  def toggle_habitantes(self):
-  '''Enciende o apaga los habitantes de la ciudad (servicio nimbo-habitantes).'''
-  try:active=subprocess.run(['systemctl','--user','is-active','nimbo-habitantes.service'],capture_output=True,text=True,timeout=3).stdout.strip()=='active'
-  except Exception:active=False
-  subprocess.Popen(['systemctl','--user','stop' if active else 'start','nimbo-habitantes.service'])
-  self.hub.log_action('servicio',('Apagó' if active else 'Encendió')+' los habitantes',{'op':'service','unit':'nimbo-habitantes.service','to':'start' if active else 'stop'})
-  self.toast('Habitantes','Apagando la ciudad…' if active else 'Despertando la ciudad…')
+  '''Que salgan o vuelvan a casa. Es el mismo interruptor que en Extras y en Juegos.'''
+  import nimbo_extras
+  on=not nimbo_extras.on('habitantes')
+  def done(problem):
+   if problem:return self.toast('Habitantes',problem)
+   self.hub.log_action('servicio',('Encendió' if on else 'Apagó')+' los habitantes',{'op':'service','unit':'nimbo-habitantes.service','to':'stop' if on else 'start'})
+  def work():
+   try:nimbo_extras.put('habitantes',on);return ''
+   except (OSError,RuntimeError,subprocess.SubprocessError) as error:return str(error)[:160]
+  self.toast('Habitantes','Salen de sus edificios.' if on else 'Vuelven a casa.');self.hub.submit('habitantes',work,done)
  def focus_mode(self,minutes=30):
   '''Modo concentración: silencia avisos y pausa la ciudad un rato.'''
   self.toast('Concentración','Silencio '+str(minutes)+' min · ciudad en pausa.')
@@ -1697,6 +1701,7 @@ class Hub:
   import cables,reserva
   self.note
   if self.counter%5==2:self.reserve_turn()
+  if self.counter%2==0:self.share_city()
   import ia_local
   for r in ia_local.ringing():self.tell(r['text'],'Me pediste que te avisara.')
   if self.counter%4==1:
@@ -1728,6 +1733,33 @@ class Hub:
    said=[r for r in nimbo_agente.transcript(row['id']) if r['rol']=='nimbo'];return said[-1]['text'][:3000] if said else ''
   import cables
   if any(r['on'] and r['when']=='pedido' and r['de']==row['slot'] for r in cables.rows()):self.submit('fin-'+row['id'],last,lambda text:self.happen('pedido',text,row['slot']))
+ def share_city(self):
+  '''Para los habitantes: por qué puerta salen, dónde pueden posarse, qué archivo traen y si se ha ido la cuota.'''
+  import nimbo_extras
+  if not nimbo_extras.on('habitantes'):return
+  doors,shelves=[],[]
+  for w in self.windows:
+   try:
+    at=w.screen().geometry();here,made=w.here(),{}
+    icon=w.dock.spot_of('ciudad') if w.dock.isVisible() else None
+    if icon:made['*']=[at.x()+icon.x(),at.y()+icon.y()]
+    view=w.pages.get('workspace')
+    if here=='workspace' and view is not None and w.glass.cam and (w.city_mode or not view.frames()):
+     for a in vitral_ciudad.AG+[vitral_ciudad.PLAZA]:
+      c=vitral_ciudad.site(w.glass.scene,a['id']);p=w.glass.to_screen(QPointF(c['x'],c['y']-c['h']*.35))
+      if 40<p.x()<w.width()-40 and 70<p.y()<w.height()-60:made['hq' if a['id']=='pedidos' else a['id']]=[round(at.x()+p.x()),round(at.y()+p.y())]
+    doors.append([[at.x(),at.y()],made])
+    solid=[w.dock.bar()] if w.dock.isVisible() else []
+    for c in w.compas:
+     if c.isVisible():solid.append(QRect(c.mapTo(w,QPoint(0,0)),c.size()))
+    if here!='workspace':solid.append(QRect(w.stack.mapTo(w,QPoint(0,0)),w.stack.size()))
+    shelves+=[[at.x()+r.x(),at.y()+r.y(),r.width(),r.height()] for r in solid]
+   except RuntimeError:continue                              # una pantalla que se está cerrando
+  gifts={r['conv']:str(Path(r['files'][0]).parent) for r in self.pedidos if r['files'] and not r['busy'] and time.time()-r['end']<900}
+  row={'apagon':bool(self.dark),'puertas':doors,'repisas':shelves,'entregas':gifts}
+  if row!=getattr(self,'city_told',None) or time.monotonic()-getattr(self,'city_told_at',0)>20:
+   self.city_told,self.city_told_at=row,time.monotonic()
+   import nimbo_permisos;nimbo_permisos._atomic(R/'nimbo-ciudad.json',{**row,'at':time.time()})
  def hands(self,session):
   '''Lo que el escritorio hace por la IA local. Se llama desde el hilo de la conversación.'''
   events=list((self.state.get('connections') or {}).get('calendar') or []);asked=list(self.pedidos);do=self.note.do

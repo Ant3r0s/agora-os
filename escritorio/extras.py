@@ -117,7 +117,7 @@ class Extras(QWidget):
         # habitantes y baile
         below = QHBoxLayout() if not screen.compact else QVBoxLayout()
         below.setSpacing(12)
-        self.people = Card(self, 'habitantes', 'Habitantes sueltos', 'Viven sobre tus ventanas: se buscan, charlan, juegan al balón, bailan y curiosean lo que abres. Al acabar un trabajo largo, uno te trae el informe. Se pueden coger y lanzar.')
+        self.people = Card(self, 'habitantes', 'Habitantes sueltos', 'Vecinos de vidrio que salen volando de su edificio, pasean por la barra y tus ventanas, juegan y vuelven a casa. Al acabar un trabajo largo, el de ese edificio te lo trae: tócalo y se abre. Se visten en Juegos, Vestuario.')
         self.people.box.addStretch()
         self.dance = Card(self, 'baile', 'La ciudad que baila', 'Los edificios se mueven y se iluminan con lo que suene en el PC: YouTube, Spotify o un vídeo. Escucha la salida de sonido, nunca el micrófono, y no graba nada.')
         self.dance.box.addStretch()

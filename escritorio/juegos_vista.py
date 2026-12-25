@@ -1,4 +1,4 @@
-"""Página Juegos: Gran Premio, álbum de pesca, Radio Ágora y tu año."""
+"""Página Juegos: vestuario de los habitantes, Gran Premio, álbum de pesca, Radio Ágora y tu año."""
 import math
 import random
 import subprocess
@@ -6,8 +6,8 @@ import time
 import zipfile
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPixmap
 from PyQt6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
 
 import nimbo_anual as anual
@@ -16,13 +16,24 @@ import nimbo_liga as liga
 import nimbo_logros as logros
 import nimbo_partida as partida
 import nimbo_telediario as telediario
+import habitantes_vidrio as vidrio
 import nimbo_extras
 import nimbo_juegos as juegos
+import nimbo_vestuario as vestuario
 from conversacion import button
 from extras import text
 
 BLUE = 'color:#23455f;'
-TINTS = {'Pluma': '#7d62ad', 'Ágora': '#3f8fc4', 'Noa': '#c4608f', 'Teo': '#3c9d8f'}
+TINTS = {name: row[1] for name, row in vestuario.PEOPLE.items()}
+
+
+def portrait(name, skin=None, side=96, ratio=1.0, dim=False):
+    """El retrato de vidrio de un habitante, con lo que lleve puesto."""
+    kind, color, home = vestuario.PEOPLE.get(name, vestuario.PEOPLE['Codex'])
+    data, n = vidrio.portrait(kind, color, skin or vestuario.wearing(name), home, round(side * ratio), state='duerme' if dim else 'quieto')
+    pix = QPixmap.fromImage(QImage(data, n, n, n * 4, QImage.Format.Format_ARGB32_Premultiplied).copy())
+    pix.setDevicePixelRatio(ratio)
+    return pix
 
 
 def title(words, size=17):
@@ -38,7 +49,7 @@ class GrandPrix(QWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
-        box.addWidget(text('Corren de verdad por el borde inferior de tu pantalla. Todos tienen las mismas opciones: si aciertas, triplicas. Las monedas son de mentira y no se compran.', 'muted'))
+        box.addWidget(text('Corren de verdad por el borde inferior de tu pantalla. Todos tienen las mismas opciones: si aciertas, triplicas. Las monedas son de mentira: sirven para comprar pieles en el Vestuario.', 'muted'))
         self.cards = QHBoxLayout()
         box.addLayout(self.cards)
         line = QHBoxLayout()
@@ -63,11 +74,11 @@ class GrandPrix(QWidget):
         box.addWidget(self.past, 1)
 
     def names(self):
-        return juegos.racers('claude' if str(self.page.hub.route).startswith('claude') else 'codex')
+        return juegos.racers(str(self.page.hub.route).split(':')[0])
 
     def sync(self):
         s, names, wins, race = juegos.state(), self.names(), juegos.wins(), juegos.read(juegos.RACE)
-        key = (s['monedas'], tuple(names), str(wins), str(race), self.pick, len(s['carreras']))
+        key = (s['monedas'], tuple(names), str(wins), str(race), self.pick, len(s['carreras']), tuple(vestuario.wearing(n) for n in names))
         if key == self.shown:
             return
         self.shown = key
@@ -81,8 +92,10 @@ class GrandPrix(QWidget):
             b = button(f"{n}\n{wins.get(n, 0)} victoria{'s' if wins.get(n, 0) != 1 else ''}", lambda who=n: self.choose(who))
             b.setCheckable(True)
             b.setChecked(n == self.pick)
-            b.setMinimumHeight(86)
-            b.setStyleSheet(f"QPushButton{{font-size:16px;border:3px solid {'#c9dcea' if n != self.pick else TINTS[n]};border-radius:16px;background:{'#fbfdff' if n != self.pick else '#ffffff'};color:{TINTS[n]};}}")
+            b.setMinimumHeight(118)
+            b.setIcon(QIcon(portrait(n, side=96, ratio=self.devicePixelRatioF())))
+            b.setIconSize(QSize(96, 96))
+            b.setStyleSheet(f"QPushButton{{font-size:16px;border:3px solid {'rgba(255,255,255,60)' if n != self.pick else TINTS[n]};border-radius:16px;background:rgba(255,255,255,{18 if n != self.pick else 46});}}")
             self.cards.addWidget(b, 1)
         self.purse.setText(f"{s['monedas']} monedas")
         self.coins.setMaximum(max(1, s['monedas'] if s['monedas'] >= 5 else 25))
@@ -99,7 +112,7 @@ class GrandPrix(QWidget):
 
     def start(self):
         if not nimbo_extras.on('habitantes'):
-            return self.page.screen.toast('Gran Premio', 'Enciende antes los Habitantes en Extras: son ellos los que corren.')
+            return self.page.wake('Gran Premio', 'Están en casa. Los llamo: en unos segundos pulsa otra vez «¡A correr!».')
         try:
             juegos.bet(self.pick, self.coins.value(), self.names())
         except ValueError as error:
@@ -485,9 +498,8 @@ class League(QWidget):
         self.cards[2].setText(f'{home[1]}.\n\nHan juntado {home[2]} entre peces, carreras y goles.' + (f'\nLes faltan {home[3]} para ampliarla.' if home[3] else '\nYa no se puede ampliar más.'))
 
     def play(self):
-        import nimbo_extras
         if not nimbo_extras.on('habitantes'):
-            return self.page.screen.toast('Liga', 'Enciende antes los habitantes en Extras.')
+            return self.page.wake('Liga', 'Están en casa. Los llamo: en unos segundos pulsa otra vez «Jugar yo».')
         logros.files._atomic(juegos.R / 'nimbo-orden-habitantes.json', {'que': 'jugar', 'at': time.time()})
         self.page.screen.toast('Liga', '← → correr · ↑ saltar · Espacio chutar · Esc para dejarlo.')
         return None
@@ -591,6 +603,90 @@ class Trophies(QWidget):
             self.grid.setColumnStretch(c, 1)
 
 
+class Wardrobe(QWidget):
+    """Quién vive fuera y qué piel de vidrio lleva. Las pieles se ganan jugando o se compran con monedas."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page, self.who, self.seen = page, '', None
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(10)
+        line = QHBoxLayout()
+        self.head = text('', 'muted')
+        line.addWidget(self.head, 1)
+        self.power = button('', self.flip)
+        line.addWidget(self.power)
+        box.addLayout(line)
+        self.people = QHBoxLayout()
+        self.people.setSpacing(8)
+        box.addLayout(self.people)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(10)
+        box.addLayout(self.grid, 1)
+
+    def flip(self):
+        self.page.screen.toggle_habitantes()
+        QTimer.singleShot(1500, self.sync)
+
+    def choose(self, who):
+        self.who = who
+        self.sync()
+
+    def sync(self):
+        on, coins, rows = nimbo_extras.on('habitantes'), juegos.state()['monedas'], vestuario.closet()
+        self.who = self.who or juegos.racers(str(self.page.hub.route).split(':')[0])[0]
+        worn = {n: vestuario.wearing(n) for n in vestuario.PEOPLE}
+        if self.seen == (mark := (on, coins, rows, self.who, worn)):
+            return
+        self.seen = mark
+        self.head.setText(f'{sum(r[6] for r in rows)} de {len(rows)} pieles. Tienes {coins} monedas. Fuera están Noa, Teo, Lía y quien piense contigo: Pluma con Claude, Codex con ChatGPT y Candil con la IA local.')
+        self.power.setText('Que vuelvan a casa' if on else 'Que salgan de la ciudad')
+        for lay in (self.people, self.grid):
+            while lay.count():
+                if old := lay.takeAt(0).widget():
+                    old.hide()
+                    old.deleteLater()
+        ratio = self.devicePixelRatioF()
+        for name in vestuario.PEOPLE:
+            b = button(name, lambda n=name: self.choose(n), 'Vestir a ' + name)
+            b.setCheckable(True)
+            b.setChecked(name == self.who)
+            b.setIcon(QIcon(portrait(name, side=64, ratio=ratio)))
+            b.setIconSize(QSize(64, 64))
+            self.people.addWidget(b, 1)
+        for i, (key, name, price, how, have, need, mine) in enumerate(rows):
+            card = QFrame()
+            card.setObjectName('card')
+            lay = QHBoxLayout(card)
+            lay.setContentsMargins(12, 8, 12, 8)
+            pic = QLabel()
+            pic.setPixmap(portrait(self.who, key, 92, ratio, not mine))
+            lay.addWidget(pic)
+            words = QVBoxLayout()
+            words.setSpacing(3)
+            words.addWidget(title(name, 15))
+            words.addWidget(text('La lleva puesta' if worn[self.who] == key else 'Es tuya' if mine else f'{how}: {have} de {need}', 'muted'))
+            if mine and worn[self.who] != key:
+                words.addWidget(button('Ponérsela', lambda k=key: self.do(vestuario.wear, self.who, k), primary=True))
+            elif not mine:
+                b = button(f'Comprar por {price} monedas', lambda k=key: self.do(vestuario.buy, k))
+                b.setEnabled(coins >= price)
+                words.addWidget(b)
+            words.addStretch()
+            lay.addLayout(words, 1)
+            self.grid.addWidget(card, i // 3, i % 3)
+        for c in range(3):
+            self.grid.setColumnStretch(c, 1)
+
+    def do(self, what, *args):
+        try:
+            what(*args)
+        except ValueError as error:
+            self.page.screen.toast('Vestuario', str(error))
+        self.sync()
+
+
 class Arcade(QWidget):
     def __init__(self, screen):
         super().__init__()
@@ -599,7 +695,7 @@ class Arcade(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, view in (('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Ágora', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('liga', 'Liga', League(self)), ('noticias', 'Telediario', News(self)), ('logros', 'Logros', Trophies(self)), ('mios', 'Mis juegos', Library(self))):
+        for key, name, view in (('vestuario', 'Vestuario', Wardrobe(self)), ('premio', 'Gran Premio', GrandPrix(self)), ('album', 'Álbum de pesca', Album(self)), ('radio', 'Radio Ágora', RadioCard(self)), ('anual', 'Tu año', Year(self)), ('liga', 'Liga', League(self)), ('noticias', 'Telediario', News(self)), ('logros', 'Logros', Trophies(self)), ('mios', 'Mis juegos', Library(self))):
             b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
             line.addWidget(b)
@@ -614,7 +710,12 @@ class Arcade(QWidget):
         self.clock = QTimer(self)
         self.clock.setInterval(1000)
         self.clock.timeout.connect(lambda: self.stack.currentWidget().sync())
-        self.show_tab('premio')
+        self.show_tab('vestuario')
+
+    def wake(self, name, words):
+        """Un juego necesita a los habitantes y están en casa."""
+        self.screen.toast(name, words)
+        self.hub.submit('habitantes', lambda: nimbo_extras.put('habitantes', True), lambda _: None)
 
     def shortcuts(self):
         """Una pestaña por juego fijado: no enseña una página, lo abre."""
