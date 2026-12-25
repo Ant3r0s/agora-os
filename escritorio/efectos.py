@@ -42,6 +42,13 @@ class _Hover(QObject):
         drop_anim.setDuration(150)
         drop_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         drop_anim.setEndValue(drop if raise_up else 1.0)
+        if not raise_up:
+            # Al salir, retira el efecto del todo: si se queda pegado, Qt oscurece
+            # las superficies translúcidas (tarjetas de cristal) en reposo.
+            def _clear(w=widget):
+                if not w.underMouse():
+                    w.setGraphicsEffect(None)
+            drop_anim.finished.connect(_clear)
         for animation in (blur_anim, drop_anim):
             animation.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
 

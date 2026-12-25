@@ -514,31 +514,46 @@ class Screen(QWidget):
   rail.setFixedWidth(self.rail_full)
   items=QVBoxLayout(rail);items.setContentsMargins(3,5,3,5);items.setSpacing(3 if self.compact else 5)
   self.rail_toggle=btn('«',self.toggle_rail);self.rail_toggle.setMinimumHeight(28);self.rail_toggle.setToolTip('Contraer la barra');items.addWidget(self.rail_toggle)
-  self.nav={}
+  self.nav={};self.rail_items=[]
+  def place(button,mode='both'):
+   self.rail_items.append((button,mode));items.addWidget(button)
+  # mode: 'both' siempre, 'normal' solo escritorio, 'legacy' solo sala de operaciones.
   routes=[
-   ('control','Inicio','go-home'),('workspace','Espacios','preferences-desktop-virtual'),
-   ('chat','Ágora','mail-message'),('agents','Ciudad','network-workgroup'),
-   ('system','Sistema','preferences-system'),('apps','Aplicaciones','view-grid'),
-   ('advanced','Encargos','view-task'),('windows','Ventanas','view-restore'),
-   ('calendar','Calendario','office-calendar'),('routines','Rutinas','appointment-recurring')]
+   ('control','Inicio','go-home','both'),('workspace','Espacios','preferences-desktop-virtual','normal'),
+   ('chat','Ágora','mail-message','both'),('agents','Ciudad','network-workgroup','both'),
+   ('system','Sistema','preferences-system','both'),('apps','Aplicaciones','view-grid','both'),
+   ('advanced','Encargos','view-task','normal'),('windows','Ventanas','view-restore','both'),
+   ('calendar','Calendario','office-calendar','normal'),('routines','Rutinas','appointment-recurring','normal')]
   def tile(text,icon,callback):
    button=btn(text,callback);button.setIcon(QIcon.fromTheme(icon,tema.icon('settings')))
    button.setIconSize(QSize(20,20));button.setMinimumHeight(32 if self.compact else 43)
    self.rail_buttons.append((button,text))
    return button
-  for key,title,icon in routes:
+  for key,title,icon,mode in routes:
    button=tile(title,icon,lambda _,k=key:self.page(k));button.setCheckable(True)
-   self.nav[key]=button;items.addWidget(button)
-  items.addWidget(tile('Diagnóstico','utilities-system-monitor',lambda:self.enter_building('system')))
-  items.addWidget(tile('Telegram','telegram',self.open_telegram))
-  items.addWidget(tile('Más','application-menu',self.habitat_menu))
+   self.nav[key]=button;place(button,mode)
+  place(tile('Diagnóstico','utilities-system-monitor',lambda:self.enter_building('system')),'normal')
+  place(tile('Telegram','telegram',self.open_telegram),'normal')
+  # Sala de operaciones (solo en Legacy): entra directo en la pestaña correspondiente.
+  self.legacy_investig=tile('Investigación','view-pim-journal',lambda:self.open_legacy_tab('investigacion'));self.legacy_investig.setCheckable(True);place(self.legacy_investig,'legacy')
+  self.legacy_terminal=tile('Terminal','utilities-terminal',lambda:self.open_legacy_tab('kali'));self.legacy_terminal.setCheckable(True);place(self.legacy_terminal,'legacy')
+  self.legacy_campo=tile('Campo de tiro','applications-development',lambda:self.open_legacy_tab('campo'));self.legacy_campo.setCheckable(True);place(self.legacy_campo,'legacy')
+  place(tile('Más','application-menu',self.habitat_menu),'both')
   self.edit_cards=tile('Ajustar tarjetas','transform-scale',lambda:self.card_editor.toggle())
-  self.edit_cards.setCheckable(True);items.addWidget(self.edit_cards)
+  self.edit_cards.setCheckable(True);place(self.edit_cards,'both')
   items.addStretch(1)
   self.legacy_nav=tile('Operaciones','security-high',lambda:self.page('legacy'));self.legacy_nav.setCheckable(True)
-  self.nav['legacy']=self.legacy_nav;items.addWidget(self.legacy_nav)
-  self.legacybtn=tile('Legacy','preferences-system-privacy',self.habitat_legacy);self.legacybtn.setObjectName('habitatLegacy');self.legacybtn.setCheckable(True);items.addWidget(self.legacybtn)
+  self.nav['legacy']=self.legacy_nav;place(self.legacy_nav,'legacy')
+  self.legacybtn=tile('Legacy','preferences-system-privacy',self.habitat_legacy);self.legacybtn.setObjectName('habitatLegacy');self.legacybtn.setCheckable(True);place(self.legacybtn,'both')
   self.shell_content.addWidget(rail)
+  self.sync_rail(getattr(self.hub,'legacy',False))
+ def open_legacy_tab(self,tab):
+  self.page('legacy')
+  pane=self.pages.get('legacy')
+  if hasattr(pane,'show') and tab in getattr(pane,'tabs',{}):pane.show(tab)
+ def sync_rail(self,legacy):
+  for button,mode in getattr(self,'rail_items',[]):
+   button.setVisible(mode=='both' or (mode=='legacy')==bool(legacy))
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -1191,7 +1206,7 @@ class Hub:
  def toggle_legacy(self):
   self.legacy=not self.legacy
   for w in self.windows:
-   w.mode_transition();w.apply_theme();w.page('legacy' if self.legacy else 'control')
+   w.mode_transition();w.apply_theme();w.sync_rail(self.legacy);w.page('legacy' if self.legacy else 'control')
   on=self.legacy
   def do():
    import nimbo_seguridad as seg
