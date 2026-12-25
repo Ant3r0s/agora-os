@@ -154,7 +154,8 @@ def run(row, manual=False):
     context = ('Tarea programada por David. Nadie está mirando: si algo necesita permiso y no llega respuesta, deja hecho lo demás y dilo al final. '
                'Termina con un resumen breve del resultado.')
     try:
-        answer = agente.Turn(agente.load(conv['id']), row['texto'], context=context).run()
+        import nimbo_llaves
+        answer = nimbo_llaves.guard(agente.Turn(agente.load(conv['id']), row['texto'], context=context)).run()
         state = 'hecha'
     except Exception as error:
         answer, state = str(error)[:400], 'falló'
