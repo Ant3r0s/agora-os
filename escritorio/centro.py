@@ -1618,7 +1618,10 @@ class Hub:
    now=time.localtime()
    if (now.tm_mon,now.tm_mday,now.tm_hour)==(12,31,23) and now.tm_min>=58 and not self.locked:self.party()
  def tell(self,title,body):
-  self.submit('aviso-'+title[:20],lambda:subprocess.run(['notify-send','-a','Ágora','-i','nimbo',title,body[:220]],timeout=5,check=False),lambda _:None)
+  def work():
+   try:return subprocess.run(['notify-send','-a','Ágora','-i','nimbo',title,body[:220]],timeout=5,capture_output=True).returncode==0
+   except (OSError,subprocess.SubprocessError):return False
+  self.submit('aviso-'+title[:20],work,lambda ok:None if ok else [w.toast(title,body) for w in self.windows])          # sin panel de Plasma nadie enseña los avisos: los enseña Ágora
  def party(self,rehearsal=False):
   old=getattr(self,'_party',None)
   if old is not None and old.poll() is None:return
