@@ -516,6 +516,9 @@ class Screen(QWidget):
    if time.time()-old.stat().st_mtime>172800:old.unlink(missing_ok=True)
   stamp=datetime.datetime.now().strftime('%H%M%S%f')
   if panes[0][4][0]=='pagina':
+   from nimbo_permisos import require
+   try:require('pantalla','Leer una página de Ágora')
+   except Exception as error:return self.toast('No se ha leído',str(error))
    path=folder/('pagina-'+stamp+'.png');shot=QPixmap(self.stack.size());shot.fill(QColor('#143645' if vitral.dark() else '#f6faf7'));self.stack.render(shot,QPoint(),self.stack.visibleRegion(),QWidget.RenderFlag.DrawChildren);shot.save(str(path));path.chmod(0o600);return then([path])
   holes=self.pages['workspace'].frames();off=self.pages['workspace'].port.mapTo(self,QPoint(0,0));rects=[holes[p[4][1]][1].translated(off) for p in panes if p[4][1] in holes];wide=self.width()
   def shoot():
