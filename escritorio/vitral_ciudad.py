@@ -42,6 +42,7 @@ AG = [dict(zip(('id', 'n', 'lugar', 'col', 'hace', 'f', 're'), row)) for row in 
     ('normas', 'Normas', 'Juzgado', '#8c79d8', 'Privacidad y normativa', 'templo', 'legal|privac|norma|contrato'),
     ('nuevo', 'Vivero', 'Vivero', '#6cc24a', 'Crear especialistas a medida', 'bov', 'especialista|crea un agente'))]
 CLAUDE, GPT = '#ff8a63', '#2fd3a0'
+PLAZA = {'id': 'pedidos', 'n': 'Tus pedidos', 'lugar': 'Tus pedidos', 'col': '#ffc861', 'hace': 'Todo lo que has pedido y dónde está'}   # el centro: no es un especialista
 
 WW, WH, HW, HH = 2560, 1440, 128, 66
 CX, CY, PI0, PJ0 = WW / 2, WH / 2 + 34, 3, 2
@@ -80,7 +81,8 @@ def rgb(color):
 
 def specialist_for(text):
     """El especialista al que mejor le va ese encargo, o None."""
-    return next((a for a in AG if re.search(a['re'], text, re.I)), None) if len(text.strip()) > 3 else None
+    found = [(m.start(), k) for k, a in enumerate(AG) if (m := re.search(a['re'], text, re.I))] if len(text.strip()) > 3 else []
+    return AG[min(found)[1]] if found else None           # manda el verbo, que va delante: «traduce este documento»
 
 
 def _hsl(color):
@@ -272,6 +274,8 @@ for _k, _id in enumerate(_ROW):
 
 def site(scene, ident):
     """Dónde está un especialista en ese escritorio: centro, pie, alto y medio ancho."""
+    if ident == 'pedidos':
+        return dict(x=WW / 2, y=SEA + 236, h=100, w=130) if scene == 'bahia' else dict(x=CX, y=CY, h=172, w=118)
     a = BY_ID[ident]
     if scene == 'bahia':
         return _BAY[ident]

@@ -4,6 +4,9 @@
 
 - **La ciudad es el escritorio** y está siempre detrás. Cada edificio es un especialista: pulsa uno para hablarle al lado, sin perderla de vista. Doble clic en un hueco, o «Pedir» en la barra, para pedir algo.
 - **Pedir a lo grande.** En la caja de pedir eliges Claude, ChatGPT o los dos a la vez. Con «Repartir entre la ciudad», varios especialistas trabajan juntos y se ven los hilos entre sus edificios: coral si piensa Claude, verde si piensa ChatGPT. Gasta más cuota.
+- **Ejemplos.** Al tocar un edificio salen tres cosas que puedes pedirle, y más en «Otros ejemplos». Pulsar una la deja escrita para que la cambies; no la envía.
+- **Dónde se guarda.** Encima de donde escribes hay carpetas recomendadas: una nueva con el nombre de lo que pides, la última que elegiste, las que se llaman parecido y la que le va a ese tipo de trabajo. «Otra…» elige cualquiera y «Sin archivos» solo contesta. Las nuevas se crean al enviar o cuando hay algo que guardar. Si trabajan varios edificios, todo va a la misma carpeta; con Claude y ChatGPT a la vez, cada uno en su subcarpeta.
+- **Tus pedidos** es la plaza del centro de la ciudad, y el muelle redondo en la bahía. Cada columna es uno de los doce últimos pedidos, del color de quien lo hizo; late mientras se trabaja. Al tocarla sale todo lo pedido, con quién lo hizo, sus archivos y su carpeta. Se puede buscar, abrir la conversación o repetirlo.
 - **Quién está trabajando** se abre al lado de la ciudad y se cierra con Esc. Ya no hay una página aparte.
 - **Volver.** Esc, «Volver al escritorio» arriba, o tocar otra vez el icono de la barra.
 - **La tecla Windows** abre las aplicaciones y, si ya estaban, las cierra. Para devolvérsela al menú de Plasma: `python3 ~/.local/share/nimbo-centro/tecla_windows.py --deshacer`.

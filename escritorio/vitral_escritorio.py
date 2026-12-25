@@ -16,6 +16,7 @@ from vitral_iconos import app_icon
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
+SIDE = ('trabajo', 'pedidos')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -223,7 +224,7 @@ class Trabajo(QFrame):
         self.input.returnPressed.connect(lambda: screen.agent_command(self.input.text()))
         v.addWidget(self.input)
         foot = QHBoxLayout()
-        for text, fn in (('Encargo nuevo', lambda: screen.page('advanced')), ('Pasar un trabajo', screen.city_handoff), ('Parar todo…', screen.emergency_stop)):
+        for text, fn in (('Tus pedidos', lambda: screen.open_compa('pedidos')), ('Encargo nuevo', lambda: screen.page('advanced')), ('Pasar un trabajo', screen.city_handoff), ('Parar todo…', screen.emergency_stop)):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, f=fn: f())
             foot.addWidget(b)
@@ -321,7 +322,7 @@ class Escritorio:
         """(icono, el otro, nombre, ocupado, explicación) de con quién se está hablando en esta pantalla."""
         from PyQt6.QtWidgets import QApplication
         focus = QApplication.focusWidget()
-        chats = [c for c in self.compas if c.key != 'trabajo']
+        chats = [c for c in self.compas if c.key not in SIDE]
         near = next((c for c in chats if focus is not None and c.isAncestorOf(focus)), None) or next((c for c in chats if c.session.busy), None) or (chats[-1] if chats else None)
         motor = vida.engine_of({'route': (near.route if near else None) or self.hub.route})
         route = str((near.route if near else None) or self.hub.route)
@@ -391,7 +392,7 @@ class Escritorio:
             item('gpt', 'ChatGPT', lambda: self.toggle_compa('gpt'), [('Abrir o cerrar al lado', lambda: self.toggle_compa('gpt')), ('Pensar siempre con ChatGPT', lambda: self.choose_brain('codex')), ('ChatGPT en la web', lambda: self.web('https://chatgpt.com/'))],
                  'aqui' if 'gpt' in open_ia else ''),
             item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
-                 lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
+                 lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
                           ('Habitantes: encender o apagar', self.toggle_habitantes)], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
             None,
             item('apps', 'Aplicaciones', self.go('apps'), [page('Todas', 'apps'), page('Vista global', 'overview'), page('Ventanas abiertas', 'windows')])]
@@ -499,7 +500,10 @@ class Escritorio:
                 self.close_compa(self.compas[0].key)
             if self.here() in ('chat', 'building'):
                 self.page('workspace')
-            if key == 'trabajo':
+            if key == 'pedidos':
+                from pedidos_vista import Pedidos
+                found = Pedidos(self)
+            elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
                     found = self.work_panel = Trabajo(self)
@@ -514,7 +518,7 @@ class Escritorio:
             self.shell_content.addWidget(found, 0)
             found.installEventFilter(self)
             found.update_quota(self.hub.state)
-        (found.input if key == 'trabajo' else found.view.input).setFocus()
+        (found.input if key in SIDE else found.view.input).setFocus()
         self.glass_sync()
         self.fill_dock()
         self.show_talking()
@@ -621,7 +625,7 @@ class Escritorio:
     def sync_drops(self, row, names):
         """Una gota por unión: dice qué hace, y hasta pulsarla no se mira nada."""
         wanted, ways = {}, []
-        natives, chats = [r for r in row if r[4][0] != 'ia'], [r for r in row if r[4][0] == 'ia' and r[4][1] != 'trabajo']
+        natives, chats = [r for r in row if r[4][0] != 'ia'], [r for r in row if r[4][0] == 'ia' and r[4][1] not in SIDE]
         view = self.pages.get('workspace')
         if len(natives) > 1 and view is not None:
             by, off = {r[4][1]: r for r in natives}, view.port.mapTo(self, QPoint(0, 0))
@@ -701,8 +705,8 @@ class Escritorio:
             self.pedir.toggle()
         elif self.here() != 'workspace':
             self.page('workspace')
-        elif any(c.key == 'trabajo' for c in self.compas):
-            self.close_compa('trabajo')
+        elif side := next((c.key for c in self.compas if c.key in SIDE), None):
+            self.close_compa(side)
         elif self.city_mode:
             self.set_city(False)
         return None
@@ -718,5 +722,6 @@ class Escritorio:
         if view is not None:
             jobs = (data.get('conversaciones') or []) + (data.get('encargos') or [])
             view.port.set_links(vida.network(jobs, self.hub.route))
+            view.port.set_asked(self.hub.plaza())
             view.port.tick(data)
         self.show_talking()

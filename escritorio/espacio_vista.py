@@ -48,8 +48,9 @@ class Mesa(QFrame):
         return not self.view.shown()
 
     def new_scene(self):
-        links, self.life = self.life.links, vida.Life(self.screen.glass.scene)
+        links, asked, self.life = self.life.links, self.life.asked, vida.Life(self.screen.glass.scene)
         self.life.set_links(links)
+        self.life.set_asked(asked)
         self.update()
 
     def awake(self):
@@ -92,6 +93,11 @@ class Mesa(QFrame):
     def set_links(self, links):
         if links != self.life.links:
             self.life.set_links(links)
+            self.update()
+
+    def set_asked(self, rows):
+        if rows[:12] != self.life.asked:
+            self.life.set_asked(rows)
             self.update()
 
     def tick(self, data):
@@ -140,7 +146,9 @@ class Mesa(QFrame):
         if not self.free():
             return
         here = self.screen.glass.agent_at(self.spot(event.position().toPoint()))
-        if agent and agent is here:
+        if agent is here is ciudad.PLAZA:
+            self.screen.open_compa('pedidos')
+        elif agent and agent is here:
             if event.button() == Qt.MouseButton.RightButton:
                 menu = QMenu(self)
                 menu.addAction(f"Hablar con {agent['n']} aquí al lado", lambda: self.screen.open_compa(agent['id']))
@@ -205,12 +213,12 @@ class Mesa(QFrame):
         if glass.hover:
             full[glass.hover['id']] = glass.working.get(glass.hover['id']) or glass.hover['hace']
         bay, small, bold = glass.scene == 'bahia', ciudad.font(11, 500), ciudad.font(11 if self.view.compact else 12, 600)
-        rows = sorted(ciudad.AG, key=lambda a: (glass.hover is a, a['id'] in full, a['y']))
+        rows = sorted([*ciudad.AG, ciudad.PLAZA], key=lambda a: (glass.hover is a, a['id'] in full, a.get('y', 0)))
         taken = []
         for a in rows:
             s, text = ciudad.site(glass.scene, a['id']), full.get(a['id'])
-            at = glass.to_screen(QPointF(s['x'], s['y'] + (16 if bay else 50))) - off
-            if bay and text is None and ciudad._ROW.index(a['id']) % 2:
+            at = glass.to_screen(QPointF(s['x'], s['y'] + (-150 if a is ciudad.PLAZA and not bay else -128 if a is ciudad.PLAZA else 16 if bay else 50))) - off
+            if bay and text is None and a is not ciudad.PLAZA and ciudad._ROW.index(a['id']) % 2:
                 at.setY(at.y() + 17)                      # en fila no caben todos: al tresbolillo
             p.setFont(bold)
             wide = p.fontMetrics().horizontalAdvance(a['lugar'])

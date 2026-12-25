@@ -9,8 +9,10 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QScrollAre
 import nimbo_agente as agente
 import nimbo_habilidades
 from ciudad import SCARVES, Actor, City
-from conversacion import ChatView, Fold, button
+from conversacion import Fold, button
 from nimbo_equipo import TEAM, card
+from pedidos import examples
+from pedidos_vista import Charla
 
 
 class Interior(QWidget):
@@ -154,8 +156,8 @@ class Building(QWidget):
                 self.view.deleteLater()
             sesion = self.screen.hub.sesion(key)
             r = TEAM[key]
-            self.view = ChatView(sesion, self.screen.toast, f'Estás con {r.title.capitalize()}. Pídele algo de lo suyo; si no sabe hacerlo, buscará cómo y te pedirá permiso para aprenderlo.',
-                                 self.screen.compact)
+            self.view = Charla(sesion, self.screen.toast, f'Estás con {r.title.capitalize()}. Pídele algo de lo suyo; si no sabe hacerlo, buscará cómo y te pedirá permiso para aprenderlo.',
+                                 self.screen.compact, [key])
             self.view.agentOpened.connect(lambda row: self.screen.enter_agent(row, sesion.conv['id']))
             self.main.addWidget(self.view)
         self.fill()
@@ -195,7 +197,7 @@ class Building(QWidget):
         self.side.addWidget(self.live)
         self.live.hide()
         self.text('PRUEBA CON', name='eyebrow')
-        for example in data['examples']:
+        for example in examples(self.key):
             b = button(example, lambda e=example: self.try_example(e), 'Ponerlo en el mensaje para enviarlo o cambiarlo')
             b.setText(self.wrap(example))
             b.setStyleSheet(f'QPushButton{{text-align:left;font-weight:normal;padding:8px 10px;border-left:4px solid {data["color"]};}}')

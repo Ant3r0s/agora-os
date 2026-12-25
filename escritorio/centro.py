@@ -481,7 +481,7 @@ class Screen(Escritorio,QWidget):
   self.glass_sync();self.fill_dock()
  def desk_menu(self,pos):
   menu=QMenu(self)
-  for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Ver toda la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
+  for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Tus pedidos',lambda:self.open_compa('pedidos')),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Ver toda la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
   self.scene_menu(menu.addMenu('Paisaje de esta pantalla'));self.hour_menu(menu.addMenu('Hora del vidrio'));menu.addSeparator()
   menu.addAction('Aplicaciones de bandeja y más…',self.habitat_menu);menu.addAction('Apartar Ágora OS',self.hub.lower);menu.exec(pos)
  def hour_menu(self,menu):
@@ -1666,6 +1666,18 @@ class Hub:
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
+ pedidos=[];pedidos_mark=None;pedidos_at=0.0
+ def plaza(self):
+  '''Los últimos pedidos para la plaza. Solo relee el disco si algo ha cambiado.'''
+  import pedidos,pedidos_vista
+  if time.monotonic()-self.pedidos_at>3:
+   self.pedidos_at=time.monotonic()
+   def read(old=self.pedidos_mark,busy=any(r['busy'] for r in self.pedidos)):
+    mark=pedidos.stamp();return (mark,pedidos.collect()) if mark!=old or busy else None
+   def done(data):
+    if data:self.pedidos_mark,self.pedidos=data
+   self.submit('pedidos',read,done)
+  return [(pedidos_vista.color_of(r),r['busy']) for r in self.pedidos[:12]]
  def sesion(self,slot='centro'):
   '''Conversación única por canal, compartida por todas las pantallas.'''
   if slot not in self.sesiones:

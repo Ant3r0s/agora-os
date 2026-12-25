@@ -11,7 +11,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 
 import vitral_ciudad as ciudad
-from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, PI0, PJ0, SEA, WH, WW, iso, site
+from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, HH, HW, PI0, PJ0, SEA, WH, WW, iso, site
 
 BEAT = 80
 DONE = ('hecho', 'fallido')
@@ -48,7 +48,8 @@ def network(jobs, default='codex'):
 def place(scene, ident):
     """El punto del edificio del que salen los hilos."""
     if ident == 'plaza':
-        return iso(PI0, PJ0, 30) if scene == 'ciudad' else QPointF(WW / 2, SEA + 150)
+        s = site(scene, 'pedidos')
+        return QPointF(s['x'], s['y'] - 30)
     s = site(scene, ident)
     return QPointF(s['x'], s['y'] - s['h'] * (.72 if scene == 'ciudad' else 1.02))
 
@@ -94,7 +95,7 @@ class Mover:
 class Life:
     def __init__(self, scene, seed=5):
         self.scene, self.clock, self.links, self.arcs = scene, 0.0, [], {}
-        self.rng, self.movers = random.Random(seed), []
+        self.rng, self.movers, self.asked = random.Random(seed), [], []
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -130,6 +131,16 @@ class Life:
         self.links = links
         self.arcs = {(a, b): self.arcs.get((a, b)) or thread(self.scene, a, b) for a, b, *_ in links}
 
+    def set_asked(self, rows):
+        """Los últimos doce pedidos, [(color, en marcha)]: cada uno es una columna de la plaza."""
+        self.asked = rows[:12]
+
+    def posts(self):
+        """Dónde va cada columna, de atrás adelante."""
+        s = site(self.scene, 'pedidos')
+        rows = [(k, s['x'] + math.cos(k / 12 * math.tau - math.pi / 2) * HW * .8, s['y'] + math.sin(k / 12 * math.tau - math.pi / 2) * HH * .8) for k in range(12)]
+        return sorted(rows, key=lambda r: r[2])
+
     # ---------- el paso del tiempo ----------
     def step(self, dt):
         self.clock += dt
@@ -164,6 +175,7 @@ class Life:
         """Los rectángulos del mundo que hay que repintar."""
         rows = [QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r) for p, r in filter(None, map(self.spot, self.movers))]
         rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows]
+        rows += [QRectF(x - 20, y - 92, 40, 100) for k, x, y in self.posts() if k < len(self.asked) and self.asked[k][1]]
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
 
     # ---------- dibujo, en coordenadas del mundo ----------
@@ -176,6 +188,7 @@ class Life:
                 c.setAlphaF(min(.95, glow * 1.3))
                 p.setBrush(c)
                 p.drawRect(QRectF(at.x() - 3.2, at.y() - 5, 6.4, 10))
+        self.paint_plaza(p, night)
         for m in self.movers:
             spot = self.spot(m)
             if spot:
@@ -184,6 +197,44 @@ class Life:
                 getattr(self, 'draw_' + m.kind)(p, m, night)
                 p.restore()
         self.paint_links(p)
+
+    def paint_plaza(self, p, night):
+        """Tus pedidos, en pie: una columna de vidrio por cada uno, del color de quien lo hizo."""
+        s, bay = site(self.scene, 'pedidos'), self.scene == 'bahia'
+        p.save()
+        if bay:                                            # en la bahía es un muelle redondo
+            p.setPen(QPen(QColor(255, 255, 255, 150), 2))
+            for r, a in ((1.02, 90), (.62, 70)):
+                p.setBrush(QColor(20, 60, 84, a) if night else QColor(255, 255, 255, a + 40))
+                p.drawEllipse(QPointF(s['x'], s['y']), HW * r, HH * r)
+        else:                                              # la aguja del Ayuntamiento queda delante
+            a = BY_ID['producto']
+            x, y, h = a['x'], a['y'], a['h']
+            tip = QPolygonF([QPointF(x, y - h * 1.87), QPointF(x + 37, y - h * 1.08), QPointF(x + 37, y), QPointF(x - 37, y), QPointF(x - 37, y - h * 1.08)])
+            hole, whole = QPainterPath(), QPainterPath()
+            hole.addPolygon(tip)
+            whole.addRect(QRectF(s['x'] - 220, s['y'] - 220, 440, 400))
+            p.setClipPath(whole.subtracted(hole), Qt.ClipOperation.IntersectClip)
+        for k, x, y in self.posts():
+            asked = self.asked[k] if k < len(self.asked) else None
+            if asked is None and not bay:
+                continue
+            color, busy = asked or ('#ffffff', False)
+            lit = .5 + .5 * math.sin(self.clock * 3.2) if busy else 0
+            high = 66 + 12 * lit if asked else 22
+            if asked:
+                self.glow(p, x, y - high * .5, 30 + 14 * lit, color, int(60 + 120 * lit))
+            p.setPen(QPen(QColor(255, 255, 255, 170), 1))
+            for side, light in ((-1, 122), (1, 96)):          # dos caras y la tapa, como los edificios
+                c = QColor(color).lighter(light)
+                c.setAlpha(225 if asked else 120)
+                p.setBrush(c)
+                p.drawPolygon(QPolygonF([QPointF(x, y + 4), QPointF(x + 9 * side, y), QPointF(x + 9 * side, y - high), QPointF(x, y - high + 4)]))
+            c = QColor(color).lighter(150)
+            p.setBrush(c)
+            p.drawPolygon(QPolygonF([QPointF(x, y - high + 4), QPointF(x + 9, y - high), QPointF(x, y - high - 4), QPointF(x - 9, y - high)]))
+        p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
 
     @staticmethod
     def glow(p, x, y, r, color, alpha=170):
