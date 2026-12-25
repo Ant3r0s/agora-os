@@ -426,13 +426,93 @@ def hand(fingers, thumb='fuera', x=.9, v=False):
     return p
 
 
+class Fans(unittest.TestCase):
+    def test_se_juntan_en_la_camara_y_reaccionan(self):
+        area, box = (0, 0, 1366, 768), (1194, 670, 149, 98)
+        life = vida.Life(random.Random(3))
+        people = [mundo.Dweller(f'vecino{k}', 'gato', area, random.Random(k)) for k in range(3)]
+        places = lambda _a: mundo.ledges([[*box, False]], area)           # noqa: E731
+        for _ in range(80):
+            for w in people:
+                w.step(.05, places(area), area)
+        scene = life.start(vida.Fans(life, [], box))
+        for w in people:
+            scene.join(w)
+        def run(n):
+            for _ in range(n):
+                for w in people:
+                    w.step(.05, places(area), area)
+                life.step(.05, people, places)
+        run(400)
+        self.assertEqual(sorted(round(w.y) for w in people), [670, 670, 768])          # dos encima y uno delante
+        scene.react('corazon')
+        run(4)
+        self.assertEqual({w.pose for w in people}, {'rie'})
+        self.assertTrue(any(w.message for w in people))
+        scene.react('cuernos')
+        run(30)
+        run(1100)                                                                       # sin manos a la vista, se cansan
+        self.assertTrue(scene.over)
+        self.assertTrue(all(w.scene is not scene for w in people))
+
+
 class Gestos(unittest.TestCase):
     def test_posturas(self):
         self.assertEqual(gestos.pose(hand([1, 1, 1, 1])), 'palma')
         self.assertEqual(gestos.pose(hand([1, 1, 0, 0], 'dentro', v=True)), 'uve')
         self.assertEqual(gestos.pose(hand([0, 0, 0, 0], 'arriba')), 'arriba')
         self.assertEqual(gestos.pose(hand([0, 0, 0, 0], 'abajo')), 'abajo')
-        self.assertEqual(gestos.pose(hand([0, 0, 0, 0], 'dentro')), '')
+        self.assertEqual(gestos.pose(hand([0, 0, 0, 0], 'dentro')), 'puno')
+        self.assertEqual(gestos.pose(hand([1, 0, 0, 1], 'dentro')), 'cuernos')
+        ring = hand([1, 1, 1, 1])
+        ring[8] = ring[4]
+        self.assertEqual(gestos.pose(ring), 'circulo')
+        for side, name in ((-1, 'siguiente'), (1, 'anterior')):
+            point = hand([0, 0, 0, 0], 'dentro')
+            for n, k in ((6, .1), (7, .17), (8, .25)):
+                point[n] = point[5][0] + side * k, point[5][1] - .02
+            self.assertEqual(gestos.pose(point), name)
+
+    def test_corazon_con_dos_manos(self):
+        one, two = hand([1, 1, 1, 1], x=.7), hand([1, 1, 1, 1], x=1.1)
+        self.assertFalse(gestos.heart(one, two))
+        one[8], two[8], one[4], two[4] = (.88, .4), (.92, .4), (.88, .62), (.92, .62)
+        self.assertTrue(gestos.heart(one, two))
+
+    def test_el_silencio_es_cerrar_la_mano(self):
+        r = gestos.Reader()
+        self.assertEqual([o for o in (r.see(hand([0, 0, 0, 0], 'dentro'), i * .07) for i in range(30)) if o], [])      # un puño suelto no hace nada
+        r = gestos.Reader()
+        out = [r.see(hand([1, 1, 1, 1]), i * .07) for i in range(5)] + [r.see(hand([0, 0, 0, 0], 'dentro'), .35 + i * .07) for i in range(20)]
+        self.assertEqual([o for o in out if o], ['puno'])
+
+    def test_dos_camaras(self):
+        import types
+        sys.modules.setdefault('numpy', types.ModuleType('numpy'))
+        import nimbo_ojo
+        near, far = [hand([1, 1, 1, 1])], [[(x * .4, y * .4) for x, y in hand([1, 1, 1, 1])]]
+        self.assertEqual(nimbo_ojo.judge([([], ''), ([], '')]), (0, '', 1.0))
+        self.assertEqual(nimbo_ojo.judge([([], ''), (far, 'palma')])[:2], (1, 'palma'))                 # solo la ve la segunda
+        self.assertEqual(nimbo_ojo.judge([(near, 'palma'), (far, 'palma')]), (0, 'palma', .6))          # coinciden: más rápido
+        self.assertEqual(nimbo_ojo.judge([(near, 'palma'), (far, 'uve')]), (0, '', 1.0))                # se contradicen: quieto
+        r, out = gestos.Reader(), []
+        for i in range(8):
+            out.append(r.see(near[0], i * .07, 'palma', .6))
+        self.assertIn('palma', out)
+
+    def test_solo_camaras_rapidas(self):
+        import nimbo_ojo
+        root = TMP / 'v4l'
+        for n, speed, index in ((0, 12, 0), (1, 12, 1), (2, 480, 0)):
+            (root / f'usb{n}/video4linux/video{n}').mkdir(parents=True)
+            (root / f'usb{n}/if').mkdir()
+            (root / f'usb{n}/speed').write_text(str(speed))
+            node = root / f'video{n}'
+            node.mkdir()
+            (node / 'index').write_text(str(index))
+            (node / 'name').write_text(f'Cam{n}: x')
+            (node / 'device').symlink_to(root / f'usb{n}/if')
+        self.assertEqual(nimbo_ojo.cameras(root), [('/dev/video2', 'Cam2', True), ('/dev/video0', 'Cam0', False)])
 
     def test_quieta_una_vez_y_barrido(self):
         r, out = gestos.Reader(), []

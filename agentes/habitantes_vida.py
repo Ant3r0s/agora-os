@@ -947,6 +947,78 @@ class Dance(Scene):
             self.end()
 
 
+class Fans(Scene):
+    """La mini cámara está encendida: unos se suben a ella, otros se ponen delante, y lo flipan con cada gesto."""
+    kind, limit = 'ojo', 9e9
+    IDLE = ('¿Ese soy yo?', '¡Salgo en la tele!', 'Sácame el lado bueno.', '¿Está grabando?', 'Hola, mamá.', 'Parezco una catedral.', '¿Quién ha puesto un ojo aquí?')
+    REACT = {'mano': (('saluda2',), ('¡Una mano!', '¡HOLAAA!', '¡Nos saluda!')), 'palma': (('quieto', 'cuenta'), ('¡Quietos todos!', '¡Uno, dos, tres, estatua!')),
+             'puno': (('sienta',), ('Chsss…', '…')), 'arriba': (('baila',), ('¡SÚBELO!', '¡Más, más!')), 'abajo': (('sienta', 'escucha'), ('Bajito, bajito…', 'Que hay vecinos.')),
+             'uve': (('choca',), ('¡Ágora!', '¡Paz, hermano!')), 'cuernos': (('baila', 'pino'), ('¡FIESTAAA!', '¡ROCK!', '¡A LO LOCO!')), 'corazon': (('rie',), ('¡Y nosotros a ti!', '♥ ♥ ♥', 'Que me emociono…')),
+             'circulo': (('saluda2', 'choca'), ('¡PATATAAA!', '¡Que salgo con los ojos cerrados!')), 'izquierda': (('corre',), ('¡Para allá!',)), 'derecha': (('corre',), ('¡Para acá!',)),
+             'siguiente': (('baila',), ('¡Temazo!', '¡Esta sí!')), 'anterior': (('baila',), ('¡Otra vez esa!',))}
+
+    def __init__(self, life, cast, box):
+        super().__init__(life, cast)
+        self.box, self.mood, self.quiet, self.tricks = box, '', 0.0, False
+
+    def join(self, who):
+        self.cast.append(who)
+        who.scene, who.pose, who.target, who.speed, who.message, who.talk = self, 'mira', None, 2.0, '', 0
+
+    def seats(self, area):
+        """Dos encima del cristal y los demás a su lado, en el suelo."""
+        x, _, w, _ = self.box
+        side = -1 if x + w / 2 > area[0] + area[2] / 2 else 1
+        edge = x if side < 0 else x + w
+        return [(True, x + w * .28), (False, edge + side * 34), (True, x + w * .72), (False, edge + side * 74), (False, edge + side * 114), (False, edge + side * 154)]
+
+    def react(self, name):
+        if name == 'nadie':
+            self.mood, self.beat = '', 0
+            return
+        poses, words = self.REACT.get(name, ((), ()))
+        if not poses:
+            return
+        self.mood, self.beat, self.quiet, self.tricks = name, 1.6 if name == 'mano' else 2.6, 0.0, name in ('cuernos', 'arriba', 'siguiente')
+        for i, who in enumerate(self.cast):
+            who.pose, who.phase = poses[i % len(poses)], i
+            who.message = ''
+        for who in self.life.rng.sample(self.cast, min(len(self.cast), 1)):
+            who.say(self.life.rng.choice(words), 1.9)
+
+    def play(self, dt):
+        self.quiet += dt
+        x, y, w, _ = self.box
+        for i, who in enumerate(self.cast):
+            if not who.on_ground:
+                continue
+            on_top, spot = self.seats(who.area)[min(i, 5)]
+            places = self.life.places_of(who.area)
+            goal = next((p for p in places if p[3] >= 0 and abs(p[2] - y) < 3 and p[0] - 4 <= spot <= p[1] + 4), None) if on_top else next((p for p in places if p[3] == -1), None)
+            if goal is None:
+                continue
+            if abs(who.y - goal[2]) > 4:
+                who.fly(spot, goal)
+                continue
+            who.target, who.speed = spot, 2.0
+            if self.mood not in ('izquierda', 'derecha'):
+                who.flip = who.x > x + w / 2
+            else:
+                who.flip = self.mood == 'izquierda'
+            if self.tricks and self.beat > .8 and self.life.rng.random() < dt * 1.1:
+                who.stunt(self.life.rng.choice(('voltereta', 'doble')), 0, -430)
+        if self.beat <= 0 and self.mood:
+            self.mood, self.tricks = '', False
+            for who in self.cast:
+                who.pose = self.life.rng.choice(('mira', 'escucha', 'quieto'))
+        elif not self.mood and self.cast and self.life.rng.random() < dt * .14:
+            who = self.life.rng.choice(self.cast)
+            who.say(self.life.rng.choice(self.IDLE), 2.4)
+            who.pose = self.life.rng.choice(('mira', 'saluda2', 'escucha', 'rie'))
+        if self.quiet > 50:                             # si nadie enseña la mano, cada uno a lo suyo
+            self.end()
+
+
 class Race(Scene):
     """El Gran Premio: del borde izquierdo al derecho por el suelo de la pantalla. Todos con las mismas opciones."""
     kind, limit = 'carrera', 60

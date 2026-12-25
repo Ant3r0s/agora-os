@@ -34,7 +34,7 @@ import nimbo_routing  # noqa: E402
 import workspace  # noqa: E402
 from globo import clear, move_to, surface  # noqa: E402
 from habitantes_mundo import FOOT, SCALE, SIZE, Dweller, cast, ledges, walls  # noqa: E402
-from habitantes_vida import ALONE, Life, News, Prop, Race, Versus  # noqa: E402
+from habitantes_vida import ALONE, Fans, Life, News, Prop, Race, Versus  # noqa: E402
 
 HERE = Path(__file__).parent
 BUBBLE = 250                                               # ancho máximo del bocadillo (la caja se ajusta al texto)
@@ -571,6 +571,7 @@ class Town:
 
     def __init__(self):
         self.display = Gdk.Display.get_default()
+        self.eye, self.eye_at, self.eye_wake = None, 0.0, 0.0
         self.boxes, self.skins, self.seen, self.news, self.quiet, self.taken = [], {}, {}, [], False, set()
         self.city, self.shelves = {}, []
         self.life, self.things, self.sound = Life(), {}, None
@@ -579,7 +580,7 @@ class Town:
         self.life.on_event = self.happened
         self.last, self.counter, self.rate = time.monotonic(), 0, 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        info = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.nimbo.Habitantes"><method name="Ventanas"><arg type="s" direction="in"/></method></interface></node>')
+        info = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.nimbo.Habitantes"><method name="Ventanas"><arg type="s" direction="in"/></method><method name="Ojo"><arg type="s" direction="in"/></method></interface></node>')
         self.owner = None
         self.bus.register_object('/Habitantes', info.interfaces[0], self.windows, None, None)
         self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RequestName', GLib.Variant('(su)', ('org.nimbo.Habitantes', 4)), None, 0, 1500)
@@ -604,8 +605,10 @@ class Town:
         tool = str(HERE / 'register-kwin-script')
         subprocess.Popen(['sh', '-c', '"$0" --quitar nimbo-habitantes; exec "$0" nimbo-habitantes "$1"', tool, str(HERE / 'habitantes.js')])
 
-    def windows(self, _conn, sender, _path, _iface, _method, args, call):
-        if sender == self.owner:
+    def windows(self, _conn, sender, _path, _iface, method, args, call):
+        if method == 'Ojo':
+            self.watched(args.unpack()[0])
+        elif sender == self.owner:
             try:
                 boxes = [b for b in json.loads(args.unpack()[0]) if len(b) == 5][:60]
                 if self.boxes and len(boxes) == len(self.boxes) + 1:       # ventana nueva: alguien irá a verla
@@ -619,6 +622,70 @@ class Town:
             except ValueError:
                 pass
         call.return_value(None)
+
+    # ----- la mini cámara -----
+    def watched(self, text):
+        """La mini cámara cuenta dónde está y qué gesto ha visto."""
+        try:
+            row = json.loads(text)
+            box, screen, name = [int(v) for v in row['caja']], tuple(int(v) for v in row['pantalla']), str(row.get('gesto', ''))
+        except (ValueError, KeyError, TypeError):
+            return
+        now, fresh = time.monotonic(), self.eye is None
+        self.eye, self.eye_at = ((*box[:4], screen), now) if row.get('on') and len(box) == 4 else (None, now)
+        if self.eye is None:
+            self.dismiss()
+            return
+        if fresh or name and name != 'nadie':
+            self.eye_wake = now
+        scene = self.fans()
+        if scene and scene.cast:
+            scene.box = self.eye[:4]
+            if name:
+                scene.react(name)
+
+    def fans(self):
+        return next((s for s in self.life.scenes if s.kind == 'ojo' and not s.over), None)
+
+    def dismiss(self):
+        scene = self.fans()
+        if scene:
+            scene.end()
+
+    def crowd(self):
+        """Llama a los vecinos a la mini cámara. Los de la otra pantalla vienen corriendo."""
+        now = time.monotonic()
+        if self.eye and now - self.eye_at > 14:
+            self.eye = None
+            self.dismiss()
+        if not self.eye or now - self.eye_wake > 45 or any(s.kind in ('carrera', 'telediario') for s in self.life.scenes) or self.life.mood.get('foco'):
+            return
+        there = next((m for m in self.monitors() if self.rect(m)[:2] == self.eye[4]), None)
+        if there is None or self.rect(there) in self.taken:
+            return
+        area, scene = self.rect(there), self.fans()
+        if scene and any(w.area != area for w in scene.cast):              # la cámara se ha ido a la otra pantalla
+            scene.end()
+            scene = None
+        for ident, skin in self.skins.items():
+            who = skin.who
+            if not ident.startswith('vecino') or who.pilot is not None or who.leaving or who.goal is not None or who.trek or not who.on_ground or getattr(skin, 'exit', 0) or getattr(skin, 'beam', 0) or who.scene is scene is not None:
+                continue
+            if who.scene and who.scene.kind != 'ojo':
+                who.scene.end()
+            if who.area != area:
+                skin.to = there
+                gap = area[0] + area[2] / 2 - who.area[0] - who.area[2] / 2
+                if abs(gap) > 200:
+                    who.trek = 1 if gap > 0 else -1
+                    who.say(self.life.rng.choice(('¡Esperadme!', '¡Que me lo pierdo!', '¡Han encendido la cámara!')), 2)
+                else:
+                    who.state, skin.beam, skin.hop = 'agarrado', now + .4, True
+            elif scene is None:
+                scene = self.life.start(Fans(self.life, [], self.eye[:4]))
+                scene.join(who)
+            elif len(scene.cast) < 6:
+                scene.join(who)
 
     def shaken(self, *_):
         """Se ha encendido o apagado una pantalla (la tele por HDMI lo hace al dormirse)."""
@@ -723,7 +790,8 @@ class Town:
         return None
 
     def solid(self, area):
-        return [b for b in self.boxes + self.shelves if b[0] < area[0] + area[2] and b[0] + b[2] > area[0] and b[1] < area[1] + area[3] and b[1] + b[3] > area[1]]
+        eye = [[*self.eye[:4], False]] if self.eye else []             # la mini cámara también es una repisa
+        return [b for b in self.boxes + self.shelves + eye if b[0] < area[0] + area[2] and b[0] + b[2] > area[0] and b[1] < area[1] + area[3] and b[1] + b[3] > area[1]]
 
     def off_the_bar(self, who, places):
         """Delante de la barra estorban: se suben encima, salvo en carrera o si los llevas tú."""
@@ -1190,6 +1258,7 @@ class Town:
         if now > self.news_at:
             self.news_at = now + .35
             self.newsroom()
+            self.crowd()
         self.life.step(dt, [s.who for s in self.skins.values()], places)
         self.props()
         busy = any(p.moving for p in self.life.props)
