@@ -102,6 +102,22 @@ class Chivato(unittest.TestCase):
         self.assertEqual(isla.mic_users([row(2)], sources), ['Chrome'])
 
 
+    def test_grabar_a_trozos_no_parpadea(self):
+        now = [0.0]
+        o = isla.Oido(lambda: now[0])
+        said = []
+        for k in range(8):
+            o.hear(['Ágora'] if k % 2 == 0 else [])
+            self.assertEqual(o.now(), ['Ágora'])
+            said += o.fresh(o.now())
+            now[0] += 3
+        self.assertEqual(said, ['Ágora'])
+        now[0] += 5
+        self.assertEqual(o.now(), [])
+        now[0] += 100
+        self.assertEqual(o.fresh(['Ágora']), ['Ágora'])
+
+
 class Azul(unittest.TestCase):
     def test_orden_y_nombres(self):
         dev = lambda **k: {azul.DEVICE: k}
