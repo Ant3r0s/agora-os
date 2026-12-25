@@ -7,7 +7,7 @@ sys.path[:0] = [str(REAL / '.local/share/nimbo-centro'), str(REAL / '.local/shar
 HOME = Path(os.environ['HOME'])
 for d in ('Descargas', 'Documents', '.config/nimbo', '.local/state/nimbo'):
     (HOME / d).mkdir(parents=True, exist_ok=True)
-import cables, concierto, nimbo_llaves, reserva
+import cables, concierto, ia_local, nimbo_llaves, nimbo_routing, reserva
 
 
 class Cables(unittest.TestCase):
@@ -54,6 +54,44 @@ class Llaves(unittest.TestCase):
         args = nimbo_llaves.wrap(['true'], str(ok), [str(ok)], [])
         self.assertIn(str(ok), args)
         self.assertNotIn(str(HOME / 'Descargas'), args)
+
+
+class Local(unittest.TestCase):
+    def test_las_horas(self):
+        import datetime
+        now = datetime.datetime(2026, 12, 25, 13, 0)
+        for ask, at in (('en 20 minutos', '25 13:20'), ('en una hora y media', '25 14:30'), ('a las seis', '25 18:00'), ('mañana a las 9', '26 09:00'), ('a las 9 de la noche', '25 21:00'), ('mañana por la tarde a las cinco y cuarto', '26 17:15'), ('pasado mañana a las 10', '27 10:00')):
+            self.assertEqual(ia_local.when(ask, now).strftime('%d %H:%M'), at, ask)
+        self.assertIsNone(ia_local.when('algún día'))
+
+    def test_lo_delicado_no_lo_decide_el_modelo(self):
+        ia_local.motor.ask = lambda *a, **k: self.fail('No debía preguntar')
+        for ask in ('Borra los duplicados', 'mueve las fotos a Imágenes', 'por favor, envía un correo a Ana', 'hazme una web', 'instala blender', 'quiero que ordenes mi escritorio', 'publica esto en Instagram', 'elimina la carpeta Pruebas'):
+            self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
+        self.assertEqual(ia_local.choose('Avísame a las 6')[0], 'aviso')
+
+    def test_no_guarda_si_no_se_lo_piden(self):
+        import json
+        old, ia_local.motor.ask = ia_local.motor.ask, lambda *a, **k: iter([json.dumps({'accion': 'crear_nota', 'dato': 'cena'})])
+        try:
+            self.assertEqual(ia_local.choose('Dame tres ideas para una cena')[0], 'hablar')
+            self.assertEqual(ia_local.choose('Dame tres ideas para una cena y guárdalas')[0], 'crear_nota')
+        finally:
+            ia_local.motor.ask = old
+
+    def test_ninguna_accion_destruye(self):
+        path = ia_local.write(HOME / 'Documents/Notas', 'Compra', 'uno')
+        other = ia_local.write(HOME / 'Documents/Notas', 'Compra', 'dos')
+        self.assertNotEqual(path, other)
+        self.assertEqual(path.read_text(), 'uno\n')
+        self.assertTrue(str(ia_local.write(HOME / 'Documents/Notas', '../../fuera', 'x')).startswith(str(HOME / 'Documents/Notas')))
+
+    def test_solo_manda_en_el_escritorio(self):
+        nimbo_routing.select('claude')
+        nimbo_routing.select('local')
+        self.assertEqual((nimbo_routing.desk(), nimbo_routing.selected(), nimbo_routing.heavy('local')), ('local', 'claude', 'claude'))
+        nimbo_routing.select('codex')
+        self.assertEqual(nimbo_routing.desk(), 'codex')
 
 
 class Concierto(unittest.TestCase):

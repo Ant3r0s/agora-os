@@ -32,6 +32,7 @@ def quick(text):
  return len(text)<=160 or bool(re.match(r'(?is)^(?:hermes|encargo (?:largo|avanzado)|controla (?:la )?pantalla)\b',text)) if QUICK.match(text.strip()) else False
 def full_session(route):
  '''Codex y Claude trabajan con sesión completa si los permisos de Ágora lo permiten.'''
+ if route=='local':return True
  if not (route=='codex' or str(route).startswith('claude')):return False
  from nimbo_agente import available
  return available()
@@ -52,7 +53,7 @@ def offer_job(engine,client,messages,route):
  return False
 def label(route):
  '''Nombre corto del motor elegido para los textos de la interfaz.'''
- return 'Claude' if str(route).startswith('claude') else 'Codex' if route=='codex' else 'OpenRouter'
+ return 'Claude' if str(route).startswith('claude') else 'Codex' if route=='codex' else 'IA local' if route=='local' else 'OpenRouter'
 def choices():
  from nimbo_claude import LABELS
  return [('Codex · tu cuenta ChatGPT','codex')]+[(name,key) for key,name in LABELS.items()]+[('OpenRouter · automático gratis',AUTO)]+[(m['name']+' · gratis','cloud:OpenRouter:'+m['id']) for m in catalog() if not m['id'].startswith('scaledown/toolcall')]
@@ -62,7 +63,16 @@ def selected():
   value=json.loads(CONFIG.read_text())['model']
   return value if valid(value) else 'codex'
  except (OSError,ValueError,KeyError):return 'codex'
+def desk():
+ '''El motor del escritorio. La IA local solo vale aquí: Telegram, encargos y rutinas siguen con selected().'''
+ try:return 'local' if json.loads(CONFIG.read_text()).get('local') else selected()
+ except (OSError,ValueError,AttributeError):return selected()
+def heavy(route):
+ '''Para lo que la IA local no puede hacer: el último motor grande que se eligió.'''
+ return selected() if route=='local' else route
 def select(choice):
+ if choice=='local':
+  CONFIG.parent.mkdir(parents=True,exist_ok=True);p=CONFIG.with_suffix('.tmp');p.write_text(json.dumps({'model':selected(),'local':True}));p.replace(CONFIG);return
  if not valid(choice):raise ValueError('Modelo no disponible en el catálogo actual')
  CONFIG.parent.mkdir(parents=True,exist_ok=True);p=CONFIG.with_suffix('.tmp');p.write_text(json.dumps({'model':choice}));p.replace(CONFIG)
 def cloud_request(choice,parameters):
