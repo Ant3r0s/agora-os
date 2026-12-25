@@ -588,6 +588,8 @@ class Screen(QWidget):
   menu.addAction('Apartar AgoraIA',self.hub.lower)
   menu.exec(QCursor.pos())
  def make_dashboard(self):
+  # Rol de esta pantalla: portátil = mando/dirección, HDMI = ejecución a lo grande, o PC solo = todo-en-uno.
+  mando=self.hub.dual and self.role=='satellite';ejecucion=self.hub.dual and self.role!='satellite';solo=not self.hub.dual
   body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(0,0,0,0);grid.setSpacing(12)
   left=QVBoxLayout();left.setSpacing(12);right=QVBoxLayout();right.setSpacing(12)
   grid.addLayout(left,0,0);grid.addLayout(right,0,2);grid.setColumnMinimumWidth(0,234);grid.setColumnMinimumWidth(2,288);grid.setColumnStretch(1,1)
@@ -619,11 +621,13 @@ class Screen(QWidget):
   hero=hrow(cv,15)
   greeting=QVBoxLayout();greeting.addStretch()
   greeting.addWidget(lbl('TU ESPACIO DE TRABAJO','eyebrow'))
-  self.voicestate=lbl('¿Qué hacemos hoy?','habitatGreeting',True);greeting.addWidget(self.voicestate)
-  self.substate=lbl('Habla con Ágora o retoma el trabajo que dejaste abierto.','muted',True);greeting.addWidget(self.substate)
+  saludo='Ágora en marcha' if ejecucion else '¿Qué hacemos hoy?'
+  bajada='La ciudad ejecuta aquí · dirige desde el portátil.' if ejecucion else 'Dirige desde aquí · la pantalla grande ejecuta.' if mando else 'Habla con Ágora o retoma el trabajo que dejaste abierto.'
+  self.voicestate=lbl(saludo,'habitatGreeting',True);greeting.addWidget(self.voicestate)
+  self.substate=lbl(bajada,'muted',True);greeting.addWidget(self.substate)
   greeting.addStretch();hero.addLayout(greeting,3)
   self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving
-  self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else 390);hero.addWidget(self.orb,2)
+  self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (470 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,3 if ejecucion else 2)
   from pluma import Pluma
   self.pluma=Pluma(self.orb)
   self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);self.query.setObjectName('habitatPrompt');r.addWidget(self.query,1);r.addWidget(btn('Enviar',self.send,True));talk=btn('Voz',self.talk);talk.setToolTip('Hablar con Ágora');r.addWidget(talk)
@@ -674,6 +678,7 @@ class Screen(QWidget):
   for group in ('En curso','Mi equipo'):selector.addTab(group)
   selector.currentChanged.connect(lambda index:board.select(selector.tabText(index)))
   self.summary_tabs=selector
+  if mando:selector.setCurrentIndex(1)
   grid.setSpacing(5);grid.setRowStretch(1,1)
   grid.addWidget(selector,0,0,1,3)
   grid.addWidget(board,1,0,1,3)
