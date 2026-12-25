@@ -25,7 +25,7 @@ class ScreenBuffer(pyte.HistoryScreen):
   if hasattr(self,'send'):self.send(data.encode())
 class Terminal(QPlainTextEdit):
  def __init__(self,argv,cwd,manager):
-  super().__init__();self.manager=manager;self.setObjectName('mono');self.setStyleSheet('QPlainTextEdit#mono{font-family:'+','.join('"'+f+'"' for f in FACES)+';font-size:13px;background:transparent;border:0;padding:2px 4px;}');self.setReadOnly(True);self.setUndoRedoEnabled(False);self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);self.setFont(face());self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.setCursorWidth(0);self.setMinimumSize(200,100);self.decoder=codecs.getincrementaldecoder('utf-8')('replace');self.buffer=ScreenBuffer(100,24,history=300);self.stream=pyte.Stream(self.buffer);self.buffer.send=self.send;self.master,slave=pty.openpty();self.closed=False
+  super().__init__();self.manager=manager;self.setObjectName('mono');self.setStyleSheet('QPlainTextEdit#mono{font-family:'+','.join('"'+f+'"' for f in FACES)+';font-size:13px;background:transparent;border:0;padding:2px 4px;}');self.setReadOnly(True);self.setUndoRedoEnabled(False);self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);self.setFont(face());self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.setCursorWidth(0);__import__('vitral').clear_bars(self);self.setMinimumSize(200,100);self.decoder=codecs.getincrementaldecoder('utf-8')('replace');self.buffer=ScreenBuffer(100,24,history=300);self.stream=pyte.Stream(self.buffer);self.buffer.send=self.send;self.master,slave=pty.openpty();self.closed=False
   env={**os.environ,'TERM':'xterm-256color','COLORTERM':'truecolor'};env.pop('COLUMNS',None);env.pop('LINES',None)
   self.process=subprocess.Popen([sys.executable,str(BASE/'pty_child.py'),'--',*argv],stdin=slave,stdout=slave,stderr=slave,pass_fds=(),cwd=cwd,env=env,start_new_session=True);os.close(slave);os.set_blocking(self.master,False);self.notifier=QSocketNotifier(self.master,QSocketNotifier.Type.Read,self);self.notifier.activated.connect(self.read);self.flush=QTimer(self);self.flush.setSingleShot(True);self.flush.setInterval(45);self.flush.timeout.connect(self.render)
  def send(self,data):
@@ -216,5 +216,5 @@ def restore_context(hub,screen,page,solo):
  context=getattr(hub,'room_contexts',{}).get(screen.output_name,{})
  if solo and not (context.get('tab') or context.get('building')):context=next((r for r in getattr(hub,'room_contexts',{}).values() if r.get('page')==page and (r.get('tab') or r.get('building'))),context)
  pane=screen.pages.get(page)
- if page=='legacy' and hasattr(pane,'tabs') and context.get('tab') in pane.tabs:pane.show(context['tab'])
+ if page=='legacy' and hasattr(pane,'tabs') and context.get('tab') in pane.tabs:pane.show_tab(context['tab'])
  if page=='building' and context.get('building') and hasattr(pane,'enter'):pane.enter(context['building'],context.get('agent'))

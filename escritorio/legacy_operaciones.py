@@ -41,7 +41,7 @@ class Operations(QWidget):
   self.command=QLineEdit();self.command.setPlaceholderText('Orden dentro de Kali, por ejemplo: nmap --unprivileged -sT -Pn -p 80,443 127.0.0.1');mono(self.command);v.addWidget(self.command);self.command.hide();self.profile.currentIndexChanged.connect(self.profile_changed)
   split=Board(group="Kali");v.addWidget(split,1);frame=QFrame();frame.setObjectName('card');column=QVBoxLayout(frame);self.canvas=SandboxCanvas();self.canvas.set_style('radar');self.canvas.setMinimumHeight(140);self.canvas.timer.stop();column.addWidget(self.canvas,1);self.summary=text('Sin una operación activa. Los resultados se dibujan desde la salida real.','muted');self.summary.setWordWrap(True);column.addWidget(self.summary);frame.setProperty('habitatSizeKey','Monitor de operación');split.add("monitor",frame,(0,0,4,24))
   self.out=QPlainTextEdit();self.out.setReadOnly(True);self.out.setMaximumBlockCount(2500);mono(self.out);self.out.setProperty("habitatSizeKey","Salida de Kali");split.add("salida",self.out,(4,0,8,24))
-  row=QHBoxLayout();v.addLayout(row);row.addWidget(text('ÚLTIMOS INFORMES','eyebrow'));row.addStretch();row.addWidget(button('Abrir informe',self.open_report));row.addWidget(button('Actualizar',self.refresh))
+  row=QHBoxLayout();v.addLayout(row);row.addWidget(text('Últimos informes','eyebrow'));row.addStretch();row.addWidget(button('Abrir informe',self.open_report));row.addWidget(button('Actualizar',self.refresh))
   self.reports=QListWidget();self.reports.setMaximumHeight(105);self.reports.itemDoubleClicked.connect(lambda _:self.open_report());v.addWidget(self.reports)
   note=text('Terminal y herramientas reales dentro de Kali · archivos en Documents/Legacy · informes en Documents/Informes/Legacy · 768 MiB máximo · se apaga al terminar si estaba parado.','muted');note.setWordWrap(True);v.addWidget(note);self.timer=QTimer(self);self.timer.setInterval(1200);self.timer.timeout.connect(self.refresh);self.last_ports=set();self.render()
  def profile_changed(self,index):self.command.setVisible(index==5);self.ports.setVisible(index==2)
@@ -103,7 +103,7 @@ class Operations(QWidget):
   bar.setValue(bar.maximum() if follow else value);self.go.setEnabled(not active);self.stop.setEnabled(active)
   ports=set(re.findall(r'^(\d+)/(?:tcp|udp)\s+open\b',output,re.M))
   for p in ports-self.last_ports:self.canvas.pulse({'kind':'hit','label':p})
-  self.last_ports=ports;self.summary.setText(('OPERACIÓN EN CURSO' if active else 'Última operación finalizada' if m.id else 'Preparado')+f' · {len(ports)} puertos abiertos observados\n'+('Salida e informe verificables, sin porcentaje de progreso inventado.'))
+  self.last_ports=ports;self.summary.setText(('Operación en curso' if active else 'Última operación finalizada' if m.id else 'Preparado')+f' · {len(ports)} puertos abiertos observados\n'+('Salida e informe verificables, sin porcentaje de progreso inventado.'))
   if not active:self.canvas.timer.stop();self.refresh_reports()
   elif self.isVisible():self.canvas.timer.start()
  def refresh_reports(self):

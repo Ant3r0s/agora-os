@@ -95,7 +95,7 @@ class Investigation(QWidget):
         row = QHBoxLayout()
         self.limit_time = QSpinBox(); self.limit_time.setRange(5, 86400); self.limit_time.setValue(300); self.limit_time.setSuffix(' s')
         self.limit_ram = QSpinBox(); self.limit_ram.setRange(128, 2048); self.limit_ram.setSingleStep(128); self.limit_ram.setValue(768); self.limit_ram.setSuffix(' MiB')
-        row.addWidget(text('LÍMITES DE HERRAMIENTA', 'eyebrow')); row.addWidget(self.limit_time); row.addWidget(self.limit_ram)
+        row.addWidget(text('Límites de herramienta', 'eyebrow')); row.addWidget(self.limit_time); row.addWidget(self.limit_ram)
         self.pause = button('Pausar / reanudar', self.pause_job); row.addWidget(self.pause)
         self.cancel = button('Cancelar', lambda: self.control('cancel.request')); row.addWidget(self.cancel)
         row.addWidget(button('Explicar evidencia', self.explain))
@@ -245,7 +245,7 @@ class Investigation(QWidget):
             self.pixmap = QPixmap(row['screenshots'][0]); self.scale_image(); self.stack.setCurrentWidget(self.image)
         else:
             path = Path(row['folder'])/'salida.log'
-            lines = [row.get('title', 'Evidencia').upper()+' · '+row.get('status', '').upper(), '', 'Objetivo: '+str(row.get('target') or 'Herramienta local'), f"Duración: {row.get('seconds', '—')} s · Salida: {row.get('exit_code', '—')}", f"Memoria aproximada PSS: {row.get('rss_mib', '—')} MiB · Pico observado: {row.get('peak_mib', '—')} MiB", '', 'EVIDENCIAS']
+            lines = [row.get('title', 'Evidencia').upper()+' · '+row.get('status', '').upper(), '', 'Objetivo: '+str(row.get('target') or 'Herramienta local'), f"Duración: {row.get('seconds', '—')} s · Salida: {row.get('exit_code', '—')}", f"Memoria aproximada PSS: {row.get('rss_mib', '—')} MiB · Pico observado: {row.get('peak_mib', '—')} MiB", '', 'Evidencias']
             for port in row.get('ports', []): lines.append(f"• {port['port']}/{port['protocol']} · {port.get('state', '')} · {port.get('service', '')}")
             for finding in row.get('findings', [])[:100]:
                 lines += ['• '+str(finding.get('gravedad', ''))+' · '+str(finding.get('id', ''))+' · '+str(finding.get('titulo') or finding.get('paquete') or finding.get('tipo')), '  Archivo: '+str(finding.get('archivo', ''))]
@@ -291,7 +291,7 @@ class Investigation(QWidget):
         try:
             result = core.compare(old[0], row)
             core.atomic(Path(row['folder'])/'comparacion.json', result)
-            lines = ['CAMBIOS OBSERVADOS', 'Objetivo: '+str(result['objetivo']), 'Antes: '+result['antes']+' · Ahora: '+result['ahora'], '']
+            lines = ['Cambios observados', 'Objetivo: '+str(result['objetivo']), 'Antes: '+result['antes']+' · Ahora: '+result['ahora'], '']
             labels = {'puertos_nuevos': 'Puertos nuevos', 'puertos_no_observados_ahora': 'Puertos no observados ahora', 'vulnerabilidades_nuevas': 'Dependencias vulnerables nuevas', 'vulnerabilidades_no_observadas_ahora': 'Dependencias vulnerables no observadas ahora', 'hallazgos_nuevos': 'Hallazgos nuevos', 'hallazgos_no_observados_ahora': 'Hallazgos no observados ahora'}
             for key, label in labels.items(): lines += [label+':', *(['  • '+str(v) for v in result[key]] or ['  Ninguno.']), '']
             if result['captura_cambio'] is not None: lines.append('La huella de la captura '+('ha cambiado.' if result['captura_cambio'] else 'es idéntica.'))

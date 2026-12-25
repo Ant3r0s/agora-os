@@ -4,56 +4,54 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtCore import QUrl
-from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,QComboBox,QPushButton,QListWidget,QListWidgetItem,QTabWidget,QApplication
+from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,QComboBox,QPushButton,QStackedWidget
 from nimbo_largo import list_jobs,PROJECTS,cancel
 import nimbo_telegram as telegram
 class Advanced(QWidget):
  def __init__(self,screen):
-  super().__init__();self.screen=screen;self.hub=screen.hub;v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);title=QLabel('Encargos');title.setObjectName('title');v.addWidget(title);self.tabs=QTabWidget();v.addWidget(self.tabs,1)
-  body=QWidget();layout=QVBoxLayout(body);self.tabs.addTab(body,'Encargos y aplicaciones');self.screen.brain_bar(layout)
-  note=QLabel('Piensa el motor que elijas, Codex o Claude, y reparte el trabajo entre los especialistas de la ciudad. Lo ves en Actividad. Un encargo pesado a la vez, con un máximo de 30 minutos.');note.setWordWrap(True);layout.addWidget(note)
-  row=QHBoxLayout();layout.addLayout(row);self.mode=QComboBox();self.mode.addItem('Proyecto / encargo largo','proyecto');self.mode.addItem('Control de aplicaciones','pantalla');row.addWidget(self.mode)
-  self.project=QComboBox();self.project.addItem('Crear proyecto nuevo','')
+  from vitral_piezas import Placa,button,column,label
+  super().__init__();self.screen=screen;self.hub=screen.hub;v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);self.stack=QStackedWidget();v.addWidget(self.stack);self.picked=None
+  body=QWidget();layout=QVBoxLayout(body);layout.setContentsMargins(0,0,0,0);layout.setSpacing(10);self.stack.addWidget(body);layout.addWidget(label('Encargar','title'))
+  form=Placa('Cuéntame qué quieres conseguir','#f5b21d',6);layout.addWidget(form)
+  self.goal=QPlainTextEdit();self.goal.setAccessibleName('Qué quieres conseguir');self.goal.setPlaceholderText('Crea una aplicación de inventario, pruébala, corrige los fallos y explícame cómo abrirla.\nO: abre Chrome, busca jazz en YouTube y reproduce el primer vídeo.');self.goal.setFixedHeight(74 if screen.compact else 96);form.box.addWidget(self.goal)
+  row=QHBoxLayout();form.box.addLayout(row);self.mode=QComboBox();self.mode.addItem('Un proyecto o trabajo largo','proyecto');self.mode.addItem('Manejar aplicaciones por mí','pantalla');row.addWidget(self.mode)
+  self.project=QComboBox();self.project.addItem('Proyecto nuevo','')
   if PROJECTS.exists():
    for path in sorted(PROJECTS.iterdir(),key=lambda p:p.stat().st_mtime,reverse=True)[:80]:
-    if path.is_dir() and not path.name.startswith('.'):self.project.addItem('Continuar: '+path.name,path.name)
-  row.addWidget(self.project,1)
-  self.goal=QPlainTextEdit();self.goal.setPlaceholderText('Ejemplo: crea una aplicación de inventario con varios archivos, pruébala, corrige los fallos y explícame cómo abrirla.\nO: abre Chrome, busca jazz en YouTube y reproduce el primer vídeo.');self.goal.setMinimumHeight(75);self.goal.setMaximumHeight(115);layout.addWidget(self.goal)
-  row=QHBoxLayout();layout.addLayout(row);send=QPushButton('Enviar y ver actividad');send.setObjectName('primary');send.clicked.connect(self.send);row.addWidget(send);button=QPushButton('Ver Actividad');button.clicked.connect(lambda:screen.page('agents'));row.addWidget(button)
-  self.jobs=QListWidget();layout.addWidget(self.jobs,1);self.jobs.setMinimumHeight(110);self.signature=None
-  row=QHBoxLayout();layout.addLayout(row)
-  for title,fn in [('Actualizar',self.refresh),('Abrir proyecto',self.open_project),('Continuar este proyecto',self.continue_project),('■ Detener encargo',self.stop)]:
-   button=QPushButton(title);button.clicked.connect(fn);row.addWidget(button)
-  self.info=QLabel('Cada entrega indica archivos comprobados en disco, pruebas y memoria observada. El control visual necesita la sesión desbloqueada; algunos clics requieren aceptar el portal de KDE la primera vez.');self.info.setWordWrap(True);layout.addWidget(self.info)
-  bot=QWidget();bv=QVBoxLayout(bot);self.tabs.addTab(bot,'Telegram')
+    if path.is_dir() and not path.name.startswith('.'):self.project.addItem('Seguir con '+path.name,path.name)
+  row.addWidget(self.project,1);row.addWidget(button('Encargar',self.send,True,'Se reparte entre los especialistas. Los verás trabajar en la ciudad'))
+  self.screen.brain_bar(form.box,'agents')
+  note=label('El motor reparte el trabajo entre los especialistas y tú los ves en la ciudad. Un encargo pesado a la vez, de treinta minutos como mucho.','muted');form.box.addWidget(note)
+  layout.addWidget(label('Tus encargos','laminaTitulo'));area,self.jobs=column();layout.addWidget(area,1);self.signature=None
+  bot,bv=column(space=10);self.stack.addWidget(bot);bv.addWidget(label('Telegram','title'));outer=bv;steps=Placa('Vincular tu bot','#29a3e0',2);outer.addWidget(steps);bv=steps.box
   help=QLabel('1. En Telegram abre @BotFather y crea un bot con /newbot.\n2. Pega aquí el token del bot nuevo y pulsa Vincular. Se guarda en el llavero.\n3. Abre tu bot, envía el código mostrado y confirma tu cuenta aquí.\nSolo esa cuenta privada podrá dar órdenes. El PC debe estar encendido y conectado.');help.setWordWrap(True);bv.addWidget(help)
   self.token=QLineEdit();self.token.setEchoMode(QLineEdit.EchoMode.Password);self.token.setPlaceholderText('Token del bot nuevo · se guarda en el llavero, no en el chat');bv.addWidget(self.token)
   row=QHBoxLayout();bv.addLayout(row);self.pair_button=QPushButton('Vincular bot');self.pair_button.clicked.connect(self.pair);row.addWidget(self.pair_button);openbot=QPushButton('Abrir mi bot');openbot.clicked.connect(self.open_bot);row.addWidget(openbot)
   self.pair_info=QLabel('Telegram aún no vinculado.');self.pair_info.setWordWrap(True);self.pair_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);bv.addWidget(self.pair_info)
   self.candidate=QLabel();self.candidate.setWordWrap(True);bv.addWidget(self.candidate)
   row=QHBoxLayout();bv.addLayout(row);self.authorize=QPushButton('Autorizar esta cuenta y activar');self.authorize.clicked.connect(self.confirm);self.authorize.setEnabled(False);row.addWidget(self.authorize);disconnect=QPushButton('Desconectar Telegram');disconnect.clicked.connect(self.disconnect);row.addWidget(disconnect)
-  commands=QLabel(telegram.HELP);commands.setWordWrap(True);bv.addWidget(commands);bv.addStretch();self.bot_name='';self.refresh()
+  words=Placa('Qué puedes escribirle','#7cc4f0',14);outer.addWidget(words);commands=QLabel(telegram.HELP);commands.setWordWrap(True);words.box.addWidget(commands);outer.addStretch();self.bot_name='';self.refresh()
  def send(self):
   from assistant import send_agent
   goal=self.goal.toPlainText().strip()
   if not goal:self.goal.setFocus();self.screen.toast('Encargos','Escribe primero qué quieres conseguir.');return
   payload={'goal':goal,'mode':self.mode.currentData(),'project':self.project.currentData(),'screen':self.screen.output_name}
-  route=self.hub.route;hub=self.hub;origin=self.screen.output_name;self.screen.page('agents')
+  route=self.hub.route;hub=self.hub;origin=self.screen.output_name;self.goal.clear();self.screen.page('agents')
   def done(result):
    message=result.get('message','Sin respuesta')
    for window in hub.windows:
     if hasattr(window,'activity'):window.activity.append(message)
     if window.output_name==origin:window.toast('Encargo',message)
   hub.submit('encargo-'+str(time.monotonic()),lambda:send_agent({'integration':payload,'model':route}),done)
+ def show_tab(self,key):self.stack.setCurrentIndex(1 if key=='telegram' else 0)
+ def leaf(self):return 'telegram' if self.stack.currentIndex() else 'encargos'
  def chosen(self,needs_project=False):
-  '''El encargo elegido, o un aviso claro de qué falta.'''
   job=self.current()
   if not job:self.screen.toast('Encargos','Elige antes un encargo de la lista.');return None
   if needs_project and not job.get('project'):self.screen.toast('Encargos','Ese encargo no dejó archivos.');return None
   return job
- def current(self):
-  item=self.jobs.currentItem()
-  return item.data(Qt.ItemDataRole.UserRole) if item else None
+ def current(self):return self.picked
+ def on(self,job,act):self.picked=job;act()
  def open_project(self):
   job=self.chosen(True)
   if job and Path(job.get('project','')).is_dir() and job.get('project'):self.screen.command_app(['dolphin','--new-window',job['project']],'org.kde.dolphin')
@@ -61,7 +59,7 @@ class Advanced(QWidget):
   job=self.chosen(True)
   if job and job.get('project'):
    name=Path(job['project']).name;index=self.project.findData(name)
-   if index<0:self.project.addItem('Continuar: '+name,name);index=self.project.findData(name)
+   if index<0:self.project.addItem('Seguir con '+name,name);index=self.project.findData(name)
    self.project.setCurrentIndex(index);self.mode.setCurrentIndex(0);self.goal.setFocus()
  def stop(self):
   job=self.chosen()
@@ -70,10 +68,19 @@ class Advanced(QWidget):
  def refresh(self,*_):
   jobs=list_jobs();signature=repr([(job['id'],job['status'],job.get('last'),job.get('peak_mib')) for job in jobs])
   if signature!=self.signature:
-   current=self.current();self.jobs.clear()
-   for job in jobs:
-    item=QListWidgetItem(job['status'].upper()+' · '+job['id']+' · '+job.get('goal','')[:85]+'\n'+job.get('last','')[:130]);item.setData(Qt.ItemDataRole.UserRole,job);self.jobs.addItem(item)
-    if current and current['id']==job['id']:self.jobs.setCurrentItem(item)
+   from vitral_piezas import Placa,button,label
+   while self.jobs.count():
+    old=self.jobs.takeAt(0).widget()
+    if old:old.hide();old.deleteLater()
+   words={'terminado':('Terminado','#2fd3a0'),'ejecutando':('En marcha','#7cc4f0'),'preparando':('Preparando','#7cc4f0'),'fallido':('No pudo terminar','#ee4438'),'cancelado':('Detenido','#8aa3ad'),'detenido':('Detenido','#8aa3ad')}
+   for k,job in enumerate(jobs[:40]):
+    state,color=words.get(job['status'],(job['status'].capitalize(),'#f5b21d'));card=Placa(' '.join(job.get('goal','').split())[:150] or 'Encargo',color,k,.9);live=job['status'] in ('preparando','ejecutando')
+    card.box.addWidget(label(state+('. '+job['last'][:220] if job.get('last') else ''),'muted'));line=QHBoxLayout();card.box.addLayout(line)
+    if live:line.addWidget(button('Ver en la ciudad',lambda:self.screen.page('agents')));line.addWidget(button('Detener',lambda j=job:self.on(j,self.stop)))
+    if job.get('project'):line.addWidget(button('Abrir carpeta',lambda j=job:self.on(j,self.open_project)));line.addWidget(button('Seguir con este proyecto',lambda j=job:self.on(j,self.continue_project)))
+    line.addStretch();self.jobs.addWidget(card)
+   if not jobs:self.jobs.addWidget(label('Todavía no has encargado nada. Escribe arriba lo primero.','muted'))
+   self.jobs.addStretch()
    self.signature=signature
   pair=telegram.load(telegram.PAIR);config=telegram.load(telegram.CONFIG);status=telegram.load(telegram.STATUS)
   self.bot_name=status.get('username') or config.get('bot_username') or self.bot_name

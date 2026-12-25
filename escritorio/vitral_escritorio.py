@@ -17,6 +17,23 @@ from vitral_iconos import app_icon
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 
+# Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
+ROOMS = {
+    'dia_tuyo': (('', (('control', 'Hoy'), ('calendar', 'Calendario'), ('timeline', 'Lo que ha pasado'), ('clima', 'Clima por horas'))),),
+    'memoria': (('', ((('mine', 'notas'), 'Lo que recuerdo'), (('mine', 'tareas'), 'Lo que hago solo'), (('mine', 'mapa'), 'Mapa'), ('boveda', 'Bóveda'), ('historial', 'Historial'), ('opnotes', 'Cuaderno'))),),
+    'encargos': (('', ((('advanced', 'encargos'), 'Encargar'), ('cola', 'Cola y actividad'), ('routines', 'Permisos y rutinas'), (('advanced', 'telegram'), 'Telegram'))),),
+    'taller': (('Crear', ((('taller', 'duelo'), 'Duelo Claude y Codex'), (('taller', 'proyectos'), 'Proyectos'), (('taller', 'museo'), 'Museo'), (('taller', 'convertir'), 'Convertir'), ('extras', 'Extras'))),
+               ('Trabajar', ((('taller', 'actas'), 'Reuniones'), (('taller', 'foco'), 'Concentración'), (('taller', 'horas'), 'Horas'), (('taller', 'seguir'), 'Seguir donde lo dejé'), (('taller', 'gastos'), 'Gastos'), ('escenas', 'Escenas'))),
+               ('Cuidar', ((('taller', 'lento'), '¿Por qué va lento?'), (('taller', 'pesos'), 'Qué ocupa sitio'), (('taller', 'descargas'), 'Descargas'), (('taller', 'copiado'), 'Copiado'), (('taller', 'tiempo'), 'Máquina del tiempo'), (('taller', 'vigia'), 'Vigía de webs'),
+                           (('taller', 'actualizar'), 'Actualizar')))),
+    'fortaleza': (('Vigilar', ((('legacy', 'panel'), 'Panel'), (('legacy', 'defensa'), 'Defensa'), ('muro', 'Muro de vigilancia'), ('redlog', 'Radar de red'), (('legacy', 'actividad'), 'Actividad'))),
+                  ('Investigar', ((('legacy', 'investigacion'), 'Mapa y evidencias'), (('legacy', 'recon'), 'Reconocimiento'), (('legacy', 'auditar'), 'Auditar'), (('legacy', 'tools'), 'Herramientas'), (('legacy', 'kali'), 'Terminal y Kali'))),
+                  ('Practicar', ((('legacy', 'campo'), 'Laboratorios'), (('legacy', 'simulacro'), 'Simulacro'), (('legacy', 'retos'), 'Retos'), (('legacy', 'chuleta'), 'Chuleta'))),
+                  ('Lo tuyo', ((('legacy', 'campanas'), 'Campañas'), (('legacy', 'objetivos'), 'Objetivos')))),
+    'conexiones': (('', (('settings', 'Cuentas'), ('models', 'Motor y proveedores'))),),
+    'sistema': (('', (('system', 'Estado y mandos'), ('settings_catalogue', 'Todos los ajustes'), ('ambiente', 'Media y energía'), ('notifications', 'Avisos'))),)}
+ROOM_OF = {(where if isinstance(where, str) else where[0]): room for room, groups in ROOMS.items() for _name, rows in groups for where, _title in rows}
+
 
 def settings(group='Barra'):
     return QSettings('Ágora', group)
@@ -219,8 +236,9 @@ class Trabajo(QFrame):
     def update_quota(self, state):
         """Se llama cada segundo con el estado: aquí se pinta quién trabaja."""
         jobs = [j for j in (state.get('conversaciones') or []) + (state.get('encargos') or []) if j.get('status') in ('ejecutando', 'preparando')]
-        facts = [(j.get('id'), vida.engine_of(j, self.screen.hub.route), j.get('goal') or '', j.get('last') or '', (j.get('ask') or {}).get('text', ''),
+        facts = [(j.get('slot', ''), vida.engine_of(j, self.screen.hub.route), j.get('goal') or '', j.get('last') or '', (j.get('ask') or {}).get('text', ''),
                   tuple((a.get('name'), a.get('role'), a.get('state'), a.get('text') or '') for a in (j.get('agents') or {}).values())) for j in jobs]
+        self.log.setVisible(bool(self.log.toPlainText().strip()))
         if facts == self.seen:
             return
         self.seen = facts
@@ -248,6 +266,9 @@ class Trabajo(QFrame):
             name.setStyleSheet('font-weight:600;')
             top.addWidget(name, 1)
             box.addLayout(top)
+            if ident in ('vidrio-claude', 'vidrio-gpt', 'centro'):
+                see = vitral.small_button('Leer', lambda i=ident: self.screen.page('chat') if i == 'centro' else self.screen.open_compa(i[7:]), 'Abrir la conversación')
+                top.addWidget(see)
             if ask:
                 self.line(box, 'Espera tu permiso: ' + ask, '#f5b21d')
             elif last:
@@ -321,7 +342,7 @@ class Escritorio:
         app = app.removesuffix('.desktop')
         rows = [r for r in pins() if not same_app(r, app)] + ([app] if on else [])
         self.save_pins(rows)
-        self.toast('Barra', f"{app_name(app)} {'ya está anclada' if on else 'ya no está anclada'}.")
+        self.toast('Barra', f"{app_name(app)} {'se queda' if on else 'ya no está'} en la barra.")
 
     def save_pins(self, rows):
         settings().setValue('anclados', rows)
@@ -347,6 +368,8 @@ class Escritorio:
         def act():
             self.page('workspace' if self.here() == key else key)
         return act
+
+    rail, rail_box = None, None
 
     def fill_dock(self):
         if not hasattr(self, 'pages') or not hasattr(self, 'card_editor'):
@@ -424,7 +447,47 @@ class Escritorio:
         desk = self.here() == 'workspace'
         pad, dock = 0 if desk else 12 if self.compact else 18, getattr(self, 'terminal_dock', None)
         low = dock.height() + GAP if dock is not None and dock.isVisible() and not desk else 0
-        self.stack.setContentsMargins(pad, pad if desk else pad - 4, pad, pad + low)
+        side = self.place_rail(pad, low)
+        self.stack.setContentsMargins(pad + side, pad if desk else pad - 4, pad, pad + low)
+
+    # ---------- carril de la estancia ----------
+    def place_rail(self, pad, low):
+        """La vidriera de la izquierda con todo lo que hay en la estancia. Devuelve lo que ocupa."""
+        key = self.here()
+        room = ROOM_OF.get(key)
+        if room is None:
+            if self.rail is not None:
+                self.rail.hide()
+            return 0
+        if self.rail is None:
+            from vitral_piezas import Carril
+            self.rail = Carril(self.stack, self.compact)
+            self.rail.chosen.connect(self.go_room)
+        rail = self.rail
+        rail.fill(room, ROOMS[room], self.stack.width() < (760 if self.compact else 980))
+        rail.setGeometry(pad, pad - 2, rail.wide(), max(60, self.stack.height() - 2 * pad - low + 2))
+        rail.mark(self.leaf())
+        rail.show()
+        rail.raise_()
+        return rail.wide() + pad
+
+    def leaf(self):
+        """La entrada del carril que se está viendo."""
+        key = self.here()
+        pane = self.pages.get(key)
+        now = getattr(pane, 'leaf', None)
+        return (key, now()) if now else key
+
+    def go_room(self, where):
+        key, tab = (where, None) if isinstance(where, str) else where
+        self.page(key)
+        if tab is not None and hasattr(self.pages.get(key), 'show_tab'):
+            self.pages[key].show_tab(tab)
+        self.mark_rail()
+
+    def mark_rail(self):
+        if self.rail is not None:
+            self.rail.mark(self.leaf())
 
     # ---------- láminas al lado ----------
     def open_compa(self, key):
@@ -446,6 +509,7 @@ class Escritorio:
             else:
                 found = vitral.Compa(self, key)
                 self.fit_compa(found)
+            vitral.clear_bars(found)
             self.compas.append(found)
             self.shell_content.addWidget(found, 0)
             found.installEventFilter(self)
@@ -522,6 +586,9 @@ class Escritorio:
             g.pane(name, rect, color, act, 24, 0, 60)
         self.sync_drops(row, names)
         self.sync_edges(local)
+        if self.rail is not None and self.rail.isVisible() and self.rail_box != self.stack.size():
+            self.rail_box = self.stack.size()
+            self.pad_stack()
         if self.pedir.isVisible():
             self.pedir.place()
             names.add('pedir')

@@ -1,11 +1,12 @@
 """Página Memoria: lo que Ágora recuerda y lo que hace solo. Todo visible, editable y borrable."""
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
 
 import nimbo_memoria as notas
 import nimbo_programadas as programadas
 from conversacion import button
 from nimbo_equipo import TEAM
+from vitral_piezas import PALETTE, Placa
 
 
 def clear(box):
@@ -55,14 +56,11 @@ class Timed(QWidget):
         if not rows:
             self.box.addWidget(label('Ninguna. Pídela hablando: «cada viernes a las 9, resume las facturas de Descargas».', 'muted'))
         for row in rows:
-            frame = QFrame()
-            frame.setObjectName('card')
-            box = QVBoxLayout(frame)
-            box.setContentsMargins(12, 8, 12, 8)
-            box.setSpacing(4)
+            frame = Placa('', TEAM[row['slot']].color if row['slot'] in TEAM else '#b78af0', len(row['texto']), .9 if row['activa'] else .25)
+            box = frame.box
             who = TEAM[row['slot']].title.capitalize() if row['slot'] in TEAM else 'Conversación'
             head = label(('' if row['activa'] else 'En pausa · ') + programadas.when(row).capitalize() + ('' if self.key else ' · ' + who) + (' · avisa en Telegram' if row['avisar'] == 'telegram' else ''))
-            head.setStyleSheet('font-weight:bold;' + ('' if row['activa'] else 'color:#8a98a3;'))
+            head.setStyleSheet('font-weight:bold;' + ('' if row['activa'] else 'color:#587387;'))
             box.addWidget(head)
             box.addWidget(label(row['texto'][:300]))
             if row['estado']:
@@ -106,27 +104,21 @@ class Mine(QWidget):
     def __init__(self, screen):
         super().__init__()
         self.screen, self.seen = screen, None
-        root = QHBoxLayout(self)
+        root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(18)
-        left, right = QVBoxLayout(), QVBoxLayout()
-        root.addLayout(left, 1)
-        root.addLayout(right, 1)
-        left.addWidget(label('Lo que recuerdo', 'title'))
-        left.addWidget(label('Lo comparten Codex, Claude y todos los especialistas. Sin claves ni números de cuenta.', 'muted'))
+        root.setSpacing(9)
+        root.addWidget(label('Lo que recuerdo', 'title'))
+        root.addWidget(label('Lo comparten ChatGPT, Claude y todos los especialistas. Sin claves ni números de cuenta.', 'muted'))
         line = QHBoxLayout()
         self.entry = QLineEdit()
+        self.entry.setObjectName('habitatPrompt')
         self.entry.setPlaceholderText('Añade algo: «Trabajo en Madrid», «prefiero respuestas cortas»…')
+        self.entry.setAccessibleName('Nota nueva')
         self.entry.returnPressed.connect(self.add)
         line.addWidget(self.entry, 1)
         line.addWidget(button('Recordar', self.add, primary=True))
-        left.addLayout(line)
-        self.notes = self.area(left)
-        right.addWidget(label('Lo que hago solo', 'title'))
-        right.addWidget(label('Solo las tareas que has aprobado. Cada una gasta cuota al ejecutarse; el PC tiene que estar encendido.', 'muted'))
-        box = self.area(right)
-        box.addWidget(Timed(screen))
-        box.addStretch()
+        root.addLayout(line)
+        self.notes = self.area(root)
         self.beat = QTimer(self)
         self.beat.setInterval(2500)
         self.beat.timeout.connect(self.fill)
@@ -159,15 +151,36 @@ class Mine(QWidget):
         clear(self.notes)
         if not rows:
             self.notes.addWidget(label('Todavía nada. También puedes decirme «recuerda que…» en cualquier conversación.', 'muted'))
-        for row in reversed(rows):
-            frame = QFrame()
-            frame.setObjectName('card')
-            line = QHBoxLayout(frame)
-            line.setContentsMargins(12, 6, 8, 6)
-            line.addWidget(label(row['text']), 1)
+        across = 2 if self.screen.compact else 3
+        columns = QHBoxLayout()
+        columns.setSpacing(10)
+        stacks = []
+        for _ in range(across):
+            stack = QVBoxLayout()
+            stack.setSpacing(10)
+            stacks.append(stack)
+            columns.addLayout(stack, 1)
+        high = [0] * across
+        for row in reversed(rows):                       # cada nota cae en la columna más corta, como piezas de una vidriera
+            seed = sum(map(ord, row['id']))
+            frame = Placa('', PALETTE[seed % len(PALETTE)], seed, 1)
+            words = label(row['text'])
+            words.setStyleSheet('font-size:14px;')
+            frame.box.addWidget(words)
+            line = QHBoxLayout()
             line.addWidget(button('Cambiar', lambda r=row: self.edit(r)))
             line.addWidget(button('Olvidar', lambda r=row: (notas.forget(r['id']), self.fill())))
-            self.notes.addWidget(frame)
+            line.addStretch()
+            frame.box.addLayout(line)
+            at = high.index(min(high))
+            high[at] += 90 + len(row['text']) // 2
+            stacks[at].addWidget(frame)
+        for stack in stacks:
+            stack.addStretch()
+        holder = QWidget()
+        holder.setLayout(columns)
+        columns.setContentsMargins(0, 0, 0, 0)
+        self.notes.addWidget(holder)
         self.notes.addStretch()
 
     def attempt(self, work):
@@ -192,24 +205,37 @@ class Mine(QWidget):
             self.attempt(lambda: notas.edit(row['id'], text))
 
 
+class Tasks(QWidget):
+    def __init__(self, screen):
+        super().__init__()
+        from vitral_piezas import column
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(9)
+        root.addWidget(label('Lo que hago solo', 'title'))
+        root.addWidget(label('Solo las tareas que has aprobado. Cada una gasta cuota al ejecutarse, y el PC tiene que estar encendido.', 'muted'))
+        area, box = column()
+        box.addWidget(Timed(screen))
+        box.addStretch()
+        root.addWidget(area, 1)
+
+
 class Memory(QWidget):
-    """Memoria con dos hojas: el mapa de todo y las notas de siempre."""
+    """Memoria: las notas, lo que Ágora hace sola y el mapa de todo. Se elige en el carril."""
 
     def __init__(self, screen):
         super().__init__()
         from mapa_vista import Map
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(8)
-        line, self.tabs, self.stack = QHBoxLayout(), {}, QStackedWidget()
-        for key, name, view in (('notas', 'Notas y tareas', Mine(screen)), ('mapa', 'Mapa de conocimiento', Map(screen))):
+        self.tabs, self.stack = {}, QStackedWidget()
+        for key, name, view in (('notas', 'Lo que recuerdo', Mine(screen)), ('tareas', 'Lo que hago solo', Tasks(screen)), ('mapa', 'Mapa', Map(screen))):
             b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
-            line.addWidget(b)
+            b.setParent(self)
+            b.hide()
             self.tabs[key] = (b, view)
             self.stack.addWidget(view)
-        line.addStretch()
-        box.addLayout(line)
         box.addWidget(self.stack, 1)
         self.show_tab('notas')
 
@@ -218,3 +244,6 @@ class Memory(QWidget):
             b.setChecked(k == key)
             if k == key:
                 self.stack.setCurrentWidget(view)
+
+    def leaf(self):
+        return next(k for k, (b, _) in self.tabs.items() if b.isChecked())

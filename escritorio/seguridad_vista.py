@@ -325,8 +325,12 @@ class Legacy(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         banner = QHBoxLayout()
-        banner.addWidget(head('Fortaleza', 26, RED))
-        banner.addWidget(text('Solo lo tuyo o lo que tengas autorizado', 'eyebrow'))
+        self.name = text('Panel', 'title')
+        banner.addWidget(self.name)
+        banner.addSpacing(12)
+        only = text('Solo lo tuyo o lo que tengas autorizado', 'muted')
+        only.setWordWrap(False)
+        banner.addWidget(only)
         banner.addStretch()
         banner.addWidget(text('Campaña', 'eyebrow'))
         self.camp_pick = QComboBox()
@@ -337,37 +341,26 @@ class Legacy(QWidget):
         banner.addWidget(self.scope)
         banner.addWidget(button('Asistente aquí', lambda: __import__('asistente_estancia').open_here(self.screen)))
         box.addLayout(banner)
-        grid, self.tabs, self.stack = _Grid(), {}, QStackedWidget()
-        grid.setSpacing(5)
+        self.tabs, self.stack = {}, QStackedWidget()
         order = (('panel', 'Panel', self.make_panel), ('defensa', 'Defensa', self.make_defensa), ('campo', 'Campo de tiro', self.make_labs),
                  ('tools', 'Herramientas', self.make_tools), ('kali', 'Kali operativo', self.make_kali), ('investigacion', 'Investigación', self.make_investigacion), ('recon', 'Recon', self.make_recon),
                  ('auditar', 'Auditar', self.make_audit), ('simulacro', 'Simulacro', self.make_sandbox),
                  ('retos', 'Retos', self.make_retos), ('chuleta', 'Chuleta', self.make_chuleta),
                  ('campanas', 'Campañas', self.make_campaigns), ('actividad', 'Actividad', self.make_activity),
                  ('objetivos', 'Objetivos', self.make_targets))
-        primary = {'investigacion': ('Mapa y evidencias', 0), 'campo': ('Laboratorios', 1),
-                   'campanas': ('Campañas', 2), 'kali': ('Terminal y Kali', 3), 'actividad': ('Actividad', 4)}
-        more = QMenu(self)
         for key, name, make in order:
-            b = button(primary.get(key,(name,0))[0], lambda k=key: self.show(k))
+            b = button(name, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
-            if key in primary:
-                grid.addWidget(b,0,primary[key][1])
-            else:
-                b.setParent(self);b.hide()
-                more.addAction(name,lambda checked=False,k=key:self.show(k))
+            b.setParent(self)
+            b.hide()                                     # el menú es el carril de la izquierda
             view = make()
             self.tabs[key] = (b, view)
             self.stack.addWidget(view)
-        menu_button = button('Más herramientas', lambda: None)
-        menu_button.setMenu(more)
-        grid.addWidget(menu_button,0,len(primary))
-        box.addLayout(grid)
         box.addWidget(self.stack, 1)
         self.clock = QTimer(self)
         self.clock.setInterval(4000)
         self.clock.timeout.connect(self.refresh)
-        self.show('panel')
+        self.show_tab('panel')
 
     # ---------- utilidades ----------
     def toast(self, msg):
@@ -391,7 +384,10 @@ class Legacy(QWidget):
     def konsole(self, argv):
         self.hub.native.launch({'id': 'org.kde.konsole.desktop', 'name': 'Fortaleza', 'argv': argv, 'any_new': True}, self.screen)
 
-    def show(self, key):
+    def show_tab(self, key):
+        import vitral_escritorio
+        names = {tab[1]: title for _group, rows in vitral_escritorio.ROOMS['fortaleza'] for tab, title in rows if not isinstance(tab, str)}
+        self.name.setText(names.get(key, 'Fortaleza'))
         for k, (b, view) in self.tabs.items():
             b.setChecked(k == key)
             if k == key:
@@ -403,6 +399,8 @@ class Legacy(QWidget):
 
     def current(self):
         return next((k for k, (b, v) in self.tabs.items() if v is self.stack.currentWidget()), 'panel')
+
+    leaf = current
 
     # ---------- campaña activa (barra superior) ----------
     def _pick_campaign(self, _index):
@@ -471,14 +469,14 @@ class Legacy(QWidget):
         self.fw = QFrame()
         self.fw.setObjectName('card')
         fwl = QVBoxLayout(self.fw)
-        fwl.addWidget(text('CORTAFUEGOS', 'eyebrow'))
+        fwl.addWidget(text('Cortafuegos', 'eyebrow'))
         self.fw_state = head('—', 14, '#c0ccd8')
         self.fw_state.setWordWrap(True)
         fwl.addWidget(self.fw_state, 1)
         self.net = QFrame()
         self.net.setObjectName('card')
         nl = QVBoxLayout(self.net)
-        nl.addWidget(text('TU RED', 'eyebrow'))
+        nl.addWidget(text('Tu red', 'eyebrow'))
         self.net_state = head('—', 13, '#c0ccd8')
         self.net_state.setWordWrap(True)
         nl.addWidget(self.net_state, 1)
@@ -538,7 +536,7 @@ class Legacy(QWidget):
         if not item:
             return
         self.target.setEditText(item.text())
-        self.show('auditar')
+        self.show_tab('auditar')
 
     def do_sweep(self):
         self.toast('Barriendo tu red…')
@@ -665,7 +663,7 @@ class Legacy(QWidget):
                     old.deleteLater()
             pending = [s for s in steps if s['estado'] in ('falta', 'parcial')]
             if pending:
-                self.setup_box.addWidget(text('PREPARAR EL CAMPO DE TIRO', 'eyebrow'))
+                self.setup_box.addWidget(text('Preparar el campo de tiro', 'eyebrow'))
                 for s in pending:
                     self.setup_box.addWidget(copybox(self.screen, ('⚠ ' if s['estado'] == 'falta' else '◐ ') + s['titulo'] + ' · ' + s['detalle'], s['orden']) if s['orden'] else text('✓ ' + s['titulo'], 'muted'))
         for lab_id, (state, go, stop, restart, opn) in self.lab_cards.items():
@@ -1478,7 +1476,7 @@ class Legacy(QWidget):
         v.addWidget(text('Lo que están haciendo Codex, Claude y el resto del equipo ahora mismo, en modo operaciones.', 'muted'))
         self.act_table = table('Agente', 'Estado', 'Tarea', wide=2)
         v.addWidget(self.act_table, 2)
-        v.addWidget(text('REGISTRO', 'eyebrow'))
+        v.addWidget(text('Registro', 'eyebrow'))
         self.act_log = QListWidget()
         v.addWidget(self.act_log, 1)
         return page

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtGui import QColor, QPainter, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
 import mosaico
@@ -53,8 +53,8 @@ class Mesa(QFrame):
         self.update()
 
     def awake(self):
-        """Hay alguien a quien enseñárselo: escritorio a la vista, sin ahorro y sin ventanas encima."""
-        return self.isVisible() and self.free() and not self.screen.glass.saving and self.screen.hub.foreground and not self.screen.hub.locked
+        """Escritorio a la vista, sin ahorro y sin ventanas de Ágora encima."""
+        return self.isVisible() and self.free() and not self.screen.glass.saving and not self.screen.hub.locked
 
     def nudge(self):
         if self.awake():
@@ -70,6 +70,9 @@ class Mesa(QFrame):
         glass = self.screen.glass
         if glass.cam is None:
             return None
+        calm = vida.BEAT * (3 if vitral.unwatched(self) else 1)              # en la otra pantalla, más despacio
+        if self.beat.interval() != calm:
+            self.beat.setInterval(calm)
         before = self.moving()
         now = time.monotonic()
         self.life.step(min(.25, now - self.last))
@@ -162,7 +165,10 @@ class Mesa(QFrame):
         off, night = QPointF(self.mapTo(self.screen, QPoint(0, 0))), vitral.dark()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setClipRegion(event.region().intersected(self.view.room()))      # nada asoma por debajo de la terminal
+        free = event.region().intersected(self.view.room())                # nada asoma por debajo de la terminal ni de la caja de pedir
+        if self.screen.pedir.isVisible():
+            free = free.subtracted(QRegion(self.screen.pedir.geometry().translated(-off.toPoint())))
+        p.setClipRegion(free)
         p.save()
         p.translate(glass.to_screen(QPointF(0, 0)) - off)
         p.scale(glass.cam[2], glass.cam[2])

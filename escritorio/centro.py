@@ -159,7 +159,7 @@ class Bridge(QObject):
   self.hub.open('legacy')
   for w in self.hub.windows:
    pane=w.pages.get('legacy')
-   if hasattr(pane,'tabs') and tab in pane.tabs:pane.show(tab)
+   if hasattr(pane,'tabs') and tab in pane.tabs:pane.show_tab(tab)
  @pyqtSlot(str,int)
  def ResearchOn(self,output,mode):
   if self.hub.locked or not 0<=mode<=6:return
@@ -168,7 +168,7 @@ class Bridge(QObject):
   if window:
    window.page('legacy');pane=window.pages.get('legacy')
    if hasattr(pane,'tabs') and 'investigacion' in pane.tabs:
-    pane.show('investigacion');pane.tabs['investigacion'][1].mode.setCurrentIndex(mode)
+    pane.show_tab('investigacion');pane.tabs['investigacion'][1].mode.setCurrentIndex(mode)
  @pyqtSlot(result=str)
  def ResearchState(self):
   rows={}
@@ -381,10 +381,7 @@ class Screen(Escritorio,QWidget):
   self.make_nav()
   self.stack=QStackedWidget();self.shell_content.addWidget(self.stack,1)
   self.pedir=vitral.Pedir(self)
-  self.dashboard=scroll(self.make_dashboard());self.stack.addWidget(self.dashboard)
-  if self.compact:
-   for f in self.dashboard.findChildren(QFrame):
-    if f.objectName()=='card' and f.layout():f.layout().setContentsMargins(9,6,9,6);f.layout().setSpacing(4)
+  self.dashboard=self.make_dashboard();self.stack.addWidget(self.dashboard);vitral.clear_bars(self.dashboard)
   self.pages={'control':self.dashboard};self.last_agents='';self.last_logs=collections.deque(maxlen=30)
   from tarjetas import Editor
   self.card_editor=Editor(self)
@@ -412,7 +409,6 @@ class Screen(Escritorio,QWidget):
   self.root.setContentsMargins(side,top+top_in,side,self.dock.high+self.dock.over+10+bot_in)
   self.glass.setGeometry(self.rect());self.glass.lower();self.dock.place()
   usable=h-top_in-bot_in                                                # alto real para el contenido
-  self.orb.setMaximumHeight(max(140,min(215 if self.compact else 390,int(usable*0.28))))   # el orbe cede alto
   tight=usable<1100 and not self.compact                               # poco sitio: fuentes y margenes mas ajustados
   if tight!=self._tight:
    self._tight=tight
@@ -535,7 +531,7 @@ class Screen(Escritorio,QWidget):
   from encargos import Advanced
   return Advanced(self)
  def open_telegram(self):
-  self.page('advanced');self.pages['advanced'].tabs.setCurrentIndex(1)
+  self.go_room(('advanced','telegram'))
  def make_routines(self):
   from rutinas import RoutinePanel
   return RoutinePanel(self)
@@ -560,8 +556,8 @@ class Screen(Escritorio,QWidget):
   def ready(data):hub.sesion('centro').send('Dame el parte del día',route=data[0],context=data[1])
   hub.submit('parte',lambda:(nimbo_parte.route(),nimbo_parte.prompt()+'\n\n'+nimbo_parte.local()),ready)
  def make_system(self):
-  from habitat_system import SystemPage
-  return SystemPage(self)
+  from vitral_estancias import Sistema
+  return Sistema(self)
  def make_settings_catalogue(self):
   from control_pc import ControlPC
   return ControlPC(self)
@@ -597,8 +593,8 @@ class Screen(Escritorio,QWidget):
  def make_nav(self):
   '''Lo que antes era la barra lateral. La navegación vive ahora en la barra inferior (fill_dock).'''
   self.nav={};self.edit_cards=QPushButton('Ajustar tarjetas',self);self.edit_cards.setCheckable(True);self.edit_cards.hide()
- GROUPS={'agora':('control','chat','palette','timeline','guide'),'ciudad':('agents','building','perfiles'),'apps':('apps','overview','windows'),'memoria':('mine','boveda','historial'),'encargos':('advanced','cola','routines','calendar'),
-  'taller':('taller','escenas','extras'),'juegos':('juegos','media'),'fortaleza':('legacy','muro','opnotes','redlog'),'conexiones':('settings','models'),'sistema':('system','settings_catalogue','ambiente','clima','notifications')}
+ GROUPS={'agora':('chat','palette','guide'),'dia_tuyo':('control','timeline','calendar','clima'),'ciudad':('agents','building','perfiles'),'apps':('apps','overview','windows'),'memoria':('mine','boveda','historial','opnotes'),'encargos':('advanced','cola','routines'),
+  'taller':('taller','escenas','extras'),'juegos':('juegos','media'),'fortaleza':('legacy','muro','redlog'),'conexiones':('settings','models'),'sistema':('system','settings_catalogue','ambiente','notifications')}
  def next_window(self,found):
   '''Tocar una app abierta la trae; tocarla otra vez pasa a su siguiente ventana.'''
   keys=[k for k,_ in found if k in self.hub.native.clients]
@@ -608,7 +604,7 @@ class Screen(Escritorio,QWidget):
  def open_legacy_tab(self,tab):
   self.page('legacy')
   pane=self.pages.get('legacy')
-  if hasattr(pane,'show') and tab in getattr(pane,'tabs',{}):pane.show(tab)
+  if hasattr(pane,'show_tab') and tab in getattr(pane,'tabs',{}):pane.show_tab(tab);self.mark_rail()
  def compose_attach(self):
   '''Adjuntar: elige un archivo y lo lleva a Conversación como contexto.'''
   path,_=QFileDialog.getOpenFileName(self,'Adjuntar a Ágora',str(Path.home()))
@@ -969,111 +965,8 @@ class Screen(Escritorio,QWidget):
   menu.addAction('Apartar Ágora OS',self.hub.lower)
   menu.exec(QCursor.pos())
  def make_dashboard(self):
-  # Rol de esta pantalla: portátil = mando/dirección, HDMI = ejecución a lo grande, o PC solo = todo-en-uno.
-  mando=self.hub.dual and self.role=='satellite';ejecucion=self.hub.dual and self.role!='satellite';solo=not self.hub.dual
-  body=QWidget();grid=QGridLayout(body);grid.setContentsMargins(0,0,0,0);grid.setSpacing(12)
-  left=QVBoxLayout();left.setSpacing(12);right=QVBoxLayout();right.setSpacing(12)
-  grid.addLayout(left,0,0);grid.addLayout(right,0,2);grid.setColumnMinimumWidth(0,234);grid.setColumnMinimumWidth(2,288);grid.setColumnStretch(1,1)
-  frame,v=card('Diagnóstico del sistema','EN VIVO');left.addWidget(frame)
-  self.readouts={}
-  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco'),('battery','Energía')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
-  self.cpu_plot=Plot();
-  if self.compact:self.cpu_plot.setMinimumHeight(15);self.cpu_plot.setMaximumHeight(15)
-  v.addWidget(self.cpu_plot);self.uptime=lbl('','muted');v.addWidget(self.uptime)
-  frame,v=card('Tu PC','ACCESOS');left.addWidget(frame)
-  tiles=QGridLayout();tiles.setSpacing(5 if self.compact else 8);v.addLayout(tiles)
-  from iconos import Shortcut,Sky,Working
-  shortcuts=[('Aplicaciones','apps',lambda:self.page('apps')),('Archivos','files',lambda:self.command_app(['dolphin','--new-window',str(Path.home())],'org.kde.dolphin')),('Ajustes','settings',lambda:self.page('system')),('Espacios','spaces',lambda:self.page('workspace')),('Terminal','terminal',lambda:self.command_app(['konsole'],'org.kde.konsole')),('Encargos','jobs',lambda:self.page('advanced')),('Telegram','chat',self.open_telegram),('Sesión','exit',self.session_menu)]
-  for i,(title,icon,action) in enumerate(shortcuts):
-   tiles.addWidget(Shortcut(title,icon,action,self.compact),i//2,i%2)
-  v.addWidget(btn('⌕ Buscar en todo el PC',lambda:self.page('palette')))
-  frame,v=card('Tu día','CUENTAS Y AGENDA');left.addWidget(frame,1)
-  tabs=QTabWidget();v.addWidget(tabs,1);accounts=QWidget();av=QVBoxLayout(accounts);av.setContentsMargins(0,6,0,0);av.setSpacing(4);tabs.addTab(accounts,'Conexiones');self.connections=QVBoxLayout();self.connections.setSpacing(4);av.addLayout(self.connections)
-  self.connection_rows={}
-  for name in ['Google Calendar','Gmail','GitHub','Docker']:
-   row=hrow(self.connections,5);row.addWidget(lbl(name));label=lbl('…','muted');row.addWidget(label,alignment=Qt.AlignmentFlag.AlignRight);self.connection_rows[name]=label
-  av.addStretch();av.addWidget(btn('Gestionar conexiones',lambda:self.page('settings')))
-  agenda=QWidget();av=QVBoxLayout(agenda);av.setContentsMargins(0,6,0,0);tabs.addTab(agenda,'Agenda');self.agenda=lbl('Sin entradas cargadas','muted',True);av.addWidget(self.agenda);av.addStretch();av.addWidget(btn('Abrir calendario',lambda:self.page('calendar')))
-  center,cv=card('', '');center.setObjectName('habitatMain');center.setProperty('habitatSizeKey','Inicio y encargos');grid.addWidget(center,0,1);cv.setContentsMargins(16,12,16,12);cv.setSpacing(6 if self.compact else 10)
-  r=hrow(cv);r.addWidget(lbl('NÚCLEO PERSONAL','eyebrow'));r.addStretch();self.corestate=lbl(brain(self.hub).upper()+' · BAJO DEMANDA','muted');r.addWidget(self.corestate)
-  from motores import Engines
-  self.engines=Engines(self);cv.addWidget(self.engines);again=btn('↻',lambda:self.hub.refresh_limits(True));again.setToolTip('Actualizar límites. Con Claude puede hacer una petición mínima a tu cuenta.');again.setAccessibleName('Actualizar límites');r.addWidget(again)
-  self.login=btn('Iniciar sesión en Claude',self.claude_login);self.login.setToolTip('Abre un terminal con el inicio de sesión oficial de Claude Code');cv.addWidget(self.login);self.login.hide()
-  hero=hrow(cv,15)
-  greeting=QVBoxLayout();greeting.addStretch()
-  greeting.addWidget(lbl('TU ESPACIO DE TRABAJO','eyebrow'))
-  self.voicestate=lbl('¿Qué hacemos hoy?','habitatGreeting',True);greeting.addWidget(self.voicestate)
-  self.substate=lbl('Habla con Ágora o retoma el trabajo que dejaste abierto.','muted',True);greeting.addWidget(self.substate)
-  greeting.addStretch();hero.addLayout(greeting,3)
-  self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving
-  self.orb.setMinimumSize(110,96) if self.compact else self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (540 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,4 if ejecucion else 2)
-  from pluma import Pluma
-  self.pluma=Pluma(self.orb)
-  cv.addStretch(1)
-  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);self.query.setObjectName('habitatPrompt');r.addWidget(self.query,1)
-  for emoji,tip,fn in [('📎','Adjuntar un archivo a Ágora',self.compose_attach),('📷','Captura de pantalla',self.compose_photo),('🎤','Escuchar a Ágora',self.talk)]:
-   cb=btn(emoji,fn);cb.setToolTip(tip);cb.setFixedWidth(40 if self.compact else 44);r.addWidget(cb)
-  r.addWidget(btn('Enviar',self.send,True))
-  home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(3 if self.compact else 7)
-  home_layout.addWidget(lbl('Tus lugares','title'))
-  places=hrow(home_layout)
-  for title,detail,page in [('Retomar','Ventanas y espacios','workspace'),('Crear','Proyectos y encargos','advanced'),('Investigar','Conversación y fuentes','chat')]:
-   shortcut=btn(title+'\n'+detail,lambda _,k=page:self.page(k))
-   shortcut.setObjectName('habitatTile');shortcut.setMinimumHeight(46 if self.compact else 55);places.addWidget(shortcut,1)
-  habit=lbl('Aplicaciones habituales','eyebrow');home_layout.addWidget(habit);habit.setVisible(not self.compact)
-  favorites=QHBoxLayout();favorites.setSpacing(5);favorites.addStretch();home_layout.addLayout(favorites)
-  candidates=[('google-chrome.desktop','Chrome'),('org.kde.dolphin.desktop','Archivos'),('org.kde.konsole.desktop','Terminal'),('chatgpt.desktop','ChatGPT'),('org.kde.kate.desktop','Editor'),('org.kde.discover.desktop','Software')]
-  for appid,title in candidates:
-   info=app_info(appid)
-   if not info:continue
-   button=btn('',lambda checked=False,k=appid:self.hub.native.launch({'id':k,'name':k},self));button.setToolTip(title);button.setAccessibleName(title);asset=HERE/'assets/app-icons'/(appid+'.png');button.setIcon(QIcon(str(asset)) if asset.exists() else QIcon.fromTheme(info.get_icon().to_string() if info.get_icon() else 'application-x-executable'));button.setIconSize(QSize(24,24));button.setFixedSize(40 if self.compact else 48,36 if self.compact else 44);favorites.addWidget(button)
-  favorites.addStretch();home_layout.addWidget(btn('👾 Habitantes de la ciudad · encender o apagar',self.toggle_habitantes))
-  self.center_content=QStackedWidget();self.center_content.addWidget(home)
-  self.quick_panel=QWidget();qv=QVBoxLayout(self.quick_panel);qv.setContentsMargins(0,0,0,0);qv.setSpacing(4);from nimbo_visuales import RichBubble
-  self.quick_text=RichBubble();self.quick_text.setMinimumSize(180,65);qv.addWidget(self.quick_text,1)
-  qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,0);self.show_quick()
-  actions=hrow(cv)
-  for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Parte del día',self.day_brief),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
-  self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
-  frame,v=card('Trabajo en curso','LA CIUDAD, AHORA');right.addWidget(frame);self.working=Working(self.compact);self.working.chosen.connect(self.open_work);v.addWidget(self.working)
-  v.addWidget(btn('Ver actividad y permisos',lambda:self.page('agents')))
-  frame,v=card('Motor','CODEX O CLAUDE');right.addWidget(frame);self.model_info=lbl(brain(self.hub)+' · bajo demanda','muted',True);v.addWidget(self.model_info);self.cloud_info=lbl('OpenRouter · consultando estado','muted',True);v.addWidget(self.cloud_info);v.addWidget(btn('Motor y proveedores',lambda:self.page('models')))
-  frame,v=card('Red y tiempo','MADRID');right.addWidget(frame);self.sky=Sky(self.compact);v.addWidget(self.sky);self.weather_note=lbl('','muted',True);v.addWidget(self.weather_note);self.network=lbl('Midiendo conexión…','muted',True);v.addWidget(self.network);self.net_plot=Plot('#7acbff');
-  if self.compact:self.net_plot.setMinimumHeight(15);self.net_plot.setMaximumHeight(15)
-  v.addWidget(self.net_plot)
-  frame,v=card('Control rápido');right.addWidget(frame);v.addWidget(btn('⚙ Control del PC',lambda:self.page('system')));self.routine_button=btn('Rutinas y permisos',lambda:self.page('routines'));v.addWidget(self.routine_button);r=hrow(v);r.addWidget(btn('Hablar',self.talk,True));r.addWidget(btn('Silencio',self.stop_voice));r=hrow(v);r.addWidget(btn('Bloquear',lambda:datos.command(['loginctl','lock-session'])));self.emergency=btn('■ PARADA DE IA',self.emergency_stop);self.emergency.setObjectName('danger');r.addWidget(self.emergency)
-  self.health=lbl('','muted',True);v.addWidget(self.health)
-  grid.removeItem(left);grid.removeItem(right);grid.removeWidget(center)
-  grid.setColumnMinimumWidth(0,0);grid.setColumnMinimumWidth(2,0)
-  grid.setColumnStretch(0,5);grid.setColumnStretch(1,0);grid.setColumnStretch(2,3)
-  from tablero import Board
-  board=Board(group='En curso')
-  if ejecucion:
-   # HDMI · ejecución a lo grande: el núcleo manda, columna lateral fina.
-   board.add('nucleo',center,(0,0,9,24))
-   _groups=[
-    ('En curso',right,[('actividad',(9,0,3,7)),('motor',(9,7,3,5)),('red',(9,12,3,6)),('control',(9,18,3,6))]),
-    ('Mi equipo',left,[('diagnostico',(9,0,3,8)),('accesos',(9,8,3,8)),('agenda',(9,16,3,8))])]
-  else:
-   board.add('nucleo',center,(0,0,7,23))
-   _groups=[
-    ('En curso',right,[('actividad',(7,0,5,7)),('motor',(7,7,2,7)),('red',(9,7,3,7)),('control',(7,14,5,8))]),
-    ('Mi equipo',left,[('diagnostico',(7,0,5,8)),('accesos',(7,8,5,8)),('agenda',(7,16,5,8))])]
-  for name,box,cards in _groups:
-   for key,rect in cards:
-    tile=box.takeAt(0).widget()
-    tile.setObjectName('habitatGlass')
-    tile.layout().setContentsMargins(9,7,9,7);tile.layout().setSpacing(4)
-    board.add(key,tile,rect,name)
-   box.deleteLater()
-  selector=QTabBar();selector.setObjectName('habitatSummary')
-  for group in ('En curso','Mi equipo'):selector.addTab(group)
-  selector.currentChanged.connect(lambda index:board.select(selector.tabText(index)))
-  self.summary_tabs=selector
-  grid.setSpacing(5);grid.setRowStretch(1,1)
-  grid.addWidget(selector,0,0,1,3)
-  grid.addWidget(board,1,0,1,3)
-  return body
+  from vitral_dia import Dia
+  self.dia=Dia(self);return self.dia
  def open_work(self,row):
   '''Cada fila lleva a donde está pasando.'''
   if row.get('ask'):return self.hub.open_ask(self)
@@ -1095,7 +988,7 @@ class Screen(Escritorio,QWidget):
   QTimer.singleShot(45000,lambda:self.hub.refresh_limits(False))
  def show_engine(self,animate=False):
   '''Textos, tarjeta y mascota según el motor elegido.'''
-  name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Habla con Ágora · '+name+' te ayuda…');self.corestate.setText('● '+name.upper()+' · BAJO DEMANDA')
+  name=brain(self.hub);self.engines.sync();self.query.setPlaceholderText('Pide algo. Contesta '+name);self.corestate.setText('Piensa '+name)
   self.pluma.enter(animate,'pluma' if name=='Claude' else 'codex')
   if 'la ciudad ejecuta' in self.latest.text():self.latest.setText(name+' responde · la ciudad ejecuta · tú controlas')
   self.orb.update()
@@ -1154,7 +1047,7 @@ class Screen(Escritorio,QWidget):
   if key not in self.pages:
    make=getattr(self,'make_'+key,None)
    if not make:return
-   w=make();self.pages[key]=w;self.stack.addWidget(w)
+   w=make();self.pages[key]=w;self.stack.addWidget(w);QTimer.singleShot(0,lambda:vitral.clear_bars(self))
   if key=='chat':self.attach_chat()
   self.city_leave=self.city_mode and key!='workspace'
   if self.city_leave:self.city_mode=False;self.glass.view(False)
@@ -1264,9 +1157,7 @@ class Screen(Escritorio,QWidget):
   row=hrow(layout);title=lbl('Cerebro','muted');title.setFixedWidth(55);row.addWidget(title);combo=QComboBox();combo.setMinimumContentsLength(25);combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon);combo.setMaximumWidth(560);row.addWidget(combo,1)
   if not hasattr(self,'brain_combos'):self.brain_combos=[]
   self.brain_combos.append(combo);self.fill_brain(combo);combo.currentIndexChanged.connect(lambda _:self.choose_brain(combo.currentData()))
-  row.addWidget(btn('↻ Modelos',self.refresh_brains));row.addWidget(btn('RAM ↓',self.ram_menu));
-  if here!='agents':row.addWidget(btn('Ciudad',lambda:self.page('agents')))
-  if here!='chat':row.addWidget(btn('Chat',lambda:self.page('chat')))
+  row.addWidget(btn('Buscar modelos',self.refresh_brains));row.addWidget(btn('Memoria',self.ram_menu));
   row.addStretch(1)
   combo.setToolTip('El motor recibe tu mensaje y lo que el encargo necesite leer. Codex y Claude usan tu cuenta; OpenRouter, solo modelos gratuitos.')
  def fill_brain(self,combo):
@@ -1430,36 +1321,20 @@ class Screen(Escritorio,QWidget):
  def update_models(self):
   if not hasattr(self,'models_text'):return
   text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Ágora y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
-  if self.models_text.toPlainText()!=text:self.models_text.setPlainText(text)
+  if getattr(self,'models_was','')!=text:
+   self.models_was=text;out=[]
+   for block in text.split('\n\n'):
+    first,_,rest=block.partition('\n');caps=first.isupper()
+    for name in ('Codex','ChatGPT','Claude','Hermes','OpenRouter','Ágora'):first=first.capitalize().replace(name.capitalize(),name) if caps else first
+    if caps:
+     for name in ('ChatGPT','Claude','OpenRouter','Hermes','Codex'):first=__import__('re').sub(name,name,first,flags=2)
+    out.append(('<h3>'+html.escape(first)+'</h3>' if caps else '<p>'+html.escape(first)+'</p>')+('<p>'+html.escape(rest).replace('\n','<br>')+'</p>' if rest else ''))
+   self.models_text.setHtml(''.join(out))
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
  def make_settings(self):
-  root=QWidget();v=QVBoxLayout(root);r=hrow(v);r.addWidget(lbl('Conexiones y herramientas','title'));r.addStretch();r.addWidget(btn('Añadir Gmail o agenda a Claude ↗',lambda:web('https://claude.ai/customize/connectors')));r.addWidget(btn('Actualizar estados',self.hub.refresh_connections))
-  frame,box=card('Servicios');v.addWidget(frame)
-  grid=QGridLayout();box.addLayout(grid)
-  for i,name in enumerate(['Google','GitHub','Slack','Notion','WhatsApp','OpenAI','Anthropic','Gemini']):
-   grid.addWidget(btn('Conectar '+name,lambda _,p=name:self.connect_account(p)),i//4,i%4)
-  self.settings_text=QTextBrowser();v.addWidget(self.settings_text,1)
-  r=hrow(v)
-  for label,url in [('Gmail ↗','https://mail.google.com/'),('WhatsApp ↗','https://web.whatsapp.com/'),('Notion ↗','https://www.notion.so/'),('Slack ↗','https://app.slack.com/'),('GitHub ↗','https://github.com/Ant3r0s')]:r.addWidget(btn(label,lambda _,u=url:web(u)))
-  r=hrow(v);r.addWidget(btn('Manual de Ágora',lambda:self.page('guide')));r.addWidget(btn('Explorar proyectos',lambda:self.hub.bridge.OpenPath(str(Path.home()/'Documents/Taller/Proyectos'))));r.addWidget(btn('Abrir ajustes de Plasma',lambda:self.command_app(['systemsettings'],'systemsettings')));r.addWidget(btn('Bloquear sesión',lambda:datos.command(['loginctl','lock-session'])))
-  r=hrow(v)
-  r.addWidget(lbl('Volumen','muted'));volume=QSlider(Qt.Orientation.Horizontal);volume.setRange(0,100)
-  current=datos.sound()
-  import re
-  match=re.search(r'Volume: ([0-9.]+)',current)
-  volume.setValue(round(float(match[1])*100) if match else 50)
-  volume.sliderReleased.connect(lambda:subprocess.Popen(['wpctl','set-volume','@DEFAULT_AUDIO_SINK@',str(volume.value())+'%']))
-  r.addWidget(volume,1)
-  r.addWidget(btn('Silenciar',lambda:subprocess.Popen(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle'])))
-  r.addWidget(btn('Brillo −',lambda:subprocess.Popen(['brightnessctl','set','10%-'])))
-  r.addWidget(btn('Brillo +',lambda:subprocess.Popen(['brightnessctl','set','+10%'])))
-  r=hrow(v)
-  for title,args in [('Wi-Fi',['kcmshell6','kcm_networkmanagement']),('Bluetooth',['kcmshell6','kcm_bluetooth']),('Notificaciones',['plasmawindowed','org.kde.plasma.notifications'])]:
-   r.addWidget(btn(title,lambda _,a=args:self.page('notifications') if a[0]=='plasmawindowed' else self.command_app(a,'org.kde.kcmshell6')))
-  r.addWidget(btn('Pausa / seguir',lambda:subprocess.Popen(['playerctl','play-pause'])))
-  r.addWidget(btn('Reiniciar',lambda:self.power('reboot')));r.addWidget(btn('Apagar',lambda:self.power('poweroff')))
-  self.update_connections();return root
+  from vitral_estancias import Conexiones
+  self.accounts=Conexiones(self);self.accounts.tell(self.hub.state);return self.accounts
  def power(self,action):
   title='reiniciar' if action=='reboot' else 'apagar'
   if QMessageBox.question(self,'Confirmar',f'¿Quieres {title} el ordenador?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
@@ -1469,19 +1344,7 @@ class Screen(Escritorio,QWidget):
   d=Connect(self,p)
   if d.exec():self.hub.refresh_connections()
  def update_connections(self):
-  c=self.hub.state.get('connections',{})
-  rows=c.get('rows',{})
-  for name,w in self.connection_rows.items():w.setText(('Activo' if name=='Docker' and self.hub.state.get('docker',{}).get('ok') else 'Sin conexión') if name=='Docker' else rows.get(name,'Comprobando…'))
-  if hasattr(self,'settings_text'):
-   text='\n'.join(k+' · '+v for k,v in rows.items())
-   import nimbo_claude
-   linked=nimbo_claude.accounts()
-   text+='\n\nConectado a tu cuenta de Claude · Ágora lo usa cuando piensa con Claude\n'+('\n'.join('· '+a['name']+' · '+('listo' if a['ok'] else a['detail']) for a in linked) or 'Nada todavía. Añádelo con el botón de arriba y pulsa «Actualizar estados».')
-   text+='\n\nHerramientas locales\nAplicaciones, archivos, scripts, proyectos, calendario editorial, rutinas, visión, voz, ventanas y Docker.'
-   text+='\n\nLos servicios privados necesitan autorización. Las claves quedan en el llavero. La presencia de una clave no garantiza que el proveedor la acepte.'
-   self.settings_text.setPlainText(text) if self.settings_text.toPlainText()!=text else None
-  entries=c.get('calendar',[])
-  self.agenda.setText('\n'.join(x['start'][11:16]+'  '+x['title'][:45] for x in entries[:3]) or 'Sin eventos remotos cargados\nCalendario editorial disponible')
+  if hasattr(self,'accounts') and self.accounts.isVisible():self.accounts.tell(self.hub.state)
  def refresh(self,data):
   t=datetime.datetime.now();self.clock.setText(t.strftime('%a %d %b\n%H:%M:%S').upper());self.systemclock.setText(t.strftime('%H:%M:%S'))
   self.tray_items=data.get('tray',[])
@@ -1495,14 +1358,7 @@ class Screen(Escritorio,QWidget):
    self.sysbattery.setText((str(round(sample['battery']))+'% '+('⚡' if sample['plug'] else '▰')) if sample['battery'] is not None else '')
    batt=sample['battery'];self.readouts['battery'].set((str(round(batt))+' % · '+('cargando' if sample['plug'] else 'batería')) if batt is not None else 'Sin batería',batt or 0)
    self.uptime.setText(f'{sample["available"]:.1f} GB disponibles  ·  {sample["free"]:.0f} GB libres\n{int(sample["up"]//3600)} h de sesión  ·  '+(str(round(sample['temp']))+' °C' if sample['temp'] else 'Sensor térmico sin datos'))
-   self.cpu_plot.add(sample['cpu']);agents={**sample['agents'],'_nimbo_busy':self.hub.thinking()};everyone=(data.get('conversaciones') or [])+(data.get('encargos') or [])
-   if hasattr(self,'chat_city'):self.chat_city.set_jobs(everyone,brain(self.hub));self.chat_city.set_state(agents)
-   if hasattr(self,'city'):
-    self.city.set_jobs(everyone,brain(self.hub));self.city.set_state(agents);labels=agents.get('_labels',{});talks=sum(j['status']=='ejecutando' for j in data.get('conversaciones') or []);working=sum('EN CURSO' in t or 'EN COLA' in t for t in labels.values());waiting=sum('CONFIRMACIÓN' in t for t in labels.values());jobs=data.get('encargos') or [];working=max(working,sum(j.get('status') in ('preparando','ejecutando') for j in jobs));waiting=max(waiting,int(bool(self.hub.pending_ask())))+len(data.get('preguntas') or []);self.city_summary.setText((f'{talks} '+('conversación' if talks==1 else 'conversaciones')+' trabajando · ' if talks else '')+f'{working} encargos en marcha · {self.hub.helpers()} especialistas trabajando · {waiting} esperan tu permiso · piensa '+brain(self.hub))
-    if hasattr(self,'task_number'):
-     import re
-     numbers=re.findall(r'CONFIRMACIÓN #(\d+)', ' '.join(labels.values()))
-     if numbers and str(self.task_number.value()) not in numbers:self.task_number.setValue(int(numbers[0]))
+   agents={**sample['agents'],'_nimbo_busy':self.hub.thinking()}
    self.update_work(data)
    last=agents.get('_last','')
    if last and last!=self.last_agents:
@@ -1511,10 +1367,6 @@ class Screen(Escritorio,QWidget):
      if not self.hub.agent_history or self.hub.agent_history[-1]!=last:self.hub.agent_history.append(last)
      if hasattr(self,'activity'):self.activity.append(html.escape(last))
   core=data.get('core',{}).get('ready',False)
-  self.cloud_info.setText(data.get('cloud_short','OpenRouter · comprobando cuota'))
-  if self.compact:
-   short=data.get('cloud_short','OpenRouter · comprobando cuota').splitlines()
-   self.cloud_info.setText('OpenRouter · '+(short[1].split(' restantes')[0].split(', ')[-1]+' solicitudes restantes' if len(short)>1 else 'comprobando cuota'))
   try:
    voice=json.loads((R/'nimbo-sesion').read_text())
    if not voice.get('busy'):voice={}
@@ -1522,25 +1374,21 @@ class Screen(Escritorio,QWidget):
   busy=self.hub.thinking()
   listening=voice.get('mode')=='listen' or (busy and hasattr(self.hub,'chat_controller') and 'escuch' in self.hub.chat_controller.status.text().lower())
   speaking=time.monotonic()-self.hub.voice_at<.24
-  self.voicestate.setText('ÁGORA ESTÁ HABLANDO' if speaking else 'TE ESCUCHO' if listening else 'ÁGORA ESTÁ HABLANDO' if voice.get('mode')=='speak' else brain(self.hub).upper()+' ESTÁ RESPONDIENDO' if busy else '¿Qué hacemos hoy?')
-  self.substate.setText(voice.get('label','Habla o escribe · continúa el mismo hilo en Conversación'))
+  self.voicestate.setText('Ágora está hablando' if speaking else 'Te escucho' if listening else 'Ágora está hablando' if voice.get('mode')=='speak' else brain(self.hub)+' está respondiendo' if busy else self.dia.greeting())
+  self.substate.setText(voice.get('label') or self.dia.sentence(data.get('weather')))
   self.orb.mode='listen' if listening else 'think' if busy or voice else 'idle';self.orb.online=core
   net=data.get('network')
   if net:
    self.network.setText(net['ssid']+'\n'+('LAN '+str(round(net['lan']))+' ms' if net['lan'] is not None else 'LAN sin respuesta')+' · '+('Internet '+str(round(net['wan']))+' ms' if net['wan'] is not None else 'Internet sin respuesta')+'\n'+data.get('stability','Midiendo estabilidad…'))
    if self.compact:self.network.setText(net['ssid']+'\n'+('Internet '+str(round(net['wan']))+' ms' if net['wan'] is not None else 'Internet sin respuesta')+' · '+data.get('stability','Midiendo').split(' · ')[0])
-   self.net_plot.add(min(100,net['wan'] or 100))
   w=data.get('weather')
   if w:
    if time.time()-getattr(self.hub,'air_at',0)>600:
     self.hub.air_at=time.time();__import__('temporada').share(w)
-   self.sky.saving=self.hub.routines.saving;self.sky.set_data(w);self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}° · Humedad {w["humidity"]}%')
-   if self.compact:self.weather_note.setText(f'Mín. {w["lo"]:.0f}° · Máx. {w["hi"]:.0f}°')
   failed=data.get('failed',{})
-  n=len(failed.get('user',[]))+len(failed.get('system',[]));self.health.setText(str(n)+' servicios fallidos' if failed else 'Consultando salud del sistema…')
-  self.model_info.setText({'Codex':'Codex · cuenta ChatGPT','Claude':'Claude · tu cuenta de Claude'}.get(brain(self.hub),'OpenRouter · modelos gratuitos')+'\nBajo demanda · sin LLM local residente')
-  ready=core or brain(self.hub)!='Codex';self.corestate.setText(('● ' if ready else '○ ')+brain(self.hub).upper()+(' · BAJO DEMANDA' if ready else ' · NO ENCONTRADO'));css(self.corestate,'color:#398e7b;' if ready else 'color:#a8803a;')
-  self.update_models();self.update_connections()
+  n=len(failed.get('user',[]))+len(failed.get('system',[]));self.health.setText('Consultando los servicios…' if not failed else 'Todos los servicios en orden' if not n else str(n)+(' servicio ha fallado' if n==1 else ' servicios han fallado'))
+  ready=core or brain(self.hub)!='Codex';self.corestate.setText('Piensa '+brain(self.hub)+('' if ready else ', pero no lo encuentro en este PC'));css(self.corestate,'color:#398e7b;' if ready else 'color:#a8803a;')
+  self.update_models();self.update_connections();self.dia.tell(data)
  def closeEvent(self,e):e.ignore();self.hub.lower()
 def screen_rank(screen):
  '''La del portátil es la principal; el HDMI amplía el escritorio. Con la tapa cerrada manda la que quede.'''

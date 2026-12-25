@@ -2,14 +2,20 @@
 
 ## Vitral: el escritorio de vidrio
 
-- **La ciudad es el escritorio.** Cada edificio es un especialista: pasa por encima para ver quién es y pulsa para hablarle. El botón de la ciudad en la barra la enseña entera.
-- **La barra de abajo** crece bajo el ratón. Un punto marca lo que está abierto; el botón derecho enseña más opciones. También va con el teclado: flechas e Intro.
-- **Láminas que se funden.** «Unir», en la cabecera de una ventana, pone otra a su lado. Caben hasta tres, dos en el portátil.
-- **La gota.** Cuelga donde se tocan dos láminas. Entre una ventana y Claude o ChatGPT, hace que lea esa ventana. Entre dos aplicaciones, que Claude las compare. Solo mira cuando la pulsas, y respeta el permiso de pantalla.
-- **Claude y ChatGPT** se abren desde la barra al lado de lo que tengas delante, sin taparlo.
-- **La hora del vidrio**: día, tarde, noche o automática. En los tres puntos de arriba o con el botón derecho en el escritorio.
-- **Dos pantallas.** Con HDMI el escritorio se extiende: la del portátil es la principal y cada una lleva sus propias páginas y ventanas. Sin HDMI, todo vuelve al portátil.
-- **La Fortaleza** reúne lo que antes era el modo Legacy, con el mismo candado de objetivos. Está en la barra, siempre a mano.
+- **La ciudad es el escritorio** y está siempre detrás. Cada edificio es un especialista: pulsa uno para hablarle al lado, sin perderla de vista. Doble clic en un hueco, o «Pedir» en la barra, para pedir algo.
+- **Pedir a lo grande.** En la caja de pedir eliges Claude, ChatGPT o los dos a la vez. Con «Repartir entre la ciudad», varios especialistas trabajan juntos y se ven los hilos entre sus edificios: coral si piensa Claude, verde si piensa ChatGPT. Gasta más cuota.
+- **Quién está trabajando** se abre al lado de la ciudad y se cierra con Esc. Ya no hay una página aparte.
+- **Volver.** Esc, «Volver al escritorio» arriba, o tocar otra vez el icono de la barra.
+- **La tecla Windows** abre las aplicaciones y, si ya estaban, las cierra. Para devolvérsela al menú de Plasma: `python3 ~/.local/share/nimbo-centro/tecla_windows.py --deshacer`.
+- **Anclar.** Clic derecho en una aplicación, en la barra o en Aplicaciones, y «Anclar a la barra». Su icono se convierte en vidrio. Los anclados se reordenan arrastrándolos.
+- **Mover y estirar ventanas.** Arrastra una por su cabecera: las demás se recolocan en vivo. Tira de la junta entre dos para repartir el sitio. Doble clic en la cabecera la deja sola, y otro la devuelve con las demás. «Repartir todas» las enseña juntas: hasta cuatro, tres en el portátil. Las láminas de Claude y ChatGPT también se estiran.
+- **Unir una IA a una ventana.** Pulsa la gota «Que Claude trabaje aquí». Desde entonces ve esa ventana en cada mensaje y puede actuar en ella, con los permisos de siempre. Púlsala otra vez para soltarla. Entre dos aplicaciones, la gota hace que Claude las compare.
+- **Con quién hablas** se ve siempre arriba a la derecha: Claude o ChatGPT. Late mientras piensa y al pulsarlo cambias.
+- **Dos pantallas, dos escritorios.** El portátil es el principal y enseña la ciudad. El HDMI enseña la bahía, con la hora en grande y lo que viene, y una barra corta. Cada uno lleva sus ventanas y páginas. El paisaje se cambia en los tres puntos de arriba. Sin HDMI, todo vuelve al portátil.
+- **Terminal.** Se abre abajo sin tapar nada y se estira por su borde. «Explicar con IA» manda lo último que ha salido, solo esa vez.
+- **Estancias.** Memoria, Encargos, Taller, Fortaleza, Conexiones y Sistema tienen a la izquierda un carril de vidrios con todo lo que hay dentro.
+- **Tu día** enseña las 24 horas con el cielo, la temperatura y tus citas; debajo, lo que pasa ahora, lo que viene y cómo va el equipo.
+- **La hora del vidrio**: día, tarde, noche o automática, en los tres puntos de arriba.
 - **Si algo va lento**, abre Ágora con `AGORA_SIN_GL=1` para el vidrio ligero, dibujado sin la gráfica.
 
 ## Memoria, tareas y red de seguridad
@@ -41,7 +47,7 @@ Si le pides algo de su campo que no sabe, busca en GitHub, Reddit y documentaci�
 
 ## Inicio para cualquiera
 
-**Centro** sitúa el logo animado de Nimbo en el centro, con la respuesta breve y el campo para hablar o escribir debajo. **Conversación ↗** continúa el mismo hilo en la vista amplia de tablas, gráficas, esquemas e imágenes compatibles con el visor. La página **Tu PC** reúne Aplicaciones, Archivos, Ajustes, Espacios, Terminal, Encargos, Telegram y Sesión; **Tu día** agrupa Conexiones y Agenda. Los accesos a aplicaciones habituales quedan sobre el campo de texto. La animación se detiene cuando el logo no está visible o activas Ahorro. Arriba a la derecha siguen Wi-Fi, Bluetooth, sonido, multimedia, avisos, batería, reloj y apagado. El engranaje abre **Control del PC**, con los ajustes instalados de KDE, búsqueda y favoritos. «Todos los ajustes de KDE» abre las preferencias completas.
+**Tu día** es la portada: pide algo por escrito o de voz, mira las horas de hoy y sigue el trabajo. **Conversación** continúa el mismo hilo en grande, con tablas, gráficas e imágenes. Arriba a la derecha están con quién hablas, Wi-Fi, Bluetooth, sonido, avisos, batería, hora y apagado. **Sistema** reúne los mandos del equipo, y «Todos los ajustes» busca entre los de KDE.
 
 - **Meta (Windows):** aplicaciones.
 - **Meta + Espacio:** volver al Centro.
@@ -56,7 +62,7 @@ Si una ventana no reaparece después de reposo, usa **Espacios → Recuperar vis
 
 ## Con quién piensa: Codex o Claude
 
-Encima del logo hay dos tarjetas, **Codex** y **Claude**. Pulsa la que quieras usar. Cada una enseña lo que te queda en la ventana de 5 horas y en la semana, cuándo se renueva y los tokens gastados desde Nimbo. Los porcentajes son de toda tu cuenta; los tokens, solo de Nimbo.
+En **Tu día** hay dos tarjetas, **Codex** y **Claude**. Pulsa la que quieras usar. Cada una enseña lo que te queda en la ventana de 5 horas y en la semana, cuándo se renueva y los tokens gastados desde Nimbo. Los porcentajes son de toda tu cuenta; los tokens, solo de Nimbo.
 
 - **Codex** usa tu cuenta de ChatGPT por su interfaz oficial, igual que antes.
 - **Claude** usa Claude Code oficial con la sesión que tengas iniciada en este PC. No usa claves de API. Si falta la sesión aparece **Iniciar sesión en Claude**. Sus límites se actualizan cada vez que responde; con ↻ puede hacer una petición mínima para consultarlos.
@@ -67,11 +73,9 @@ Encima del logo hay dos tarjetas, **Codex** y **Claude**. Pulsa la que quieras u
 
 ## La ciudad
 
-**Actividad** es una ciudad con 24 especialistas, cada uno con su edificio, su oficio y sus herramientas. Los personajes son trabajo real: el del casco es el encargo y los de bufanda, los especialistas que ha llamado. Van andando a su edificio y cuentan lo que hacen. Nubes, coches y hora del día son ambiente.
+Tiene 24 especialistas, cada uno con su edificio, su oficio y sus herramientas. Los edificios encendidos y los hilos entre ellos son trabajo real. Coches, tranvías, gente, globos y pájaros son ambiente, y se paran cuando hay ventanas delante o activas Ahorro.
 
-- Clic en un edificio: ver qué sabe hacer y encargarle algo. Doble clic: consulta rápida.
-- Clic en un personaje: su objetivo y su paso actual.
-- Rueda para acercar, arrastrar para moverte y clic derecho para parar la animación.
+- Clic en un edificio: hablarle al lado. Clic derecho: entrar en él.
 - Trabajan hasta seis a la vez y catorce por encargo. Si ninguno encaja, Nimbo crea uno nuevo en el Vivero. Cada especialista gasta cuota de tu cuenta.
 
 ## Encargos y aplicaciones con Hermes
@@ -83,7 +87,7 @@ En **Centro → Encargos**, escribe el objetivo y elige:
 
 Ejemplos: «Crea un inventario con varios archivos, datos simulados y pruebas; ejecútalo y corrige fallos» o «Abre Chrome, busca jazz en YouTube y reproduce el primer vídeo». Las órdenes reconocidas de los agentes existentes siguen disponibles.
 
-**Enviar y ver actividad** abre el seguimiento. También puedes pedir «encargo largo: …» o «controla pantalla: …». Conversación puede poner en marcha un encargo cuando la petición necesita herramientas. Puedes seguir hablando mientras Hermes trabaja. Actividad muestra pasos reales y sus roles; cada robot representa una función, no otro modelo residente.
+**Encargar** abre el seguimiento al lado de la ciudad. También puedes pedir «encargo largo: …» o «controla pantalla: …». Conversación puede poner en marcha un encargo cuando la petición necesita herramientas. Puedes seguir hablando mientras Hermes trabaja. Actividad muestra pasos reales y sus roles; cada robot representa una función, no otro modelo residente.
 
 Un encargo también puede leer tus carpetas personales (Descargas, Documentos, Escritorio…) sin modificar nada, publicar su plan, seguir guías de trabajo y preguntarte. Las guías son archivos Markdown; añade las tuyas en **~/.config/nimbo/habilidades/**. No lee archivos ocultos ni los que parecen guardar claves.
 

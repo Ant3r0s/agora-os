@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
-from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 import vitral_ciudad as ciudad
 from vitral_ciudad import AG, BY_ID, CX, CY, HOURS, WH, WW, font, iso, rgb
@@ -714,6 +714,12 @@ class Muelle(QWidget):
 
 
 # ---------- láminas de compañía ----------
+def clear_bars(root):
+    """Qt da por opacas las barras de desplazamiento: sobre vidrio saldrían negras."""
+    for bar in root.findChildren(QScrollBar):
+        bar.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
+
+
 def small_button(text, fn, tip=''):
     b = QPushButton(text)
     b.setObjectName('mini')
@@ -915,12 +921,57 @@ class Pedir(QFrame):
         self.other.hide()
         row.addWidget(self.other)
         v.addLayout(row)
+        self.minds, line = {}, QHBoxLayout()
+        line.setSpacing(6)
+        for key, text in (('claude', 'Claude'), ('gpt', 'ChatGPT'), ('dos', 'Los dos a la vez')):
+            b = QPushButton(ciudad.icon('claude' if key == 'dos' else key), text)
+            b.setObjectName('mini')
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, k=key: self.pick(k))
+            line.addWidget(b)
+            self.minds[key] = b
+        line.addStretch()
+        self.share = QPushButton(ciudad.icon('ciudad'), 'Repartir entre la ciudad')
+        self.share.setObjectName('mini')
+        self.share.setCheckable(True)
+        self.share.setToolTip('Para algo grande: varios especialistas a la vez. Los verás trabajar y pasarse cosas. Gasta más cuota')
+        self.share.toggled.connect(lambda _: self.think(self.input.text()))
+        line.addWidget(self.share)
+        v.addLayout(line)
+        self.pick('claude' if str(screen.hub.route).startswith('claude') else 'gpt', False)
         self.hide()
+
+    def pick(self, key, touched=True):
+        self.mind = key
+        for k, b in self.minds.items():
+            b.setChecked(k == key)
+        if touched:
+            if key != 'dos' and not str(self.screen.hub.route).startswith({'claude': 'claude', 'gpt': 'codex'}[key]):
+                self.screen.choose_brain({'claude': 'claude', 'gpt': 'codex'}[key])
+            self.think(self.input.text())
+            self.input.setFocus()
+
+    def share_out(self, text):
+        """Un trabajo grande: el motor elegido, o los dos, lo parten entre especialistas y la ciudad lo enseña."""
+        hub, route = self.screen.hub, str(self.screen.hub.route)
+        context = ('' if not self.share.isChecked() else 'La persona quiere que esto lo haga la ciudad: divídelo en partes que puedan ir a la vez y lánzalas a los especialistas que encajen, dos como mínimo si de verdad hay dos partes. '
+                   'Reúne lo que entreguen, compruébalo y da un solo resultado. ')
+        for key, base in (('claude', 'claude'), ('gpt', 'codex')):
+            if self.mind in (key, 'dos'):
+                other = 'ChatGPT' if key == 'claude' else 'Claude'
+                more = f'{other} está respondiendo a lo mismo por su lado: da tu propia respuesta, sin esperarle, y no cambies archivos sin preguntar. ' if self.mind == 'dos' else ''
+                hub.sesion('vidrio-' + key).send(text, route=route if route.startswith(base) else base, context=context + more)
+        self.input.clear()
+        self.hide()
+        hub.refresh_jobs()
+        self.screen.page('agents')
 
     def toggle(self):
         self.setVisible(not self.isVisible())
         if self.isVisible():
             self.show_reply()
+            if self.mind != 'dos':
+                self.pick('claude' if str(self.screen.hub.route).startswith('claude') else 'gpt', False)
             self.raise_()
             self.input.setFocus()
         else:
@@ -928,8 +979,9 @@ class Pedir(QFrame):
         self.screen.glass_sync()
 
     def think(self, text):
-        self.agent = ciudad.specialist_for(text)
-        self.go.setText(f"Encargar a {self.agent['lugar']}" if self.agent else 'Preguntar a Ágora')
+        big = self.share.isChecked() or self.mind == 'dos'
+        self.agent = None if big else ciudad.specialist_for(text)
+        self.go.setText('Repartir el trabajo' if self.share.isChecked() else 'Preguntar a los dos' if big else f"Encargar a {self.agent['lugar']}" if self.agent else 'Preguntar a Ágora')
         self.other.setVisible(bool(self.agent))
         self.screen.glass.set_hover(self.agent)
 
@@ -937,6 +989,8 @@ class Pedir(QFrame):
         text = self.input.text().strip()
         if not text:
             return
+        if self.share.isChecked() or self.mind == 'dos':
+            return self.share_out(text)
         if self.agent and specialist:
             agent = self.agent
             self.hide()
@@ -958,7 +1012,7 @@ class Pedir(QFrame):
 
     def place(self):
         wide = min(720, self.screen.width() - 60)
-        tall = 330 if not self.reply.isHidden() else 62
+        tall = 362 if not self.reply.isHidden() else 96
         self.setGeometry((self.screen.width() - wide) // 2, self.screen.dock.y() + self.screen.dock.over - tall - 34, wide, tall)
 
     def keyPressEvent(self, event):
@@ -1057,6 +1111,7 @@ def unwatched(widget):
 
 
 def install(app):
+    app.setStyle('Fusion')                               # Breeze pinta en negro el fondo de las barras sobre vidrio
     letter = app.font()                             # hay temas de KDE que lo dan todo en negrita
     letter.setFamilies(ciudad.FAMILIES)
     letter.setWeight(QFont.Weight.Normal)
@@ -1130,9 +1185,9 @@ QLineEdit,QPlainTextEdit,QTextBrowser,QTextEdit{background:%(field)s;border:1px 
 QLineEdit:focus,QPlainTextEdit:focus{border-color:%(accent)s;}
 QLineEdit#habitatPrompt,QLineEdit#pedir{border-radius:15px;padding:9px 14px;font-size:15px;}
 QScrollArea{border:0;background:transparent;}QScrollArea>QWidget>QWidget{background:transparent;}
-QScrollBar:vertical{background:transparent;width:8px;border:0;}QScrollBar::handle:vertical{background:%(line)s;min-height:24px;border-radius:4px;}QScrollBar::handle:vertical:hover{background:%(accent)s;}
-QScrollBar:horizontal{background:transparent;height:8px;border:0;}QScrollBar::handle:horizontal{background:%(line)s;min-width:24px;border-radius:4px;}
-QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;}QScrollBar::add-page,QScrollBar::sub-page{background:transparent;}
+QScrollBar:vertical{background:rgba(127,150,160,20);border-radius:4px;width:8px;border:0;}QScrollBar::handle:vertical{background:%(line)s;min-height:24px;border-radius:4px;}QScrollBar::handle:vertical:hover{background:%(accent)s;}
+QScrollBar:horizontal{background:rgba(127,150,160,20);border-radius:4px;height:8px;border:0;}QScrollBar::handle:horizontal{background:%(line)s;min-width:24px;border-radius:4px;}
+QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;}QScrollBar::add-page,QScrollBar::sub-page{background:rgba(127,150,160,12);}
 QListWidget,QTreeWidget,QTreeView,QListView{background:transparent;border:0;outline:0;}
 QListWidget::item{padding:8px;border-radius:10px;color:%(ink)s;}QListWidget::item:hover{background:%(fill)s;}QListWidget::item:selected{background:%(on)s;color:%(ink)s;}
 QComboBox,QSpinBox,QDoubleSpinBox,QTimeEdit,QDateEdit{background:%(field)s;border:1px solid %(line)s;border-radius:11px;padding:6px 9px;color:%(ink)s;}
@@ -1152,7 +1207,7 @@ QMenu{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;padding:
 QDialog,QMessageBox{background:%(solid)s;}
 QToolButton#habitatGrip{background:%(accent)s;color:%(accentink)s;border:0;border-radius:7px;padding:0;}
 QSplitter::handle:hover{background:%(accent)s;}
-QLabel#toast{background:transparent;color:%(ink)s;border:0;padding:14px 18px;font-size:13px;}
+QLabel#toast{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;border-radius:18px;padding:14px 18px;font-size:13px;}
 QFrame#healthbar,QFrame#askbar{background:transparent;border:0;}
 QFrame#ask{background:%(warn)s;border:1px solid %(warnline)s;border-radius:14px;}
 ''' % v).replace('NAMES', names)

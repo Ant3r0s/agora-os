@@ -13,6 +13,7 @@ import nimbo_routing
 import tema
 from conversacion import button, colored
 from extras import text
+from vitral_piezas import Placa
 
 NAMES = {'codex': 'Codex', 'claude': 'Claude'}
 STATES = {'trabajando': 'Trabajando…', 'terminado': 'Terminado', 'fallo': 'No pudo', 'detenido': 'Detenido', 'interrumpido': 'Se quedó a medias al cerrar Ágora'}
@@ -67,9 +68,8 @@ class Duel(QWidget):
         arena, self.sides = QHBoxLayout(), {}
         arena.setSpacing(12)
         for engine in duelo.ENGINES:
-            card = QFrame()
-            card.setObjectName('card')
-            inner = QVBoxLayout(card)
+            card = Placa('', {'codex': '#2fd3a0', 'claude': '#ff8a63'}[engine], 5 if engine == 'codex' else 12)
+            inner = card.box
             title = QLabel(NAMES[engine])
             title.setStyleSheet('font-size:17px;font-weight:bold;color:#23455f;')
             state, answer = text('', 'muted'), QTextBrowser()
@@ -339,16 +339,13 @@ class Museum(QWidget):
         self.note.setText(f"{len(rows)} obra{'s terminadas' if len(rows) != 1 else ' terminada'}. La placa abre su carpeta." if rows else 'La sala está vacía. Aquí se colgará cada trabajo que terminen Ágora y sus especialistas.')
         wide = 3 if self.page.screen.compact else 4
         for i, r in enumerate(rows):
-            frame = QFrame()
-            frame.setObjectName('obra')
-            frame.setStyleSheet(f'QFrame#obra{{background:#fffdf7;border:7px solid {r["color"]};border-radius:5px;}}')
-            frame.setFixedHeight(178)
-            lay = QVBoxLayout(frame)
-            lay.setContentsMargins(14, 12, 14, 10)
+            frame = Placa('', r['color'], i, 1.25)
+            frame.setFixedHeight(168)
+            lay = frame.box
             title = QLabel('<b>' + html.escape(' '.join(r['titulo'].split())[:120]) + '</b>')
             title.setWordWrap(True)
             title.setAlignment(Qt.AlignmentFlag.AlignTop)
-            title.setStyleSheet('font-size:15px;color:#2b3f52;')
+            title.setStyleSheet('font-size:15px;')
             lay.addWidget(title, 1)
             count = r.get('archivos')
             lay.addWidget(text(f"{r['autor']} · {time.strftime('%d/%m/%Y', time.localtime(r['at']))}" + (f" · {count} archivo{'s' if count != 1 else ''}" if count else ''), 'muted'))
@@ -370,9 +367,7 @@ class Workshop(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         import herramientas_vista as mas
-        line, self.tabs, self.group = QHBoxLayout(), {}, {}
-        self.swap = button('Herramientas →', self.turn_over)
-        line.addWidget(self.swap)
+        line, self.tabs, self.titles = QHBoxLayout(), {}, {}
         self.stack = QStackedWidget()
         for key, title, view in (('duelo', 'Duelo Codex y Claude', Duel(self)), ('actas', 'Reuniones', Meetings(self)), ('museo', 'Museo', Museum(self)),
                                  ('seguir', 'Seguir', Resume(self)), ('gastos', 'Gastos', Expenses(self)), ('vigia', 'Vigía de webs', Watch(self)), ('descargas', 'Descargas', Tidy(self)), ('actualizar', 'Actualizar', Update(self)),
@@ -380,10 +375,13 @@ class Workshop(QWidget):
                                  ('horas', 'Horas', mas.Hours(self)), ('convertir', 'Convertir', mas.Convert(self)), ('pesos', 'Qué ocupa sitio', mas.Heavy(self))):
             b = button(title, lambda k=key: self.show_tab(k))
             b.setCheckable(True)
-            line.addWidget(b)
+            b.setParent(self)
+            b.hide()                                     # el menú es el carril de la izquierda
             self.tabs[key] = (b, view)
-            self.group[key] = isinstance(view, mas.TOOLS)
+            self.titles[key] = title
             self.stack.addWidget(view)
+        self.name = text('', 'title')
+        line.addWidget(self.name)
         line.addStretch()
         box.addLayout(line)
         box.addWidget(self.stack, 1)
@@ -392,16 +390,13 @@ class Workshop(QWidget):
         self.clock.timeout.connect(self.sync)
         self.show_tab('duelo')
 
-    def turn_over(self):
-        """Dos juegos de pestañas: todas juntas no caben."""
-        now = next(k for k, (b, _) in self.tabs.items() if b.isChecked())
-        self.show_tab('duelo' if self.group[now] else 'lento')
+    def leaf(self):
+        return next(k for k, (b, _) in self.tabs.items() if b.isChecked())
 
     def show_tab(self, key):
-        self.swap.setText('← Taller' if self.group[key] else 'Herramientas →')
+        self.name.setText(self.titles[key])
         for k, (b, view) in self.tabs.items():
             b.setChecked(k == key)
-            b.setVisible(self.group[k] == self.group[key])
             if k == key:
                 self.stack.setCurrentWidget(view)
         self.sync()

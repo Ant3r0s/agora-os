@@ -180,7 +180,7 @@ class Building(QWidget):
                 old.deleteLater()
         data = self.data = card(self.key)
         self.shown = None
-        self.side.addWidget(button('‹ Volver a la ciudad', lambda: self.screen.page('agents')), alignment=Qt.AlignmentFlag.AlignLeft)
+        self.side.addWidget(button('‹ Volver a la ciudad', lambda: self.screen.page('workspace')), alignment=Qt.AlignmentFlag.AlignLeft)
         self.room = Interior(self.key)
         self.room.books = len(data['learned'])
         if self.screen.compact:
@@ -246,7 +246,7 @@ class Building(QWidget):
             import nimbo_equipo
             nimbo_equipo.remove_own(self.key)
             self.screen.toast('La ciudad', 'Se irá cuando Ágora se reinicie.')
-            self.screen.page('agents')
+            self.screen.page('workspace')
 
     def person(self):
         """El ayudante en el que se ha entrado, buscado donde esté trabajando."""
