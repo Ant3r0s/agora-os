@@ -162,6 +162,7 @@ class Eye:
         self.glass = Vidriera(*self.size, 9)
         self.cams, self.nets, self.lead, self.slow = [], {}, 0, []
         self.reader, self.mouse, self.air = gestos.Reader(), gestos.Mouse(), False
+        self.pinch = gestos.Pinch()
         threading.Thread(target=self.listen, daemon=True).start()
 
     def listen(self):
@@ -251,17 +252,24 @@ class Eye:
                 seen = now
                 if best != self.lead:
                     self.lead, self.reader = best, gestos.Reader()
+                    self.pinch.rebase()
             cam = live[min(self.lead, len(live) - 1)]
             points, order = hands[0] if hands else None, ''
             if self.air:
                 self.mouse.move(points, now)                    # el modo ratón sustituye a los gestos sueltos
             else:
-                order = self.reader.see(points, now, name, sure)
+                had = self.pinch.on and self.pinch.moved
+                held = self.pinch.see(points, now) and name != 'corazon'
+                if had or held and self.pinch.moved:
+                    self.reader.hush(now)
+                    name = ''
+                else:
+                    order = self.reader.see(points, now, name if not held or name == 'circulo' else '', sure)
             h, w = cam.frame.shape[:2]
             wide, high = self.size
             k = max(wide / w, high / h)
             shown = [[(round(.5 + (.5 - x * h / w) * w * k / wide, 4), round(.5 + (y - .5) * h * k / high, 4)) for x, y in p] for p in hands]
-            info = {'manos': shown, 'postura': name, 'lleno': round(self.reader.full, 2), 'orden': order, 'camaras': len(live), 'lentas': self.slow, 'seguras': sure < 1, 'ms': round(cost * 1000)}
+            info = {'manos': shown, 'postura': name, 'lleno': round(self.reader.full, 2), 'orden': order, 'camaras': len(live), 'lentas': self.slow, 'seguras': sure < 1, 'pinza': {'n': self.pinch.n, 'on': self.pinch.on, 'va': self.pinch.moved, 'x': round(self.pinch.x, 3), 'y': round(self.pinch.y, 3)}, 'ms': round(cost * 1000)}
             if self.photo:
                 info['foto'] = self.portrait(cam.frame, self.photo)
                 self.photo = None

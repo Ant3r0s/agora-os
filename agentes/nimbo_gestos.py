@@ -3,6 +3,7 @@
 
   Palma quieta → pausa o sigue · Palma que se cierra → silencio · Palma a un lado → cambia de escritorio · Pulgar → volumen
   Índice a un lado → otra canción · Dedos en V → abre Ágora · Cuernos → fiesta · Círculo con pulgar e índice → retrato · Corazón con las dos manos
+  Pellizco que se mueve → lleva la ventana que hay bajo el ratón
 """
 import math
 import os
@@ -10,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 ENV = Path.home() / '.local/share/nimbo-gestos'
-HOLD = {'palma': .7, 'puno': .3, 'arriba': .5, 'abajo': .5, 'uve': .7, 'cuernos': .6, 'circulo': .8, 'siguiente': .6, 'anterior': .6, 'corazon': .5}
+HOLD = {'palma': .7, 'puno': .3, 'arriba': .5, 'abajo': .5, 'uve': .7, 'cuernos': .6, 'circulo': 1.2, 'siguiente': .6, 'anterior': .6, 'corazon': .5}
 
 
 def missing():
@@ -87,6 +88,10 @@ class Reader:
     def __init__(self):
         self.name, self.since, self.trail, self.rest, self.free, self.open_at, self.full = '', 0.0, [], 0.0, True, -9.0, 0.0
 
+    def hush(self, now, rest=1.0):
+        """Se está llevando algo: ni la mano que pasa ni la palma que suelta son órdenes."""
+        self.name, self.since, self.trail, self.free, self.full, self.rest = '', now, [], False, 0.0, max(self.rest, now + rest)
+
     def see(self, points, now, name=None, sure=1.0):
         """sure: menos de 1 si dos cámaras ven lo mismo, y entonces basta con sostenerlo menos."""
         self.full = 0.0
@@ -127,6 +132,54 @@ class Reader:
             self.rest, self.free = now + (1.5 if name in ('palma', 'puno') else 2), False
             return name
         return ''
+
+
+class Pinch:
+    """Pellizcar y llevar. Quieto y con los otros dedos abiertos sigue siendo el círculo del retrato: agarra cuando se mueve."""
+    GRAB, LOOSE, MOVE, LOST = .15, .16, .13, .7
+
+    def __init__(self):
+        self.on, self.moved, self.n, self.x, self.y = False, False, 0, 0.0, 0.0
+        self.since = self.off = self.last = None
+        self.seen = 0.0
+
+    def rebase(self):
+        """Manda otra cámara: se sigue desde donde se iba, sin saltos."""
+        self.last = None
+
+    def see(self, points, now):
+        if points is None:
+            self.since = None
+            if self.on and now - self.seen > self.LOST:          # la mano se ha salido: se suelta donde iba
+                self.on = False
+            return self.on
+        self.seen = now
+        size = span(points)
+        gap = _far(points[4], points[8]) / size
+        if not self.on:
+            # en un puño también se tocan, pero ahí la punta del índice está recogida contra la palma
+            if gap < .34 and _far(points[8], points[0]) > size * 1.05:
+                self.since = now if self.since is None else self.since
+                if now - self.since >= self.GRAB:
+                    self.on, self.moved, self.x, self.y, self.off, self.last = True, False, 0.0, 0.0, None, None
+                    self.n += 1
+            else:
+                self.since = None
+        elif gap > .62:
+            self.off = now if self.off is None else self.off
+            if now - self.off >= self.LOOSE:
+                self.on, self.since = False, None
+            return self.on                                       # al abrir los dedos la mano baila: eso no cuenta como mover
+        else:
+            self.off = None
+        if self.on:
+            palm = [sum(points[k][a] for k in (0, 5, 17)) / 3 for a in (0, 1)]
+            if self.last is None:
+                self.last = palm
+            soft = [b + (a - b) * .55 for a, b in zip(palm, self.last)]
+            self.x, self.y, self.last = self.x - (soft[0] - self.last[0]), self.y + soft[1] - self.last[1], soft       # espejo: tu derecha es su izquierda
+            self.moved = self.moved or math.hypot(self.x, self.y) > self.MOVE
+        return self.on
 
 
 _YD_ENV = {**os.environ, 'YDOTOOL_SOCKET': os.environ.get('XDG_RUNTIME_DIR', '/tmp') + '/.ydotool_socket'}

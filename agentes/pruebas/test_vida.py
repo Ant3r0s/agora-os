@@ -486,6 +486,34 @@ class Gestos(unittest.TestCase):
         out = [r.see(hand([1, 1, 1, 1]), i * .07) for i in range(5)] + [r.see(hand([0, 0, 0, 0], 'dentro'), .35 + i * .07) for i in range(20)]
         self.assertEqual([o for o in out if o], ['puno'])
 
+    def test_pellizco_agarra_mueve_y_suelta(self):
+        def pinched(x, gap=.05, tip=1.3):
+            p = [(x, .9)] * 21
+            for k, at in ((9, (x, .6)), (5, (x + .08, .62)), (17, (x - .1, .66)), (8, (x + .1, .9 - .3 * tip)), (4, (x + .1 + .3 * gap, .9 - .3 * tip))):
+                p[k] = at
+            return p
+        pinch, reader = gestos.Pinch(), gestos.Reader()
+        self.assertFalse(pinch.see(pinched(.8), 0))
+        self.assertTrue(pinch.see(pinched(.8), .2))
+        self.assertFalse(pinch.moved)
+        for k in range(20):
+            pinch.see(pinched(.8 - .02 * k), .25 + k * .04)
+        self.assertTrue(pinch.moved)
+        self.assertGreater(pinch.x, .3)                      # la cámara ve al revés: a tu derecha
+        where = pinch.x
+        pinch.see(pinched(.3, 1), 1.1)
+        self.assertFalse(pinch.see(pinched(.2, 1), 1.3))
+        self.assertEqual(pinch.x, where)                     # abrir los dedos no la desplaza
+        reader.hush(1.3)
+        palm = hand((1, 1, 1, 1))
+        self.assertEqual([reader.see(palm, 1.3 + k * .05) for k in range(60)], [''] * 60)      # soltar con la palma abierta no para la música
+        fist = gestos.Pinch()
+        self.assertFalse(any(fist.see(pinched(.8, .05, .8), k * .1) for k in range(9)))
+        lost = gestos.Pinch()
+        lost.see(pinched(.8), 0), lost.see(pinched(.8), .2)
+        self.assertTrue(lost.see(None, .5))
+        self.assertFalse(lost.see(None, 1.2))
+
     def test_dos_camaras(self):
         import types
         sys.modules.setdefault('numpy', types.ModuleType('numpy'))

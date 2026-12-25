@@ -954,7 +954,7 @@ class Fans(Scene):
     REACT = {'mano': (('saluda2',), ('¡Una mano!', '¡HOLAAA!', '¡Nos saluda!')), 'palma': (('quieto', 'cuenta'), ('¡Quietos todos!', '¡Uno, dos, tres, estatua!')),
              'puno': (('sienta',), ('Chsss…', '…')), 'arriba': (('baila',), ('¡SÚBELO!', '¡Más, más!')), 'abajo': (('sienta', 'escucha'), ('Bajito, bajito…', 'Que hay vecinos.')),
              'uve': (('choca',), ('¡Ágora!', '¡Paz, hermano!')), 'cuernos': (('baila', 'pino'), ('¡FIESTAAA!', '¡ROCK!', '¡A LO LOCO!')), 'corazon': (('rie',), ('¡Y nosotros a ti!', '♥ ♥ ♥', 'Que me emociono…')),
-             'circulo': (('saluda2', 'choca'), ('¡PATATAAA!', '¡Que salgo con los ojos cerrados!')), 'izquierda': (('corre',), ('¡Para allá!',)), 'derecha': (('corre',), ('¡Para acá!',)),
+             'pellizco': (('corre', 'baila'), ('¡Cógela, cógela!', '¡Que se la lleva!', '¡Mudanza!')), 'circulo': (('saluda2', 'choca'), ('¡PATATAAA!', '¡Que salgo con los ojos cerrados!')), 'izquierda': (('corre',), ('¡Para allá!',)), 'derecha': (('corre',), ('¡Para acá!',)),
              'siguiente': (('baila',), ('¡Temazo!', '¡Esta sí!')), 'anterior': (('baila',), ('¡Otra vez esa!',))}
 
     def __init__(self, life, cast, box):
