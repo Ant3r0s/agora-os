@@ -60,6 +60,7 @@ class Dweller:
     trick, trick_t, trick_len = '', 0.0, 1.0            # voltereta, doble o chilena, en el aire
     low_floor = False                                    # está delante de la barra: que no se ponga a jugar ahí
     skin, home, door, homing, trip = 'vidriera', 'hq', None, False, None      # door: por dónde sale y vuelve, si su edificio está a la vista
+    out, out_way = 0.0, 0                                # saliendo por el canto de la pantalla, camino del móvil
     pilot, exits, calm, hidden, sheet, spun = None, (), False, False, False, False      # pilot: {'x': -1|0|1, 'abajo': bool} cuando lo llevas tú
     sink, low, wall, going, rest, to = 0.0, 0.0, 0, False, 1.0, None      # sink: cuánto está metido detrás de una ventana
 

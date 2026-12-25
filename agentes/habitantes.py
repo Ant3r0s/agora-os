@@ -94,6 +94,8 @@ def draw(c, who, t, mood=None):
     s, mood = who.state, mood or {}
     if who.hidden:
         return
+    if who.out:                                        # ya medio fuera del monitor
+        c.translate(who.out_way * who.out * SIZE, 0)
     if s == 'pared':                                   # de lado, saliendo de detrás del canto
         c.translate(SIZE / 2, SIZE / 2)
         c.rotate(who.wall * math.pi / 2)
@@ -170,6 +172,8 @@ def draw(c, who, t, mood=None):
         c.curve_to(13, -51, 8, -51, 4, -48)
         c.curve_to(0, -51, -4, -51, -8, -48)
         fill(c, rgb(who.color, 1, 1.15))
+    if mood.get('huelga') and not who.sheet and s in ('quieto', 'anda', 'mira', 'sienta', 'escucha', 'habla'):
+        banner(c, who, t)
     if s == 'pesca':
         line(c, 9, -15, 27, -34, 1.6, rgb('#8a5a33'))
         line(c, 27, -34, 27 + math.sin(t * 1.4) * 1.5, 0, .8, (.3, .4, .5, .9))
@@ -351,6 +355,25 @@ def arms(s, t, swing):
             'teclea': ((3, -11 + wave * .5), (12, -11 - wave * .5)), 'analiza': ((-12, -12), (15, -34 + wave * .4)),
             'pino': ((-9, -48), (9, -48)), 'cuenta': ((-13, -36), (15, -36)), 'mira': ((-14, -12), (11, -33)), 'cae': ((-16, -27 + swing), (16, -27 - swing)), 'mareado': ((-15, -15 + wave), (15, -15 - wave)), 'escucha': ((-12, -11), (6, -12))
             }.get(s, ((-14, -12 + swing * .7), (14, -12 - swing * .7)))
+
+
+def banner(c, who, t):
+    """La pancarta de la huelga: un vidrio con palo."""
+    c.save()
+    c.translate(15, -30)
+    c.rotate(math.sin(t * 2.4 + who.phase) * .07)
+    line(c, 0, 22, 0, -12, 1.6, rgb('#8a5a33'))
+    box(c, -17, -34, 34, 22, 3)
+    fill(c, rgb(who.color, .92, 1.05), (1, 1, 1, .95), 1.5)
+    c.scale(-1 if who.flip else 1, 1)
+    c.select_font_face('Adwaita Sans', cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(7.6)
+    c.set_source_rgba(1, 1, 1, 1)
+    for k, word in enumerate((('A LA', 'CAMA'), ('ZZZ', '¡YA!'), ('NO MÁS', 'HORAS'))[len(who.name) % 3]):
+        e = c.text_extents(word)
+        c.move_to(-e.width / 2, -24.5 + k * 8.6)
+        c.show_text(word)
+    c.restore()
 
 
 def sheet(c, who, t, swing):
@@ -644,6 +667,9 @@ class Town:
             self.quiet = self.should_hide()
             self.feel(any(t.get('status') == 'ejecutando' for t in talks + jobs))
             if self.quiet:
+                if juegos.called():                          # no se le ve salir, pero llega igual
+                    star = juegos.STARS.get(engine, 'Codex')
+                    juegos.escape('vecino', star, *vestuario.PEOPLE[star][:2])
                 self.reset()
                 return True
             self.finished(talks + jobs)
@@ -664,13 +690,19 @@ class Town:
                     skin.told = skin.who.name + ': ' + info['text']
                     skin.who.say(skin.told[:120], 5)
             for ident, skin in self.skins.items():
-                if ident not in wanted and not ident.startswith('informe-') and not getattr(skin, 'beam', 0):
+                if ident not in wanted and not ident.startswith('informe-') and not getattr(skin, 'beam', 0) and not getattr(skin, 'exit', 0):
                     skin.who.leaving = True
             self.move_house()
             self.race(engine)
             self.settle_home()
             self.orders()
             self.sky()
+            word = juegos.message()
+            teller = next((s.who for i, s in self.skins.items() if i.startswith('vecino') and not s.who.leaving), None)
+            if word and teller:
+                if teller.scene:
+                    teller.scene.end()
+                teller.say(word, 14)
         except Exception as error:
             print('habitantes:', type(error).__name__, str(error)[:160], flush=True)
         return True
@@ -982,18 +1014,23 @@ class Town:
                 skin = self.skins.get(who['id']) or self.spawn(who['id'], wanted[who['id']])
                 skin.who.leaving = False
                 skin.who.say(self.life.rng.choice(('¡Qué pequeño es aquello!', '¡He vuelto! ¿Me has echado de menos?', 'Allí no hay ni ventanas.')), 4)
-        elif juegos.phone_here() and self.life.rng.random() < .006:
+        elif (called := juegos.called()) or juegos.phone_here() and self.life.rng.random() < .006:
             free = [s for i, s in self.skins.items() if i.startswith('vecino') and s.who.scene is None and i in wanted]
+            if called and not free:
+                free = [s for i, s in self.skins.items() if i.startswith('vecino')]
             if free:
                 self.send_off(self.life.rng.choice(free))
         return wanted
 
     def send_off(self, skin):
-        if juegos.escape(skin.who.id, skin.who.name, skin.who.kind, skin.who.color):
-            if skin.who.scene:
-                skin.who.scene.end()
-            skin.who.say('¡Me voy al móvil!', 3)
-            skin.who.state, skin.beam = 'agarrado', time.monotonic() + 1.2        # coge impulso y sale por arriba
+        """Al móvil: corre hasta el canto de la pantalla, sale por él y aparece allí."""
+        if juegos.phone_here(40) and not juegos.away():
+            who = skin.who
+            if who.scene:
+                who.scene.end()
+            who.say('¡Me voy al móvil!', 3)
+            who.goal, skin.exit = None, time.monotonic() + 14
+            who.trek = -1 if who.x < who.area[0] + who.area[2] / 2 else 1
         else:
             skin.who.say('No veo ningún móvil cerca.', 3)
 
@@ -1038,7 +1075,7 @@ class Town:
             except OSError:
                 pass
         self.life.mood = {'musica': getattr(self, 'music', False), 'lluvia': 51 <= code <= 67 or 80 <= code <= 82 or code >= 95, 'nieve': 71 <= code <= 77 or code in (85, 86),
-                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working, 'apagon': bool(self.city.get('apagon'))}
+                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working, 'apagon': bool(self.city.get('apagon')), 'huelga': bool(self.city.get('huelga'))}
 
     def should_hide(self):
         if self.locked or time.monotonic() < self.wake or workspace.screens_off():
@@ -1096,7 +1133,7 @@ class Town:
             return maps[area]
         for skin in self.skins.values():
             skin.who.step(dt, places(self.area(skin)), self.area(skin))
-            if self.shelves:
+            if self.shelves and not getattr(skin, 'exit', 0):
                 self.off_the_bar(skin.who, places(self.area(skin)))
             skin.who.calm = bool(self.life.mood.get('foco'))
             if skin.who.state in ALONE and not skin.who.calm and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
@@ -1127,6 +1164,16 @@ class Town:
                         self.relocate(skin, skin.to)
                     else:
                         skin.who.gone = True
+            if getattr(skin, 'exit', 0):
+                who = skin.who
+                who.trek, who.low_floor = who.trek or (0 if who.out_way else -1 if who.x < who.area[0] + who.area[2] / 2 else 1), True
+                if who.cross:
+                    who.out_way, who.cross = who.cross, 0
+                if who.out_way:
+                    who.trek, who.state, who.left, who.flip, who.out = 0, 'corre', 9, who.out_way < 0, who.out + dt * 1.8
+                if who.out >= 1 or now > skin.exit:
+                    juegos.escape(who.id, who.name, who.kind, who.color)
+                    who.gone, skin.exit = True, 0
             if skin.who.cross:                         # con el balón al otro lado, el partido sigue allí
                 there = next((m for m in self.monitors() if self.rect(m) == skin.who.to), None)
                 self.relocate(skin, there or getattr(skin, 'to', skin.monitor), skin.who.cross, bool(there and skin.who.scene))

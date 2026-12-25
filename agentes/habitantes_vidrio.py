@@ -464,3 +464,30 @@ def portrait(kind, color, skin, home='hq', size=96, t=1.2, dark=False, state='qu
     dweller(c, who, t, 0, lambda *_: ((-14, -12), (14, -12)), (), dark)
     surface.flush()
     return bytes(surface.get_data()), size
+
+
+def strip(kind, color, skin, home='hq', size=144):
+    """Tira de 12 dibujos en PNG para el móvil: 6 andando, 4 en el aire y 2 quieto (el segundo parpadea)."""
+    import io
+    wide = cairo.ImageSurface(cairo.FORMAT_ARGB32, size * 12, size)
+    c = cairo.Context(wide)
+    for k in range(12):
+        c.save()
+        c.rectangle(k * size, 0, size, size)
+        c.clip()
+        c.translate(k * size + size / 2, size * .93)
+        c.scale(size / 64, size / 64)
+        who = Pose(kind, color, skin, home)
+        beat = math.sin(k / 6 * math.tau) if k < 6 else math.sin((k - 6) / 4 * math.tau) if k < 10 else 0
+        who.state = 'anda' if k < 6 else 'cae' if k < 10 else 'quieto'
+        if 6 <= k < 10:
+            hands = ((-16, -27 + beat * 4), (16, -27 - beat * 4))
+        else:
+            hands = ((-14, -12 + beat * 3.5), (14, -12 - beat * 3.5))
+            light(c, who)
+            c.translate(0, -abs(beat) * 1.8)
+        dweller(c, who, 1.2 if k != 11 else 0.02, beat * 5, lambda *_, h=hands: h, ())
+        c.restore()
+    out = io.BytesIO()
+    wide.write_to_png(out)
+    return out.getvalue()

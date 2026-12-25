@@ -136,3 +136,28 @@ def come_back():
     row = read(AWAY)
     if row.get('estado') == 'movil':
         files._atomic(AWAY, {**row, 'estado': 'vuelve', 'at': time.time()})
+
+
+CALL = R / 'nimbo-llamada.json'
+TOLD = R / 'nimbo-recado.json'
+
+
+def call():
+    """Desde el móvil: que venga alguien."""
+    files._atomic(CALL, {'at': time.time()})
+
+
+def called():
+    """True una sola vez por llamada reciente."""
+    row = read(CALL)
+    if row:
+        CALL.unlink(missing_ok=True)
+    return time.time() - row.get('at', 0) < 30
+
+
+def message():
+    """El recado que Ágora le da a un vecino para que te lo diga. Se lee una vez."""
+    row = read(TOLD)
+    if row:
+        TOLD.unlink(missing_ok=True)
+    return str(row.get('texto', ''))[:220] if time.time() - row.get('at', 0) < 20 else ''
