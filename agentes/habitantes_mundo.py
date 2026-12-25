@@ -1,6 +1,9 @@
 """Física y vida de los habitantes que salen de la ciudad. Sin ventanas ni dibujo: solo dónde está cada uno y qué hace."""
 import random
 
+import nimbo_juegos as juegos
+import nimbo_vestuario as vestuario
+
 SIZE = 64                  # lado de cada superficie; los pies van en (SIZE/2, SIZE-4)
 FOOT = 4
 SCALE = 0.80               # el muñeco se dibuja a este tamaño (fuera de legacy los queremos algo más pequeños)
@@ -55,6 +58,8 @@ class Dweller:
 
     talk, crashed, trek, cross, think = 0.0, False, 0, 0, False
     trick, trick_t, trick_len = '', 0.0, 1.0            # voltereta, doble o chilena, en el aire
+    low_floor = False                                    # está delante de la barra: que no se ponga a jugar ahí
+    skin, home, door, homing, trip = 'vidriera', 'hq', None, False, None      # door: por dónde sale y vuelve, si su edificio está a la vista
     pilot, exits, calm, hidden, sheet, spun = None, (), False, False, False, False      # pilot: {'x': -1|0|1, 'abajo': bool} cuando lo llevas tú
     sink, low, wall, going, rest, to = 0.0, 0.0, 0, False, 1.0, None      # sink: cuánto está metido detrás de una ventana
 
@@ -115,6 +120,18 @@ class Dweller:
             self.trip = [self.x, self.y, x, place[2], 0.0, max(.7, far / 330), hold]
             self.state, self.flip, self.support, self.target = 'vuela', x < self.x, None, None
 
+    def come_out(self, door, place):
+        """Sale de su edificio volando hasta un borde."""
+        self.x, self.y, self.support, self.state, self.age = door[0], door[1], place, 'quieto', 0.0
+        self.fly(min(max(door[0] + self.rng.uniform(-160, 160), place[0] + 30), place[1] - 30), place)
+
+    @property
+    def size(self):
+        """De 0 a 1: crece al salir por la puerta y mengua al volver a entrar."""
+        if self.homing and self.trip:
+            return max(.05, min(1.0, (self.trip[5] - self.trip[4]) / .5))
+        return min(1.0, .15 + self.age / .6) if self.door else 1.0
+
     def stand_on(self, places):
         """El apoyo bajo los pies, si sigue ahí. Si su ventana se mueve poco, viaja con ella."""
         near = [p for p in places if p[0] - 4 <= self.x <= p[1] + 4 and abs(p[2] - self.y) < 5]
@@ -160,7 +177,9 @@ class Dweller:
             k = k * k * (3 - 2 * k)
             self.x, self.y = x + (tx - x) * k, y + (ty - y) * k - 4 * k * (1 - k) * min(120, 40 + abs(tx - x) * .2)
             self.y = max(area[1] + SIZE, self.y)
-            if t >= whole and hold:
+            if t >= whole and self.homing:
+                self.gone = True
+            elif t >= whole and hold:
                 self.x, self.y, self.state, self.wall, self.sink, self.low = tx, ty, 'pared', hold, 1.0, 1.0
             elif t >= whole:
                 self.y, self.state, self.vx, self.vy = ty - 1, 'cae', 0, 0
@@ -209,6 +228,10 @@ class Dweller:
             else:
                 self.state, self.low = ('asoma', .44) if self.pilot['abajo'] and place[3] >= 0 else ('sienta', 0) if self.pilot['abajo'] else ('chuta' if self.pilot.get('patada', 0) > 0 else 'quieto', 0)
             self.pilot['patada'] = self.pilot.get('patada', 0) - dt
+            return
+        if self.leaving and self.door:                 # a casa: entra volando por su puerta
+            self.fly(self.door[0], (0, 0, self.door[1], -1))
+            self.homing = True
             return
         if self.leaving:                               # vuelve a casa andando hacia el lado más cercano
             self.state = 'anda'
@@ -273,14 +296,18 @@ class Dweller:
 
 
 # los compañeros de barrio (además del protagonista, que lo pone el motor elegido): cada uno distinto
-RESIDENTS = (('#c4608f', 'Noa', 'gato'), ('#3c9d8f', 'Teo', 'seta'), ('#b8863c', 'Lía', 'estrella'))
+RESIDENTS = (('Noa', 'gato'), ('Teo', 'seta'), ('Lía', 'estrella'))
+
+
+def color_of(role, other):
+    from habitantes_vidrio import HOMES
+    return HOMES[role][1] if role in HOMES else other
 
 
 def cast(talks, jobs, engine, residents=3):
     """Quién debe estar fuera ahora: {id: {kind, color, name, text}}.
 
-    El protagonista ('vecino') lleva la mascota del motor elegido: la pluma de Claude o el robot-terminal
-    de Codex. 'residents' marca cuántos vecinos en total (2 por pantalla con la tele, 3 en el PC a secas).
+    El protagonista ('vecino') es el del motor elegido: Pluma con Claude, Codex con ChatGPT o Candil con la IA local. 'residents' marca cuántos vecinos en total (2 por pantalla con la tele, 3 en el PC a secas).
     """
     from nimbo_equipo import TEAM
     cupo = max(4, residents + 1)                        # deja sitio a los agentes reales y a los vecinos
@@ -289,14 +316,14 @@ def cast(talks, jobs, engine, residents=3):
         for a in (source.get('agents') or {}).values():
             if a.get('state') not in ('hecho', 'fallido') and len(people) < cupo:
                 role = TEAM.get(a.get('role'), TEAM['nuevo'])
-                people[f"{source['id']}-{a['id']}"] = dict(kind='robot', color=role.color, name=a.get('name', ''), text=a.get('text', ''))
+                people[f"{source['id']}-{a['id']}"] = dict(kind='robot', color=color_of(a.get('role'), role.color), name=a.get('name', ''), text=a.get('text', ''), home=a.get('role') or 'nuevo')
         if len(people) < cupo and source.get('slot') in TEAM:
             role = TEAM[source['slot']]
-            people['d-' + source['id']] = dict(kind='robot', color=role.color, name=role.title.capitalize(), text=source.get('last', ''))
-    codex = engine != 'claude'
-    people['vecino'] = dict(kind='codex' if codex else 'pluma', color='#5b8f6a' if codex else '#3f8fc4',
-                            name='Codex' if codex else 'Pluma', text='')
-    for i, (color, name, kind) in enumerate(RESIDENTS[:max(0, residents - 1)]):
+            people['d-' + source['id']] = dict(kind='robot', color=color_of(source['slot'], role.color), name=role.title.capitalize(), text=source.get('last', ''), home=source['slot'])
+    star = juegos.STARS.get(engine, 'Codex')
+    kind, color, home = vestuario.PEOPLE[star]
+    people['vecino'] = dict(kind=kind, color=color, name=star, text='', home=home)
+    for i, (name, kind) in enumerate(RESIDENTS[:max(0, residents - 1)]):
         if len(people) < cupo:
-            people[f'vecino{i + 2}'] = dict(kind=kind, color=color, name=name, text='')
+            people[f'vecino{i + 2}'] = dict(kind=kind, color=vestuario.PEOPLE[name][1], name=name, text='', home=vestuario.PEOPLE[name][2])
     return people

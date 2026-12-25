@@ -25,6 +25,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo 
 import nimbo_agente  # noqa: E402
 import nimbo_foco  # noqa: E402
 import habitantes_dibujos as dibujos  # noqa: E402
+import habitantes_vidrio as vidrio  # noqa: E402
+import nimbo_vestuario as vestuario  # noqa: E402
 import nimbo_juegos as juegos  # noqa: E402
 import nimbo_liga as liga  # noqa: E402
 import nimbo_telediario as telediario  # noqa: E402
@@ -38,6 +40,7 @@ HERE = Path(__file__).parent
 BUBBLE = 250                                               # ancho máximo del bocadillo (la caja se ajusta al texto)
 BUBH = 108                                                 # alto de la superficie: deja sitio para 3-4 líneas
 ORDER = juegos.R / 'nimbo-orden-habitantes.json'          # lo que pide Centro: jugar
+CITY = juegos.R / 'nimbo-ciudad.json'                      # lo que cuenta Ágora: puertas de los edificios, repisas, entregas y si no hay cuota
 ORACLE = ('Sí, pero mañana.', 'Ni se te ocurra.', 'Los píxeles dicen que sí.', 'Pregunta otra vez cuando hayas comido.', 'Claramente sí.', 'Claramente no.', 'Depende. Casi todo depende.', 'Haz una copia antes.', 'El balón dice que sí.', 'Mis fuentes no contestan.', 'Sí, y además te va a gustar.', 'Mejor duerme y lo ves.', 'Rotundamente quizá.', 'Dale a guardar y reza.', 'El caché dice que no.', 'Pregunta al de al lado.')
 # Expresiones cortas que saltan sin venir a cuento: pura vida de fondo.
 EMOTES = ('¡!', '¿?', '♪', '♫', '♥', '✨', 'zzz…', 'mmm…', 'ñam', '¡uy!', '¡ah!', '¡ja!', '…', '¡hop!', '¡ea!', 'brr', '✓')
@@ -96,8 +99,7 @@ def draw(c, who, t, mood=None):
         c.rotate(who.wall * math.pi / 2)
     else:
         c.translate(SIZE / 2, SIZE - FOOT)
-    if SCALE != 1:                                     # un pelín más pequeños, alrededor de los pies
-        c.scale(SCALE, SCALE)
+    c.scale(SCALE * who.size, SCALE * who.size)        # un pelín más pequeños, alrededor de los pies
     home, trick = c.get_matrix(), who.trick if s == 'cae' else ''
     turn = min(1, who.trick_t / who.trick_len) if trick else 0
     if who.sink > .01:                                 # lo que queda detrás de la ventana no se ve
@@ -108,8 +110,7 @@ def draw(c, who, t, mood=None):
     run = s == 'corre'
     air = s in ('cae', 'agarrado', 'vuela', 'flota')
     if not air and s not in ('sube', 'pared') and who.sink < .01:
-        oval(c, 0, 1, 15, 2.6)
-        fill(c, (.1, .16, .3, .22))
+        vidrio.light(c, who)
     if s == 'sube':                                    # globo rojo
         line(c, 0, -34, 0, -47, 1.2, (.3, .35, .4, 1))
         oval(c, 0, -52, 7.5, 8)
@@ -138,20 +139,16 @@ def draw(c, who, t, mood=None):
         c.rotate(math.sin(t * 4) * .12)
     if who.hit:
         c.translate(math.sin(t * 60) * 2, 0)
-    if s == 'vuela' and who.kind != 'pluma':           # mochila propulsora
-        for x in (-11, -6):
-            c.move_to(x - 3, -10)
-            c.line_to(x, 1 + math.sin(t * 40 + x) * 4)
-            c.line_to(x + 3, -10)
-            c.close_path()
-            fill(c, rgb('#ffb347'))
-        box(c, -15, -25, 11, 15, 3)
-        fill(c, rgb('#7b8a99'))
+    if s == 'vuela':
+        vidrio.wings(c, who, t)
     pace = 15 if run else 9
     bob = abs(math.sin(t * pace)) * (3 if run else 1.8) if walk or run else abs(math.sin(t * 12.6 + who.phase)) * 4 if s in ('baila', 'rie') else math.sin(t * 2.2) * .7
     c.translate(0, -bob)
     swing = math.sin(t * pace) * (8 if run else 5) if walk or run else math.sin(t * 16) * 4 if air else math.sin(t * 12.6) * 4 if s == 'baila' else 0
-    (sheet if who.sheet else DWELLERS.get(who.kind, robot))(c, who, t, swing)
+    if who.sheet:
+        sheet(c, who, t, swing)
+    else:
+        vidrio.dweller(c, who, t, swing, arms, SEATED, mood.get('apagon', False))
     head = -45 if who.kind != 'pluma' else -39
     if who.sheet:
         pass
@@ -284,7 +281,7 @@ def draw(c, who, t, mood=None):
         c.set_matrix(home)
         for x in (-10, 10):
             oval(c, x, -1, 3.4, 2.6)
-            fill(c, rgb('#66509a') if who.kind == 'pluma' else rgb('#3b5266'))
+            fill(c, rgb(who.color), (1, 1, 1, .9), 1)
 
 
 SEATED = ('sienta', 'duerme', 'pesca', 'lee', 'teclea')
@@ -326,15 +323,7 @@ def draw_prop(c, prop, t):
         return
     if prop.kind == 'balon':
         c.translate(0, -width / 2)
-        c.rotate(prop.turn)
-        oval(c, 0, 0, 9.5, 9.5)
-        fill(c, (1, 1, 1, 1), rgb('#33475a'), 1.4)
-        for i in range(5):
-            a = i * 2 * math.pi / 5
-            oval(c, math.cos(a) * 7.2, math.sin(a) * 7.2, 2, 2)
-            fill(c, rgb('#33475a'))
-        oval(c, 0, 0, 3, 3)
-        fill(c, rgb('#33475a'))
+        vidrio.ball(c, t, prop.turn)
     elif prop.kind == 'bola':
         oval(c, 0, -width / 2, 5, 5)
         fill(c, (1, 1, 1, 1), (.7, .8, .9, 1), 1)
@@ -364,35 +353,6 @@ def arms(s, t, swing):
             }.get(s, ((-14, -12 + swing * .7), (14, -12 - swing * .7)))
 
 
-def robot(c, who, t, swing):
-    main, dark = rgb(who.color, 1, 1.22), rgb(who.color, 1, .74)
-    leg = rgb('#3b5266')
-    if who.state in SEATED:
-        line(c, -4, -9, 7, -6, 4, leg)
-        line(c, 3, -8, 13, -5, 4, leg)
-    else:
-        kick = who.state == 'chuta' or (who.trick == 'chilena' and who.state == 'cae' and .25 < who.trick_t / who.trick_len < .6)
-        line(c, -4, -11, -4 + swing, -2, 4, leg)
-        line(c, 4, -11, *((13, -6) if kick else (4 - swing, -2)), 4, leg)
-    left, right = arms(who.state, t, swing)
-    line(c, -9, -19, *left, 3.6, leg)
-    line(c, 9, -19, *right, 3.6, leg)
-    box(c, -10, -25, 20, 17, 6)
-    fill(c, main, dark)
-    box(c, -13, -44, 26, 20, 8)
-    fill(c, (1, 1, 1, 1), dark)
-    line(c, 0, -44, 0, -48, 1.8, dark)
-    oval(c, 0, -49.5, 2.6, 2.6)
-    fill(c, main)
-    asleep = who.state in ('duerme', 'cuenta') or t % 3.8 < .13
-    for x in (-3, 7):
-        if asleep:
-            line(c, x - 2, -34, x + 2, -34, 1.8, rgb('#243d55'))
-        else:
-            oval(c, x, -34.5, 2.3, 3.6 if who.state != 'cae' else 4.4)
-            fill(c, rgb('#243d55'))
-
-
 def sheet(c, who, t, swing):
     """Uno con una sábana por encima. Muy convincente."""
     c.move_to(-15, 0)
@@ -408,168 +368,6 @@ def sheet(c, who, t, swing):
         fill(c, rgb('#243d55'))
     oval(c, 2, -23, 2.6, 3.6 if who.state == 'rie' else 1.6)
     fill(c, rgb('#243d55'))
-
-
-def pluma(c, who, t, swing):
-    beak = rgb('#e59a5b')
-    if who.state not in SEATED:
-        for x, k in ((-5, 1), (5, -1)):
-            line(c, x, -9, x + swing * k * .7, -1, 2.4, beak)
-            line(c, x + swing * k * .7, -1, x + swing * k * .7 + 4, -1, 2.4, beak)
-    c.save()                                          # cola de plumín
-    c.translate(-12, -17)
-    c.rotate(-2.3 + math.sin(t * 4) * .12)
-    c.move_to(0, -5)
-    c.curve_to(10, -8, 18, -5, 26, 0)
-    c.curve_to(18, 5, 10, 8, 0, 5)
-    c.close_path()
-    fill(c, rgb('#d9ab5c'))
-    line(c, 9, 0, 25, 0, 1, rgb('#3a3056'))
-    c.restore()
-    oval(c, 0, -23, 17, 17.5)
-    fill(c, rgb('#7d62ad'))
-    oval(c, 4, -17, 11, 10.5)
-    fill(c, rgb('#f3eafb'))
-    c.save()
-    c.translate(-6, -23)
-    c.rotate(math.sin(t * 18) * .7 if who.state in ('cae', 'vuela', 'saluda', 'saluda2', 'choca', 'rie', 'baila', 'tira', 'agarrado') else math.sin(t * 9) * .25 if who.state == 'habla' else .08)
-    box(c, -9, -3, 14, 17, 6.5)
-    fill(c, rgb('#66509a'))
-    c.restore()
-    c.move_to(1, -50)
-    c.curve_to(8, -43, 6, -37, 1, -37)
-    c.curve_to(-5, -37, -6, -43, 1, -50)
-    fill(c, rgb('#3a3056'))
-    asleep = who.state in ('duerme', 'cuenta') or t % 4.1 < .13
-    for x in (3, 11):
-        if asleep:
-            line(c, x - 2.5, -28, x + 2.5, -28, 1.6, rgb('#3a3056'))
-        else:
-            oval(c, x, -28, 3.8, 4.3)
-            fill(c, (1, 1, 1, 1))
-            oval(c, x + 1, -28, 2, 2.4)
-            fill(c, rgb('#3a3056'))
-    c.move_to(13, -26)
-    c.line_to(23, -23)
-    c.line_to(13, -21)
-    c.close_path()
-    fill(c, beak)
-
-
-def codex(c, who, t, swing):
-    """La mascota de Codex: un robotito con cabeza de terminal que muestra «>_» con el cursor parpadeando."""
-    main, dark = rgb(who.color, 1, 1.18), rgb(who.color, 1, .72)
-    leg = rgb('#2f3b47')
-    if who.state in SEATED:
-        line(c, -4, -9, 7, -6, 4, leg)
-        line(c, 3, -8, 13, -5, 4, leg)
-    else:
-        kick = who.state == 'chuta' or (who.trick == 'chilena' and who.state == 'cae' and .25 < who.trick_t / who.trick_len < .6)
-        line(c, -4, -11, -4 + swing, -2, 4, leg)
-        line(c, 4, -11, *((13, -6) if kick else (4 - swing, -2)), 4, leg)
-    left, right = arms(who.state, t, swing)
-    line(c, -9, -19, *left, 3.6, leg)
-    line(c, 9, -19, *right, 3.6, leg)
-    box(c, -10, -25, 20, 17, 5)                         # cuerpo
-    fill(c, main, dark)
-    line(c, 0, -44, 0, -49, 1.6, dark)                 # antena
-    oval(c, 0, -50, 2.4, 2.4)
-    fill(c, rgb('#5fd38a'))
-    box(c, -13, -45, 26, 21, 4)                         # cabeza-pantalla
-    fill(c, rgb(who.color, 1, .5), dark)
-    box(c, -10.5, -42.5, 21, 16, 2.5)                   # el cristal de la terminal
-    fill(c, (0.05, 0.09, 0.07, 1))
-    asleep = who.state in ('duerme', 'cuenta')
-    if asleep:
-        line(c, -6, -34, -2, -34, 1.6, rgb('#5fd38a'))
-        line(c, 2, -34, 6, -34, 1.6, rgb('#5fd38a'))
-    else:
-        c.set_source_rgba(.37, .83, .54, 1)             # el prompt: >_
-        c.move_to(-7.5, -37.5)
-        c.line_to(-3.5, -34.5)
-        c.line_to(-7.5, -31.5)
-        c.set_line_width(1.6)
-        c.stroke()
-        if t % 1.0 < .55:                               # cursor parpadeante
-            box(c, -1, -36.5, 7, 4, .6)
-            fill(c, rgb('#5fd38a'))
-
-
-def gato(c, who, t, swing):
-    """Un gato. Para que los vecinos no sean todos iguales."""
-    body, dark = rgb(who.color, 1, 1.12), rgb(who.color, 1, .7)
-    c.save()
-    c.translate(-12, -12)
-    c.rotate(-.5 + math.sin(t * 3) * .3)
-    line(c, 0, 0, 20, -2, 4, body)
-    c.restore()
-    for sx in (-7, 7):
-        line(c, sx, -7, sx + swing * .2, -1, 4, dark)
-    oval(c, 0, -15, 13, 13)
-    fill(c, body)
-    oval(c, 1, -33, 11, 10)
-    fill(c, body)
-    for sx in (-1, 1):
-        c.new_path()
-        c.move_to(1 + sx * 9, -41)
-        c.line_to(1 + sx * 5, -33)
-        c.line_to(1 + sx * 12, -33)
-        c.close_path()
-        fill(c, body)
-    sleepy = who.state in ('duerme', 'cuenta')
-    for ex in (-3, 5):
-        if sleepy:
-            line(c, ex - 2, -33, ex + 2, -33, 1.4, rgb('#243d55'))
-        else:
-            oval(c, ex, -33, 2, 2.6)
-            fill(c, rgb('#2d5a3a'))
-    oval(c, 1, -30, 1.4, 1.1)
-    fill(c, rgb('#e07a8a'))
-    for dy in (-1.5, 0, 1.5):
-        line(c, 4, -30, 13, -31 + dy, .5, dark)
-        line(c, -2, -30, -11, -31 + dy, .5, dark)
-
-
-def seta(c, who, t, swing):
-    """Una seta con patas. Otro vecino distinto."""
-    stem, cap, capd = rgb('#f3ead6'), rgb(who.color, 1, 1.05), rgb(who.color, 1, .7)
-    for sx in (-6, 6):
-        line(c, sx, -8, sx + swing * .2, -1, 4, rgb('#c9b896'))
-    left, right = arms(who.state, t, swing)
-    line(c, -8, -18, *left, 3.4, stem)
-    line(c, 8, -18, *right, 3.4, stem)
-    box(c, -9, -26, 18, 19, 7)
-    fill(c, stem, rgb('#c9b896'))
-    for ex in (-3, 4):
-        oval(c, ex, -18, 1.8, 2.4)
-        fill(c, rgb('#5b4636'))
-    c.new_path()
-    c.move_to(-18, -26)
-    c.curve_to(-18, -45, 18, -45, 18, -26)
-    c.close_path()
-    fill(c, cap, capd, 1.4)
-    for dx, dy, r in ((-8, -33, 2.4), (6, -31, 2), (0, -39, 2.6), (11, -34, 1.8)):
-        oval(c, dx, dy, r, r)
-        fill(c, (1, 1, 1, .92))
-
-
-def estrella(c, who, t, swing):
-    """Un ser con cabeza de estrella. El tercer vecino."""
-    main, dark, leg = rgb(who.color, 1, 1.15), rgb(who.color, 1, .72), rgb('#3b5266')
-    for sx in (-5, 5):
-        line(c, sx, -9, sx + swing * .2, -1, 4, leg)
-    left, right = arms(who.state, t, swing)
-    line(c, -8, -19, *left, 3.4, leg)
-    line(c, 8, -19, *right, 3.4, leg)
-    box(c, -9, -24, 18, 16, 6)
-    fill(c, main, dark)
-    star(c, 0, -40, 13, main)
-    for ex in (-4, 4):
-        oval(c, ex, -40, 1.8, 2.4)
-        fill(c, rgb('#243d55'))
-
-
-DWELLERS = {'pluma': pluma, 'codex': codex, 'gato': gato, 'seta': seta, 'estrella': estrella}
 
 
 class Thing:
@@ -686,20 +484,20 @@ class Skin:
         y = 8 if self.under else BUBH - 12 - bh
         think = getattr(self.who, 'think', False)
         box(c, bx, y, bw, bh, 14 if think else 9)
-        fill(c, (1, 1, 1, .97), rgb(self.who.color), 1.5)
+        fill(c, (.05, .15, .21, .9), rgb(self.who.color, 1, 1.1), 1.6)
         tip = min(max(self.tip, bx + 14), bx + bw - 14)
         if think:                                          # pensamiento: dos burbujitas hacia el habitante
             base, d = (y, -1) if self.under else (y + bh, 1)
             for rr, gap in ((4.6, 7), (2.7, 15)):
                 c.arc(tip - 3, base + d * gap, rr, 0, 6.2832)
-                fill(c, (1, 1, 1, .97), rgb(self.who.color), 1.3)
+                fill(c, (.05, .15, .21, .9), rgb(self.who.color, 1, 1.1), 1.3)
         else:                                              # habla: pico triangular
             edge, far = (y, y - 6) if self.under else (y + bh, y + bh + 6)
             c.move_to(tip - 6, edge)
             c.line_to(tip, far)
             c.line_to(tip + 6, edge)
-            fill(c, (1, 1, 1, 1))
-        c.set_source_rgba(.14, .24, .33, 1)
+            fill(c, rgb(self.who.color, 1, 1.1))
+        c.set_source_rgba(.95, .98, 1, 1)
         c.move_to(bx + 13, y + 7)
         PangoCairo.show_layout(c, self.layout)
         return True
@@ -751,6 +549,7 @@ class Town:
     def __init__(self):
         self.display = Gdk.Display.get_default()
         self.boxes, self.skins, self.seen, self.news, self.quiet, self.taken = [], {}, {}, [], False, set()
+        self.city, self.shelves = {}, []
         self.life, self.things, self.sound = Life(), {}, None
         self.driver, self.keys, self.touched, self.pad, self.news_at, self.sled = None, set(), 0.0, None, 0.0, time.monotonic() + 90
         self.life.on_match = lambda score, overheads: liga.match(score, overheads)
@@ -774,7 +573,7 @@ class Town:
         self.display.connect('monitor-removed', self.shaken)
         self.display.connect('monitor-added', self.shaken)
         self.look()
-        GLib.timeout_add(1500, self.look)
+        GLib.timeout_add(1500, lambda: self.look())
         self.pace(66)
 
     def register(self, _conn, _name, owner):
@@ -833,7 +632,8 @@ class Town:
     def look(self):
         try:
             talks = nimbo_agente.live()
-            engine = 'claude' if str(nimbo_routing.selected()).startswith('claude') else 'codex'
+            engine = str(nimbo_routing.desk()).split(':')[0]
+            self.hear_city()
             jobs = []
             if self.counter % 3 == 0:
                 from nimbo_largo import list_jobs
@@ -852,6 +652,8 @@ class Town:
             wanted = self.travellers(cast(talks, jobs, engine, residents))
             for ident, info in wanted.items():
                 skin = self.skins.get(ident)
+                if skin:
+                    skin.who.skin, skin.who.door = vestuario.wearing(info['name']), self.door(skin)
                 if skin and skin.who.kind != info['kind']:
                     skin.who.leaving = True
                     self.skins[ident + '-viejo'] = self.skins.pop(ident)
@@ -872,6 +674,36 @@ class Town:
         except Exception as error:
             print('habitantes:', type(error).__name__, str(error)[:160], flush=True)
         return True
+
+    # ----- la ciudad de Ágora -----
+    def hear_city(self):
+        """Dónde están las puertas y las repisas. Si Ágora calla, viven como antes: solo sobre tus ventanas."""
+        row = juegos.read(CITY)
+        self.city = row if time.time() - row.get('at', 0) < 45 else {}
+        self.shelves = [[*map(int, b[:4]), False] for b in self.city.get('repisas', []) if len(b) == 4][:12]
+
+    def door(self, skin):
+        g = skin.g
+        for screen, doors in self.city.get('puertas', []):
+            if abs(screen[0] - g.x) < 4 and abs(screen[1] - g.y) < 4:
+                at = doors.get(skin.who.home) or doors.get('*')
+                return (at[0], max(at[1], g.y + SIZE)) if at else None
+        return None
+
+    def solid(self, area):
+        return [b for b in self.boxes + self.shelves if b[0] < area[0] + area[2] and b[0] + b[2] > area[0] and b[1] < area[1] + area[3] and b[1] + b[3] > area[1]]
+
+    def off_the_bar(self, who, places):
+        """Delante de la barra estorban: se suben encima, salvo en carrera o si los llevas tú."""
+        who.low_floor = False
+        if not who.on_ground or who.support[3] != -1 or who.pilot is not None or who.leaving or (who.scene and who.scene.kind == 'carrera'):
+            return
+        top = max((p for p in places if p[3] >= 0 and p[0] < who.x < p[1] and who.y - p[2] < 130 and any(p[2] == b[1] for b in self.shelves)), key=lambda p: p[2], default=None)
+        if top:
+            who.low_floor = True
+            if who.scene:
+                who.scene.end()
+            who.fly(who.x, top)
 
     # ----- cosas que pasan -----
     @staticmethod
@@ -923,6 +755,7 @@ class Town:
             home = self.life.home = Prop('casa', area[0] + area[2] * fx, area[1] + area[3] * fy, life=9e9)
             home.area = area
             self.life.props.append(home)
+        self.lift_home()
         if self.counter % 20 == 1 or not self.life.home.level:
             self._house_age()
 
@@ -953,6 +786,14 @@ class Town:
             area = self.life.home.area
             fx, fy = liga.house_pos()
             self.life.home.x, self.life.home.y = area[0] + area[2] * fx, area[1] + area[3] * fy
+            self.lift_home()
+
+    def lift_home(self):
+        """La casita no tapa la barra: se levanta encima."""
+        home = self.life.home
+        for x, y, w, h, _ in self.shelves:
+            if x - 60 < home.x < x + w + 60 and y < home.y and y + h > home.y - 80 and h < 120:
+                home.y = y
 
     def sky(self):
         """El 24 y el 25 pasa Papá Noel, cada veinte minutos."""
@@ -1197,7 +1038,7 @@ class Town:
             except OSError:
                 pass
         self.life.mood = {'musica': getattr(self, 'music', False), 'lluvia': 51 <= code <= 67 or 80 <= code <= 82 or code >= 95, 'nieve': 71 <= code <= 77 or code in (85, 86),
-                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working}
+                          'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working, 'apagon': bool(self.city.get('apagon'))}
 
     def should_hide(self):
         if self.locked or time.monotonic() < self.wake or workspace.screens_off():
@@ -1217,12 +1058,13 @@ class Town:
             before, self.seen[row['id']] = self.seen.get(row['id']), row.get('status')
             if before in ('ejecutando', 'preparando') and row.get('status') in ('terminado', 'a medias', 'error', 'no conseguido') and time.time() - row.get('at', 0) > 12:
                 good = row['status'] == 'terminado'
-                info = dict(kind='robot', color='#3c9d8f' if good else '#c2574f', name='', text='')
+                home = row.get('slot') if row.get('slot') in vidrio.HOMES else 'hq'
+                info = dict(kind='robot', color=vidrio.HOMES[home][1] if good else '#e8504a', name='', text='', home=home)
                 skin = self.spawn('informe-' + row['id'], info)
                 area = self.area(skin)
                 skin.who.goal = area[0] + area[2] * .5 + (len(self.skins) - 2) * 40
                 skin.who.message, skin.who.talk = ('Terminado: ' if good else 'Mira esto, no ha ido bien: ') + ' '.join(row.get('goal', '').split())[:90] + '. Tócame para verlo.', 90
-                skin.slot, skin.until = row.get('slot') or 'agents', time.monotonic() + 90
+                skin.slot, skin.until, skin.job = row.get('slot') or 'agents', time.monotonic() + 90, row['id']
 
     def spawn(self, ident, info):
         free = [m for m in self.monitors() if self.rect(m) not in self.taken] or self.monitors()
@@ -1230,6 +1072,13 @@ class Town:
         monitor = (mates[0] if mates else free[0]) if ident.startswith('vecino') else free[len(self.skins) % len(free)]      # los vecinos salen juntos y luego se mudan
         g = monitor.get_geometry()
         skin = self.skins[ident] = Skin(self, Dweller(ident, info['kind'], (g.x, g.y, g.width, g.height), color=info['color'], name=info['name']), monitor)
+        who = skin.who
+        who.home, who.skin = info.get('home', 'hq'), vestuario.wearing(info['name'])
+        who.door = self.door(skin)
+        if who.door:                                   # sale de su edificio y se posa en lo más cercano que tenga debajo
+            area = self.area(skin)
+            places = [p for p in ledges(self.solid(area), area) if p[1] - p[0] > 120 and p[2] > who.door[1] + 40]
+            who.come_out(who.door, min(places, key=lambda p: max(p[0] - who.door[0], who.door[0] - p[1], 0) + (p[2] - who.door[1]) * .4 + (200 if p[3] < 0 else 0)) if places else (area[0], area[0] + area[2], area[1] + area[3], -1))
         return skin
 
     def area(self, skin):
@@ -1243,10 +1092,12 @@ class Town:
 
         def places(area):
             if area not in maps:
-                maps[area] = ledges([b for b in self.boxes if b[0] < area[0] + area[2] and b[0] + b[2] > area[0] and b[1] < area[1] + area[3] and b[1] + b[3] > area[1]], area)
+                maps[area] = ledges(self.solid(area), area)
             return maps[area]
         for skin in self.skins.values():
             skin.who.step(dt, places(self.area(skin)), self.area(skin))
+            if self.shelves:
+                self.off_the_bar(skin.who, places(self.area(skin)))
             skin.who.calm = bool(self.life.mood.get('foco'))
             if skin.who.state in ALONE and not skin.who.calm and skin.who.scene is None and not skin.who.message and self.life.rng.random() < dt * .06:
                 if self.life.home and self.life.rng.random() < .22:              # de vez en cuando preguntan por la casa
@@ -1280,7 +1131,7 @@ class Town:
                 there = next((m for m in self.monitors() if self.rect(m) == skin.who.to), None)
                 self.relocate(skin, there or getattr(skin, 'to', skin.monitor), skin.who.cross, bool(there and skin.who.scene))
         self.life.areas = [r for r in map(self.rect, self.monitors()) if r not in self.taken]
-        self.life.walls_of = lambda area: walls([b for b in self.boxes if b[0] < area[0] + area[2] and b[0] + b[2] > area[0]], area)
+        self.life.walls_of = lambda area: walls(self.solid(area), area)
         if self.driver:
             who = self.driver.who
             who.exits = () if who.scene else tuple(s for s in (-1, 1) if self.life.neighbor(who.area, s))
@@ -1333,8 +1184,9 @@ class Town:
             self.park()
             return
         if who.goal is not None:
-            slot = getattr(skin, 'slot', 'agents')
-            subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Conversation', slot if re.fullmatch(r'\w+', slot) else 'agents'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            slot, made = getattr(skin, 'slot', 'agents'), self.city.get('entregas', {}).get(str(getattr(skin, 'job', '')))
+            order = ['OpenPath', made] if made else ['Conversation', slot if re.fullmatch(r'[\w-]+', slot) else 'agents']      # si dejó un archivo, te lo abre
+            subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.' + order[0], order[1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             who.goal, who.message, who.leaving, skin.until = None, '', True, None
         else:
             if who.scene:
@@ -1374,17 +1226,27 @@ class Town:
     def poke_home(self):
         subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Open', 'agents'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def farewell(self):
+        """Los han apagado: cada uno vuela a su edificio y se cierra la puerta."""
+        self.look = lambda: False
+        self.park()
+        for skin in self.skins.values():
+            if skin.who.scene:
+                skin.who.scene.end()
+            skin.who.goal, skin.who.message, skin.who.leaving = None, '', True
+        GLib.timeout_add(2600 if self.skins else 10, Gtk.main_quit)
+        return False
+
     def home(self):
         import nimbo_extras
-        self.reset()
         nimbo_extras.files._atomic(nimbo_extras.PATH, {**nimbo_extras.read(), 'habitantes': False})
         subprocess.Popen(['systemctl', '--user', 'disable', '--now', 'nimbo-habitantes'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        GLib.timeout_add(800, Gtk.main_quit)
 
 
 if __name__ == '__main__':
     os.environ.setdefault('GDK_BACKEND', 'wayland')
     town = Town()
+    GLib.unix_signal_add(GLib.PRIORITY_HIGH, 15, town.farewell)
     if '--prueba' in sys.argv:
         GLib.timeout_add_seconds(int(sys.argv[sys.argv.index('--prueba') + 1]), Gtk.main_quit)
     Gtk.main()

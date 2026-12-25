@@ -69,8 +69,11 @@ def fish(who, rng=random, now=None):
 
 
 # ----- carreras -----
+STARS = {'claude': 'Pluma', 'codex': 'Codex', 'local': 'Candil'}       # quién sale según con quién pienses
+
+
 def racers(engine):
-    return ['Pluma' if engine == 'claude' else 'Ágora', 'Noa', 'Teo']
+    return [STARS.get(engine, 'Codex'), 'Noa', 'Teo']
 
 
 def bet(who, coins, names):

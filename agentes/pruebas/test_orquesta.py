@@ -94,6 +94,66 @@ class Local(unittest.TestCase):
         self.assertEqual(nimbo_routing.desk(), 'codex')
 
 
+class Vecinos(unittest.TestCase):
+    AREA, PLACES = (0, 0, 1366, 768), [(0, 1366, 768, -1), (285, 1080, 704, 0)]
+
+    def test_salen_por_su_puerta_y_vuelven(self):
+        import habitantes_mundo as mundo
+        who = mundo.Dweller('vecino', 'pluma', self.AREA)
+        who.door = (680, 300)
+        who.come_out(who.door, self.PLACES[1])
+        self.assertEqual((who.x, who.y, who.state), (680, 300, 'vuela'))
+        self.assertLess(who.size, .3)
+        for _ in range(80):
+            who.step(.05, self.PLACES, self.AREA)
+        self.assertEqual((who.y, who.size), (704, 1.0))
+        who.leaving = True
+        for _ in range(200):
+            who.step(.05, self.PLACES, self.AREA)
+        self.assertTrue(who.gone)
+        self.assertLess(abs(who.x - 680) + abs(who.y - 300), 2)
+
+    def test_sin_ciudad_a_la_vista_se_van_andando(self):
+        import habitantes_mundo as mundo
+        who = mundo.Dweller('vecino', 'gato', self.AREA)
+        for _ in range(60):
+            who.step(.05, self.PLACES, self.AREA)
+        who.leaving = True
+        for _ in range(900):
+            who.step(.05, self.PLACES, self.AREA)
+        self.assertTrue(who.gone)
+
+    def test_los_que_corren_son_los_que_estan(self):
+        import habitantes_mundo as mundo
+        import nimbo_juegos as juegos
+        for engine in ('claude', 'codex', 'local'):
+            out = {p['name'] for p in mundo.cast([], [], engine).values()}
+            self.assertLessEqual(set(juegos.racers(engine)), out)
+
+    def test_vestuario(self):
+        import nimbo_juegos as juegos
+        import nimbo_vestuario as vestuario
+        juegos.STATE.unlink(missing_ok=True)
+        vestuario.PATH.unlink(missing_ok=True)
+        self.assertEqual(vestuario.owned(), {'vidriera'})
+        with self.assertRaises(ValueError):
+            vestuario.wear('Noa', 'oro')
+        with self.assertRaises(ValueError):
+            vestuario.buy('oro')                         # 260 monedas y tienes 100
+        vestuario.buy('hielo')
+        vestuario.wear('Noa', 'hielo')
+        self.assertEqual((vestuario.wearing('Noa'), juegos.state()['monedas']), ('hielo', 40))
+
+    def test_todos_se_dibujan(self):
+        import habitantes_vidrio as vidrio
+        import nimbo_vestuario as vestuario
+        for skin in vestuario.SKINS:
+            for kind, color, home in vestuario.PEOPLE.values():
+                self.assertTrue(any(vidrio.portrait(kind, color, skin, home, 48)[0]))
+        for home, (_, color) in vidrio.HOMES.items():
+            self.assertTrue(any(vidrio.portrait('robot', color, 'vidriera', home, 48, dark=True)[0]))
+
+
 class Concierto(unittest.TestCase):
     def test_dura_lo_que_dura_el_dia(self):
         import datetime
