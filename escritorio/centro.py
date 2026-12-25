@@ -632,10 +632,11 @@ class Screen(QWidget):
   grid.addLayout(left,0,0);grid.addLayout(right,0,2);grid.setColumnMinimumWidth(0,234);grid.setColumnMinimumWidth(2,288);grid.setColumnStretch(1,1)
   frame,v=card('Diagnóstico del sistema','EN VIVO');left.addWidget(frame)
   self.readouts={}
-  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco'),('battery','Energía')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
+  for k,t in [('cpu','CPU'),('mem','Memoria RAM'),('disk','Disco')]:self.readouts[k]=Readout(t);v.addWidget(self.readouts[k])
   self.cpu_plot=Plot();
   if self.compact:self.cpu_plot.setMinimumHeight(15);self.cpu_plot.setMaximumHeight(15)
   v.addWidget(self.cpu_plot);self.uptime=lbl('','muted');v.addWidget(self.uptime)
+  bframe,bv=card('Energía','BATERÍA');left.addWidget(bframe);self.readouts['battery']=Readout('Energía');bv.addWidget(self.readouts['battery'])
   frame,v=card('Tu PC','ACCESOS');left.addWidget(frame)
   tiles=QGridLayout();tiles.setSpacing(5 if self.compact else 8);v.addLayout(tiles)
   from iconos import Shortcut,Sky,Working
