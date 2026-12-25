@@ -10,12 +10,14 @@ from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget
 
 import vitral
+import ia_local
 import vitral_ciudad as ciudad
 import vitral_vida as vida
 from vitral_iconos import app_icon
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
+NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
 SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
@@ -92,13 +94,17 @@ class Piensa(QPushButton):
 
     def choose(self):
         menu, hub = QMenu(self), self.screen.hub
-        for key, route, text in (('claude', 'claude', 'Pensar con Claude'), ('gpt', 'codex', 'Pensar con ChatGPT')):
+        for key, route, text in (('claude', 'claude', 'Pensar con Claude'), ('gpt', 'codex', 'Pensar con ChatGPT'), ('local', 'local', 'Pensar con la IA local, sin cuota')):
+            if key == 'local' and not ia_local.motor.ready():
+                continue
             action = menu.addAction(ciudad.icon(key), text, lambda checked=False, r=route: self.screen.choose_brain(r))
             action.setCheckable(True)
             action.setChecked(vida.engine_of({'route': hub.route}) == route)
         menu.addSeparator()
         menu.addAction('Abrir Claude al lado', lambda: self.screen.open_compa('claude'))
         menu.addAction('Abrir ChatGPT al lado', lambda: self.screen.open_compa('gpt'))
+        if ia_local.motor.ready():
+            menu.addAction('Abrir la IA local al lado', lambda: self.screen.open_compa('local'))
         menu.addAction('Conversación completa', lambda: self.screen.page('chat'))
         menu.addAction('Ver quién está trabajando', lambda: self.screen.page('agents'))
         menu.exec(self.mapToGlobal(QPoint(0, self.height())))
@@ -259,7 +265,7 @@ class Trabajo(QFrame):
             box.setSpacing(4)
             top = QHBoxLayout()
             mark = QLabel()
-            mark.setPixmap(ciudad.pixmap('claude' if motor == 'claude' else 'gpt', 18, self.devicePixelRatioF()))
+            mark.setPixmap(ciudad.pixmap(vida.FACE[motor], 18, self.devicePixelRatioF()))
             top.addWidget(mark)
             name = QLabel(' '.join(goal.split())[:110] or 'Conversación')
             name.setTextFormat(Qt.TextFormat.PlainText)
@@ -267,7 +273,7 @@ class Trabajo(QFrame):
             name.setStyleSheet('font-weight:600;')
             top.addWidget(name, 1)
             box.addLayout(top)
-            if ident in ('vidrio-claude', 'vidrio-gpt', 'centro'):
+            if ident in ('vidrio-claude', 'vidrio-gpt', 'vidrio-local', 'centro'):
                 see = vitral.small_button('Leer', lambda i=ident: self.screen.page('chat') if i == 'centro' else self.screen.open_compa(i[7:]), 'Abrir la conversación')
                 top.addWidget(see)
             if ask:
@@ -326,14 +332,14 @@ class Escritorio:
         near = next((c for c in chats if focus is not None and c.isAncestorOf(focus)), None) or next((c for c in chats if c.session.busy), None) or (chats[-1] if chats else None)
         motor = vida.engine_of({'route': (near.route if near else None) or self.hub.route})
         route = str((near.route if near else None) or self.hub.route)
-        who, name = ('claude', 'Claude') if motor == 'claude' else ('gpt', 'ChatGPT')
-        if not route.startswith(('claude', 'codex')):
+        who, name = {'claude': ('claude', 'Claude'), 'local': ('local', 'IA local')}.get(motor, ('gpt', 'ChatGPT'))
+        if not route.startswith(('claude', 'codex', 'local')):
             who, name = 'agora', 'OpenRouter'
-        if self.hub.dark:
+        if self.hub.dark and motor != 'local':
             who, name = 'agora', 'Reserva'
-        other = next((c.key for c in chats if c.key in ('claude', 'gpt') and c.key != who), '')
+        other = next((c.key for c in chats if c.key in NAMES and c.key != who), '')
         busy = near.session.busy if near else self.hub.thinking()
-        what = f'Hablas con {name}' + (f", en la voz de {near.name}" if near and near.key not in ('claude', 'gpt') else '') + (f". También está abierto {'Claude' if other == 'claude' else 'ChatGPT'}" if other else '')
+        what = f'Hablas con {name}' + (f", en la voz de {near.name}" if near and near.key not in NAMES else '') + (f". También está abierto {NAMES[other]}" if other else '')
         return who, other, name, busy, what + ('. Está pensando' if busy else '')
 
     def show_talking(self):
@@ -393,6 +399,9 @@ class Escritorio:
                                                                           ('Claude en la web', lambda: self.web('https://claude.ai/new'))], 'aqui' if 'claude' in open_ia else ''),
             item('gpt', 'ChatGPT', lambda: self.toggle_compa('gpt'), [('Abrir o cerrar al lado', lambda: self.toggle_compa('gpt')), ('Pensar siempre con ChatGPT', lambda: self.choose_brain('codex')), ('ChatGPT en la web', lambda: self.web('https://chatgpt.com/'))],
                  'aqui' if 'gpt' in open_ia else ''),
+            *([item('local', 'IA local', lambda: self.toggle_compa('local'), lambda: [('Abrir o cerrar al lado', lambda: self.toggle_compa('local')), ('Pensar siempre con la IA local', lambda: self.choose_brain('local')), None,
+                                                                                     ('Apagarla ahora y liberar memoria' if ia_local.motor.on() else 'Encenderla ya', self.hub.local_switch), ('Modo reserva y cola', lambda: self.open_compa('reserva'))],
+                    'aqui' if 'local' in open_ia else '')] if ia_local.motor.ready() else []),
             item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
                  lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
                           ('Habitantes: encender o apagar', self.toggle_habitantes)], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),

@@ -776,7 +776,7 @@ def label_of(text):
 
 class Compa(QFrame):
     """Claude, ChatGPT o un especialista, al lado de lo que tengas abierto."""
-    KINDS = {'claude': ('Claude', ciudad.CLAUDE, 'claude'), 'gpt': ('ChatGPT', ciudad.GPT, 'codex')}
+    KINDS = {'claude': ('Claude', ciudad.CLAUDE, 'claude'), 'gpt': ('ChatGPT', ciudad.GPT, 'codex'), 'local': ('IA local', ciudad.LOCAL, 'local')}
 
     def __init__(self, screen, key):
         super().__init__()
@@ -835,14 +835,23 @@ class Compa(QFrame):
             v.addWidget(self.ideas)
         else:
             self.view.place.fold()
+        if key == 'local':
+            v.addWidget(label_of('Un modelo pequeño que vive en este PC. Sin internet y sin cuota.'))
+            self.ideas = Ejemplos(key, self.view.use, self.color)
+            v.addWidget(self.ideas)
+            screen.hub.local_warm()
+            self.view.mode.hide()                        # no cambia nada: no hay permisos que elegir
         self.session.changed.connect(screen.glass_sync)
         v.addWidget(self.view, 1)
 
     def update_quota(self, state):
+        if self.key == 'local':
+            import ia_local
+            return self.quota.setText('encendida' if ia_local.motor.on() else 'dormida')
         limits = (state.get('claude_limits' if self.key == 'claude' else 'codex_limits') or {}) if self.key in self.KINDS else {}
         left = {row.get('minutes'): row.get('remaining') for row in limits.get('windows', [])}
         text = ' · '.join(f'{name}: queda {left[m]:.0f} %' for m, name in ((300, '5 h'), (10080, 'semana')) if left.get(m) is not None)
-        self.quota.setText(text)
+        return self.quota.setText(text)
 
     def show_key(self):
         import nimbo_llaves
@@ -997,8 +1006,10 @@ class Pedir(QFrame):
         v.addLayout(row)
         self.minds, line = {}, QHBoxLayout()
         line.setSpacing(6)
-        for key, text in (('claude', 'Claude'), ('gpt', 'ChatGPT'), ('dos', 'Los dos a la vez')):
+        import ia_local
+        for key, text in (('claude', 'Claude'), ('gpt', 'ChatGPT'), *([('local', 'IA local')] if ia_local.motor.ready() else []), ('dos', 'Los dos a la vez')):
             b = QPushButton(ciudad.icon('claude' if key == 'dos' else key), text)
+            b.setToolTip({'local': 'En este PC, sin internet y sin cuota. Para cosas pequeñas', 'dos': 'Claude y ChatGPT, cada uno por su lado'}.get(key, ''))
             b.setObjectName('mini')
             b.setCheckable(True)
             b.clicked.connect(lambda _=False, k=key: self.pick(k))
@@ -1011,7 +1022,8 @@ class Pedir(QFrame):
         self.share.setToolTip('Para algo grande: varios especialistas a la vez. Los verás trabajar y pasarse cosas. Gasta más cuota')
         self.share.toggled.connect(lambda _: self.think(self.input.text()))
         line.addWidget(self.share)
-        line.addWidget(small_button('Esta noche', self.tonight, 'Dejarlo en cola para las dos de la madrugada, si el PC está encendido'))
+        self.late = small_button('Esta noche', self.tonight, 'Dejarlo en cola para las dos de la madrugada, si el PC está encendido')
+        line.addWidget(self.late)
         v.addLayout(line)
         from pedidos_vista import Destino
         self.who = label_of('')
@@ -1019,16 +1031,27 @@ class Pedir(QFrame):
         v.addWidget(self.who)
         self.place_for = Destino(screen.toast, (), 2 if screen.compact else 4)
         v.addWidget(self.place_for)
-        self.pick('claude' if str(screen.hub.route).startswith('claude') else 'gpt', False)
+        self.pick(self.usual(), False)
         self.hide()
+
+    def usual(self):
+        import vitral_vida as vida
+        key = vida.FACE[vida.engine_of({'route': self.screen.hub.route})]
+        return key if key in self.minds else 'gpt'
 
     def pick(self, key, touched=True):
         self.mind = key
+        big = key != 'local'                             # repartir y dejar para la noche es cosa de los grandes
+        self.share.setVisible(big)
+        self.late.setVisible(big)
+        if not big and self.share.isChecked():
+            self.share.setChecked(False)
         for k, b in self.minds.items():
             b.setChecked(k == key)
         if touched:
-            if key != 'dos' and not str(self.screen.hub.route).startswith({'claude': 'claude', 'gpt': 'codex'}[key]):
-                self.screen.choose_brain({'claude': 'claude', 'gpt': 'codex'}[key])
+            routes = {'claude': 'claude', 'gpt': 'codex', 'local': 'local'}
+            if key != 'dos' and not str(self.screen.hub.route).startswith(routes[key]):
+                self.screen.choose_brain(routes[key])
             self.think(self.input.text())
             self.input.setFocus()
 
@@ -1084,7 +1107,7 @@ class Pedir(QFrame):
         if self.isVisible():
             self.show_reply()
             if self.mind != 'dos':
-                self.pick('claude' if str(self.screen.hub.route).startswith('claude') else 'gpt', False)
+                self.pick(self.usual(), False)
             self.raise_()
             self.input.setFocus()
         else:
@@ -1093,8 +1116,8 @@ class Pedir(QFrame):
 
     def think(self, text):
         big = self.share.isChecked() or self.mind == 'dos'
-        self.agent = None if big else ciudad.specialist_for(text)
-        self.go.setText('Repartir el trabajo' if self.share.isChecked() else 'Preguntar a los dos' if big else f"Encargar a {self.agent['lugar']}" if self.agent else 'Preguntar a Ágora')
+        self.agent = None if big or self.mind == 'local' else ciudad.specialist_for(text)
+        self.go.setText('Repartir el trabajo' if self.share.isChecked() else 'Preguntar a los dos' if big else f"Encargar a {self.agent['lugar']}" if self.agent else 'Preguntar a la IA local' if self.mind == 'local' else 'Preguntar a Ágora')
         self.other.setVisible(bool(self.agent))
         self.team = [a['id'] for a in AG if text.strip() and re.search(a['re'], text, re.I)][:6] if self.share.isChecked() else [self.agent['id']] if self.agent else []
         self.who.setVisible(self.share.isChecked())

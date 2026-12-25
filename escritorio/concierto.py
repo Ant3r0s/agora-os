@@ -47,6 +47,13 @@ def _wood(note, long=1.1):
     return (np.sin(2 * np.pi * f * t) * np.exp(-t * 4.2) + .32 * np.sin(2 * np.pi * f * 3.98 * t) * np.exp(-t * 15) + .1 * np.sin(2 * np.pi * f * 9.6 * t) * np.exp(-t * 38))
 
 
+def _string(note, long=1.3):
+    """La IA local: una cuerda pellizcada, pequeña y cercana."""
+    t = np.arange(int(long * RATE)) / RATE
+    f = _hz(note)
+    return sum(np.sin(2 * np.pi * f * k * t) * np.exp(-t * (2.6 + 2.2 * k)) / k for k in range(1, 7)) * .7
+
+
 def _pad(note, long):
     t = np.arange(int(long * RATE)) / RATE
     f = _hz(note)
@@ -76,7 +83,7 @@ def notes(data):
             tones = chord(at / BAR)[1:]
             note = tones[(who + n) % len(tones)] + (12 if who % 3 else 24 if n % 4 == 3 else 12)
             side = (who % 8) / 3.5 - 1
-            out.append((at, note, 'madera' if r['motor'] == 'claude' else 'vidrio', .30 * (.72 if n else 1), side))
+            out.append((at, note, {'claude': 'madera', 'local': 'cuerda'}.get(r['motor'], 'vidrio'), .30 * (.72 if n else 1), side))
     for k, (h, _path) in enumerate(data['files'][:90]):
         at = round(h * BAR / .1) * .1
         out.append((at, chord(h)[1 + k % 4] + 36, 'chispa', .055, math.sin(k * 1.7)))
@@ -102,9 +109,9 @@ def compose(data):
     for at, note, kind, volume, side in notes(data):
         key = (note, kind)
         if key not in made:
-            made[key] = _boom() if kind == 'golpe' else _wood(note) if kind == 'madera' else _bell(note, .5 if kind == 'chispa' else 1.8)
+            made[key] = _boom() if kind == 'golpe' else _wood(note) if kind == 'madera' else _string(note) if kind == 'cuerda' else _bell(note, .5 if kind == 'chispa' else 1.8)
         put(at, made[key], volume, side)
-        if kind in ('madera', 'vidrio'):
+        if kind in ('madera', 'vidrio', 'cuerda'):
             put(min(SECONDS - .5, at + .3), made[key], volume * .24, -side)     # el eco cruza la plaza
     tail = int(1.9 * RATE)
     noise = np.random.default_rng(data['day'].toordinal()).standard_normal((2, tail)) * np.exp(-np.arange(tail) / RATE * 3.1)

@@ -11,16 +11,17 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 
 import vitral_ciudad as ciudad
-from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, HH, HW, PI0, PJ0, SEA, WH, WW, iso, site
+from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, LOCAL, HH, HW, PI0, PJ0, SEA, WH, WW, iso, site
 
 BEAT = 80
 DONE = ('hecho', 'fallido')
-ENGINE = {'claude': CLAUDE, 'codex': GPT}
+ENGINE = {'claude': CLAUDE, 'codex': GPT, 'local': LOCAL}
+FACE = {'claude': 'claude', 'codex': 'gpt', 'local': 'local'}        # motor → icono y lámina
 
 
 def engine_of(row, default='codex'):
     route = str(row.get('route') or row.get('engine') or default).lower()
-    return 'claude' if route.startswith('claude') else 'codex'
+    return 'claude' if route.startswith('claude') else 'local' if route.startswith(('local', 'reserva')) else 'codex'
 
 
 def network(jobs, default='codex'):

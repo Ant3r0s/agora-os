@@ -36,7 +36,8 @@ class Advanced(QWidget):
   goal=self.goal.toPlainText().strip()
   if not goal:self.goal.setFocus();self.screen.toast('Encargos','Escribe primero qué quieres conseguir.');return
   payload={'goal':goal,'mode':self.mode.currentData(),'project':self.project.currentData(),'screen':self.screen.output_name}
-  route=self.hub.route;hub=self.hub;origin=self.screen.output_name;self.goal.clear();self.screen.page('agents')
+  import nimbo_routing
+  route=nimbo_routing.heavy(self.hub.route);hub=self.hub;origin=self.screen.output_name;self.goal.clear();self.screen.page('agents')
   def done(result):
    message=result.get('message','Sin respuesta')
    for window in hub.windows:

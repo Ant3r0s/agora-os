@@ -272,7 +272,7 @@ class City(QWidget):
         for talk in (j for j in self.jobs if j.get('kind') == 'conversacion' and j.get('status') == 'ejecutando'):
             ask = (talk.get('ask') or {}).get('text')
             place = talk.get('place') if talk.get('place') in COLORS else 'hq'
-            wanted['c' + talk['id']] = dict(kind='talk', task=None, conv=talk['id'], agent='', role=place, name='Claude' if talk.get('route') == 'claude' else 'Codex', goal=talk.get('goal', ''),
+            wanted['c' + talk['id']] = dict(kind='talk', task=None, conv=talk['id'], agent='', role=place, name={'claude': 'Claude', 'local': 'IA local', 'reserva': 'Ágora'}.get(talk.get('route'), 'Codex'), goal=talk.get('goal', ''),
                                             title='', text='Necesito tu permiso: ' + ask if ask else talk.get('last') or 'Pensando…', state='permiso' if ask else 'trabajando')
             for agent in (talk.get('agents') or {}).values():
                 done = agent.get('state') in ('hecho', 'fallido')

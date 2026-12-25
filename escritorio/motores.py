@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 
 import nimbo_consumo
 
-ENGINES = (('codex', 'Codex', '#3f8fc4', '#e2f1fc'), ('claude', 'Claude', '#7d62ad', '#efe8f9'))
+ENGINES = (('codex', 'Codex', '#3f8fc4', '#e2f1fc'), ('claude', 'Claude', '#7d62ad', '#efe8f9'), ('local', 'IA local', '#6f5be0', '#ece8ff'))
 WARN = '#c9822b'
 
 
@@ -71,6 +71,10 @@ class EngineButton(QPushButton):
         p.setPen(soft)
         p.drawText(QRectF(60, 4, r.width() - 70, 24), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                    'en uso' if on else 'cambiar')
+        if self.key == 'local':
+            p.drawText(QRectF(12, 30, r.width() - 22, r.height() - 34), Qt.TextFlag.TextWordWrap, 'En este PC. Sin internet y sin cuota, para cosas pequeñas.')
+            p.end()
+            return
         rows = {row.get('minutes'): row for row in self.data.get('windows', [])}
         step = 17 if self.compact else 22
         for i, (minutes, title) in enumerate(((300, '5 horas'), (10080, 'Semana'))):
@@ -108,7 +112,10 @@ class Engines(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 2, 0, 2)
         row.setSpacing(8)
+        import ia_local
         for key, name, color, tint in ENGINES:
+            if key == 'local' and not ia_local.motor.ready():
+                continue
             button = EngineButton(key, name, color, tint, screen.compact)
             button.clicked.connect(lambda _=False, k=key: self.choose(k))
             row.addWidget(button, 1)

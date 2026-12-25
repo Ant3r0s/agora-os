@@ -60,9 +60,9 @@ class Sesion(QObject):
         import nimbo_llaves
         import reserva
         route, words = route or self.hub.route, text or 'Mira los archivos adjuntos.'
-        if str(route).startswith(('claude', 'codex')) and reserva.active():      # sin cuota: Ágora se apaña o lo deja en cola
+        if route == 'local' or str(route).startswith(('claude', 'codex')) and reserva.active():      # la IA local, o sin cuota: Ágora se apaña o lo deja en cola
             turn = self.turn = reserva.Turno(self.conv, words, files, route, self.event.emit, context=context or self.context)
-            turn.launch, turn.cables = self.hub.launch_app, self.hub.pull_named
+            turn.launch, turn.cables, turn.hands = self.hub.launch_app, self.hub.pull_named, self.hub.hands(self)
         else:
             turn = self.turn = nimbo_llaves.guard(agente.Turn(self.conv, words, files, route, self.event.emit, context=context or self.context))
         self.context = ''
@@ -641,7 +641,7 @@ class ChatView(QWidget):
         waiting = f' · {len(self.s.queue)} en cola' if self.s.queue else ''
         if row:
             working = [a['name'] for a in row['agents'].values() if a['state'] == 'trabajando']
-            self.status.setText(f"{'Claude' if row['route'] == 'claude' else 'Ágora' if row['route'] == 'reserva' else 'Codex'} · {row['last']} · {int(time.time() - row['at'])} s" + (' · con ' + ', '.join(working) if working else '') + waiting)
+            self.status.setText(f"{'Claude' if row['route'] == 'claude' else 'Ágora' if row['route'] == 'reserva' else 'IA local' if row['route'] == 'local' else 'Codex'} · {row['last']} · {int(time.time() - row['at'])} s" + (' · con ' + ', '.join(working) if working else '') + waiting)
         else:
             self.status.setText('Preparando…' if self.s.busy else '')
         self.status.setVisible(bool(self.status.text()))

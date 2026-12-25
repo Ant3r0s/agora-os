@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayo
 
 import cables
 import costumbres
+import ia_local
 import medico
 import pedidos
 import pleno
@@ -199,7 +200,17 @@ class Cables(Lateral):
                 return self.toast(str(error))
             self.refresh()
             return self.toast('Puestos. Cuentan las facturas que lleguen desde ahora.')
-        return ((f'Si llega una factura a {cables.downloads().name}, el Banco apunta el total y el Archivo la guarda por meses', bills),
+
+        def digest():
+            try:
+                cables.put({**cables.draft('web', 'research'), 'when': 'archivo', 'has': '.pdf', 'do': 'casa', 'text': 'Resúmelo en tres frases'})
+                cables.put({**cables.draft('research', 'redactor'), 'when': 'cable', 'do': 'nota', 'file': str(docs / 'Apuntes' / 'Lo que llega.md')})
+            except ValueError as error:
+                return self.toast(str(error))
+            self.refresh()
+            return self.toast('Puesto. La IA local leerá los PDF que lleguen desde ahora, sin gastar cuota.')
+        return ((f'Si llega un PDF a {cables.downloads().name}, la IA local lo resume y lo apunta en un cuaderno, sin cuota', digest),
+                (f'Si llega una factura a {cables.downloads().name}, el Banco apunta el total y el Archivo la guarda por meses', bills),
                 ('Cada mañana a las 9, la Biblioteca me resume las noticias de lo que me interesa', lambda: self.edit({**cables.draft('flujos', 'research'), 'when': 'hora', 'do': 'ia', 'text': 'Resúmeme en cinco líneas las noticias de hoy sobre inteligencia artificial, con enlaces'})),
                 ('Cuando vuelva la cuota de Claude o ChatGPT, que me avise', lambda: self.edit({**cables.draft('flujos', 'system'), 'when': 'cuota', 'do': 'avisar', 'text': 'Ya hay cuota otra vez'})))
 
@@ -318,9 +329,9 @@ class Cables(Lateral):
             self.box.addWidget(month)
         if r['do'] in ('apuntar', 'nota'):
             self.field('En qué archivo. Si es una factura, apunta también el total' if r['do'] == 'apuntar' else 'En qué cuaderno', self.sheet())
-        if r['do'] in ('ia', 'abrir', 'avisar', 'nota'):
-            self.field({'ia': 'Qué le pides', 'abrir': 'Una web, una aplicación o un archivo', 'avisar': 'Qué te dice', 'nota': 'Qué escribe, además de lo que llegue'}[r['do']],
-                       self.line('text', {'ia': 'Resume este documento en cinco líneas', 'abrir': 'https://… o Dolphin', 'avisar': 'Ha llegado algo nuevo', 'nota': ''}[r['do']]))
+        if r['do'] in ('ia', 'casa', 'abrir', 'avisar', 'nota'):
+            self.field({'ia': 'Qué le pides', 'casa': 'Qué tiene que sacar. Lo que diga sigue por el cable', 'abrir': 'Una web, una aplicación o un archivo', 'avisar': 'Qué te dice', 'nota': 'Qué escribe, además de lo que llegue'}[r['do']],
+                       self.line('text', {'ia': 'Resume este documento en cinco líneas', 'casa': 'Resúmelo en tres frases', 'abrir': 'https://… o Dolphin', 'avisar': 'Ha llegado algo nuevo', 'nota': ''}[r['do']]))
         self.wrong = label('', 'pedidoAviso')
         self.wrong.hide()
         self.box.addWidget(self.wrong)
@@ -340,7 +351,7 @@ class Cables(Lateral):
 # ---------- el modo reserva ----------
 class Reserva(Lateral):
     def __init__(self, screen):
-        super().__init__(screen, 'reserva', 'Modo reserva', '#f5b21d', 'Cuando Claude y ChatGPT se quedan sin cuota, Ágora sigue: contesta lo que sabe, usa una IA gratuita para hablar y guarda el resto en cola.')
+        super().__init__(screen, 'reserva', 'Modo reserva', '#f5b21d', 'Cuando Claude y ChatGPT se quedan sin cuota, Ágora sigue: contesta lo que sabe, usa la IA local y una gratuita, y guarda el resto en cola.')
         value = reserva.config()
         self.save, self.free = QCheckBox('Ahorrar cuota: usar solo la reserva'), QCheckBox()
         self.save.setToolTip('Como si se hubiera acabado la cuota: nada se envía a Claude ni a ChatGPT hasta que lo quites')
@@ -351,6 +362,12 @@ class Reserva(Lateral):
         self.free.clicked.connect(lambda on: self.change(gratis=on))
         self.root.insertWidget(2, self.save)
         self.root.insertWidget(3, self.free)
+        self.home = QCheckBox('Usar la IA local de este PC')
+        self.home.setChecked(value['local'])
+        self.home.setToolTip('Lee tus documentos, busca archivos, abre cosas, pone avisos y escribe notas sin internet. Ocupa 1,2 GB de memoria mientras trabaja y se apaga sola')
+        self.home.clicked.connect(lambda on: self.change(local=on))
+        self.home.setVisible(ia_local.motor.ready())
+        self.root.insertWidget(4, self.home)
         self.paint()
 
     def change(self, **value):
@@ -371,7 +388,7 @@ class Reserva(Lateral):
         if not rows:
             self.box.addWidget(label('Aquí espera lo que necesita cuota. También puedes dejar algo para la noche con «Esta noche», en la caja de Pedir.'))
         for r in rows:
-            place = ciudad.BY_ID.get(r['slot'], {}).get('lugar') or {'vidrio-claude': 'Claude', 'vidrio-gpt': 'ChatGPT'}.get(r['slot'], 'Ágora')
+            place = ciudad.BY_ID.get(r['slot'], {}).get('lugar') or {'vidrio-claude': 'Claude', 'vidrio-gpt': 'ChatGPT', 'vidrio-local': 'IA local'}.get(r['slot'], 'Ágora')
             when = 'A partir de ' + reserva.moment(r['after']).replace('hoy a', 'hoy, a') if r['after'] > time.time() else 'En cuanto haya cuota'
             v = self.card(' '.join(r['text'].split())[:150], f'{place}. {when}.', color=ciudad.BY_ID.get(r['slot'], {}).get('col', '#ffd38a'))
             self.foot(v, None if on else mini('Ahora', lambda r=r: self.hub.launch_queued(r)), mini('Quitar', lambda r=r: (reserva.remove(r['id']), self.paint())))
@@ -443,7 +460,7 @@ class Pleno(Lateral):
         for b, k in zip(self.seats, self.team):
             b.setText(ciudad.BY_ID[k]['lugar'] + ' ▾')
             b.setStyleSheet(f"padding-left:5px;padding-right:5px;border-bottom:3px solid {ciudad.BY_ID[k]['col']};")
-        self.cost.setText('Usará la IA gratuita, porque no hay cuota.' if reserva.active() else 'Gasta unas seis respuestas de tu cuota, entre Claude y ChatGPT.')
+        self.cost.setText('Lo discutirá la IA local: gratis, más despacio y con menos criterio.' if self.hub.route == 'local' else 'Sin cuota: usará la IA gratuita o la local.' if reserva.active() else 'Gasta unas seis respuestas de tu cuota, entre Claude y ChatGPT.')
 
     def pick(self, k):
         menu = QMenu(self)
@@ -466,7 +483,7 @@ class Pleno(Lateral):
             return self.input.setFocus()
         self.question, self.words, self.stands = text, {}, None
         note = self.hub.note
-        self.debate = pleno.Pleno(text, self.team, lambda *a: note.do.emit(lambda: self.hear(*a)), lambda *a: note.do.emit(lambda: self.close_debate(*a)))
+        self.debate = pleno.Pleno(text, self.team, lambda *a: note.do.emit(lambda: self.hear(*a)), lambda *a: note.do.emit(lambda: self.close_debate(*a)), self.hub.route == 'local')
         self.debate.start()
         self.go.setText('Parar')
         return self.paint()

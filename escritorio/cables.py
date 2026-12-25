@@ -25,7 +25,7 @@ LOG = pedidos.HOME / '.local/state/nimbo/cables.jsonl'
 WHEN = {'archivo': 'Llega un archivo a una carpeta', 'hora': 'Llega una hora', 'pedido': 'Este edificio termina un encargo', 'cable': 'Termina otro cable que llega aquí', 'web': 'Cambia una web que vigilas',
         'cierre': 'Una aplicación se cierra de golpe', 'cuota': 'Vuelve la cuota de IA', 'bateria': 'La batería baja del 20 %', 'mano': 'Lo pongo en marcha yo'}
 DO = {'guardar': 'Guardar el archivo en una carpeta', 'copiar': 'Copiar el archivo a una carpeta', 'apuntar': 'Apuntarlo en una tabla', 'nota': 'Escribirlo en un cuaderno', 'avisar': 'Avisarme',
-      'abrir': 'Abrir algo', 'ia': 'Pedírselo a su IA (gasta cuota)'}
+      'abrir': 'Abrir algo', 'casa': 'Leerlo con la IA local (sin cuota)', 'ia': 'Pedírselo a su IA (gasta cuota)'}
 FIRST = {'files': 'archivo', 'web': 'web', 'system': 'cierre', 'seguridad': 'cierre', 'flujos': 'hora', 'docker': 'archivo', 'research': 'archivo', 'media': 'archivo'}
 THEN = {'files': 'guardar', 'research': 'copiar', 'cuentas': 'apuntar', 'datos': 'apuntar', 'redactor': 'nota', 'web': 'abrir', 'system': 'avisar', 'producto': 'avisar'}
 PARTIAL = ('.crdownload', '.part', '.partial', '.tmp', '.download', '.aria2')
@@ -116,7 +116,7 @@ def tell(row):
     when = {'archivo': f"Si llega un archivo{has} a {pedidos.name_of(row['folder'])}", 'hora': f"A las {row['hora']}{days}", 'pedido': 'Al terminar un encargo', 'cable': 'Cuando le llega algo por otro cable' + (f', si lleva «{row["has"]}»' if row['has'] else ''),
             'web': 'Si cambia una web vigilada', 'cierre': 'Si una aplicación se cierra de golpe', 'cuota': 'Cuando vuelve la cuota', 'bateria': 'Si la batería baja del 20 %', 'mano': 'Cuando lo pongas en marcha'}[row['when']]
     do = {'guardar': f"lo guarda en {pedidos.name_of(row['to'])}" + (', por meses' if row['mes'] else ''), 'copiar': f"lo copia en {pedidos.name_of(row['to'])}" + (', por meses' if row['mes'] else ''), 'apuntar': f"lo apunta en {Path(row['file']).name}",
-          'nota': f"lo escribe en {Path(row['file']).with_suffix('.md').name}", 'avisar': 'te avisa' + (f": «{row['text'][:60]}»" if row['text'] else ''), 'abrir': f"abre {row['text'][:60]}", 'ia': f"le pide a su IA: «{row['text'][:90]}»"}[row['do']]
+          'nota': f"lo escribe en {Path(row['file']).with_suffix('.md').name}", 'avisar': 'te avisa' + (f": «{row['text'][:60]}»" if row['text'] else ''), 'abrir': f"abre {row['text'][:60]}", 'casa': 'lo lee la IA local' + (f": «{row['text'][:80]}»" if row['text'] else ' y lo resume'), 'ia': f"le pide a su IA: «{row['text'][:90]}»"}[row['do']]
     return f'{when}, {do}.'
 
 
@@ -240,6 +240,19 @@ def act(row, load):
         with open(goal, 'a', encoding='utf-8') as out:
             out.write(f"- {now.strftime('%d/%m/%Y %H:%M')} · {' '.join(filter(None, (row['text'], Path(path).name if path else '', load.get('text', ''))))[:1500]}\n")
         return 'Escrito en ' + goal.name, load, None
+    if do == 'casa':
+        import ia_local
+        try:
+            said, body = [], ia_local.read(path) if path else load.get('text', '')
+        except (subprocess.SubprocessError, KeyError) as error:
+            raise ValueError(f'No se puede leer {Path(path).name}.') from error
+        if not body:
+            raise ValueError('No le ha llegado nada que leer.')
+        ia_local.about(row['text'].strip() or 'Resúmelo en tres frases.', Path(path).name if path else 'texto', body, said.append, lambda _t: None)
+        if not said:
+            raise ValueError('La IA local no ha dicho nada.')
+        words = ' '.join(''.join(said).split())
+        return words[:280], {**load, 'text': words[:2000]}, None      # lo que ha entendido sigue por el cable
     about = ' '.join(filter(None, (Path(path).name if path else '', load.get('text', '')[:300])))
     if do == 'avisar':
         return row['text'] or about or name_of(row), load, {'t': 'avisa', 'title': name_of(row), 'text': ' '.join(filter(None, (row['text'], about)))[:300] or 'Listo'}

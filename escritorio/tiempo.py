@@ -50,7 +50,7 @@ def day(when, asked):
     for r in asked:
         if since <= r['at'] < until:
             end = time.time() if r['busy'] else max(r['end'] or 0, r['at'] + 20)
-            rows.append({'kind': 'pedido', 'h': hour(r['at']), 'end': min(24, hour(end)), 'at': r['at'], 'text': ' '.join(r['text'].split()), 'team': list(r['team']), 'motor': 'claude' if any(m.startswith('claude') for m in r['motor']) else 'codex', 'files': r['files'], 'ok': not r['fail'], 'row': r})
+            rows.append({'kind': 'pedido', 'h': hour(r['at']), 'end': min(24, hour(end)), 'at': r['at'], 'text': ' '.join(r['text'].split()), 'team': list(r['team']), 'motor': 'claude' if any(m.startswith('claude') for m in r['motor']) else 'local' if 'local' in r['motor'] else 'codex', 'files': r['files'], 'ok': not r['fail'], 'row': r})
     for r in cables.log(since, until):
         rows.append({'kind': 'cable', 'h': hour(r['at']), 'end': hour(r['at']) + .05, 'at': r['at'], 'text': r['note'], 'team': [r['de'], r['a']], 'motor': '', 'files': [r['file']] if r['file'] and os.path.isfile(r['file']) else [], 'ok': r['ok']})
     for c in medico.book()['casos']:

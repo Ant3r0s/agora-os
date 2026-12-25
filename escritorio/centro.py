@@ -555,6 +555,9 @@ class Screen(Escritorio,QWidget):
   hub=self.hub
   if not nimbo_routing.full_session(hub.route):self.toast('Parte del día','Elige Codex o Claude para prepararlo.');return
   self.page('chat')
+  if hub.route=='local' or hub.dark:                      # con la IA local: resume lo que ya hay en el PC
+   import reserva
+   hub.submit('parte',nimbo_parte.local,lambda text:hub.sesion('centro').send('Dame el parte del día: qué hay hoy y qué conviene no olvidar',route=hub.route,context=reserva.MATERIAL+text));return
   def ready(data):hub.sesion('centro').send('Dame el parte del día',route=data[0],context=data[1])
   hub.submit('parte',lambda:(nimbo_parte.route(),nimbo_parte.prompt()+'\n\n'+nimbo_parte.local()),ready)
  def make_system(self):
@@ -1168,7 +1171,8 @@ class Screen(Escritorio,QWidget):
   combo.setToolTip('El motor recibe tu mensaje y lo que el encargo necesite leer. Codex y Claude usan tu cuenta; OpenRouter, solo modelos gratuitos.')
  def fill_brain(self,combo):
   combo.blockSignals(True);combo.clear()
-  for title,key in nimbo_routing.choices():combo.addItem(title,key)
+  import ia_local
+  for title,key in nimbo_routing.choices()+([('IA local · en este PC, sin cuota','local')] if ia_local.motor.ready() else []):combo.addItem(title,key)
   index=combo.findData(self.hub.route);combo.setCurrentIndex(max(0,index));combo.blockSignals(False)
  def sync_brains(self):
   for window in self.hub.windows:
@@ -1191,6 +1195,7 @@ class Screen(Escritorio,QWidget):
     w.show_engine(True)
     if w.pages.get('chat') is w.stack.currentWidget():w.attach_chat()
    if brain(hub)=='Claude':hub.refresh_limits(False)
+   if choice=='local':hub.local_warm()
   if choice in ('qwen2','qwen4','lfm3'):
    def switch():
     try:return nucleo.switch(choice)
@@ -1208,14 +1213,16 @@ class Screen(Escritorio,QWidget):
   root=QWidget();layout=QVBoxLayout(root);layout.setContentsMargins(0,0,0,0);self.brain_bar(layout,'chat')
   content=QHBoxLayout();content.setSpacing(14);layout.addLayout(content,1)
   from conversacion import ChatView
-  ribbon=hrow(layout);ribbon.addWidget(lbl('Conversación con Ágora','title'));ribbon.addStretch();ribbon.addWidget(btn('Codex',lambda:self.choose_brain('codex')));ribbon.addWidget(btn('Claude',lambda:self.choose_brain('claude')));ribbon.addWidget(btn('Telegram',self.open_telegram))
+  ribbon=hrow(layout);ribbon.addWidget(lbl('Conversación con Ágora','title'));ribbon.addStretch();ribbon.addWidget(btn('Codex',lambda:self.choose_brain('codex')));ribbon.addWidget(btn('Claude',lambda:self.choose_brain('claude')));__import__('ia_local').motor.ready() and ribbon.addWidget(btn('IA local',lambda:self.choose_brain('local')));ribbon.addWidget(btn('Telegram',self.open_telegram))
   self.chat_stack=QStackedWidget();content.addWidget(self.chat_stack,1);self.chat_view=ChatView(self.hub.sesion('centro'),self.toast,compact=self.compact);self.chat_view.agentOpened.connect(lambda row:self.enter_agent(row,self.hub.sesion('centro').conv['id']));self.chat_stack.addWidget(self.chat_view)
   legacy=QWidget();self.chat_legacy=QVBoxLayout(legacy);self.chat_legacy.setContentsMargins(0,0,0,0);self.chat_stack.addWidget(legacy)
   self.sync_brains();return root
  def ram_menu(self):
   from nimbo_largo import list_jobs,cancel
   menu=QMenu(self);available=datos.local()['available'];menu.addAction(f'RAM disponible: {available:.1f} GiB').setEnabled(False)
-  menu.addAction('Sin modelos LLM locales residentes').setEnabled(False)
+  import ia_local
+  if ia_local.motor.on():menu.addAction('Apagar la IA local (1,2 GB)',self.hub.local_switch)
+  else:menu.addAction('IA local apagada: no ocupa memoria').setEnabled(False)
   for job in list_jobs():
    if job['status'] in ('preparando','ejecutando'):menu.addAction('Detener Hermes '+job['id'],lambda checked=False,j=job['id']:self.hub.submit('parar-'+j,lambda:cancel(j),lambda _:None))
   menu.addAction('Monitor del sistema',lambda:self.command_app(['plasma-systemmonitor'],'org.kde.plasma-systemmonitor'))
@@ -1283,7 +1290,7 @@ class Screen(Escritorio,QWidget):
    hub.agent_history.append(message)
    for window in hub.windows:
     if hasattr(window,'activity'):window.activity.append(html.escape(message).replace('\n','<br>'))
-  choice=hub.route;publish('TÚ ['+choice+']  /  '+text)
+  choice=nimbo_routing.heavy(hub.route);publish('TÚ ['+choice+']  /  '+text)
   def received(a):publish('ÁGORA  /  '+a.get('message','Sin respuesta'))
   hub.submit('orden-'+str(time.monotonic()),lambda:send_agent({'text':text,'model':choice}),callback=received)
   self.approval.clear()
@@ -1326,7 +1333,7 @@ class Screen(Escritorio,QWidget):
  def change_model(self,profile):self.choose_brain(profile)
  def update_models(self):
   if not hasattr(self,'models_text'):return
-  text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Ágora y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
+  text=''.join(['CONVERSACIÓN Y EDIFICIOS\nCon Codex o Claude son sesiones completas: leen y editan archivos, ejecutan órdenes, buscan, usan especialistas y te piden permiso para lo delicado.\n\n'])+'AHORA PIENSA · '+brain(self.hub).upper()+'\n\nCODEX · CUENTA DE CHATGPT\nResponde por su interfaz oficial, con la disponibilidad y los límites de tu cuenta.\n\nCLAUDE · TU CUENTA DE CLAUDE\nResponde por Claude Code oficial, con la sesión que tengas iniciada en este PC. No usa claves de API. '+((self.hub.state.get('claude_limits') or {}).get('error') or 'Sesión iniciada.')+'\n\nIA LOCAL · EN ESTE PC\nQwen 2.5 de 1,5 B. Sin internet y sin cuota. Conversa, lee documentos, busca y abre cosas, pone avisos y escribe notas. No programa, no cambia ni borra archivos y no envía nada. Telegram, encargos y rutinas siguen con Codex o Claude.\n\nHERMES Y LA CIUDAD\nEjecutor de encargos con las herramientas de Ágora y hasta seis especialistas a la vez; un encargo pesado cada vez.\n\nCONTROL DE APLICACIONES\ncomputer-use-linux mediante accesibilidad y ventanas de KDE. Sesión desbloqueada; portales de KDE cuando sean necesarios.\n\nOPENROUTER\nRespaldo seleccionable con los endpoints gratuitos configurados.\n\n'+self.hub.state.get('cloud','Estado de OpenRouter pendiente')
   if getattr(self,'models_was','')!=text:
    self.models_was=text;out=[]
    for block in text.split('\n\n'):
@@ -1408,7 +1415,7 @@ class Hub:
     with lock:return original(*a,**k)
    bridge.run=serial;bridge.nimbo_serial=True
   self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
-  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.desk();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   self.native=Native(self)
@@ -1690,6 +1697,8 @@ class Hub:
   import cables,reserva
   self.note
   if self.counter%5==2:self.reserve_turn()
+  import ia_local
+  for r in ia_local.ringing():self.tell(r['text'],'Me pediste que te avisara.')
   if self.counter%4==1:
    mark=cables.FILE.stat().st_mtime if cables.FILE.exists() else 0
    if mark!=self.cables_mark:self.cables_mark=mark;self.cable_rows=[(r['de'],r['a'],r['on']) for r in cables.rows()]
@@ -1719,6 +1728,21 @@ class Hub:
    said=[r for r in nimbo_agente.transcript(row['id']) if r['rol']=='nimbo'];return said[-1]['text'][:3000] if said else ''
   import cables
   if any(r['on'] and r['when']=='pedido' and r['de']==row['slot'] for r in cables.rows()):self.submit('fin-'+row['id'],last,lambda text:self.happen('pedido',text,row['slot']))
+ def hands(self,session):
+  '''Lo que el escritorio hace por la IA local. Se llama desde el hilo de la conversación.'''
+  events=list((self.state.get('connections') or {}).get('calendar') or []);asked=list(self.pedidos);do=self.note.do
+  return {'app':self.launch_app,'abrir':lambda what:do.emit(lambda:self.open_any(what)),'cable':self.pull_named,'agenda':lambda:events,'pedidos':lambda:asked,'pasar':lambda route,text:do.emit(lambda:session.send(text,route=route))}
+ def local_warm(self):
+  '''Encenderla mientras escribes. Si no hay memoria, ya lo dirá al contestar.'''
+  import ia_local
+  def work():
+   try:ia_local.warm()
+   except Exception as error:print('Ágora: IA local',str(error)[:160],flush=True)
+  if ia_local.motor.ready() and not ia_local.motor.on():self.submit('ia-local',work,lambda _:None)
+ def local_switch(self):
+  import ia_local
+  if ia_local.motor.on():self.submit('ia-local-fuera',ia_local.motor.stop,lambda _:[w.toast('IA local','Apagada. Vuelve sola cuando le hables.') for w in self.windows])
+  else:self.local_warm()
  def happen(self,kind,text='',place=None):
   import cables
   self.events+=1;self.submit(f'suceso-{self.events}',lambda:cables.happen(kind,{'text':text},place),self.pulled)

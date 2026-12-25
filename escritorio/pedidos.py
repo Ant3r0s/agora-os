@@ -48,7 +48,13 @@ MORE = {
 KIND = {**{k: 'proyecto' for k in ('forge', 'arquitecto', 'pruebas', 'diseno', 'docker', 'flujos')}, 'redes': 'publicar', 'seo': 'publicar', 'ilustrador': 'imagen', 'media': 'video'}
 
 
+HOUSE = ('Avísame en 20 minutos de sacar la ropa', 'Resume el documento ', '¿Dónde está ', '¿Qué hice ayer?', 'Traduce al inglés: ', 'Baja el volumen', '¿Cómo va el PC?', 'Hazme una lista para la maleta y guárdala',
+         'Recuerda que ', 'Abre YouTube', '25 minutos de concentración', 'Corrige este texto: ')
+
+
 def examples(key):
+    if key == 'local':
+        return HOUSE
     return tuple(EXAMPLES.get(key, ())) + MORE.get(key, ())
 
 

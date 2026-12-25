@@ -41,7 +41,7 @@ AG = [dict(zip(('id', 'n', 'lugar', 'col', 'hace', 'f', 're'), row)) for row in 
     ('ilustrador', 'Ilustrador', 'Galería', '#ff8038', 'SVG y diagramas', 'esc', 'dibuj|ilustr|diagram'),
     ('normas', 'Normas', 'Juzgado', '#8c79d8', 'Privacidad y normativa', 'templo', 'legal|privac|norma|contrato'),
     ('nuevo', 'Vivero', 'Vivero', '#6cc24a', 'Crear especialistas a medida', 'bov', 'especialista|crea un agente'))]
-CLAUDE, GPT = '#ff8a63', '#2fd3a0'
+CLAUDE, GPT, LOCAL = '#ff8a63', '#2fd3a0', '#a99bff'
 PLAZA = {'id': 'pedidos', 'n': 'Tus pedidos', 'lugar': 'Tus pedidos', 'col': '#ffc861', 'hace': 'Todo lo que has pedido y dónde está'}   # el centro: no es un especialista
 
 WW, WH, HW, HH = 2560, 1440, 128, 66
@@ -433,6 +433,7 @@ ICONS = {
     'dia_tuyo': '<path d="M4 30a20 20 0 0 1 40 0z" fill="#8cc8ff"/><path d="M4 30a20 20 0 0 1 20-20v20z" fill="#ff8f6b"/><circle cx="24" cy="27" r="9.5" fill="#ffd38a"/><rect x="3" y="31" width="42" height="6" rx="3" fill="#ee4f9b"/><rect x="10" y="39" width="28" height="5" rx="2.5" fill="#9b6be0"/>',
     'claude': '<path d="M41 5C22 6 10 18 9 38c14 0 28-8 32-33z" fill="#ff8a63"/><path d="M41 5C30 12 17 24 9 38c14 0 28-8 32-33z" fill="#e0552f"/><path d="M5 44 24 22" fill="none" stroke-width="2.4" stroke-opacity=".95"/>',
     'gpt': '<rect x="15" y="4" width="18" height="40" rx="9" fill="#2fd3a0"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#0f9e78" transform="rotate(60 24 24)"/><rect x="15" y="4" width="18" height="40" rx="9" fill="#8ff0cd" transform="rotate(120 24 24)" fill-opacity=".6"/>',
+    'local': '<path d="M24 4 43 20v18a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V20z" fill="#a99bff"/><path d="M24 4 43 20v18a6 6 0 0 1-6 6H24z" fill="#6f5be0"/><circle cx="24" cy="28" r="8.5" fill="#ffd38a"/><path d="M24 19.500a8.500 8.500 0 0 1 0 17z" fill="#ff8f6b"/>',
     'ciudad': '<path d="M4 22 14 16l10 6v20l-10 4-10-4z" fill="#2aa4e4"/><path d="m16 10 9-6 9 6v32l-9 4-9-4z" fill="#ee4f9b"/><path d="m27 24 8-5 9 5v18l-9 4-8-4z" fill="#f5b21d"/>',
     'apps': ''.join(f'<rect x="{5 + 14 * (k % 3)}" y="{5 + 14 * (k // 3)}" width="11" height="11" rx="3.5" fill="{c}"/>' for k, c in enumerate(('#29a3e0', '#7cc043', '#f5b21d', '#ee4f9b', '#ffffff', '#ff8038', '#9b6be0', '#2fd3a0', '#ee4438'))),
     'archivos': '<path d="M5 12a4 4 0 0 1 4-4h10l5 6h15a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#2f7de0"/><path d="M5 22h38v14a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#8cc8ff"/>',
@@ -451,7 +452,7 @@ ICONS = {
     'noche': '<path d="M30 6a19 19 0 1 0 12 28A16 16 0 0 1 30 6z" fill="#8c9ff0"/><circle cx="37" cy="13" r="4" fill="#ffd38a"/>',
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
-TINT = dict(agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
+TINT = dict(agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
             taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff')
 
 

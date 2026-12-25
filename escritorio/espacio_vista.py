@@ -12,6 +12,7 @@ from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
 import mosaico
+import ia_local
 import vitral
 import vitral_ciudad as ciudad
 import vitral_vida as vida
@@ -597,6 +598,8 @@ class Workspace(QWidget):
             menu.addSeparator()
         menu.addAction(ciudad.icon('claude'), 'Claude', lambda: self.screen.open_compa('claude'))
         menu.addAction(ciudad.icon('gpt'), 'ChatGPT', lambda: self.screen.open_compa('gpt'))
+        if ia_local.motor.ready():
+            menu.addAction(ciudad.icon('local'), 'IA local', lambda: self.screen.open_compa('local'))
         people = menu.addMenu(ciudad.icon('ciudad'), 'Un especialista')
         for a in sorted(ciudad.AG, key=lambda a: a['n']):
             people.addAction(f"{a['n']} · {a['hace']}", lambda checked=False, k=a['id']: self.screen.open_compa(k))

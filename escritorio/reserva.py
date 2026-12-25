@@ -15,7 +15,9 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import ia_local
 import nimbo_agente as agente
+import nimbo_llaves
 import nimbo_permisos as policy
 import nimbo_routing
 import pedidos
@@ -29,7 +31,7 @@ _lock = threading.RLock()
 # ---------- cómo está la cosa ----------
 def config():
     value = agente._read(CONFIG, {})
-    return {'ahorro': False, 'gratis': True, **(value if isinstance(value, dict) else {})}
+    return {'ahorro': False, 'gratis': True, 'local': True, **(value if isinstance(value, dict) else {})}
 
 
 def configure(**changes):
@@ -250,8 +252,14 @@ def free_text(text, system='Responde en español, claro y breve.'):
 
 class Turno(agente.Turn):
     """Un mensaje mientras no hay cuota. Por fuera es un turno como los demás."""
-    LABEL = {**agente.Turn.LABEL, 'openrouter': 'IA gratuita', 'reserva': 'Ágora'}
+    LABEL = {**agente.Turn.LABEL, 'openrouter': 'IA gratuita', 'reserva': 'Ágora', 'local': ia_local.NAME}
     launch = cables = None
+    hands = {}
+
+    @property
+    def manual(self):
+        """Se está hablando con la IA local porque la persona la ha elegido."""
+        return self.route == 'local'
 
     def run(self):
         with agente._lock(self.conv['id'], block=False):
@@ -262,28 +270,32 @@ class Turno(agente.Turn):
 
     def later(self, why):
         """A la cola. En la conversación queda dicho; el mensaje se apunta cuando se lance."""
-        add(self.conv['slot'], self.conv['id'], self.text, self.files, self.context, self.route)
+        add(self.conv['slot'], self.conv['id'], self.text, self.files, self.context, nimbo_routing.heavy(self.route))
         when = moment(back())
         self.say('aviso', f"En cola: «{' '.join(self.text.split())[:120]}». {why} Sigue solo {when or 'en cuanto haya cuota'}.")
 
     def reserve(self):
         self.conv = agente.load(self.conv['id'])
         self.halt.unlink(missing_ok=True)
-        self.engine, ok = 'reserva', True
+        self.engine, ok = 'local' if self.manual else 'reserva', True
         if not self.conv['title']:
             self.conv['title'] = ' '.join(self.text.split())[:70] or 'Conversación'
         self.conv['last'] = time.time()
         agente.save(self.conv)
-        self.board = agente.Board(self.conv, self.text, 'reserva')
+        self.board = agente.Board(self.conv, self.text, self.engine)
         try:
             answer = None if self.files else local(self.text, self.launch, self.cables)
             if answer:
                 self.heard()
                 self.delta(answer)
+            elif self.manual and (m := PASS.search(pedidos.plain(self.text))):
+                self.hand_over('claude' if m[1] == 'claude' else 'codex')
+            elif (self.manual or config()['local'] and ia_local.motor.ready()) and self.at_home():
+                pass
             elif not talk_only(self.text, self.files):
                 self.later('Esto necesita trabajar con tus archivos o tus programas.')
             elif not config()['gratis']:
-                self.later('La IA gratuita está apagada.')
+                self.chat() or self.later('La IA gratuita está apagada.')
             else:
                 self.engine, said = 'openrouter', [r for r in agente.transcript(self.conv['id']) if r['rol'] in ('tu', 'nimbo')][-8:]
                 messages = [{'role': 'system', 'content': 'Eres Ágora, el asistente del PC de quien te escribe. Responde en español, claro y sin rodeos. Ahora mismo no puedes ver ni tocar su PC: no digas que has hecho nada en él.'}]
@@ -296,7 +308,7 @@ class Turno(agente.Turn):
                         self.delta(piece)
                 except Exception as error:
                     print('Ágora: IA gratuita', type(error).__name__, str(error)[:120], flush=True)
-                if not self.parts and not self.stopped.is_set():
+                if not self.parts and not self.stopped.is_set() and not self.chat():
                     self.engine = 'reserva'
                     self.later('La IA gratuita no ha contestado.')
         except Exception:
@@ -310,6 +322,114 @@ class Turno(agente.Turn):
             self.board.close(ok)
             self.emit({'t': 'fin', 'ok': ok, 'text': answer})
         return answer
+
+
+    # ----- con la IA local -----
+    def hand_over(self, route):
+        """«Pásaselo a Claude»: la última petición, a quien sí puede."""
+        asked = [r['text'] for r in agente.transcript(self.conv['id']) if r['rol'] == 'tu' and not PASS.search(pedidos.plain(r['text']))]
+        self.heard()
+        if not asked:
+            return self.delta('Todavía no me has pedido nada que pasarle.')
+        self.hands['pasar'](route, asked[-1])
+        return self.delta(f"Se lo paso a {'Claude' if route == 'claude' else 'ChatGPT'}: «{' '.join(asked[-1].split())[:100]}».")
+
+    def at_home(self):
+        """Lo que se puede resolver en este PC. False si es cosa de otro: hablar lo hace mejor la IA gratuita."""
+        allowed = nimbo_llaves.folders(self.conv['slot'])
+        if allowed is not None:
+            allowed = [Path(a).resolve() for a in (*allowed, pedidos.HOME / 'Documents/Taller/Especialistas' / self.conv['slot'])]
+        do = ia_local.Hacer(self, self.hands, allowed)
+        try:
+            self.board.step('Pensando en este PC…')
+            if self.context.startswith(MATERIAL) or len(self.text) > 7000:        # ya trae el texto que hay que leer
+                self.mine()
+                ask, body = (self.text, self.context[len(MATERIAL):]) if self.context.startswith(MATERIAL) else (self.text[-300:], self.text)
+                ia_local.about(ask, 'texto', body, self.delta, self.board.step, self.stopped.is_set)
+                return True
+            if self.files:
+                policy.require('archivos', 'IA local: leer lo adjunto')
+                texts = [ia_local.read(f) for f in self.files]                    # si alguno no se puede leer, se sabe antes de empezar
+                self.mine()
+                for path, body in zip(self.files, texts):
+                    self.delta(f'**{path.name}**\n\n' if len(texts) > 1 else '')
+                    ia_local.about(self.text, path.name, body, self.delta, self.board.step, self.stopped.is_set)
+                    self.delta('\n\n' if len(texts) > 1 else '')
+                return True
+            ia_local.warm()
+            action, data = ia_local.choose(self.text, self.stopped.is_set)
+            if self.stopped.is_set():
+                self.mine()
+                return True
+            if action == 'grande':
+                if not self.manual or active():
+                    return False if not self.manual else self.later('Esto le queda grande a la IA local.') or True
+                self.mine()
+                self.delta('Esto me queda grande: soy un modelo pequeño y no programo, no cambio ni borro archivos y no envío nada. Di **«pásaselo a Claude»** o **«pásaselo a ChatGPT»** y lo hacen aquí mismo.')
+                return True
+            if action == 'hablar':
+                return self.chat() if self.manual else False
+            if action in ('buscar_archivo', 'leer_archivo', 'crear_nota'):
+                policy.require('archivos', 'IA local: ' + action)
+            self.mine()
+            do.run(action, data)
+            return True
+        except Exception as error:
+            print('Ágora: IA local', type(error).__name__, str(error)[:160], flush=True)
+            if not self.manual and self.engine != 'local':
+                return False                             # en reserva, que lo intente lo siguiente
+            if self.engine != 'local' or not self.asked:
+                self.mine()
+            self.delta(('\n\n' if self.parts else '') + (str(error) if isinstance(error, (ValueError, PermissionError, RuntimeError)) else 'No he podido hacerlo.'))
+            return True
+
+    asked = False
+
+    def mine(self):
+        """Desde aquí contesta la IA local."""
+        self.engine, self.asked = 'local', True
+        self.heard()
+
+    def chat(self):
+        """Conversar con la IA local. False si no puede."""
+        if not ia_local.motor.ready() or not (self.manual or config()['local']):
+            return False
+        said, room = [], 5000
+        for r in [r for r in agente.transcript(self.conv['id']) if r['rol'] in ('tu', 'nimbo')][-8:][::-1]:
+            room -= len(r['text'][:1500])
+            if room < 0:
+                break
+            said.insert(0, {'role': 'user' if r['rol'] == 'tu' else 'assistant', 'content': r['text'][:1500]})
+        while said and said[0]['role'] != 'user':
+            said.pop(0)
+        try:
+            for piece in ia_local.motor.ask([{'role': 'system', 'content': HOUSE}, *said, {'role': 'user', 'content': self.text}], self.stopped.is_set):
+                if not self.asked:
+                    self.mine()
+                self.delta(piece)
+        except Exception as error:
+            if self.manual:
+                raise
+            print('Ágora: IA local', type(error).__name__, str(error)[:160], flush=True)
+        return self.asked
+
+
+MATERIAL = '[material]\n'
+PASS = re.compile(r'^\W*(?:pasaselo|mandaselo|diselo|pideselo|preguntaselo|que lo haga|que se encargue)(?: a)? (claude|chatgpt|codex|chat gpt)\b')
+HOUSE = ('Eres la IA local de Ágora: un modelo pequeño que funciona en el PC de quien te escribe, sin internet. Responde en español, claro, natural y breve. '
+         'Si no sabes algo o depende de datos recientes, dilo. No digas que has hecho nada en el PC.')
+
+
+def talk(text, system='Responde en español, claro y breve.'):
+    """Una respuesta suelta sin cuota: la IA gratuita y, si no puede, la de casa."""
+    if config()['gratis']:
+        try:
+            policy.require('nube', 'IA gratuita en modo reserva')
+            if answer := free_text(text, system):
+                return answer
+        except Exception as error:
+            print('Ágora: IA gratuita', type(error).__name__, str(error)[:120], flush=True)
+    return ia_local.text(text, system)
 
 
 def rescue(turn, error):

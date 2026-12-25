@@ -276,7 +276,7 @@ def color_of(row):
     known = [k for k in row['team'] if k in ciudad.BY_ID]
     if known:
         return ciudad.BY_ID[known[0]]['col']
-    return ciudad.CLAUDE if any(m.startswith('claude') for m in row['motor']) else ciudad.GPT if row['motor'] else '#ffd38a'
+    return ciudad.CLAUDE if any(m.startswith('claude') for m in row['motor']) else ciudad.LOCAL if 'local' in row['motor'] else ciudad.GPT if 'codex' in row['motor'] else '#ffd38a'
 
 
 SOURCES = {'telegram': 'Telegram', 'telegram-codex': 'Telegram', 'encargo': 'Encargos', 'centro': 'Ágora', 'voz': 'Por voz'}
@@ -351,7 +351,7 @@ class Pedidos(QFrame):
     @staticmethod
     def who(r):
         places = [ciudad.BY_ID[k]['lugar'] for k in r['team'] if k in ciudad.BY_ID]
-        minds = list(dict.fromkeys('Claude' if m.startswith('claude') else 'ChatGPT' for m in r['motor'] if m))
+        minds = list(dict.fromkeys('Claude' if m.startswith('claude') else {'local': 'IA local', 'openrouter': 'IA gratuita', 'reserva': 'Ágora'}.get(m, 'ChatGPT') for m in r['motor'] if m))
         return ', '.join(places[:4] + ([f'{len(places) - 4} más'] if len(places) > 4 else []) or [SOURCES.get(r['slot'], '')]) + (' · ' + ' y '.join(minds) if minds else '')
 
     def paint(self):
@@ -396,7 +396,7 @@ class Pedidos(QFrame):
         folder = r['folder'] or (str(Path(r['files'][0]).parent) if r['files'] else '')
         if folder and Path(folder).is_dir():
             foot.addWidget(vitral.small_button('Carpeta', lambda: self.open(folder), pedidos.short(folder)))
-        if r['slot'] == 'encargo' or r['slot'] == 'centro' or r['slot'] in ciudad.BY_ID or r['slot'] in ('vidrio-claude', 'vidrio-gpt'):
+        if r['slot'] == 'encargo' or r['slot'] == 'centro' or r['slot'] in ciudad.BY_ID or r['slot'] in ('vidrio-claude', 'vidrio-gpt', 'vidrio-local'):
             foot.addWidget(vitral.small_button('Conversación' if r['conv'] else 'Encargo', lambda: self.follow(r)))
         foot.addWidget(vitral.small_button('Repetir', lambda: self.again(r), 'Dejarlo escrito en Pedir, para cambiarlo o enviarlo'))
         foot.addStretch()
