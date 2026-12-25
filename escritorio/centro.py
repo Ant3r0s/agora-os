@@ -214,6 +214,11 @@ class Bridge(QObject):
    self.hub.foreground=True;window.page(page);self.hub.place()
  @pyqtSlot()
  def CopyText(self):self.hub.copy_text()
+ @pyqtSlot()
+ def Palette(self):
+  '''Barra de comandos global: trae Ágora al frente con el buscador abierto.'''
+  if self.hub.locked or not self.hub.windows:return
+  self.hub.foreground=True;self.hub.windows[0].page('palette');self.hub.place()
  @pyqtSlot(str)
  def Conversation(self,slot):
   '''Abre la conversación de un especialista o la principal. La usan los habitantes al traer un informe.'''
@@ -542,6 +547,8 @@ class Screen(QWidget):
   self.legacy_investig=tile('Investigación','view-pim-journal',lambda:self.open_legacy_tab('investigacion'));self.legacy_investig.setCheckable(True);place(self.legacy_investig,'legacy')
   self.legacy_terminal=tile('Terminal','utilities-terminal',lambda:self.open_legacy_tab('kali'));self.legacy_terminal.setCheckable(True);place(self.legacy_terminal,'legacy')
   self.legacy_campo=tile('Campo de tiro','applications-development',lambda:self.open_legacy_tab('campo'));self.legacy_campo.setCheckable(True);place(self.legacy_campo,'legacy')
+  self.legacy_cuaderno=tile('Cuaderno','view-pim-notes',lambda:self.page('opnotes'));self.legacy_cuaderno.setCheckable(True);place(self.legacy_cuaderno,'legacy')
+  self.legacy_red=tile('Radar red','network-wireless',lambda:self.page('redlog'));self.legacy_red.setCheckable(True);place(self.legacy_red,'legacy')
   place(tile('Más','application-menu',self.habitat_menu),'both')
   self.edit_cards=tile('Ajustar tarjetas','transform-scale',lambda:self.card_editor.toggle())
   self.edit_cards.setCheckable(True);place(self.edit_cards,'both')
@@ -773,6 +780,84 @@ class Screen(QWidget):
   try:subprocess.run(['secret-tool','clear','service','agora-os','name',it.text()],timeout=4)
   except Exception:pass
   self._load_secrets()
+ def make_escenas(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  r=hrow(v);r.addWidget(lbl('Escenas de espacios','title'));r.addStretch();r.addWidget(btn('Actualizar',self._load_escenas))
+  v.addWidget(lbl('Guarda las apps abiertas ahora como una escena y restáuralas luego de un golpe.','muted',True))
+  frame,c=card('Guardar escena','APPS ABIERTAS AHORA');v.addWidget(frame)
+  r=hrow(c);self.esc_name=QLineEdit();self.esc_name.setPlaceholderText('Nombre (Trabajo, Investigación…)');r.addWidget(self.esc_name,1);r.addWidget(btn('Guardar',self.esc_save,True))
+  frame,c=card('Escenas guardadas','');v.addWidget(frame)
+  self.esc_box=QVBoxLayout();self.esc_box.setSpacing(4);c.addLayout(self.esc_box)
+  v.addStretch(1);self._load_escenas();return root
+ def _esc_path(self):return HERE/'escenas.json'
+ def _esc_data(self):
+  try:return json.loads(self._esc_path().read_text()) if self._esc_path().exists() else {}
+  except Exception:return {}
+ def _load_escenas(self):
+  if not hasattr(self,'esc_box'):return
+  for i in reversed(range(self.esc_box.count())):
+   w=self.esc_box.itemAt(i).widget()
+   if w:w.setParent(None)
+  data=self._esc_data()
+  for name,apps in data.items():
+   rw=QWidget();rl=QHBoxLayout(rw);rl.setContentsMargins(0,0,0,0)
+   rl.addWidget(lbl(name+'  ('+str(len(apps))+' apps)','muted'));rl.addStretch()
+   rl.addWidget(btn('Abrir',lambda _=0,a=apps:self._esc_restore(a)));rl.addWidget(btn('Borrar',lambda _=0,n=name:self._esc_delete(n)))
+   self.esc_box.addWidget(rw)
+  if not data:self.esc_box.addWidget(lbl('Aún no has guardado escenas.','muted'))
+ def esc_save(self):
+  name=self.esc_name.text().strip()
+  if not name:return
+  apps=sorted({m.get('app') for m in self.hub.native.clients.values() if m.get('app')})
+  data=self._esc_data();data[name]=apps;self._esc_path().write_text(json.dumps(data,ensure_ascii=False,indent=1))
+  self.esc_name.clear();self._load_escenas();self.toast('Escenas',name+' guardada ('+str(len(apps))+' apps).')
+ def _esc_restore(self,apps):
+  for i,app in enumerate(apps):QTimer.singleShot(i*700,lambda a=app:self.hub.native.launch({'id':a+'.desktop','name':a},self))
+  self.toast('Escenas','Abriendo '+str(len(apps))+' apps…')
+ def _esc_delete(self,name):
+  data=self._esc_data();data.pop(name,None);self._esc_path().write_text(json.dumps(data,ensure_ascii=False,indent=1));self._load_escenas()
+ def make_opnotes(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  r=hrow(v);r.addWidget(lbl('Cuaderno de operación','title'));r.addStretch();r.addWidget(btn('Exportar informe',self.op_export))
+  v.addWidget(lbl('Notas y evidencias con hora. Solo sobre objetivos tuyos o autorizados.','muted',True))
+  r=hrow(v);self.op_input=QLineEdit();self.op_input.setPlaceholderText('Anota un hallazgo, paso o evidencia…');self.op_input.returnPressed.connect(self.op_add);r.addWidget(self.op_input,1);r.addWidget(btn('Añadir',self.op_add,True))
+  self.op_list=QListWidget();v.addWidget(self.op_list,1);self._load_opnotes();return root
+ def _op_path(self):return HERE/'cuaderno_operacion.json'
+ def _load_opnotes(self):
+  try:self._opnotes=json.loads(self._op_path().read_text()) if self._op_path().exists() else []
+  except Exception:self._opnotes=[]
+  self.op_list.clear()
+  for n in self._opnotes:self.op_list.addItem(n.get('at','')+'  ·  '+n.get('text',''))
+ def op_add(self):
+  text=self.op_input.text().strip()
+  if not text:return
+  self._opnotes=getattr(self,'_opnotes',[])+[{'at':datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),'text':text}]
+  self._op_path().write_text(json.dumps(self._opnotes,ensure_ascii=False,indent=1));self.op_input.clear();self._load_opnotes()
+ def op_export(self):
+  path=Path.home()/('informe-operacion-'+datetime.datetime.now().strftime('%Y%m%d-%H%M')+'.md')
+  lines=['# Cuaderno de operación · '+datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),'']+['- **'+n.get('at','')+'** · '+n.get('text','') for n in getattr(self,'_opnotes',[])]
+  path.write_text('\n'.join(lines));self.toast('Cuaderno','Informe exportado: '+path.name)
+ def make_redlog(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  r=hrow(v);r.addWidget(lbl('Radar de red','title'));r.addStretch();r.addWidget(btn('Escanear ahora',self.red_scan))
+  v.addWidget(lbl('Vecinos de tu red (ARP). Marca los que aparecen y los que se han ido desde el último vistazo.','muted',True))
+  self.red_list=QListWidget();v.addWidget(self.red_list,1);self.red_scan();return root
+ def _red_path(self):return HERE/'red_vistos.json'
+ def red_scan(self):
+  if not hasattr(self,'red_list'):return
+  now=datetime.datetime.now().strftime('%H:%M');cur={}
+  try:
+   for line in subprocess.run(['ip','neigh','show'],capture_output=True,text=True,timeout=4).stdout.splitlines():
+    p=line.split()
+    if len(p)>=5 and p[0][0].isdigit() and p[1]=='dev':cur[p[0]]=p[4]
+  except Exception:pass
+  try:prev=json.loads(self._red_path().read_text()) if self._red_path().exists() else {}
+  except Exception:prev={}
+  self.red_list.clear()
+  for ip,mac in sorted(cur.items()):self.red_list.addItem(('🟢 nuevo ' if ip not in prev else '·  ')+ip+'   '+mac+'   '+now)
+  for ip in sorted(set(prev)-set(cur)):self.red_list.addItem('🔴 ya no está  '+ip+'   '+str(prev[ip]))
+  self._red_path().write_text(json.dumps(cur,ensure_ascii=False,indent=1))
+  if not cur:self.red_list.addItem('Sin vecinos ARP visibles ahora mismo.')
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -801,7 +886,7 @@ class Screen(QWidget):
     if 'investigacion' in getattr(view,'tabs',{}):view.show('investigacion')
  def habitat_menu(self):
   menu=QMenu(self)
-  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Encargos y actividad','cola'),('Bóveda','boveda'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
+  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Encargos y actividad','cola'),('Bóveda','boveda'),('Escenas','escenas'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
   for label,key in routes:
    menu.addAction(label,lambda checked=False,k=key:self.page(k))
   menu.addAction('Multimedia rápida',lambda:self.page('media'))
