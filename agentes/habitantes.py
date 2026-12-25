@@ -1246,7 +1246,12 @@ class Town:
 if __name__ == '__main__':
     os.environ.setdefault('GDK_BACKEND', 'wayland')
     town = Town()
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH, 15, town.farewell)
+    try:
+        gi.require_version('GLibUnix', '2.0')
+        from gi.repository import GLibUnix
+        GLibUnix.signal_add(GLib.PRIORITY_HIGH, 15, town.farewell)
+    except (ImportError, ValueError):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, 15, town.farewell)
     if '--prueba' in sys.argv:
         GLib.timeout_add_seconds(int(sys.argv[sys.argv.index('--prueba') + 1]), Gtk.main_quit)
     Gtk.main()
