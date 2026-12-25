@@ -99,7 +99,8 @@ class Vecinos(unittest.TestCase):
 
     def test_salen_por_su_puerta_y_vuelven(self):
         import habitantes_mundo as mundo
-        who = mundo.Dweller('vecino', 'pluma', self.AREA)
+        import random
+        who = mundo.Dweller('vecino', 'pluma', self.AREA, random.Random(2))          # sin volteretas por sorpresa al medirlo
         who.door = (680, 300)
         who.come_out(who.door, self.PLACES[1])
         self.assertEqual((who.x, who.y, who.state), (680, 300, 'vuela'))
