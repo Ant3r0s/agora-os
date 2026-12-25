@@ -19,7 +19,7 @@ class Bluetooth(Lamina):
     def __init__(self, screen):
         super().__init__(screen, 'bluetooth', 'Bluetooth', '#5a8df0', 'Pon el aparato en modo de emparejar y búscalo. Lo que ya es tuyo se conecta de un toque.')
         self.state, self.busy, self.said, self.asked = None, '', {}, 0
-        self.searching = 0
+        self.searching, self.phones = 0, []
         self.beat = QTimer(self)
         self.beat.setInterval(2000)
         self.beat.timeout.connect(self.ask)
@@ -28,7 +28,7 @@ class Bluetooth(Lamina):
         self.ask()
 
     def mark(self):
-        return self.state, self.busy, self.said, self.searching > time.monotonic()
+        return self.state, self.phones, self.busy, self.said, self.searching > time.monotonic()
 
     def leave(self):
         self.beat.stop()
@@ -49,15 +49,16 @@ class Bluetooth(Lamina):
         from PyQt6 import sip
 
         def work():
+            phones = azul.phones()
             try:
                 found = azul.state()
-                return found if found['path'] or not azul.fallen() else azul.FALLEN
+                return found if found['path'] or not azul.fallen() else azul.FALLEN, phones
             except azul.Problema as error:
-                return str(error)
+                return str(error), phones
 
         def done(found):
             if not sip.isdeleted(self):
-                self.state = found
+                self.state, self.phones = found
                 self.update_quota(None)
         if self.searching and time.monotonic() > self.searching:
             self.search(False)
@@ -94,6 +95,11 @@ class Bluetooth(Lamina):
     def paint(self):
         self.empty()
         s = self.state
+        for r in self.phones:
+            v = self.card(r['name'], ('Tu móvil, conectado por la wifi con KDE Connect' + (f". Batería al {r['battery']} %" if r['battery'] is not None else '')) if r['on'] else 'Tu móvil, enlazado con KDE Connect. Ahora no está en la wifi.',
+                          color='#1fbf83' if r['on'] else '#5a8df0', alert=self.said.get(r['path'], ''))
+            if r['on'] and self.busy != r['path']:
+                self.foot(v, mini('Hacer que suene', lambda r=r: self.do(r['path'], 'Llamándolo…', azul.ring, r['path'])))
         if s is None:
             self.box.addWidget(label('Mirando…'))
         elif isinstance(s, str) or not s['path']:

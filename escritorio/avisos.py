@@ -139,7 +139,7 @@ def camera_nodes(sys_root=Path('/sys/class/video4linux')):
     return awake
 
 
-NICE = {'chrome': 'Chrome', 'firefox': 'Firefox', 'obs': 'OBS', 'ffmpeg': 'ffmpeg', 'python': 'Ágora', 'python3': 'Ágora', 'pw-record': 'Ágora', 'claude-desktop': 'Claude', 'zoom': 'Zoom', 'electron': 'Una aplicación'}
+NICE = {'chrome': 'Chrome', 'firefox': 'Firefox', 'obs': 'OBS', 'ffmpeg': 'ffmpeg', 'python': 'Ágora', 'python3': 'Ágora', 'claude-desktop': 'Claude', 'zoom': 'Zoom', 'electron': 'Una aplicación'}
 
 
 def camera_users(nodes, proc=Path('/proc')):
@@ -173,6 +173,24 @@ def mic_users(outputs, sources):
             name = props.get('application.name') or binary or 'Una aplicación'
             names.add(NICE.get(binary, NICE.get(name, plain(name, 30))))
     return sorted(names)
+
+
+WAITING = 'Ágora, por si la llamas'
+
+
+def recorder(proc=Path('/proc')):
+    """De quién es la grabadora «pw-record»: Ágora a la espera de su nombre, Ágora grabando de verdad, u otro. '' si ya ha terminado."""
+    found = set()
+    for comm in proc.glob('[0-9]*/comm'):
+        try:
+            if comm.read_text().strip() != 'pw-record':
+                continue
+            parent = comm.with_name('stat').read_text().rpartition(')')[2].split()[1]
+            words = (proc / parent / 'cmdline').read_bytes().decode(errors='replace')
+        except (OSError, IndexError):
+            continue
+        found.add(WAITING if '/taller/oido.py' in words else 'Ágora' if '/taller/' in words or '/nimbo-centro/' in words else 'pw-record')
+    return next((n for n in ('pw-record', 'Ágora', WAITING) if n in found), '')
 
 
 class Oido:

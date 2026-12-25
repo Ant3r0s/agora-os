@@ -25,7 +25,7 @@ gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
-from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, summary, tone_for  # noqa: E402
+from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
 
 WIDE, TALL, TOP, GAP = 380, 470, 6, 8
 
@@ -47,6 +47,7 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Silencio"><arg type="u" direction="in"/></method>
 <method name="Cerrar"><arg type="u" direction="in"/></method>
 <method name="Limpiar"/>
+<method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
 <signal name="Llega"><arg type="s"/></signal>
 <signal name="Cerrado"><arg type="u"/></signal></interface></node>'''
 
@@ -97,6 +98,7 @@ class Isla:
         self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, []
         self.camera, self.mic, self.spoke, self.ear, self.lens = [], [], -9, Oido(), Oido()
         self.dark, self.still = True, False
+        self.place, self.monitor, self.moving = None, None, 0
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -126,6 +128,7 @@ class Isla:
         self.bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', None, 0, self.gone)
         GLib.timeout_add(2000, self.watch_camera)
         threading.Thread(target=self.watch_mic, daemon=True).start()
+        threading.Thread(target=self.watch_focus, daemon=True).start()
 
     @staticmethod
     def lost(_bus, name):
@@ -133,11 +136,12 @@ class Isla:
 
     # ----- dónde -----
     def settle(self):
-        """En la pantalla del portátil, que es la que tiene la cámara. Se reconoce por su tamaño de verdad."""
+        """En la pantalla donde trabajas. Mientras no se sepa cuál es, en la del portátil, que se reconoce por su tamaño de verdad."""
         display = Gdk.Display.get_default()
         monitors = [display.get_monitor(k) for k in range(display.get_n_monitors())]
         if not monitors:
             return False
+        here = next((m for m in monitors if (m.get_geometry().x, m.get_geometry().y) == self.place), None)
         want = None
         for edid in Path('/sys/class/drm').glob('card*-eDP-*/edid'):
             try:
@@ -145,13 +149,39 @@ class Isla:
                 want = (data[21], data[22]) if len(data) > 22 else None
             except OSError:
                 pass
-        best = min(monitors, key=lambda m: abs(m.get_width_mm() / 10 - want[0]) + abs(m.get_height_mm() / 10 - want[1])) if want else monitors[0]
+        best = here or min(monitors, key=lambda m: abs(m.get_width_mm() / 10 - want[0]) + abs(m.get_height_mm() / 10 - want[1])) if want else monitors[0]
+        if best is self.monitor:
+            return False
+        self.monitor = best
         shown = self.w.get_visible()
         self.w.hide()
         GtkLayerShell.set_monitor(self.w, best)
         if shown:
             self.wake()
         return False
+
+    def focus(self, x, y):
+        """La ventana activa ha cambiado de pantalla. Se espera un momento, por si solo va de paso."""
+        self.place = (x, y)
+        if not self.moving:
+            self.moving = GLib.timeout_add(250, self.follow)
+
+    def follow(self):
+        if self.over is not None:            # con el ratón encima no se escapa
+            return True
+        self.moving = 0
+        self.settle()
+        return False
+
+    @staticmethod
+    def watch_focus():
+        """KWin avisa del cambio; aquí no se pregunta nada."""
+        tool, script = Path.home() / '.local/share/taller/register-kwin-script', Path(__file__).with_name('isla.js')
+        try:
+            for args in (['--quitar', 'nimbo-isla'], ['nimbo-isla', str(script)]):
+                subprocess.run([sys.executable, str(tool), *args], timeout=25, check=True, capture_output=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print('Isla: no puedo seguir a la ventana activa;', str(error)[:160], flush=True)
 
     # ----- lo que entra -----
     def standard(self, _bus, sender, _path, _iface, method, params, reply):
@@ -186,6 +216,8 @@ class Isla:
             self.book.quiet_until = time.monotonic() + a[0] if a[0] else 0
         elif method == 'Cerrar':
             self.leave(a[0], 2)
+        elif method == 'Foco':
+            self.focus(*a)
         elif method == 'Limpiar':
             self.book.history.clear()
         reply.return_value(out)
@@ -284,6 +316,8 @@ class Isla:
                 if any(r.get('source') not in {s['index'] for s in self.sources} for r in rows):
                     self.sources = get('sources')
                 names = mic_users(rows, self.sources)
+                if 'pw-record' in names:
+                    names = sorted({*names} - {'pw-record'} | ({recorder()} - {''}))
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 return
             GLib.idle_add(lambda: (self.ear.hear(names), self.lights(self.camera, self.ear.now()), False)[-1])

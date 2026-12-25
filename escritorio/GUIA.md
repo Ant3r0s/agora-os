@@ -37,10 +37,10 @@
 
 ## Avisos, cámara, Bluetooth y bloqueo
 
-- **La isla.** Los avisos de todos los programas salen arriba en el centro de la pantalla del portátil, debajo de la cámara. Pulsa uno para abrirlo, la ✕ para cerrarlo, o el botón derecho para silenciar una hora. Con el ratón encima no se van. Lo urgente pasa delante y se queda hasta que lo cierres. Va aparte de Ágora (`nimbo-isla`) y no guarda nada en disco.
-- **El chivato.** Mientras algo usa la cámara hay una luz verde junto a ella; naranja si es el micrófono. Dice qué programa es; pásale el ratón para volver a leerlo.
+- **La isla.** Los avisos de todos los programas salen arriba en el centro de la pantalla donde esté la ventana que usas, y te siguen si cambias de pantalla. Pulsa uno para abrirlo, la ✕ para cerrarlo, o el botón derecho para silenciar una hora. Con el ratón encima no se van. Lo urgente pasa delante y se queda hasta que lo cierres. Va aparte de Ágora (`nimbo-isla`) y no guarda nada en disco.
+- **El chivato.** Mientras algo usa la cámara hay una luz verde junto a ella; naranja si es el micrófono. Dice qué programa es; pásale el ratón para volver a leerlo. «Ágora, por si la llamas» es el oído, que espera su nombre: el sonido se mira en el PC y se borra. Se apaga en los permisos, en Micrófono.
 - **Mientras no estabas.** Bloqueado no enseña nada. Al volver dice cuántos avisos hay y de quién.
-- **Bluetooth** (barra de arriba): buscar, emparejar y conectar sin salir de Ágora.
+- **Bluetooth** (barra de arriba): buscar, emparejar y conectar sin salir de Ágora. Arriba sale tu móvil si está enlazado con KDE Connect, que va por la wifi.
 - **Cámara** (Ciudad o Sistema): mírate antes de una llamada. Se apaga al cerrar la lámina.
 - **Si desaparecen la cámara y el Bluetooth a la vez**, se ha colgado el controlador USB. Vuelven al reiniciar. El vigilante `servicios/usb/instalar.sh` (con sudo) intenta levantarlo solo.
 - **Bloqueo y apagado en vidrio.** Quien comprueba la contraseña sigue siendo KDE. Volver a lo de antes: `python3 ~/.local/share/nimbo-centro/pantallas/instalar.py --quitar`.

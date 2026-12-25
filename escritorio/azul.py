@@ -78,6 +78,40 @@ def state():
     return read(call('/', 'org.freedesktop.DBus.ObjectManager', 'GetManagedObjects')[0])
 
 
+KDEC = 'org.kde.kdeconnect'
+
+
+def phones():
+    """Los móviles enlazados con KDE Connect. Van por la wifi, no por Bluetooth."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+        def ask(path, interface, method, args=None):
+            return bus.call_sync(KDEC, path, interface, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None).unpack()[0]
+        rows = []
+        for key in ask('/modules/kdeconnect', KDEC + '.daemon', 'devices', GLib.Variant('(bb)', (False, True))):
+            path = '/modules/kdeconnect/devices/' + key
+            d = ask(path, 'org.freedesktop.DBus.Properties', 'GetAll', GLib.Variant('(s)', (KDEC + '.device',)))
+            row = {'path': path, 'name': str(d.get('name') or 'Móvil'), 'on': bool(d.get('isReachable')), 'battery': None}
+            if row['on']:
+                try:
+                    charge = ask(path + '/battery', 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', (KDEC + '.device.battery', 'charge')))
+                    row['battery'] = charge if 0 <= charge <= 100 else None
+                except GLib.Error:
+                    pass
+            rows.append(row)
+        return rows
+    except GLib.Error:
+        return []
+
+
+def ring(path):
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(KDEC, path + '/findmyphone', KDEC + '.device.findmyphone', 'ring', None, None, Gio.DBusCallFlags.NO_AUTO_START, 4000, None)
+    except GLib.Error as error:
+        raise Problema('El móvil no contesta. Mira que esté en la misma wifi y con KDE Connect abierto.') from error
+
+
 def power(adapter, on):
     put(adapter, ADAPTER, 'Powered', GLib.Variant('b', on))
 
