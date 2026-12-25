@@ -30,6 +30,15 @@ def moment(hour):
     return NIGHT if hour < 7 or hour >= 21 else DUSK if hour in (7, 19, 20) else DAY
 
 
+def glass_moment(hour):
+    """La ciudad dibujada lleva la misma luz que el escritorio."""
+    try:
+        import vitral
+        return {'dia': DAY, 'tarde': DUSK, 'noche': NIGHT}[vitral.hour()]
+    except Exception:
+        return moment(hour)
+
+
 SKY = {DAY: ('#bfe0f5', '#f3f8fb'), DUSK: ('#8f8fc4', '#fbd9bd'), NIGHT: ('#1d2a4d', '#4d5f8c')}
 GROUND = {DAY: '#dcebdd', DUSK: '#d8d6cf', NIGHT: '#52637f'}
 ROAD = {DAY: '#c3d0d9', DUSK: '#b3b3c0', NIGHT: '#3a4865'}
@@ -535,7 +544,7 @@ class City(QWidget):
             clip.addRoundedRect(QRectF(self.rect()), 16, 16)
             p.setClipPath(clip)
             now = time.localtime()
-            self.when = getattr(self, 'force_moment', None) or moment(now.tm_hour)
+            self.when = getattr(self, 'force_moment', None) or glass_moment(now.tm_hour)
             key = (self.width(), self.height(), tuple(self.levels.values()), self.when, self.engine, self.devicePixelRatioF())
             if self.scene_key != key:
                 self.scene_key, self.scene = key, self.build_scene()

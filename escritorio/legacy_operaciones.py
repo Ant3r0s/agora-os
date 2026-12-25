@@ -32,7 +32,7 @@ class Operations(QWidget):
   super().__init__();self.legacy=legacy;self.hub=legacy.hub
   if not hasattr(self.hub,'legacy_operations'):self.hub.legacy_operations=Jobs(self.hub.app)
   self.manager=self.hub.legacy_operations;self.manager.changed.connect(self.render);v=QVBoxLayout(self);v.setContentsMargins(0,0,0,0);v.setSpacing(7)
-  top=QHBoxLayout();v.addLayout(top);top.addWidget(head('KALI · OPERACIONES',18,'#ff5a5a'));top.addStretch();self.state=text('Kali bajo demanda','muted');top.addWidget(self.state)
+  top=QHBoxLayout();v.addLayout(top);top.addWidget(head('Kali operativo',18,'#6f93ff'));top.addStretch();self.state=text('Kali bajo demanda','muted');top.addWidget(self.state)
   row=QHBoxLayout();v.addLayout(row)
   for title,fn in [('Terminal Kali',self.terminal),('Terminal root',lambda:self.terminal(True)),('Instalar paquete',self.install),('Carpeta de trabajo',lambda:self.folder(core.WORK)),('Informes',lambda:self.folder(core.REPORTS))]:row.addWidget(button(title,fn))
   self.profile=QComboBox();self.profile.addItems(['Prueba real de laboratorio','Inventario de herramientas','Puertos TCP','Cabeceras HTTP','Consulta DNS','Orden personalizada'])

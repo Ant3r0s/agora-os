@@ -1,4 +1,4 @@
-"""Modo Legacy: el centro de operaciones. Panel de tu máquina, campo de tiro, herramientas, auditorías y objetivos."""
+"""La Fortaleza (antes modo Legacy): el centro de operaciones. Panel de tu máquina, campo de tiro, herramientas, auditorías y objetivos."""
 import math
 import time
 
@@ -18,7 +18,8 @@ from extras import text
 from utilidades_vista import fill
 from PyQt6.QtWidgets import QTableWidget, QHeaderView, QGridLayout as _Grid, QInputDialog
 
-RED = '#ff2740'
+RED = '#6f93ff'   # el azul de la Fortaleza; los fallos de verdad van en FAIL
+FAIL = '#ff5a5a'
 ERRORS = (OSError, ValueError, RuntimeError)
 BADGE = {'mia': ('TUYO', '#1f8f7e'), 'lab': ('LAB', '#c23b4a'), 'autor-scan': ('SOLO ESCANEO', '#c9822b'),
          'autor-full': ('AUTORIZADO', '#2f7d5b'), 'propia': ('TUYO', '#1f8f7e'), 'desconocido': ('FUERA', '#8a2b2b')}
@@ -65,7 +66,7 @@ def copybox(screen, label, command):
 
     def copy():
         QGuiApplication.clipboard().setText(command)
-        screen.toast('Modo Legacy', 'Copiado. Pégalo en Konsole.')
+        screen.toast('Fortaleza', 'Copiado. Pégalo en Konsole.')
     lay.addWidget(button('Copiar', copy))
     return row
 
@@ -96,11 +97,11 @@ class Radar(QWidget):
         for i in range(1, 4):
             p.setPen(QPen(QColor(90, 120, 140, 70), 1))
             p.drawEllipse(QPointF(cx, cy), rad * i / 3, rad * i / 3)
-        p.setPen(QPen(QColor(120, 40, 50, 120), 1))
+        p.setPen(QPen(QColor(40, 62, 120, 120), 1))
         for a in range(0, 360, 30):
             p.drawLine(QPointF(cx, cy), QPointF(cx + math.cos(math.radians(a)) * rad, cy + math.sin(math.radians(a)) * rad))
         sweep = (time.time() * 1.2) % (2 * math.pi)
-        p.setPen(QPen(QColor(255, 90, 90, 150), 2))
+        p.setPen(QPen(QColor(90, 136, 255, 150), 2))
         p.drawLine(QPointF(cx, cy), QPointF(cx + math.cos(sweep) * rad, cy + math.sin(sweep) * rad))
         self.spots = []
         n = max(1, len(self.nodes))
@@ -118,7 +119,7 @@ class Radar(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(RED))
         p.drawEllipse(QPointF(cx, cy), 11, 11)
-        p.setPen(QColor('#ffd0d0'))
+        p.setPen(QColor('#d0ddff'))
         p.setFont(QFont('Noto Sans', 8, QFont.Weight.Bold))
         p.drawText(QPointF(cx + 14, cy + 4), self.center)
 
@@ -174,16 +175,18 @@ class SandboxCanvas(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor('#140d10'))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(8, 22, 34, 150))
+        p.drawRoundedRect(0, 0, w, h, 14, 14)
         getattr(self, '_draw_' + self.style_name, self._draw_pulso)(p, w, h)
         if self.flash:
-            p.fillRect(0, 0, w, h, QColor(RED if self.flash == 'fail' else '#2fbf7a'))
+            p.fillRect(0, 0, w, h, QColor(FAIL if self.flash == 'fail' else '#2fbf7a'))
             p.setOpacity(1)
         p.end()
 
     def _target(self, p, x, y):
-        p.setPen(QPen(QColor('#ff8f8f'), 1.6))
-        p.setBrush(QColor('#3a1418'))
+        p.setPen(QPen(QColor('#8faeff'), 1.6))
+        p.setBrush(QColor('#141f3a'))
         p.drawRect(int(x - 16), int(y - 20), 32, 40)
         p.drawLine(int(x - 10), int(y - 10), int(x + 10), int(y - 10))
         p.drawLine(int(x - 10), int(y), int(x + 10), int(y))
@@ -194,24 +197,24 @@ class SandboxCanvas(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         for i in range(3):
             r = 20 + ((time.time() * 40 + i * 30) % 90)
-            p.setPen(QPen(QColor(255, 90, 90, max(0, 140 - int(r))), 2))
+            p.setPen(QPen(QColor(90, 136, 255, max(0, 140 - int(r))), 2))
             p.drawEllipse(QPointF(cx, cy), r, r)
-        p.setPen(QColor('#e7a9a9'))
+        p.setPen(QColor('#a9bae7'))
         p.setFont(QFont('Noto Sans', 10))
         p.drawText(QPointF(cx - 60, cy + 60), f'{self.hits} hallazgos')
 
     def _draw_radar(self, p, w, h):
         ox, oy, tx, ty = 50, h / 2, w - 55, h / 2
-        p.setPen(QPen(QColor('#ff8f8f'), 2))
+        p.setPen(QPen(QColor('#8faeff'), 2))
         p.setBrush(QColor(RED))
         p.drawEllipse(QPointF(ox, oy), 8, 8)
         self._target(p, tx, ty)
         sweep = (time.time() * 1.6) % (2 * math.pi)
         p.setBrush(Qt.BrushStyle.NoBrush)
         for i in range(1, 4):
-            p.setPen(QPen(QColor(90, 60, 60, 90), 1))
+            p.setPen(QPen(QColor(60, 68, 90, 90), 1))
             p.drawEllipse(QPointF((ox + tx) / 2, oy), (tx - ox) / 2 * i / 3, 40 * i / 3)
-        p.setPen(QPen(QColor(255, 120, 120, 160), 2))
+        p.setPen(QPen(QColor(120, 158, 255, 160), 2))
         p.drawLine(QPointF(ox, oy), QPointF(ox + math.cos(sweep) * (tx - ox), oy + math.sin(sweep) * 35))
         p.setFont(QFont('Noto Sans', 8))
         for i, (_, label, t) in enumerate(self.flags[-7:]):
@@ -224,14 +227,14 @@ class SandboxCanvas(QWidget):
         self._target(p, tx, ty)
         x = 40 + self.walk * (tx - 80)
         y = ty + math.sin(time.time() * 4) * 6
-        p.setPen(QPen(QColor('#8a5a5a', ), 1))
+        p.setPen(QPen(QColor('#5a678a', ), 1))
         for i in range(0, int(x), 26):
             p.drawLine(int(i), int(ty), int(i + 26), int(ty + math.sin(i / 20) * 4))
         p.setPen(QPen(QColor('#ff9f6a'), 1.6))
         for a in (-50, -25, 25, 50):
             p.drawLine(QPointF(x, y), QPointF(x + math.cos(math.radians(a + 90)) * 16, y + math.sin(math.radians(a + 90)) * 16 + 6))
             p.drawLine(QPointF(x, y), QPointF(x + math.cos(math.radians(a + 90)) * -16, y + math.sin(math.radians(a + 90)) * 16 + 6))
-        p.setBrush(QColor('#2a1a14'))
+        p.setBrush(QColor('#141a2a'))
         p.setPen(QPen(QColor('#ff9f6a'), 1.6))
         p.drawEllipse(QPointF(x, y), 10, 8)
         p.drawEllipse(QPointF(x - 8, y - 2), 5, 4)
@@ -252,7 +255,7 @@ class SandboxCanvas(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col)
             p.drawPolygon(QPolygonF([QPointF(x, y - 7), QPointF(x - 6, y + 7), QPointF(x + 6, y + 7)]))
-        p.setPen(QColor('#d8a7a7'))
+        p.setPen(QColor('#a7b5d8'))
         p.setFont(QFont('Noto Sans', 9))
         p.drawText(QPointF(16, 20), f'{len(self.soldiers)} probando ahora mismo')
 
@@ -264,7 +267,7 @@ class SandboxCanvas(QWidget):
         lit = min(3, self.hits)
         ok = self.flash == 'success' or (self.flags and 'Anónimo' in self.flags[-1][1])
         # cable
-        p.setPen(QPen(QColor('#3a2a2a'), 2))
+        p.setPen(QPen(QColor('#2a2e3a'), 2))
         p.drawLine(int(xs[0]), int(cy), int(xs[-1]), int(cy))
         # paquete viajando
         t = (time.time() * 0.6) % 1.0
@@ -275,32 +278,32 @@ class SandboxCanvas(QWidget):
             if relay:
                 # capas de cebolla: 3 aros
                 for k, r in enumerate((15, 10, 5)):
-                    col = QColor('#c9822b') if on else QColor('#4a3a3a')
+                    col = QColor('#c9822b') if on else QColor('#3a3e4a')
                     p.setPen(QPen(col, 2))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawEllipse(QPointF(x, cy), r, r)
             else:
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor('#2fbf7a') if (i == 4 and ok) else QColor(RED) if i == 0 else QColor('#55403f'))
+                p.setBrush(QColor('#2fbf7a') if (i == 4 and ok) else QColor(RED) if i == 0 else QColor('#3f4555'))
                 p.drawEllipse(QPointF(x, cy), 11, 11)
-            p.setPen(QColor('#d8b7a0' if on else '#6d5d5c'))
+            p.setPen(QColor('#d8b7a0' if on else '#5c616d'))
             p.setFont(QFont('Noto Sans', 8))
             p.drawText(QPointF(x - 16, cy + 32), labels[i])
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor('#ffd9a0'))
         p.drawEllipse(QPointF(px, cy), 5, 5)
-        p.setPen(QColor('#9fe0c0' if ok else '#d8a7a7'))
+        p.setPen(QColor('#9fe0c0' if ok else '#a7b5d8'))
         p.setFont(QFont('Noto Sans', 10, QFont.Weight.Bold))
         msg = (self.flags[-1][1] if self.flags else '') or ('cifrado en 3 capas' if lit < 3 else 'saliendo a internet…')
         p.drawText(QPointF(16, 24), msg[:60])
 
     def _draw_rayosx(self, p, w, h):
         tx, ty = w - 60, h / 2
-        p.setPen(QPen(QColor('#ff8f8f'), 1.4))
-        p.setBrush(QColor('#241418'))
+        p.setPen(QPen(QColor('#8faeff'), 1.4))
+        p.setBrush(QColor('#141824'))
         p.drawRect(80, 20, w - 160, h - 40)
         beam_x = 80 + ((time.time() * 90) % (w - 160))
-        p.setPen(QPen(QColor(255, 90, 90, 190), 3))
+        p.setPen(QPen(QColor(90, 136, 255, 190), 3))
         p.drawLine(int(beam_x), 20, int(beam_x), h - 20)
         p.setFont(QFont('Noto Sans', 8))
         p.setBrush(QColor(RED))
@@ -322,10 +325,10 @@ class Legacy(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         banner = QHBoxLayout()
-        banner.addWidget(head('⚠ LEGACY', 30, RED))
-        banner.addWidget(text('SALA DE OPERACIONES · SOLO LO TUYO O AUTORIZADO', 'eyebrow'))
+        banner.addWidget(head('Fortaleza', 26, RED))
+        banner.addWidget(text('Solo lo tuyo o lo que tengas autorizado', 'eyebrow'))
         banner.addStretch()
-        banner.addWidget(text('CAMPAÑA:', 'eyebrow'))
+        banner.addWidget(text('Campaña', 'eyebrow'))
         self.camp_pick = QComboBox()
         self.camp_pick.setMinimumWidth(170)
         self.camp_pick.activated.connect(self._pick_campaign)
@@ -368,7 +371,7 @@ class Legacy(QWidget):
 
     # ---------- utilidades ----------
     def toast(self, msg):
-        self.screen.toast('Modo Legacy', msg)
+        self.screen.toast('Fortaleza', msg)
 
     def work(self, key, fn, done):
         def safe():
@@ -386,7 +389,7 @@ class Legacy(QWidget):
         self.hub.submit('legacy-' + key, safe, back)
 
     def konsole(self, argv):
-        self.hub.native.launch({'id': 'org.kde.konsole.desktop', 'name': 'Legacy', 'argv': argv, 'any_new': True}, self.screen)
+        self.hub.native.launch({'id': 'org.kde.konsole.desktop', 'name': 'Fortaleza', 'argv': argv, 'any_new': True}, self.screen)
 
     def show(self, key):
         for k, (b, view) in self.tabs.items():
@@ -616,7 +619,7 @@ class Legacy(QWidget):
         v.addWidget(text('Levanta en tu propio PC webs vulnerables a propósito y practica contra ellas. Como son tuyas, están autorizadas. Van atadas a 127.0.0.1: solo se ven desde aquí. Con 7 GB de RAM, de una en una.', 'muted'))
         self.setup_box = QVBoxLayout()
         v.addLayout(self.setup_box)
-        v.addWidget(text('LABORATORIOS', 'eyebrow'))
+        v.addWidget(text('Laboratorios', 'eyebrow'))
         self.lab_grid = QGridLayout()
         self.lab_grid.setSpacing(10)
         v.addLayout(self.lab_grid)
@@ -1589,21 +1592,21 @@ class Wall(QWidget):
         v = QVBoxLayout(self)
         v.setContentsMargins(4, 2, 4, 4)
         v.setSpacing(8)
-        v.addWidget(head('ÁGORA ▚ LEGACY · MURO DE OPERACIONES', 20, RED))
+        v.addWidget(head('Muro de vigilancia', 20, RED))
         self.radar = Radar(lambda ip: None)
         v.addWidget(self.radar, 3)
         row = QHBoxLayout()
         self.labs = QFrame()
         self.labs.setObjectName('card')
         ll = QVBoxLayout(self.labs)
-        ll.addWidget(text('LABORATORIOS', 'eyebrow'))
+        ll.addWidget(text('Laboratorios', 'eyebrow'))
         self.labs_state = head('—', 13, '#c0ccd8')
         self.labs_state.setWordWrap(True)
         ll.addWidget(self.labs_state, 1)
         self.feed = QFrame()
         self.feed.setObjectName('card')
         fl = QVBoxLayout(self.feed)
-        fl.addWidget(text('TU MÁQUINA', 'eyebrow'))
+        fl.addWidget(text('Tu máquina', 'eyebrow'))
         self.feed_state = head('—', 12, '#c0ccd8')
         self.feed_state.setWordWrap(True)
         fl.addWidget(self.feed_state, 1)

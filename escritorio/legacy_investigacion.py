@@ -225,7 +225,7 @@ class Investigation(QWidget):
             if key != self.graph_signature:
                 self.graph_signature = key
                 data = core.graph(rows, {'name': camp.meta(active).get('nombre', active), 'events': events} if active else None)
-                self.web_html(core.graph_page(data), 'mapa.html')
+                self.web_html(core.graph_page(data).replace('#140d10', '#0d2230'), 'mapa.html')
         else:
             self.show_selected()
 

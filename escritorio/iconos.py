@@ -431,12 +431,14 @@ class Working(QWidget):
     def paintEvent(self, _):
         p, t, w = QPainter(self), self.clock, self.width()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        import vitral
+        tone = vitral.tone
         for i, row in enumerate(self.rows):
             y, h, live = i * self.step, self.step, row['state'] in ('trabajando', 'permiso')
             color = QColor('#c9822b' if row['state'] == 'permiso' else '#5b7f9f' if row['role'] in ('hq', 'reloj') else TEAM[row['role']].color)
             p.setPen(Qt.PenStyle.NoPen)
             if row['state'] == 'permiso' or self.over == i or live:
-                back = QColor('#fff1d2') if row['state'] == 'permiso' else QColor(color)
+                back = tone('#fff1d2', 'background') if row['state'] == 'permiso' else QColor(color)
                 if row['state'] != 'permiso':
                     back.setAlpha(40 if self.over == i else 22)
                 p.setBrush(back)
@@ -446,7 +448,7 @@ class Working(QWidget):
             name = QFont('Noto Sans', 8 if self.compact else 9)
             name.setBold(True)
             p.setFont(name)
-            p.setPen(QColor('#243d55') if live or row['state'] == 'luego' else QColor('#7d93a4'))
+            p.setPen(tone('#243d55') if live or row['state'] == 'luego' else tone('#7d93a4'))
             if self.compact:
                 wide = min(int(w * .42), p.fontMetrics().horizontalAdvance(row['name']) + 8)
                 p.drawText(QRectF(x, y, wide, h), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(row['name'], Qt.TextElideMode.ElideRight, wide - 4))
@@ -455,7 +457,7 @@ class Working(QWidget):
                 p.drawText(QRectF(x, y + 1, w - x - 20, 15), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(row['name'], Qt.TextElideMode.ElideRight, int(w - x - 20)))
                 place = QRectF(x, y + 14, w - x - 8, 15)
             p.setFont(QFont('Noto Sans', 8))
-            p.setPen(color.darker(130) if live else QColor('#7d93a4'))
+            p.setPen(tone(color.darker(130).name()) if live else tone('#7d93a4'))
             p.drawText(place, Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(' '.join(row['text'].split()), Qt.TextElideMode.ElideRight, int(place.width())))
             if live and not self.compact:
                 p.setPen(Qt.PenStyle.NoPen)
@@ -472,7 +474,7 @@ class Working(QWidget):
         p.scale(s, s)
         p.setPen(Qt.PenStyle.NoPen)
         if not live and role != 'reloj':
-            p.setOpacity(.5)
+            p.setOpacity(.72)
         if role == 'reloj':
             p.setBrush(QColor('#ffffff'))
             p.setPen(QPen(color, 2.4))

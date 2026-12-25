@@ -68,6 +68,7 @@ class Routines:
   motion=QSettings('Ágora','Apariencia').value('animar_ciudad',True,type=bool)
   for window in self.hub.windows:
    window.orb.low_power=self.saving
+   if getattr(window,'glass',None):window.glass.saving=self.saving
    if self.saving:window.orb.timer.stop()
    elif window.orb.isVisible() and not window.orb.timer.isActive():window.orb.timer.start()
    for city in window.findChildren(City):

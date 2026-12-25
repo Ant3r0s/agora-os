@@ -49,9 +49,14 @@ class EngineButton(QPushButton):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        import vitral
+        night, ink, soft = vitral.dark(), QColor('#f2f7fb' if vitral.dark() else '#243d55'), QColor('#b9cad8' if vitral.dark() else '#587387')
         r, on = QRectF(self.rect()).adjusted(1, 1, -1, -1), self.isChecked()
-        p.setPen(QPen(self.color if on or self.hasFocus() or self.underMouse() else QColor('#c8dce9'), 2 if on else 1.2))
-        p.setBrush(self.tint if on else QColor(255, 255, 255, 215))
+        p.setPen(QPen(self.color if on or self.hasFocus() or self.underMouse() else QColor(255, 255, 255, 60) if night else QColor('#c8dce9'), 2 if on else 1.2))
+        fill = QColor(self.color) if night else QColor(self.tint)
+        if night:
+            fill.setAlpha(62)
+        p.setBrush(fill if on else QColor(255, 255, 255, 20 if night else 170))
         p.drawRoundedRect(r, 12, 12)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(self.color if on else QColor('#c3d3de'))
@@ -59,18 +64,18 @@ class EngineButton(QPushButton):
         font = QFont('Noto Sans', 10 if self.compact else 11)
         font.setBold(True)
         p.setFont(font)
-        p.setPen(QColor('#243d55'))
+        p.setPen(ink)
         p.drawText(QRectF(27, 4, r.width() - 34, 24), Qt.AlignmentFlag.AlignVCenter, self.name)
         small = QFont('Noto Sans', 7 if self.compact else 8)
         p.setFont(small)
-        p.setPen(QColor('#587387'))
+        p.setPen(soft)
         p.drawText(QRectF(60, 4, r.width() - 70, 24), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                    'en uso' if on else 'cambiar')
         rows = {row.get('minutes'): row for row in self.data.get('windows', [])}
         step = 17 if self.compact else 22
         for i, (minutes, title) in enumerate(((300, '5 horas'), (10080, 'Semana'))):
             row, y = rows.get(minutes), 28 + i * step
-            p.setPen(QColor('#466277'))
+            p.setPen(soft)
             p.drawText(QRectF(12, y, 52, 14), Qt.AlignmentFlag.AlignVCenter, title)
             stale = row and row.get('reset') and row['reset'] <= time.time()
             text = 'sin dato' if not row else 'por actualizar' if stale else f"queda {row['remaining']:.0f} %"
@@ -81,16 +86,16 @@ class EngineButton(QPushButton):
             p.drawText(QRectF(r.right() - width - 10, y, width, 14), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, text)
             bar = QRectF(62, y + 5, max(12, r.right() - width - 80), 5)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor('#d8e4ec'))
+            p.setBrush(QColor(255, 255, 255, 46) if night else QColor('#d8e4ec'))
             p.drawRoundedRect(bar, 2.5, 2.5)
             if row and not stale:
                 p.setBrush(QColor(WARN) if row['remaining'] < 15 else self.color)
                 p.drawRoundedRect(QRectF(bar.x(), bar.y(), max(3, bar.width() * row['remaining'] / 100), 5), 2.5, 2.5)
-        p.setPen(QColor('#587387'))
+        p.setPen(soft)
         text = f"Tokens en Ágora: {nimbo_consumo.short(self.used['5h'])} en 5 h · {nimbo_consumo.short(self.used['7d'])} en 7 días"
         if self.data.get('logged') is False:
             text = 'Falta iniciar sesión'
-            p.setPen(QColor(WARN))
+            p.setPen(vitral.tone(WARN))
         box = QRectF(12, 27 + 2 * step, r.width() - 22, 15)
         p.drawText(box, Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(box.width())))
         p.end()
