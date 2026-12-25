@@ -1,0 +1,25 @@
+#!/bin/bash
+# Si el controlador USB se cuelga («HC died»), lo apaga y lo enciende: vuelven la cámara y el Bluetooth sin reiniciar.
+# Solo toca el controlador que el núcleo ha dado por muerto. Como mucho, tres veces por hora.
+SYS=${AGORA_SYS:-/sys/bus/pci}; LOG=${AGORA_LOG:-journalctl}; WAIT=${AGORA_ESPERA:-3}
+veces=()
+
+caido() {  # ¿lo último que se sabe de este controlador es que murió?
+    $LOG -k -b -o cat --no-pager 2>/dev/null | grep -F "xhci_hcd $1:" | grep -E "HC died|new USB bus registered" | tail -n1 | grep -q "HC died"
+}
+levantar() {
+    local dev=$1 ahora; ahora=$(date +%s)
+    [[ $dev =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ && -e $SYS/devices/$dev ]] || return 1
+    local recientes=(); for t in "${veces[@]}"; do ((ahora - t < 3600)) && recientes+=("$t"); done; veces=("${recientes[@]}")
+    if ((${#veces[@]} >= 3)); then echo "$dev: ya van tres veces en una hora. Lo dejo: hace falta reiniciar."; return 1; fi
+    veces+=("$ahora"); echo "$dev se ha colgado. Lo apago y lo enciendo."
+    sleep "$WAIT"
+    echo "$dev" > "$SYS/drivers/xhci_hcd/unbind"; sleep "$WAIT"
+    echo "$dev" > "$SYS/drivers/xhci_hcd/bind" || echo "$dev: no ha querido volver. Hace falta reiniciar."
+}
+
+for ruta in "$SYS"/drivers/xhci_hcd/0000:*; do dev=${ruta##*/}; [[ -e $ruta ]] && caido "$dev" && levantar "$dev"; done
+[[ $1 == --una-vez ]] && exit 0
+while read -r linea; do
+    [[ $linea =~ ^xhci_hcd\ ([0-9a-f:.]+):\ HC\ died ]] && levantar "${BASH_REMATCH[1]}"
+done < <($LOG -k -f -n0 -o cat)

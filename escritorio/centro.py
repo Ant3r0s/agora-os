@@ -211,6 +211,7 @@ class Bridge(QObject):
  @pyqtSlot(str)
  def Control(self,name):
   controls={'bluetooth':['kcmshell6','kcm_bluetooth'],'wifi':['kcmshell6','kcm_networkmanagement'],'audio':['kcmshell6','kcm_pulseaudio'],'display':['kcmshell6','kcm_kscreen']}
+  if name=='bluetooth' and self.hub.windows and hasattr(self.hub.windows[0],'open_compa'):self.hub.foreground=True;self.hub.place();self.hub.windows[0].open_compa('bluetooth');return
   if name in controls and self.hub.windows:self.hub.windows[0].command_app(controls[name],'org.kde.kcmshell6')
  @pyqtSlot(str)
  def Tool(self,name):
@@ -361,7 +362,7 @@ class Bridge(QObject):
  @pyqtSlot(str,str)
  def NativeTitle(self,key,title):self.hub.native.retitle(key,title)
  @pyqtSlot(result=str)
- def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':bool(self.hub.notices.model is not None and self.hub.notices.model.property('valid'))})
+ def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':self.hub.notices.alive})
 TIGHT_CSS=vitral.TIGHT
 
 from vitral_escritorio import Escritorio,Piensa
@@ -515,7 +516,7 @@ class Screen(Escritorio,QWidget):
   self.tray_items=[];self.traysignature=None
   self.piensa=Piensa(self);r.addWidget(self.piensa);r.addSpacing(6)
   self.sysnet=btn('Red',lambda:self.command_app(['kcmshell6','kcm_networkmanagement'],'org.kde.kcmshell6'));r.addWidget(self.sysnet)
-  self.sysbt=btn('Bluetooth',lambda:self.command_app(['kcmshell6','kcm_bluetooth'],'org.kde.kcmshell6'));r.addWidget(self.sysbt)
+  self.sysbt=btn('Bluetooth',lambda:self.open_compa('bluetooth') if hasattr(self,'open_compa') else self.command_app(['kcmshell6','kcm_bluetooth'],'org.kde.kcmshell6'));r.addWidget(self.sysbt)
   self.sysvol=btn('Sonido',lambda:self.page('system'));r.addWidget(self.sysvol)
   self.medbutton=btn('⏯',lambda:self.page('media'));self.medbutton.setToolTip('Multimedia');self.medbutton.hide()
   self.sysbattery=lbl('','muted');r.addWidget(self.sysbattery)
@@ -574,7 +575,7 @@ class Screen(Escritorio,QWidget):
   return ControlPC(self)
  def make_notifications(self):
   root=QWidget();v=QVBoxLayout(root);row=hrow(v);row.addWidget(lbl('Notificaciones','title'));row.addStretch();row.addWidget(btn('Limpiar historial de Ágora',lambda:(self.hub.notices.clear(),self.toast('Avisos','Historial limpio.'))))
-  v.addWidget(lbl('Avisos del sistema, Telegram y agentes desde que está activo Ágora. Plasma sigue gestionando las acciones y permisos.','muted'))
+  v.addWidget(lbl('Los avisos de todos los programas desde que has entrado. No se guardan al apagar.','muted'))
   self.notice_filter=QLineEdit();self.notice_filter.setPlaceholderText('Filtrar avisos…');self.notice_filter.textChanged.connect(self.update_notices);v.addWidget(self.notice_filter)
   self.noticeslist=QListWidget();v.addWidget(self.noticeslist,1);self.noticeslist.itemDoubleClicked.connect(lambda item:self.hub.notices.close(item.data(Qt.ItemDataRole.UserRole)));self.update_notices();return root
  def update_notices(self):
@@ -587,11 +588,12 @@ class Screen(Escritorio,QWidget):
     if q and q not in (str(n.get('app',''))+' '+str(n.get('title',''))+' '+text).casefold():continue
     item=QListWidgetItem(n['at']+'  '+str(n['app'])+' · '+str(n['title'])+'\n'+text);item.setData(Qt.ItemDataRole.UserRole,n['id']);self.noticeslist.addItem(item)
  def toast_x(self):
-  '''Al lado de las láminas abiertas, para no taparles el título.'''
-  wide=self.toastwidget.width();edge=min([self.width()]+[c.mapTo(self,QPoint(0,0)).x() for c in self.compas if c.isVisible()])
-  return edge-wide-14 if edge-wide-14>20 else self.width()-wide-20
+  '''En el centro, donde la isla.'''
+  wide=self.toastwidget.width()
+  return max(20,(self.width()-wide)//2)
  def toast(self,title,body):
   if time.time()<getattr(self.hub,'dnd_until',0):return
+  if self.hub.notices.say(str(title),str(body)[:300]):return               # la isla, arriba en el centro; si no está, aquí mismo
   if hasattr(self,'toastwidget'):self.toastwidget.deleteLater()
   self.toastwidget=QLabel(title+'\n'+__import__('re').sub('<[^>]+>','',body)[:160],self);self.toastwidget.setWordWrap(True);self.toastwidget.setObjectName('toast');self.toastwidget.setFixedSize(min(390,self.width()-40),88);self.toastwidget.move(self.toast_x(),64);self.toastwidget.installEventFilter(self);self.toastwidget.show();self.toastwidget.raise_();QTimer.singleShot(5000,self.toastwidget.hide)
  def heading(self):
@@ -650,7 +652,7 @@ class Screen(Escritorio,QWidget):
  def focus_mode(self,minutes=30):
   '''Modo concentración: silencia avisos y pausa la ciudad un rato.'''
   self.toast('Concentración','Silencio '+str(minutes)+' min · ciudad en pausa.')
-  self.hub.dnd_until=time.time()+minutes*60
+  self.hub.dnd_until=time.time()+minutes*60;self.hub.notices.quiet(minutes*60)
   subprocess.Popen(['systemctl','--user','stop','nimbo-habitantes.service'])
   self.hub.log_action('concentración','Modo concentración '+str(minutes)+' min',{'op':'focus_off'})
  def make_ambiente(self):
@@ -951,7 +953,7 @@ class Screen(Escritorio,QWidget):
   e=data[idx];u=e.get('undo') or {};op=u.get('op')
   try:
    if op=='service' and u.get('unit'):subprocess.Popen(['systemctl','--user',u.get('to','stop'),u['unit']])
-   elif op=='focus_off':self.hub.dnd_until=0;subprocess.Popen(['systemctl','--user','start','nimbo-habitantes.service'])
+   elif op=='focus_off':self.hub.dnd_until=0;self.hub.notices.quiet(0);subprocess.Popen(['systemctl','--user','start','nimbo-habitantes.service'])
    elif op=='power' and u.get('prof'):subprocess.run(['powerprofilesctl','set',u['prof']],timeout=3)
    elif op=='rmfile' and u.get('path'):Path(u['path']).unlink(missing_ok=True)
    else:return self.toast('Historial','Esta acción no se puede deshacer.')
@@ -1430,7 +1432,7 @@ class Hub:
   from espacios import Native
   self.native=Native(self)
   from sistema import Notices
-  self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:[w.toast(t,b) for w in self.windows])
+  self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:None)
   self.bus=QDBusConnection.sessionBus();self.bridge=Bridge(self)
   from rutinas import Routines
   self.routines=Routines(self)

@@ -1,7 +1,6 @@
-"""Bandeja y notificaciones reales de Plasma, sin sustituir sus servidores."""
-import time,subprocess
-from PyQt6.QtCore import QObject,pyqtSignal,QUrl,QTimer,QMetaObject,Q_ARG
-from PyQt6.QtQml import QQmlEngine,QQmlComponent
+"""La bandeja de Plasma y los avisos que recibe la isla."""
+import json,subprocess
+from PyQt6.QtCore import QObject,pyqtSignal,pyqtSlot
 from gi.repository import Gio,GLib
 
 def call(service,path,interface,method,signature=None,values=()):
@@ -31,24 +30,42 @@ def desktop_state():
   except Exception:return ''
  return {'bluetooth':'encendido' if 'Powered: yes' in out(['bluetoothctl','show']) else 'apagado','volume':out(['wpctl','get-volume','@DEFAULT_AUDIO_SINK@'])}
 class Notices(QObject):
- changed=pyqtSignal();incoming=pyqtSignal(str,str)
+ '''Los avisos que recibe la isla (isla.py). Aquí solo queda la lista del día, en memoria.'''
+ changed=pyqtSignal();incoming=pyqtSignal(str,str);FACE=('org.nimbo.Isla','/Isla','org.nimbo.Isla')
  def __init__(self):
-  super().__init__();self.history=[];self.engine=QQmlEngine();self.component=QQmlComponent(self.engine)
-  self.component.setData(b'import QtQml\nimport org.kde.notificationmanager as N\nQtObject { property var notices: N.WatchedNotificationsModel {} }',QUrl())
-  self.root=self.component.create();self.model=self.root.property('notices') if self.root else None
-  self.error='; '.join(x.toString() for x in self.component.errors())
-  if self.model:
-   self.model.rowsInserted.connect(self.added);self.model.dataChanged.connect(lambda *_:self.changed.emit())
- def added(self,parent,first,last):
-  roles={bytes(v).decode():k for k,v in self.model.roleNames().items()}
-  for i in range(first,last+1):
-   idx=self.model.index(i,0)
-   def get(name):return self.model.data(idx,roles[name]) if name in roles else ''
-   row={'id':get('notificationId'),'app':get('applicationName'),'title':get('summary'),'body':get('body'),'at':time.strftime('%H:%M'),'active':True}
-   self.history=[x for x in self.history if x['id']!=row['id']];self.history.insert(0,row);self.history=self.history[:100]
-   self.incoming.emit(str(row['title']),str(row['body']))
-  self.changed.emit()
+  super().__init__();self.history=[];self.alive=False;self.error=''
+  from PyQt6.QtDBus import QDBusConnection,QDBusServiceWatcher
+  self.bus=QDBusConnection.sessionBus();self.bus.connect(*self.FACE,'Llega',self.added)
+  self.watcher=QDBusServiceWatcher(self.FACE[0],self.bus,QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange,self)
+  self.watcher.serviceRegistered.connect(lambda _:self.meet());self.watcher.serviceUnregistered.connect(lambda _:setattr(self,'alive',False));self.meet()
+ def message(self,method,*args):
+  from PyQt6.QtDBus import QDBusMessage
+  m=QDBusMessage.createMethodCall(*self.FACE,method);m.setAutoStartService(False);m.setArguments(list(args));return m
+ def meet(self):
+  '''Al empezar, o si la isla vuelve a arrancar: lo que ya haya recibido.'''
+  self.alive=bool(self.bus.interface().isServiceRegistered(self.FACE[0]).value())
+  if not self.alive:return
+  got=self.bus.call(self.message('Historial'),timeout=900).arguments()
+  try:rows=json.loads(got[0]) if got else []
+  except (ValueError,TypeError):rows=[]
+  if rows:self.history=rows;self.changed.emit()
+ def send(self,method,*args):
+  if self.alive:self.bus.send(self.message(method,*args))
+  return self.alive
+ def say(self,title,body):return self.send('Decir',title,body)
+ def quiet(self,seconds):
+  from PyQt6.QtDBus import QDBusArgument
+  from PyQt6.QtCore import QMetaType
+  return self.send('Silencio',QDBusArgument(max(0,int(seconds)),QMetaType.Type.UInt.value))
+ @pyqtSlot(str)
+ def added(self,data):
+  try:row=json.loads(data)
+  except ValueError:return
+  self.history=[row]+[x for x in self.history if x['id']!=row['id']];self.history=self.history[:100]
+  self.incoming.emit(str(row['title']),str(row['body']));self.changed.emit()
  def close(self,nid):
-  if self.model:QMetaObject.invokeMethod(self.model,'close',Q_ARG('uint',int(nid)))
+  from PyQt6.QtDBus import QDBusArgument
+  from PyQt6.QtCore import QMetaType
+  self.send('Cerrar',QDBusArgument(int(nid),QMetaType.Type.UInt.value))
   self.history=[x for x in self.history if x['id']!=nid];self.changed.emit()
- def clear(self):self.history.clear();self.changed.emit()
+ def clear(self):self.history.clear();self.send('Limpiar');self.changed.emit()

@@ -18,7 +18,7 @@ from vitral_iconos import app_icon
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -515,9 +515,10 @@ class Escritorio:
                 from pedidos_vista import Pedidos
                 found = Pedidos(self)
             elif key in SIDE and key != 'trabajo':
+                from aparatos_vista import SHEETS as DEVICES
                 from maravillas_vista import SHEETS as NEW
                 from orquesta_vista import SHEETS
-                found = {**SHEETS, **NEW}[key](self)
+                found = {**SHEETS, **NEW, **DEVICES}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -762,7 +763,7 @@ class Escritorio:
     def orchestra_items(self):
         return [('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
-                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), None,
+                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
                 ] + ([('Negociar con el sindicato', lambda: self.open_compa('sindicato'))] if self.hub.strike else [])
 

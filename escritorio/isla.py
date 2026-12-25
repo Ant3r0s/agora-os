@@ -1,0 +1,607 @@
+"""La isla: los avisos de todo el sistema en una pastilla de vidrio, arriba en el centro, debajo de la cámara.
+
+· Recibe los avisos de cualquier programa (org.freedesktop.Notifications) y los que dice Ágora (org.nimbo.Isla).
+· El chivato: mientras algo usa la cámara o el micrófono hay una luz encendida, y dice qué programa es.
+· Con el PC bloqueado no enseña nada; al volver, dice en una línea lo que ha llegado.
+
+Va aparte de Ágora: si Ágora se cierra, los avisos siguen llegando. No escribe nada en disco.
+"""
+import configparser
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cairo
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('GtkLayerShell', '0.1')
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
+
+from avisos import ALARM, CAMERA, MIC, TONES, Book, camera_nodes, camera_users, hour, mic_users, plain, summary, tone_for  # noqa: E402
+
+WIDE, TALL, TOP, GAP = 380, 470, 6, 8
+
+SPEC = '''<node><interface name="org.freedesktop.Notifications">
+<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
+<arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+<method name="CloseNotification"><arg type="u" direction="in"/></method>
+<method name="GetCapabilities"><arg type="as" direction="out"/></method>
+<method name="GetServerInformation"><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/><arg type="s" direction="out"/></method>
+<method name="Inhibit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/></method>
+<method name="UnInhibit"><arg type="u" direction="in"/></method>
+<signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+<signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+<signal name="ActivationToken"><arg type="u"/><arg type="s"/></signal>
+<property name="Inhibited" type="b" access="read"/></interface></node>'''
+OURS = '''<node><interface name="org.nimbo.Isla">
+<method name="Decir"><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+<method name="Historial"><arg type="s" direction="out"/></method>
+<method name="Silencio"><arg type="u" direction="in"/></method>
+<method name="Cerrar"><arg type="u" direction="in"/></method>
+<method name="Limpiar"/>
+<signal name="Llega"><arg type="s"/></signal>
+<signal name="Cerrado"><arg type="u"/></signal></interface></node>'''
+
+
+# ---------- dibujo ----------
+def rgb(color, light=0.0):
+    r, g, b = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
+    return tuple(c + (1 - c) * light if light >= 0 else c * (1 + light) for c in (r, g, b))
+
+
+def rounded(c, x, y, w, h, r):
+    r = max(0, min(r, w / 2, h / 2))
+    c.new_sub_path()
+    c.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    c.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    c.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    c.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    c.close_path()
+
+
+def spring(t):
+    t = min(1, max(0, t))
+    return 1 + 1.9 * (t - 1) ** 3 + .9 * (t - 1) ** 2
+
+
+def leaded(c, x, y, s, color, alpha=1):
+    """El trozo de vidriera de cada aviso: cinco vidrios del color de su programa, con su plomo."""
+    c.save()
+    rounded(c, x, y, s, s, s * .3)
+    c.clip()
+    m = (x + s * .46, y + s * .56)
+    edge = [(x, y), (x + s * .62, y), (x + s, y + s * .3), (x + s, y + s), (x + s * .3, y + s), (x, y + s * .7)]
+    for k, light in enumerate((.42, .2, 0, -.18, .1, .3)):
+        c.move_to(*m)
+        c.line_to(*edge[k])
+        c.line_to(*edge[(k + 1) % 6])
+        c.close_path()
+        c.set_source_rgba(*rgb(color, light), alpha)
+        c.fill_preserve()
+        c.set_source_rgba(1, 1, 1, .8 * alpha)
+        c.set_line_width(1.1)
+        c.stroke()
+    c.restore()
+
+
+class Isla:
+    def __init__(self):
+        self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, {}
+        self.camera, self.mic, self.spoke, self.icons = [], [], 0, {}
+        self.dark, self.still = True, False
+        self.w = Gtk.Window()
+        self.w.set_app_paintable(True)
+        self.w.set_title('Avisos de Ágora')
+        self.w.set_size_request(WIDE + 20, TALL)
+        self.w.set_visual(self.w.get_screen().get_rgba_visual() or self.w.get_visual())
+        GtkLayerShell.init_for_window(self.w)
+        GtkLayerShell.set_namespace(self.w, 'nimbo-isla')
+        GtkLayerShell.set_layer(self.w, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(self.w, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_exclusive_zone(self.w, -1)
+        GtkLayerShell.set_keyboard_mode(self.w, GtkLayerShell.KeyboardMode.NONE)
+        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.w.connect('draw', self.paint)
+        self.w.connect('button-release-event', self.click)
+        self.w.connect('motion-notify-event', lambda _w, e: self.hover(e.x, e.y))
+        self.w.connect('leave-notify-event', lambda _w, e: self.hover(None, None))
+        display = Gdk.Display.get_default()
+        display.connect('monitor-added', lambda *_: GLib.timeout_add(700, self.settle))
+        display.connect('monitor-removed', lambda *_: GLib.timeout_add(700, self.settle))
+        self.settle()
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        for xml, path, call, prop in ((SPEC, '/org/freedesktop/Notifications', self.standard, lambda *_: GLib.Variant('b', self.book.quiet())), (OURS, '/Isla', self.own, None)):
+            self.bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, prop, None)
+        for name in ('org.nimbo.Isla', 'org.freedesktop.Notifications'):
+            Gio.bus_own_name_on_connection(self.bus, name, Gio.BusNameOwnerFlags.NONE, None, self.lost)
+        self.bus.signal_subscribe(None, 'org.freedesktop.ScreenSaver', 'ActiveChanged', '/ScreenSaver', None, 0, lambda *a: self.lock(a[5].unpack()[0]))
+        self.bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', None, 0, self.gone)
+        GLib.timeout_add(2000, self.watch_camera)
+        threading.Thread(target=self.watch_mic, daemon=True).start()
+
+    @staticmethod
+    def lost(_bus, name):
+        print('Isla: otro programa atiende', name, flush=True)
+
+    # ----- dónde -----
+    def settle(self):
+        """En la pantalla del portátil, que es la que tiene la cámara. Se reconoce por su tamaño de verdad."""
+        display = Gdk.Display.get_default()
+        monitors = [display.get_monitor(k) for k in range(display.get_n_monitors())]
+        if not monitors:
+            return False
+        want = None
+        for edid in Path('/sys/class/drm').glob('card*-eDP-*/edid'):
+            try:
+                data = edid.read_bytes()
+                want = (data[21], data[22]) if len(data) > 22 else None
+            except OSError:
+                pass
+        best = min(monitors, key=lambda m: abs(m.get_width_mm() / 10 - want[0]) + abs(m.get_height_mm() / 10 - want[1])) if want else monitors[0]
+        shown = self.w.get_visible()
+        self.w.hide()
+        GtkLayerShell.set_monitor(self.w, best)
+        if shown:
+            self.wake()
+        return False
+
+    # ----- lo que entra -----
+    def standard(self, _bus, sender, _path, _iface, method, params, reply):
+        a = params.unpack()
+        if method == 'Notify':
+            reply.return_value(GLib.Variant('(u)', (self.notify(a, params, sender),)))
+        elif method == 'CloseNotification':
+            self.leave(a[0], 3)
+            reply.return_value(None)
+        elif method == 'GetCapabilities':
+            reply.return_value(GLib.Variant('(as)', (['body', 'actions', 'icon-static', 'persistence', 'inhibitions'],)))
+        elif method == 'GetServerInformation':
+            reply.return_value(GLib.Variant('(ssss)', ('Isla', 'Ágora', '1.0', '1.2')))
+        elif method == 'Inhibit':
+            cookie = max(self.book.holds, default=0) + 1
+            self.book.holds[cookie] = sender
+            reply.return_value(GLib.Variant('(u)', (cookie,)))
+        elif method == 'UnInhibit':
+            self.book.holds.pop(a[0], None)
+            reply.return_value(None)
+
+    def own(self, _bus, _sender, _path, _iface, method, params, reply):
+        a, out = params.unpack(), None
+        if method == 'Decir':
+            row, show = self.book.say(a[0], a[1])
+            if show:
+                row['color'], row['image'] = TONES['ágora'], None
+                self.wake()
+        elif method == 'Historial':
+            out = GLib.Variant('(s)', (json.dumps([self.public(r) for r in self.book.history]),))
+        elif method == 'Silencio':
+            self.book.quiet_until = time.monotonic() + a[0] if a[0] else 0
+        elif method == 'Cerrar':
+            self.leave(a[0], 2)
+        elif method == 'Limpiar':
+            self.book.history.clear()
+        reply.return_value(out)
+
+    def notify(self, a, params, sender):
+        app, replaces, icon, title, body, actions, hints, asked = a
+        entry = str(hints.get('desktop-entry') or '')
+        info = self.app_info(entry)
+        name = (info.get_name() if info else '') or app or 'Aviso'
+        pairs = [(actions[k], plain(actions[k + 1], 28)) for k in range(0, len(actions) - 1, 2)]
+        value = hints.get('value')
+        row, show = self.book.add(name, title, body, pairs[:8], min(2, max(0, int(hints.get('urgency', 1)))), asked, replaces,
+                                  bool(hints.get('transient', False)), value=min(100, max(0, value)) if isinstance(value, int) else None, sender=sender)
+        row['color'] = ALARM if row['urgency'] == 2 else tone_for(name)
+        try:
+            row['image'] = None if icon == 'nimbo' and not hints.get('image-data') else self.image(hints, icon, info)       # lo nuestro lleva su vidriera, sin más
+        except (GLib.Error, ValueError, TypeError, OSError):
+            row['image'] = None
+        if not row['brief']:
+            self.bus.emit_signal(None, '/Isla', 'org.nimbo.Isla', 'Llega', GLib.Variant('(s)', (json.dumps(self.public(row)),)))
+        if show:
+            self.wake()
+        return row['id']
+
+    @staticmethod
+    def public(row):
+        return {k: row[k] for k in ('id', 'app', 'title', 'body', 'at')}
+
+    @staticmethod
+    def app_info(entry):
+        if not entry or '/' in entry:
+            return None
+        try:
+            return Gio.DesktopAppInfo.new(entry.removesuffix('.desktop') + '.desktop')
+        except TypeError:
+            return None
+
+    def image(self, hints, icon, info):
+        """El dibujo que manda el programa o su icono. Con límites: lo manda cualquiera."""
+        size = 26
+        raw = hints.get('image-data') or hints.get('image_data') or hints.get('icon_data')
+        if raw:
+            w, h, stride, alpha, bits, channels, data = raw
+            if bits == 8 and channels == (4 if alpha else 3) and 0 < w <= 1024 and 0 < h <= 1024 and stride >= w * channels and len(data) >= stride * (h - 1) + w * channels:
+                pix = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(data)), GdkPixbuf.Colorspace.RGB, alpha, 8, w, h, stride)
+                k = size / max(w, h)
+                return pix.scale_simple(max(1, round(w * k)), max(1, round(h * k)), GdkPixbuf.InterpType.BILINEAR)
+        for name in (hints.get('image-path') or hints.get('image_path'), icon):
+            name = str(name or '')
+            if name.startswith('file://'):
+                name = Gio.File.new_for_uri(name).get_path() or ''
+            if name.startswith('/'):
+                if Path(name).is_file() and Path(name).stat().st_size < 8_000_000:
+                    return GdkPixbuf.Pixbuf.new_from_file_at_scale(name, size, size, True)
+            elif name:
+                found = Gtk.IconTheme.get_default().lookup_icon(name, size, Gtk.IconLookupFlags.FORCE_SIZE)
+                if found:
+                    return found.load_icon()
+        if info and info.get_icon():
+            found = Gtk.IconTheme.get_default().lookup_by_gicon(info.get_icon(), size, Gtk.IconLookupFlags.FORCE_SIZE)
+            return found.load_icon() if found else None
+        return None
+
+    def gone(self, _bus, _sender, _path, _iface, _name, params):
+        """Un programa que pidió silencio y se ha cerrado ya no lo pide."""
+        name, _old, new = params.unpack()
+        if not new:
+            self.book.holds = {k: v for k, v in self.book.holds.items() if v != name}
+
+    def lock(self, on):
+        rows = self.book.lock(on)
+        if on:
+            self.book.live = [r for r in self.book.live if r['urgency'] == 2]
+            self.w.hide()
+        elif rows:
+            row, show = self.book.add('Ágora', 'Mientras no estabas', summary(rows), [('avisos', 'Ver los avisos')], asked=9000, brief=True)
+            row['color'], row['image'] = TONES['ágora'], None
+            GLib.timeout_add(900, self.wake)
+        elif self.book.live or self.camera or self.mic:
+            self.wake()
+
+    # ----- el chivato -----
+    def watch_camera(self):
+        self.lights(camera_users(camera_nodes()), self.mic)
+        return True
+
+    def watch_mic(self):
+        """Escucha a PulseAudio: solo pregunta cuando alguien empieza o deja de grabar."""
+        def ask():
+            def get(*what):
+                out = subprocess.run(['pactl', '-f', 'json', 'list', *what], capture_output=True, text=True, timeout=5, env={**os.environ, 'LC_ALL': 'C.UTF-8'}).stdout
+                return json.loads(out or '[]')
+            try:
+                names = mic_users(get('source-outputs'), get('sources'))
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                return
+            GLib.idle_add(lambda: self.lights(self.camera, names) and False)
+        while True:
+            ask()
+            try:
+                with subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, 'LC_ALL': 'C.UTF-8'}) as p:
+                    self.pactl = p
+                    for line in p.stdout:
+                        if 'source-output' in line:
+                            ask()
+            except OSError:
+                return
+            time.sleep(4)
+
+    def lights(self, camera, mic):
+        if (camera, mic) != (self.camera, self.mic):
+            more = set(camera) - set(self.camera) or set(mic) - set(self.mic)
+            self.camera, self.mic = camera, mic
+            if more:
+                self.spoke = time.monotonic()
+            self.wake()
+
+    def telltale(self):
+        """(texto, colores) de la luz junto a la cámara."""
+        said, colors = '', []
+        if self.camera:
+            said, colors = f"{' y '.join(self.camera[:2])}: cámara", [CAMERA]
+        if self.mic:
+            colors.append(MIC)
+            said = f"{said}. {' y '.join(self.mic[:2])}: micrófono" if said and self.mic != self.camera else f"{' y '.join(self.mic[:2])}: " + ('cámara y micrófono' if said else 'micrófono')
+        return said, colors
+
+    # ----- moverse -----
+    def wake(self):
+        if self.book.locked:
+            return False
+        self.dark = hour() != 'dia'
+        conf = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            conf.read(Path.home() / '.config/kdeglobals', encoding='utf-8')
+            self.still = conf.get('KDE', 'AnimationDurationFactor', fallback='1') in ('0', '0.0')
+        except configparser.Error:
+            self.still = False
+        if not self.w.get_visible():
+            self.w.show_all()
+            self.w.input_shape_combine_region(cairo.Region())
+        self.pace(16)
+        self.w.queue_draw()
+        return False
+
+    def pace(self, ms):
+        if self.beat != ms:
+            self.beat = ms
+            if ms:
+                GLib.timeout_add(ms, self.tick, ms)
+
+    def tick(self, ms):
+        """Solo corre deprisa mientras algo se mueve; quieta, mira tres veces por segundo."""
+        if ms != self.beat:
+            return False
+        now = time.monotonic()
+        for r in self.book.due(self.over is not None):
+            self.leave(r['id'], 1)
+        for r in [r for r in self.book.live if r['leaving'] and now - r['leaving'] > (.01 if self.still else .2)]:
+            self.book.drop(r['id'])
+            for x in self.book.visible():
+                x.setdefault('seen', now)
+        moving = any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
+        if not self.book.live and not self.camera and not self.mic:
+            self.w.hide()
+            self.over, self.beat = None, 0
+            return False
+        if moving or ms == 16 or self.over is not None:
+            self.w.queue_draw()
+        want = 16 if moving else 300
+        if want != ms:
+            self.w.queue_draw()
+            self.pace(want)
+            return False
+        return True
+
+    def leave(self, ident, why):
+        row = next((r for r in self.book.live if r['id'] == ident), None)
+        if row and not row['leaving']:
+            row['leaving'] = time.monotonic()
+            self.bus.emit_signal(None, '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'NotificationClosed', GLib.Variant('(uu)', (ident, why)))
+            self.bus.emit_signal(None, '/Isla', 'org.nimbo.Isla', 'Cerrado', GLib.Variant('(u)', (ident,)))
+            self.pace(16)
+
+    def act(self, row, key):
+        if row['app'] == 'Ágora' and key == 'avisos':
+            self.open_list()
+        else:
+            try:
+                token = Gdk.Display.get_default().get_app_launch_context().get_startup_notify_id(None, [])
+            except (TypeError, GLib.Error):
+                token = None
+            if token:
+                self.bus.emit_signal(row.get('sender'), '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'ActivationToken', GLib.Variant('(us)', (row['id'], token)))
+            self.bus.emit_signal(row.get('sender'), '/org/freedesktop/Notifications', 'org.freedesktop.Notifications', 'ActionInvoked', GLib.Variant('(us)', (row['id'], key)))
+        self.leave(row['id'], 2)
+
+    def open_list(self):
+        self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Open', GLib.Variant('(s)', ('notifications',)), None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None, None)
+
+    def hover(self, x, y):
+        found = next((h for h in self.hits if h[0] <= x <= h[0] + h[2] and h[1] <= y <= h[1] + h[3]), None) if x is not None else None
+        spot = found[4:6] if found else None
+        if spot != self.over:
+            self.over = spot
+            cursor = 'pointer' if spot else 'default'
+            self.w.get_window().set_cursor(Gdk.Cursor.new_from_name(self.w.get_display(), cursor))
+            self.w.queue_draw()
+
+    def click(self, _w, event):
+        self.hover(event.x, event.y)
+        if event.button == 3:
+            return self.menu(event)
+        if not self.over:
+            return True
+        ident, key = self.over
+        row = next((r for r in self.book.live if r['id'] == ident), None)
+        if row is None:                                  # la luz: vuelve a decir quién es
+            self.spoke = time.monotonic()
+            self.pace(16)
+        elif key == 'x' or event.button == 2:
+            self.leave(ident, 2)
+        elif key:
+            self.act(row, key[1:])
+        elif any(k == 'default' for k, _ in row['actions']):
+            self.act(row, 'default')
+        else:
+            self.leave(ident, 2)
+        return True
+
+    def menu(self, event):
+        m = Gtk.Menu()
+        m.attach_to_widget(self.w)
+        def quiet(seconds):
+            self.book.quiet_until = time.monotonic() + seconds if seconds else 0
+            for r in list(self.book.live):
+                self.leave(r['id'], 2)
+        rows = [('Ver todos los avisos', self.open_list), ('Cerrar estos', lambda: [self.leave(r['id'], 2) for r in list(self.book.live)])]
+        rows += [('Quitar el silencio', lambda: quiet(0))] if self.book.quiet() else [('Silencio una hora', lambda: quiet(3600))]
+        for text, fn in rows:
+            item = Gtk.MenuItem(label=text)
+            item.connect('activate', lambda _i, fn=fn: fn())
+            m.append(item)
+        m.show_all()
+        m.popup_at_pointer(event)
+        return True
+
+    # ----- pintar -----
+    def text(self, c, words, px, bold, wide, lines=1):
+        t = PangoCairo.create_layout(c)
+        f = Pango.FontDescription('Adwaita Sans')
+        f.set_absolute_size(px * Pango.SCALE)
+        f.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.MEDIUM)
+        t.set_font_description(f)
+        t.set_width(int(wide * Pango.SCALE))
+        t.set_height(-lines)
+        t.set_wrap(Pango.WrapMode.WORD_CHAR)
+        t.set_ellipsize(Pango.EllipsizeMode.END)
+        t.set_text(words, -1)
+        return t
+
+    def glass(self, c, x, y, w, h, r, color, a=1.0):
+        """Vidrio: casi opaco para que se lea, con el canto teñido del color del programa."""
+        for k in range(5):
+            rounded(c, x - k, y - k + 3, w + 2 * k, h + 2 * k, r + k)
+            c.set_source_rgba(0, .06, .09, .045 * a)
+            c.fill()
+        rounded(c, x, y, w, h, r)
+        c.set_source_rgba(*((.035, .125, .17, .95 * a) if self.dark else (.965, .985, .99, .96 * a)))
+        c.fill_preserve()
+        wash = cairo.LinearGradient(x, y, x + w * .8, y + h)
+        wash.add_color_stop_rgba(0, *rgb(color), .30 * a)
+        wash.add_color_stop_rgba(.55, *rgb(color), .05 * a)
+        wash.add_color_stop_rgba(1, *rgb(color), 0)
+        c.set_source(wash)
+        c.fill()
+        rounded(c, x + .8, y + .8, w - 1.6, h - 1.6, r - .8)
+        rim = cairo.LinearGradient(x, y, x + w, y + h)
+        rim.add_color_stop_rgba(0, *rgb(color, .15), .95 * a)
+        rim.add_color_stop_rgba(.4, 1, 1, 1, (.45 if self.dark else .9) * a)
+        rim.add_color_stop_rgba(1, *rgb(color, .4), .7 * a)
+        c.set_source(rim)
+        c.set_line_width(1.6)
+        c.stroke()
+
+    def paint(self, _w, c):
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgba(0, 0, 0, 0)
+        c.paint()
+        c.set_operator(cairo.OPERATOR_OVER)
+        wide = self.w.get_allocated_width()
+        now, mid, y, self.hits = time.monotonic(), wide / 2, TOP, []
+        rows = self.book.visible()
+        for r in rows:
+            y += self.card(c, r, mid, y, now)
+        said, colors = self.telltale()
+        if colors:
+            y = self.light(c, said, colors, mid, y if rows else 3, now, bool(rows))
+        zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
+        self.w.input_shape_combine_region(zone)
+        return True
+
+    def light(self, c, said, colors, mid, y, now, under):
+        """La luz: habla unos segundos y se queda en un punto."""
+        age = now - self.spoke
+        open_ = min(1, age / .3) if age < 4 else max(0, 1 - (age - 4) / .4)
+        if self.over and self.over[0] == 0:
+            open_ = 1
+        if self.still:
+            open_ = round(open_)
+        t = self.text(c, said, 12, True, WIDE - 70)
+        dots = 11 * len(colors)
+        w = 12 + dots + (t.get_pixel_size()[0] + 12) * open_
+        h = 14 + 10 * open_
+        x = mid - w / 2
+        self.glass(c, x, y, w, h, h / 2, colors[0])
+        for k, color in enumerate(colors):
+            at = x + 6 + 5.5 + 11 * k, y + h / 2
+            c.arc(*at, 5.6, 0, 6.2832)
+            c.set_source_rgba(*rgb(color), .28)
+            c.fill()
+            c.arc(*at, 3.4, 0, 6.2832)
+            c.set_source_rgb(*rgb(color, .1))
+            c.fill()
+        if open_ > .6:
+            c.move_to(x + 12 + dots, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.set_source_rgba(*self.ink(), (open_ - .6) / .4)
+            PangoCairo.show_layout(c, t)
+        self.hits.append((x, y, w, h, 0, ''))
+        return y + h
+
+    def ink(self):
+        return (.95, .98, 1) if self.dark else (.08, .19, .24)
+
+    def card(self, c, r, mid, y, now):
+        r.setdefault('seen', now)
+        grow = 1 if self.still else spring((now - r['seen']) / .36)
+        if r['leaving']:
+            grow = 0 if self.still else max(0, 1 - (now - r['leaving']) / .2)
+        full, pad, s = WIDE, 12, 38
+        room = full - pad * 2 - s - 11 - 18
+        title = self.text(c, r['title'] or r['app'], 14, True, room)
+        body = self.text(c, r['body'], 13, False, room, 3) if r['body'] else None
+        source = self.text(c, r['app'], 11, True, room) if r['app'] and r['app'] != 'Ágora' and r['title'] and r['app'] != r['title'] else None
+        high = sum(t.get_pixel_size()[1] + 1 for t in (source, title, body) if t)
+        buttons = [b for b in r['actions'] if b[0] != 'default' and b[1]][:3]
+        tall = max(s, high) + pad * 2 - 2 + (36 if buttons else 0) + (9 if r.get('value') is not None else 0)
+        w, h = 34 + (full - 34) * grow, 14 + (tall - 14) * grow            # nace del punto de la cámara
+        x = mid - w / 2
+        color, show = r.get('color') or TONES['ágora'], max(0, min(1, (grow - .55) / .4))
+        self.glass(c, x, y, w, h, min(h / 2, 20), color, min(1, grow * 3))
+        self.hits.append((x, y, w, h, r['id'], ''))
+        if show:
+            c.save()
+            rounded(c, x, y, w, h, min(h / 2, 20))
+            c.clip()
+            left = mid - full / 2 + pad
+            top = y + pad - 1
+            leaded(c, left, top, s, color, show)
+            pix = r.get('image')
+            if pix:
+                Gdk.cairo_set_source_pixbuf(c, pix, left + (s - pix.get_width()) / 2, top + (s - pix.get_height()) / 2)
+                c.paint_with_alpha(show)
+            at = top + max(0, (s - high) / 2)
+            for t, alpha in ((source, .72), (title, 1), (body, .86)):
+                if t:
+                    c.move_to(left + s + 11, at)
+                    c.set_source_rgba(*self.ink(), alpha * show)
+                    PangoCairo.show_layout(c, t)
+                    at += t.get_pixel_size()[1] + 1
+            foot = top + max(s, high)
+            if r.get('value') is not None:
+                rounded(c, left, foot + 5, full - pad * 2, 4, 2)
+                c.set_source_rgba(*self.ink(), .16 * show)
+                c.fill()
+                rounded(c, left, foot + 5, max(4, (full - pad * 2) * r['value'] / 100), 4, 2)
+                c.set_source_rgba(*rgb(color), show)
+                c.fill()
+                foot += 9
+            each = (full - pad * 2 - 7 * (len(buttons) - 1)) / max(1, len(buttons))
+            for k, (key, words) in enumerate(buttons):
+                bx, by = left + k * (each + 7), foot + 9
+                on = self.over == (r['id'], 'a' + key)
+                rounded(c, bx, by, each, 28, 10)
+                c.set_source_rgba(*rgb(color), (.55 if on else .28) * show)
+                c.fill()
+                t = self.text(c, words, 12.5, True, each - 12)
+                c.move_to(bx + (each - t.get_pixel_size()[0]) / 2, by + 14 - t.get_pixel_size()[1] / 2)
+                c.set_source_rgba(*self.ink(), show)
+                PangoCairo.show_layout(c, t)
+                self.hits.insert(0, (bx, by, each, 28, r['id'], 'a' + key))
+            if self.over and self.over[0] == r['id']:
+                xx, yy = mid + full / 2 - 19, y + 18
+                c.set_source_rgba(*self.ink(), 1 if self.over[1] == 'x' else .6)
+                c.set_line_width(1.8)
+                for d in (1, -1):
+                    c.move_to(xx - 4, yy - 4 * d)
+                    c.line_to(xx + 4, yy + 4 * d)
+                    c.stroke()
+            self.hits.insert(0, (mid + full / 2 - 33, y + 4, 29, 29, r['id'], 'x'))
+            c.restore()
+        return h + GAP * min(1, grow)
+
+
+def main():
+    isla = Isla()
+    def stop():
+        if getattr(isla, 'pactl', None):
+            isla.pactl.terminate()
+        Gtk.main_quit()
+        return False
+    for number in (2, 15):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, stop)
+    Gtk.main()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

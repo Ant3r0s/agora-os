@@ -1,0 +1,12 @@
+[Unit]
+Description=Ágora · levanta el USB si se cuelga (cámara y Bluetooth)
+[Service]
+ExecStart=/usr/local/lib/agora-usb
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+[Install]
+WantedBy=multi-user.target
