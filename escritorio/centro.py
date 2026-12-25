@@ -690,6 +690,89 @@ class Screen(QWidget):
   self.page('chat');view=getattr(self,'chat_view',None)
   if view and hasattr(view,'input'):view.input.setPlainText(prompt);view.input.setFocus()
   else:self.toast('Perfil','Abre Conversación y pega la plantilla.')
+ def make_cola(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  r=hrow(v);r.addWidget(lbl('Encargos y actividad','title'));r.addStretch();r.addWidget(btn('Actualizar',self.refresh_cola));r.addWidget(btn('Motor y cuotas',lambda:self.page('models')))
+  frame,c=card('Cola de encargos','HERMES · UNO PESADO A LA VEZ');v.addWidget(frame)
+  holder=QWidget();self.cola_box=QVBoxLayout(holder);self.cola_box.setContentsMargins(0,0,0,0);self.cola_box.setSpacing(4);c.addWidget(holder)
+  self.cola_note=lbl('','muted');c.addWidget(self.cola_note)
+  frame,c=card('Registro reciente','ÚLTIMAS SEÑALES DE AGENTES');v.addWidget(frame)
+  self.cola_log=QListWidget();c.addWidget(self.cola_log,1)
+  v.addStretch(1);self.refresh_cola();return root
+ def refresh_cola(self):
+  if not hasattr(self,'cola_box'):return
+  for i in reversed(range(self.cola_box.count())):
+   w=self.cola_box.itemAt(i).widget()
+   if w:w.setParent(None)
+  try:from nimbo_largo import list_jobs;jobs=list_jobs() or []
+  except Exception:jobs=[]
+  for j in jobs:
+   rw=QWidget();rl=QHBoxLayout(rw);rl.setContentsMargins(0,0,0,0)
+   rl.addWidget(lbl('#'+str(j.get('id',''))+' · '+str(j.get('status','')),'muted'));rl.addStretch()
+   if j.get('status') in ('preparando','ejecutando'):rl.addWidget(btn('Detener',lambda _=0,i=j.get('id'):self._cola_cancel(i)))
+   self.cola_box.addWidget(rw)
+  self.cola_note.setText('' if jobs else 'No hay encargos de Hermes en cola. (El núcleo no expone pausar/reordenar ni tokens por tarea.)')
+  self.cola_log.clear()
+  for line in list(self.last_logs)[-20:][::-1]:self.cola_log.addItem(str(line)[:200])
+  if not self.cola_log.count():self.cola_log.addItem('Sin señales recientes de agentes.')
+ def _cola_cancel(self,jid):
+  try:from nimbo_largo import cancel;self.hub.submit('parar-'+str(jid),lambda:cancel(jid),lambda _:self.refresh_cola())
+  except Exception:pass
+  self.toast('Encargos','Deteniendo #'+str(jid)+'…')
+ def make_boveda(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  v.addWidget(lbl('Bóveda · snippets y secretos','title'))
+  frame,c=card('Snippets','TEXTO REUTILIZABLE');v.addWidget(frame)
+  self.snip_list=QListWidget();self.snip_list.setMaximumHeight(140);c.addWidget(self.snip_list)
+  r=hrow(c);self.snip_name=QLineEdit();self.snip_name.setPlaceholderText('Nombre');self.snip_text=QLineEdit();self.snip_text.setPlaceholderText('Texto');r.addWidget(self.snip_name);r.addWidget(self.snip_text,1);r.addWidget(btn('Guardar',self.snip_save,True))
+  r=hrow(c);r.addWidget(btn('Copiar',self.snip_copy));r.addWidget(btn('Borrar',self.snip_del));r.addStretch()
+  frame,c=card('Secretos','CIFRADOS EN LA CARTERA DEL SISTEMA');v.addWidget(frame)
+  c.addWidget(lbl('Claves y tokens en KWallet/libsecret. Nunca se muestran: solo se copian al portapapeles.','muted',True))
+  self.sec_list=QListWidget();self.sec_list.setMaximumHeight(120);c.addWidget(self.sec_list)
+  r=hrow(c);self.sec_name=QLineEdit();self.sec_name.setPlaceholderText('Nombre');self.sec_val=QLineEdit();self.sec_val.setPlaceholderText('Valor');self.sec_val.setEchoMode(QLineEdit.EchoMode.Password);r.addWidget(self.sec_name);r.addWidget(self.sec_val,1);r.addWidget(btn('Guardar',self.sec_save,True))
+  r=hrow(c);r.addWidget(btn('Copiar valor',self.sec_copy));r.addWidget(btn('Borrar',self.sec_del));r.addStretch()
+  v.addStretch(1);self._load_snips();self._load_secrets();return root
+ def _snip_path(self):return HERE/'snippets.json'
+ def _load_snips(self):
+  self.snip_list.clear()
+  try:self._snips=json.loads(self._snip_path().read_text()) if self._snip_path().exists() else []
+  except Exception:self._snips=[]
+  for s in self._snips:self.snip_list.addItem(s.get('name','(sin nombre)'))
+ def snip_save(self):
+  name=self.snip_name.text().strip()
+  if not name:return
+  self._snips=[s for s in getattr(self,'_snips',[]) if s.get('name')!=name]+[{'name':name,'text':self.snip_text.text()}]
+  self._snip_path().write_text(json.dumps(self._snips,ensure_ascii=False,indent=1))
+  self.snip_name.clear();self.snip_text.clear();self._load_snips()
+ def snip_copy(self):
+  i=self.snip_list.currentRow()
+  if 0<=i<len(self._snips):QApplication.clipboard().setText(self._snips[i].get('text',''));self.toast('Snippet','Copiado al portapapeles.')
+ def snip_del(self):
+  i=self.snip_list.currentRow()
+  if 0<=i<len(self._snips):del self._snips[i];self._snip_path().write_text(json.dumps(self._snips,ensure_ascii=False,indent=1));self._load_snips()
+ def _load_secrets(self):
+  self.sec_list.clear()
+  try:names=sorted(set(re.findall(r'name = (.+)',subprocess.run(['secret-tool','search','--all','service','agora-os'],capture_output=True,text=True,timeout=4).stdout)))
+  except Exception:names=[]
+  for n in names:self.sec_list.addItem(n)
+ def sec_save(self):
+  name=self.sec_name.text().strip();val=self.sec_val.text()
+  if not name or not val:return
+  try:subprocess.run(['secret-tool','store','--label','Ágora OS: '+name,'service','agora-os','name',name],input=val,text=True,timeout=8)
+  except Exception:return self.toast('Secretos','No se pudo guardar en la cartera.')
+  self.sec_name.clear();self.sec_val.clear();self._load_secrets();self.toast('Secretos','Guardado y cifrado.')
+ def sec_copy(self):
+  it=self.sec_list.currentItem()
+  if not it:return
+  try:val=subprocess.run(['secret-tool','lookup','service','agora-os','name',it.text()],capture_output=True,text=True,timeout=4).stdout
+  except Exception:val=''
+  if val:QApplication.clipboard().setText(val);self.toast('Secretos','Valor copiado al portapapeles.')
+ def sec_del(self):
+  it=self.sec_list.currentItem()
+  if not it:return
+  try:subprocess.run(['secret-tool','clear','service','agora-os','name',it.text()],timeout=4)
+  except Exception:pass
+  self._load_secrets()
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -718,7 +801,7 @@ class Screen(QWidget):
     if 'investigacion' in getattr(view,'tabs',{}):view.show('investigacion')
  def habitat_menu(self):
   menu=QMenu(self)
-  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
+  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Encargos y actividad','cola'),('Bóveda','boveda'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
   for label,key in routes:
    menu.addAction(label,lambda checked=False,k=key:self.page(k))
   menu.addAction('Multimedia rápida',lambda:self.page('media'))
