@@ -554,6 +554,28 @@ class Screen(QWidget):
  def sync_rail(self,legacy):
   for button,mode in getattr(self,'rail_items',[]):
    button.setVisible(mode=='both' or (mode=='legacy')==bool(legacy))
+ def compose_attach(self):
+  '''Adjuntar: elige un archivo y lo lleva a Conversación como contexto.'''
+  path,_=QFileDialog.getOpenFileName(self,'Adjuntar a Ágora',str(Path.home()))
+  if not path:return
+  self.page('chat')
+  view=getattr(self,'chat_view',None)
+  if view and hasattr(view,'input'):
+   view.input.setPlainText((view.input.toPlainText()+'\nArchivo adjunto: '+path).strip());view.input.setFocus()
+  else:self.toast('Adjuntar',Path(path).name+' · pégalo en Conversación')
+ def compose_photo(self):
+  '''Sin webcam en el equipo: guarda una captura de pantalla en tu carpeta personal.'''
+  shot=Path.home()/('captura-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'.png')
+  scr=self.screen();pix=scr.grabWindow(0) if scr else None
+  if pix is None or pix.isNull() or not pix.save(str(shot)):
+   return self.toast('Captura','No se pudo capturar la pantalla.')
+  self.toast('Captura','Guardada: '+shot.name)
+ def toggle_habitantes(self):
+  '''Enciende o apaga los habitantes de la ciudad (servicio nimbo-habitantes).'''
+  try:active=subprocess.run(['systemctl','--user','is-active','nimbo-habitantes.service'],capture_output=True,text=True,timeout=3).stdout.strip()=='active'
+  except Exception:active=False
+  subprocess.Popen(['systemctl','--user','stop' if active else 'start','nimbo-habitantes.service'])
+  self.toast('Habitantes','Apagando la ciudad…' if active else 'Despertando la ciudad…')
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -643,7 +665,11 @@ class Screen(QWidget):
   self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (540 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,4 if ejecucion else 2)
   from pluma import Pluma
   self.pluma=Pluma(self.orb)
-  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);self.query.setObjectName('habitatPrompt');r.addWidget(self.query,1);r.addWidget(btn('Enviar',self.send,True));talk=btn('Voz',self.talk);talk.setToolTip('Hablar con Ágora');r.addWidget(talk)
+  cv.addStretch(1)
+  self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);self.query.setObjectName('habitatPrompt');r.addWidget(self.query,1)
+  for emoji,tip,fn in [('📎','Adjuntar un archivo a Ágora',self.compose_attach),('📷','Captura de pantalla',self.compose_photo),('🎤','Escuchar a Ágora',self.talk)]:
+   cb=btn(emoji,fn);cb.setToolTip(tip);cb.setFixedWidth(40 if self.compact else 44);r.addWidget(cb)
+  r.addWidget(btn('Enviar',self.send,True))
   home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(7)
   home_layout.addWidget(lbl('Tus lugares','title'))
   places=hrow(home_layout)
@@ -657,10 +683,11 @@ class Screen(QWidget):
    info=app_info(appid)
    if not info:continue
    button=btn('',lambda checked=False,k=appid:self.hub.native.launch({'id':k,'name':k},self));button.setToolTip(title);button.setAccessibleName(title);asset=HERE/'assets/app-icons'/(appid+'.png');button.setIcon(QIcon(str(asset)) if asset.exists() else QIcon.fromTheme(info.get_icon().to_string() if info.get_icon() else 'application-x-executable'));button.setIconSize(QSize(24,24));button.setFixedSize(40 if self.compact else 48,36 if self.compact else 44);favorites.addWidget(button)
-  favorites.addStretch();home_layout.addStretch(1);self.center_content=QStackedWidget();self.center_content.addWidget(home)
+  favorites.addStretch();home_layout.addWidget(btn('👾 Habitantes de la ciudad · encender o apagar',self.toggle_habitantes))
+  self.center_content=QStackedWidget();self.center_content.addWidget(home)
   self.quick_panel=QWidget();qv=QVBoxLayout(self.quick_panel);qv.setContentsMargins(0,0,0,0);qv.setSpacing(4);from nimbo_visuales import RichBubble
   self.quick_text=RichBubble();self.quick_text.setMinimumSize(180,65);qv.addWidget(self.quick_text,1)
-  qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,2);self.show_quick()
+  qr=hrow(qv);self.quick_continue=btn('Continuar en Conversación ↗',lambda:self.page('chat'),True);qr.addWidget(self.quick_continue);qr.addWidget(btn('Ver núcleo',self.dismiss_quick));self.center_content.addWidget(self.quick_panel);cv.addWidget(self.center_content,0);self.show_quick()
   actions=hrow(cv)
   for text,fn in [('Conversación ↗',lambda:self.page('chat')),('Parte del día',self.day_brief),('Pantalla',lambda:tool('piloto.py')),('Vista global',lambda:self.page('overview')),('Guía',lambda:self.page('guide')),('Más',self.capabilities_menu)]:actions.addWidget(btn(text,fn))
   self.latest=lbl(brain(self.hub)+' responde · la ciudad ejecuta · tú controlas','muted',True);cv.addWidget(self.latest)
