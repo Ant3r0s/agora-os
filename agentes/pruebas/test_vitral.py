@@ -211,5 +211,46 @@ class Telegram(unittest.TestCase):
         self.assertTrue(s.off)
 
 
+class Vecindad(unittest.TestCase):
+    def test_un_recado_se_ve_como_hilo_con_texto(self):
+        import vitral_vida as v
+        job = {'status': 'ejecutando', 'route': 'claude', 'place': 'hq', 'agents': {k: {'role': r, 'state': 'trabajando', 'text': 'x'} for k, r in (('a', 'datos'), ('b', 'diseno'), ('c', 'audit'))},
+               'recados': [{'de': 'datos', 'para': 'diseno', 'texto': 'cuatro columnas'}, {'de': 'audit', 'para': 'jefe', 'texto': 'falta'}, {'de': 'nadie', 'para': 'datos', 'texto': 'no'}]}
+        links = v.network([job])
+        self.assertIn(('datos', 'diseno', 'claude', 'cuatro columnas'), links)
+        self.assertIn(('audit', 'plaza', 'claude', 'falta'), links)
+        self.assertEqual([k for k in links if not k[3]], [('diseno', 'audit', 'claude', '')])     # compartir encargo no es hablar
+        self.assertFalse([k for k in links if 'nadie' in k])
+
+    def test_los_hilos_se_encienden_con_el_raton(self):
+        import vitral_vida as v
+        life = v.Life('ciudad')
+        life.set_ties([('plaza', 'forge', 3), ('datos', 'diseno', 1), ('plaza', 'desconocido', 2)])
+        self.assertEqual(len(life.ties), 2)
+        calm = len(life.areas())
+        self.assertFalse(life.lit('plaza', 'forge'))
+        life.focus = 'forge'
+        self.assertTrue(life.lit('plaza', 'forge') and not life.lit('datos', 'diseno'))
+        self.assertEqual(len(life.areas()), calm + 1)
+
+    def test_colores(self):
+        import colores as c
+        from types import SimpleNamespace as N
+        import nimbo_permisos
+        keep, nimbo_permisos.require = nimbo_permisos.require, lambda *a: None
+        try:
+            self.assertEqual(c.pick(lambda *a, **k: N(returncode=0, stdout='(u) 4280270723\n', stderr='')), '#1fbf83')
+            self.assertEqual(c.pick(lambda *a, **k: N(returncode=1, stdout='', stderr='Color picking got cancelled')), '')
+            with self.assertRaises(RuntimeError):
+                c.pick(lambda *a, **k: N(returncode=1, stdout='', stderr='otra cosa'))
+        finally:
+            nimbo_permisos.require = keep
+        self.assertAlmostEqual(c.contrast('#000000', '#ffffff'), 21)
+        self.assertEqual(c.name('#1fbf83'), 'esmeralda')
+        self.assertEqual(c.forms('#ff0000')[1:], ('rgb(255, 0, 0)', 'hsl(0, 100%, 50%)'))
+        with self.assertRaises(ValueError):
+            c.rgb('rojo')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

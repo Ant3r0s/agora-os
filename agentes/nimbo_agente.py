@@ -24,6 +24,7 @@ import nimbo_claude
 import nimbo_copias
 import nimbo_habilidades
 import nimbo_permisos as policy
+import nimbo_recados
 import nimbo_routing
 from nimbo_equipo import TEAM, card, specialist_prompt
 
@@ -283,7 +284,7 @@ def briefing(slot):
     if slot in TEAM:
         return base + specialist_prompt(slot)
     return base + ('Tienes una ciudad de especialistas como subagentes: ' + '; '.join(f'{r.key} ({r.detail.lower()})' for r in TEAM.values() if r.key != 'nuevo')
-                   + '. Cuando un trabajo tenga partes independientes, lánzalos a la vez y luego integra y comprueba tú. No los uses para algo de un solo paso. '
+                   + '. Cuando un trabajo tenga partes independientes, lánzalos a la vez y luego integra y comprueba tú. Pueden dejarse recados entre ellos con nimbo_recado: di a cada uno con quién comparte trabajo, y tú escribes y lees como «jefe». No los uses para algo de un solo paso. '
                    'Si te piden cambiar el propio Ágora: el código está en ' + ', '.join(map(str, CODE)) + ' (tres repositorios Git) y la guía en nimbo-centro/GUIA.md. '
                    'Haz un commit antes de tocar, pasa «python pruebas/test_nucleo.py», «test_telegram.py» y «test_agente.py» de la carpeta taller, haz otro commit y usa nimbo_reiniciar al final. '
                    'No debilites los permisos ni las comprobaciones de Ágora. ')
@@ -348,6 +349,8 @@ def describe(name, args):
         return 'Consulta ' + str(args.get('url', ''))[:110], '', 'web'
     if name.startswith('mcp__nimbo__') or name.startswith('nimbo_'):
         short = name.rsplit('__', 1)[-1]
+        if short == 'nimbo_recado':
+            return ('Deja un recado a ' + str(args.get('para', '')) + ': ' + str(args.get('texto', ''))[:90] if args.get('op') == 'dejar' else 'Mira sus recados'), str(args.get('texto', '')), 'hq'
         return {'nimbo_escritorio': 'Maneja el escritorio: ' + str(args.get('op', '')), 'nimbo_aprender': 'Aprende ' + str(args.get('nombre', '')),
                 'nimbo_reiniciar': 'Reinicio de Ágora al terminar'}.get(short, short.replace('nimbo_', 'Ágora: ')), json.dumps(args, ensure_ascii=False)[:1500], 'web' if 'escritorio' in short else 'system'
     if name.startswith('mcp__claude_ai_'):
@@ -405,6 +408,7 @@ class Turn:
             self.conv['title'] = ' '.join(self.text.split())[:70] or 'Conversación'
         self.conv['last'] = time.time()
         save(self.conv)
+        nimbo_recados.clear(self.conv['id'])
         self.board, ok = Board(self.conv, self.text, self.engine), False
         self.turn_id, self.touched = nimbo_copias.stamp(), []
         nimbo_habilidades.used(self.conv['slot'])
@@ -487,7 +491,19 @@ class Turn:
             if self.parts and not self.parts[-1].endswith('\n\n'):
                 self.delta('\n\n')
         owner = self.board.row['agents'].get(agent, {}).get('name', '') if agent else ''
-        self.say('herramienta', title, id=ident, detail=detail[:20000], name=name, agente=owner)
+        self.say('herramienta', title, id=ident, detail=detail[:20000], name=name, agente=owner, **self.note_left(name, args, agent))
+
+    def note_left(self, name, args, agent):
+        """Un recado entre agentes: la ciudad lo dibuja. Quién lo deja lo dice el motor, no el propio recado."""
+        if not name.endswith('nimbo_recado') or not isinstance(args, dict) or args.get('op') != 'dejar':
+            return {}
+        try:
+            row = {'de': self.board.row['agents'][agent]['role'] if agent else 'jefe', 'para': nimbo_recados.who(args.get('para')), 'texto': ' '.join(str(args.get('texto', '')).split())[:160], 'at': time.time()}
+        except ValueError:
+            return {}
+        self.board.row['recados'] = (self.board.row.get('recados', []) + [row])[-24:]
+        self.board.push(True)
+        return {'recado': [row['de'], row['para']]}
 
     def result(self, ident, ok, text):
         if ident in self.tools:
@@ -574,8 +590,8 @@ class Turn:
         exe = nimbo_claude.binary()
         if not exe:
             raise RuntimeError('No encuentro Claude Code en este PC.')
-        agents = {r.key: {'description': r.detail + '. ' + r.style, 'prompt': specialist_prompt(r.key), **({} if r.tools == 'crear' else {
-            'tools': ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'Bash']})} for r in TEAM.values() if r.key != 'nuevo'} if self.conv['slot'] not in TEAM else {}
+        agents = {r.key: {'description': r.detail + '. ' + r.style, 'prompt': specialist_prompt(r.key) + nimbo_recados.HOW.format(key=r.key), **({} if r.tools == 'crear' else {
+            'tools': ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'Bash', 'mcp__nimbo__nimbo_recado']})} for r in TEAM.values() if r.key != 'nuevo'} if self.conv['slot'] not in TEAM else {}
         servers = {'mcpServers': {'nimbo': {'command': sys.executable if 'python' in Path(sys.executable).name else '/usr/bin/python', 'args': [str(SERVER)], 'env': server_env(self.conv)}}}
         mode = {'preguntar': 'default', 'editar': 'acceptEdits', 'auto': 'auto', 'plan': 'plan'}[self.conv['mode']]
         args = [exe, '-p', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompt-tool', 'stdio',
@@ -737,7 +753,7 @@ class Turn:
         mode, folder = self.conv['mode'], self.conv['cwd']
         sandbox = {'type': 'readOnly', 'networkAccess': False} if mode in ('preguntar', 'plan') else {'type': 'workspaceWrite', 'writableRoots': [folder], 'networkAccess': mode == 'auto'}
         rules = {'approvalPolicy': 'on-request', 'approvalsReviewer': 'auto_review' if mode == 'auto' else 'user'}
-        extra = ('Tu arenero limita qué puedes cambiar; cuando algo lo necesite, pide ampliarlo y la persona decide. Si lanzas subagentes, empieza su encargo por [rol:clave] con la clave del especialista. '
+        extra = ('Tu arenero limita qué puedes cambiar; cuando algo lo necesite, pide ampliarlo y la persona decide. Si lanzas subagentes, empieza su encargo por [rol:clave] con la clave del especialista y termínalo con: «puedes dejar recados a tus compañeros con nimbo_recado; soy=tu clave». '
                  + ('Estás en modo plan: investiga y propón, no cambies nada. ' if mode == 'plan' else ''))
         start = {'cwd': folder, 'sandbox': 'read-only' if sandbox['type'] == 'readOnly' else 'workspace-write', 'developerInstructions': briefing(self.conv['slot']) + extra, **rules}
         thread = None

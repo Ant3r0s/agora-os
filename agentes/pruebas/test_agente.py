@@ -271,6 +271,47 @@ class Agente(unittest.TestCase):
         self.assertIn('Ya no lo reintento', g.rescue(False))                              # sin bucles
 
 
+class Recados(unittest.TestCase):
+    def test_solo_lee_los_suyos_y_no_acepta_desconocidos(self):
+        import nimbo_recados as r
+        r.leave('cprueba', 'datos', 'diseno', 'La tabla tiene 4 columnas')
+        r.leave('cprueba', 'datos', 'todos', 'Acabo ya')
+        r.leave('cprueba', 'LUPA', 'jefe', 'Falta una fuente')
+        self.assertEqual([x['de'] for x in r.mine(r.rows('cprueba'), 'diseno')], ['datos', 'datos'])
+        self.assertEqual([x['de'] for x in r.mine(r.rows('cprueba'), 'datos')], [])
+        self.assertEqual([x['texto'] for x in r.mine(r.rows('cprueba'), 'jefe')], ['Acabo ya', 'Falta una fuente'])
+        for bad in (('datos', 'nadie', 'x'), ('datos', 'datos', 'x'), ('datos', 'audit', '  ')):
+            with self.assertRaises(ValueError):
+                r.leave('cprueba', *bad)
+        with self.assertRaises(ValueError):
+            r.rows('../fuera')
+        r.clear('cprueba')
+        self.assertEqual(r.rows('cprueba'), [])
+
+    def test_la_ciudad_se_entera_por_el_motor(self):
+        turn = object.__new__(A.Turn)
+        turn.board = A.Board({'id': 'cx', 'slot': 'centro'}, 'algo', 'claude')
+        turn.board.agent('t1', role='datos', goal='g', text='Empieza')
+        out = turn.note_left('mcp__nimbo__nimbo_recado', {'op': 'dejar', 'soy': 'audit', 'para': 'diseno', 'texto': 'hola'}, 't1')
+        self.assertEqual(out, {'recado': ['datos', 'diseno']})             # manda quién lo ha llamado, no lo que diga
+        self.assertEqual(turn.board.row['recados'][0]['de'], 'datos')
+        self.assertEqual(turn.note_left('mcp__nimbo__nimbo_recado', {'op': 'leer'}, 't1'), {})
+        turn.board.path.unlink()
+
+    def test_los_lazos_salen_de_lo_que_ha_pasado(self):
+        import nimbo_recados as r
+        r.STATE.mkdir(parents=True, exist_ok=True)
+        (r.STATE / 'clazos.json').write_text(json.dumps({'id': 'clazos', 'slot': 'centro'}))
+        now = time.time()
+        rows = [{'rol': 'agente', 'role': 'datos', 'text': '', 'at': now}, {'rol': 'agente', 'role': 'diseno', 'text': '', 'at': now},
+                {'rol': 'herramienta', 'recado': ['datos', 'diseno'], 'text': '', 'at': now}, {'rol': 'agente', 'role': 'seo', 'text': '', 'at': 5}]
+        (r.STATE / 'clazos.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+        found = {(x['de'], x['a']): (x['encargo'], x['recado']) for x in r.ties()}
+        self.assertEqual((found['plaza', 'datos'], found['datos', 'diseno']), ((1, 0), (0, 1)))
+        self.assertNotIn(('plaza', 'seo'), found)
+
+
+
 if __name__ == '__main__':
     print(json.dumps({'carpeta': str(TMP)}))
     unittest.main()

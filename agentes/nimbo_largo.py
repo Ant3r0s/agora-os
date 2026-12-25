@@ -199,6 +199,7 @@ def run(request,route,progress=lambda line:None):
     elif event.get('type')=='agent':
      agents=record.setdefault('agents',{});row={k:str(event.get(k,''))[:200] for k in ('id','name','role','title','state','text','goal')};agents[row['id']]={**row,'at':time.time()}
      emit(row['title']+' · '+row['name']+' · '+row['text'])
+    elif event.get('type')=='recado':record['recados']=(record.get('recados',[])+[{**{k:str(event.get(k,''))[:160] for k in ('de','para','texto')},'at':time.time()}])[-24:]
     elif event.get('type')=='ask':record['ask']={'id':event.get('id'),'text':str(event.get('text',''))[:300],'at':time.time()};emit('◇ Necesita tu permiso para '+record['ask']['text'])
     elif event.get('type')=='answered':record.pop('ask',None);emit('◆ Permiso '+('concedido' if event.get('ok') else 'sin respuesta: no se hace' if event.get('timeout') else 'denegado'))
   selector.close()
