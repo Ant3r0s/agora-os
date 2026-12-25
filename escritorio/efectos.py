@@ -1,4 +1,4 @@
-"""Efectos dinámicos de ratón para AgoraIA: tarjetas, botones y la barra lateral se elevan al pasar por encima.
+"""Efectos dinámicos de ratón para Ágora OS: tarjetas, botones y la barra lateral se elevan al pasar por encima.
 
 Un único filtro de eventos global (instalado sobre la QApplication) atiende a cualquier tarjeta
 (por objectName), a cualquier botón y a la barra lateral, también a los que se crean después.

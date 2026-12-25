@@ -407,7 +407,7 @@ class Screen(QWidget):
   base=tema.DARK if getattr(self.hub,'legacy',False) else tema.STYLE
   self.setStyleSheet(base+(TIGHT_CSS if (self.compact or self._tight) else ''))
   if hasattr(self,'backdrop'):del self.backdrop
-  if hasattr(self,'brandname'):self.brandname.setText('AgoraIA · Legacy' if self.hub.legacy else 'AgoraIA')
+  if hasattr(self,'brandname'):self.brandname.setText('Ágora OS · Legacy' if self.hub.legacy else 'Ágora OS')
   if hasattr(self,'seal'):self.seal.red=self.hub.legacy;self.seal.update()
   if hasattr(self,'legacybtn'):self.legacybtn.setChecked(self.hub.legacy)
   if hasattr(self,'legacy_nav'):self.legacy_nav.setVisible(self.hub.legacy)
@@ -503,7 +503,7 @@ class Screen(QWidget):
  def heading(self):
   self.header=hrow(self.root,9)
   self.seal=PlazaMark(self.hub.legacy);self.header.addWidget(self.seal)
-  self.brandname=lbl('AgoraIA','title');self.header.addWidget(self.brandname)
+  self.brandname=lbl('Ágora OS','title');self.header.addWidget(self.brandname)
   self.clock=lbl('');self.clock.hide()
   self.header.addStretch()
   role='Portátil · dirección' if self.role=='satellite' else 'HDMI · ejecución' if self.hub.dual else 'Solo portátil'
@@ -622,7 +622,7 @@ class Screen(QWidget):
    tray=menu.addMenu('Iconos del sistema')
    for item in self.tray_items:
     tray.addAction(tema.tray_icon(item),item['title'],lambda checked=False,a=item:self.tray_click(a))
-  menu.addAction('Apartar AgoraIA',self.hub.lower)
+  menu.addAction('Apartar Ágora OS',self.hub.lower)
   menu.exec(QCursor.pos())
  def make_dashboard(self):
   # Rol de esta pantalla: portátil = mando/dirección, HDMI = ejecución a lo grande, o PC solo = todo-en-uno.

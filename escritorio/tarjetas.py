@@ -1,4 +1,4 @@
-"""Layout preferences scoped to the monitor and the active AgoraIA room."""
+"""Layout preferences scoped to the monitor and the active Ágora OS room."""
 from PyQt6 import sip
 from PyQt6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
 from PyQt6.QtWidgets import QAbstractScrollArea, QComboBox, QLabel, QMenu, QPushButton, QSizePolicy, QSplitter, QTabWidget, QToolButton, QWidget

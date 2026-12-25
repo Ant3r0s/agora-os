@@ -15,7 +15,7 @@ Item {
     readonly property color fieldBg: "#ffffff"
     readonly property color line: "#c7dccb"
 
-    // El fondo es el mismo del inicio (mint claro) con el átomo + "AgoraIA" a la izquierda.
+    // El fondo es el mismo del inicio (mint claro) con el átomo + "Ágora OS" a la izquierda.
     Image {
         anchors.fill: parent
         source: "login-bg.png"
@@ -44,7 +44,7 @@ Item {
             RowLayout {
                 spacing: 11
                 Image { source: "avatar.png"; Layout.preferredWidth: 42; Layout.preferredHeight: 42 }
-                Label { text: "ACCESO A AGORAIA"; color: root.muted; font.pixelSize: 12; font.letterSpacing: 1.4; font.bold: true }
+                Label { text: "ACCESO A ÁGORA OS"; color: root.muted; font.pixelSize: 12; font.letterSpacing: 1.4; font.bold: true }
             }
             Picker {
                 id: users

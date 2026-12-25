@@ -1,4 +1,4 @@
-"""Paleta, identidad y núcleo visual de AgoraIA."""
+"""Paleta, identidad y núcleo visual de Ágora OS."""
 import math
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
@@ -91,7 +91,7 @@ def wallpaper(path, size, title=True, atom_mark=True):
     if title:
         painter.setPen(QColor('#285e53'))
         painter.setFont(QFont('Noto Sans', max(18,size.height()//27), QFont.Weight.DemiBold))
-        painter.drawText(QPointF(size.width()*.086,size.height()*.75),'AgoraIA')
+        painter.drawText(QPointF(size.width()*.086,size.height()*.75),'Ágora OS')
     painter.end()
     if not canvas.save(str(path)):
         raise OSError(f'No se pudo guardar {path}')
