@@ -1115,7 +1115,7 @@ class Screen(QWidget):
   self.substate=lbl('Habla con Ágora o retoma el trabajo que dejaste abierto.','muted',True);greeting.addWidget(self.substate)
   greeting.addStretch();hero.addLayout(greeting,3)
   self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving
-  self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (540 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,4 if ejecucion else 2)
+  self.orb.setMinimumSize(110,96) if self.compact else self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (540 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,4 if ejecucion else 2)
   from pluma import Pluma
   self.pluma=Pluma(self.orb)
   cv.addStretch(1)
@@ -1123,13 +1123,13 @@ class Screen(QWidget):
   for emoji,tip,fn in [('📎','Adjuntar un archivo a Ágora',self.compose_attach),('📷','Captura de pantalla',self.compose_photo),('🎤','Escuchar a Ágora',self.talk)]:
    cb=btn(emoji,fn);cb.setToolTip(tip);cb.setFixedWidth(40 if self.compact else 44);r.addWidget(cb)
   r.addWidget(btn('Enviar',self.send,True))
-  home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(7)
+  home=QWidget();home_layout=QVBoxLayout(home);home_layout.setContentsMargins(0,0,0,0);home_layout.setSpacing(3 if self.compact else 7)
   home_layout.addWidget(lbl('Tus lugares','title'))
   places=hrow(home_layout)
   for title,detail,page in [('Retomar','Ventanas y espacios','workspace'),('Crear','Proyectos y encargos','advanced'),('Investigar','Conversación y fuentes','chat')]:
    shortcut=btn(title+'\n'+detail,lambda _,k=page:self.page(k))
-   shortcut.setObjectName('habitatTile');shortcut.setMinimumHeight(55);places.addWidget(shortcut,1)
-  home_layout.addWidget(lbl('Aplicaciones habituales','eyebrow'))
+   shortcut.setObjectName('habitatTile');shortcut.setMinimumHeight(46 if self.compact else 55);places.addWidget(shortcut,1)
+  habit=lbl('Aplicaciones habituales','eyebrow');home_layout.addWidget(habit);habit.setVisible(not self.compact)
   favorites=QHBoxLayout();favorites.setSpacing(5);favorites.addStretch();home_layout.addLayout(favorites)
   candidates=[('google-chrome.desktop','Chrome'),('org.kde.dolphin.desktop','Archivos'),('org.kde.konsole.desktop','Terminal'),('chatgpt.desktop','ChatGPT'),('org.kde.kate.desktop','Editor'),('org.kde.discover.desktop','Software')]
   for appid,title in candidates:
@@ -1662,6 +1662,9 @@ class Screen(QWidget):
   ready=core or brain(self.hub)!='Codex';self.corestate.setText(('● ' if ready else '○ ')+brain(self.hub).upper()+(' · BAJO DEMANDA' if ready else ' · NO ENCONTRADO'));css(self.corestate,'color:#398e7b;' if ready else 'color:#a8803a;')
   self.update_models();self.update_connections()
  def closeEvent(self,e):e.ignore();self.hub.lower()
+def screen_rank(screen):
+ '''La del portátil es la principal; el HDMI amplía el escritorio. Con la tapa cerrada manda la que quede.'''
+ return (not screen.name().startswith(('eDP','LVDS','DSI')),screen.geometry().x())
 class Hub:
  def __init__(self,app):
   import threading,bridge
@@ -2090,7 +2093,7 @@ class Hub:
    if sip.isdeleted(window.sc):window.setUpdatesEnabled(False);window.hide()
   self.native.settle(3);self.topology_timer.start(600)
  def arrange(self):
-  screens=sorted(self.app.screens(),key=lambda s:(not s.name().startswith('HDMI'),s.geometry().x()))
+  screens=sorted(self.app.screens(),key=screen_rank)
   old_names=[w.output_name for w in self.windows]
   for w in self.windows:self.page_cache[w.output_name]=next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),'control')
   old_primary=self.page_cache.get(old_names[0],'control') if old_names else 'control'
@@ -2109,9 +2112,10 @@ class Hub:
   self.native.topology([s.name() for s in screens]);self.native.geometry={}
   for i,sc in enumerate(screens):
    win=Screen(self,sc,'primary' if i==0 else 'satellite');self.windows.append(win)
-   fallback='workspace'
+   fallback='workspace' if i==0 else 'control'   # cada pantalla empieza con algo distinto y luego recuerda lo suyo
    wanted=self.page_cache.get(sc.name(),fallback)
    if i==0 and len(screens)==1 and len(old_names)>1:wanted=active_page
+   if i==0 and len(screens)>1 and len(old_names)==1 and any(self.page_cache.get(x.name())==wanted for x in screens[1:]):wanted='workspace'   # al enchufar el HDMI, que no salga lo mismo dos veces
    win.page(wanted);win.show_engine(False)
    terminales_estancia.restore_context(self,win,wanted,len(screens)==1)
   self.arranging=False

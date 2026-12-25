@@ -387,7 +387,7 @@ class Working(QWidget):
     def __init__(self, compact=False):
         super().__init__()
         self.rows, self.hits, self.clock, self.over = [], [], 0.0, -1
-        self.step, self.count = (24, 5) if compact else (31, 5)
+        self.step, self.count = (23, 4) if compact else (31, 5)
         self.compact = compact
         self.setFixedHeight(self.step * self.count)
         self.setMouseTracking(True)

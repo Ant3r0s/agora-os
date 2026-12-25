@@ -1,4 +1,16 @@
-# Nimbo · tu PC, a mano
+# Ágora OS · tu PC, a mano
+
+## Vitral: el escritorio de vidrio
+
+- **La ciudad es el escritorio.** Cada edificio es un especialista: pasa por encima para ver quién es y pulsa para hablarle. El botón de la ciudad en la barra la enseña entera.
+- **La barra de abajo** crece bajo el ratón. Un punto marca lo que está abierto; el botón derecho enseña más opciones. También va con el teclado: flechas e Intro.
+- **Láminas que se funden.** «Unir», en la cabecera de una ventana, pone otra a su lado. Caben hasta tres, dos en el portátil.
+- **La gota.** Cuelga donde se tocan dos láminas. Entre una ventana y Claude o ChatGPT, hace que lea esa ventana. Entre dos aplicaciones, que Claude las compare. Solo mira cuando la pulsas, y respeta el permiso de pantalla.
+- **Claude y ChatGPT** se abren desde la barra al lado de lo que tengas delante, sin taparlo.
+- **La hora del vidrio**: día, tarde, noche o automática. En los tres puntos de arriba o con el botón derecho en el escritorio.
+- **Dos pantallas.** Con HDMI el escritorio se extiende: la del portátil es la principal y cada una lleva sus propias páginas y ventanas. Sin HDMI, todo vuelve al portátil.
+- **La Fortaleza** reúne lo que antes era el modo Legacy, con el mismo candado de objetivos. Está en la barra, siempre a mano.
+- **Si algo va lento**, abre Ágora con `AGORA_SIN_GL=1` para el vidrio ligero, dibujado sin la gráfica.
 
 ## Memoria, tareas y red de seguridad
 
@@ -29,7 +41,7 @@ Si le pides algo de su campo que no sabe, busca en GitHub, Reddit y documentaci�
 
 ## Inicio para cualquiera
 
-**Centro** sitúa el logo animado de Nimbo en el centro, con la respuesta breve y el campo para hablar o escribir debajo. **Conversación ↗** continúa el mismo hilo en la vista amplia de tablas, gráficas, esquemas e imágenes compatibles con el visor. El lateral **Tu PC** reúne Aplicaciones, Archivos, Ajustes, Espacios, Terminal, Encargos, Telegram y Sesión; **Tu día** agrupa Conexiones y Agenda. Los accesos a aplicaciones habituales quedan sobre el campo de texto. La animación se detiene cuando el logo no está visible o activas Ahorro. La franja inferior conserva Wi-Fi, Bluetooth, sonido, multimedia, avisos, batería, reloj y apagado. El engranaje abre **Control del PC**, con los ajustes instalados de KDE, búsqueda y favoritos. «Todos los ajustes de KDE» abre las preferencias completas.
+**Centro** sitúa el logo animado de Nimbo en el centro, con la respuesta breve y el campo para hablar o escribir debajo. **Conversación ↗** continúa el mismo hilo en la vista amplia de tablas, gráficas, esquemas e imágenes compatibles con el visor. La página **Tu PC** reúne Aplicaciones, Archivos, Ajustes, Espacios, Terminal, Encargos, Telegram y Sesión; **Tu día** agrupa Conexiones y Agenda. Los accesos a aplicaciones habituales quedan sobre el campo de texto. La animación se detiene cuando el logo no está visible o activas Ahorro. Arriba a la derecha siguen Wi-Fi, Bluetooth, sonido, multimedia, avisos, batería, reloj y apagado. El engranaje abre **Control del PC**, con los ajustes instalados de KDE, búsqueda y favoritos. «Todos los ajustes de KDE» abre las preferencias completas.
 
 - **Meta (Windows):** aplicaciones.
 - **Meta + Espacio:** volver al Centro.
@@ -213,9 +225,9 @@ Une notas, proyectos, temas, conversaciones, archivos cambiados, trabajos, reuni
 
 Pruebas: `python ~/.local/share/taller/pruebas/test_mapa.py`
 
-## Modo Legacy (ciberseguridad)
+## La Fortaleza (ciberseguridad, antes modo Legacy)
 
-Botón **◢ MODO LEGACY** junto a la hora. Reviste Centro de negro y rojo (rollo Kali/Parrot), oculta el menú normal (Centro, Apps, Juegos, Memoria…) y abre el **centro de operaciones**: ya no es una pestaña más, es otro modo — legacy cambia las reglas. Solo se queda a mano «Conversación», por si quieres pedirle algo a Nimbo mientras tanto. Las mascotas (habitantes) se apartan solas al entrar y vuelven al salir, si las tenías encendidas. Vuelve a pulsar el botón para salir. Con dos pantallas, la secundaria (HDMI) muestra el muro con el mapa de la LAN; al desconectar el HDMI todo vuelve a una pantalla.
+Está en la barra de abajo (el escudo) y en su edificio de la ciudad. Es el **centro de operaciones** y convive con todo lo demás: ya no hay que entrar ni salir de ningún modo, y el resto de Ágora sigue a mano. El **muro de vigilancia** es una página aparte, pensada para dejarla en la segunda pantalla.
 
 **La regla de oro:** solo se escanea o ataca lo tuyo (tu máquina y tu LAN), tus laboratorios locales, o sitios públicos que publican que autorizan pruebas (scanme.nmap.org — solo escaneo —, testphp.vulnweb.com, Gruyere…). El candado está en `nimbo_seguridad.allowed()` y lo comparten la interfaz, el sandbox y los agentes. **Pero la última palabra es tuya:** si metes a mano una IP o URL que no está cubierta, en vez de bloquearla sin más, te sale un aviso («esto es ilegal sin permiso; ¿confirmas que es tuyo o tienes permiso por escrito?») y, si confirmas, lo añade a tus objetivos y puedes auditarlo. Como en Kali/Parrot, la responsabilidad es tuya; Nimbo solo te lo recuerda una vez. (Los sitios que el dueño autoriza solo para escaneo, como scanme.nmap.org, siguen sin dejar exploits: esa regla es del dueño, no se fuerza.)
 
@@ -230,7 +242,7 @@ Arriba a la derecha, el selector de **campaña activa**: elige una (o crea una n
 - **Retos.** Misiones guiadas contra tus laboratorios (SQLi en DVWA, entrar como admin en Juice Shop, fuerza bruta…). Cada una con su enunciado y **pistas que se sueltan de una en una** hasta la solución y la «flag». Botón «Hecho» para marcar progreso.
 - **Chuleta.** La sintaxis de cada herramienta y los **payloads típicos** (SQLi, XSS, LFI, comandos) a un clic, con botón «Copiar» en cada línea, para pegar en tus laboratorios.
 - **Campañas.** Una carpeta por objetivo con su línea de tiempo (escaneos, hallazgos, capturas). «Informe» genera un Markdown con todo y lo abre; «Comparar escaneos» te dice qué puertos han cambiado desde la última vez; «Borrar» la elimina (con confirmación).
-- **Actividad.** Lo que están haciendo Codex, Claude y el resto del equipo ahora mismo, en panel de operaciones. Es la info de «la ciudad», pero en Legacy se ve así.
+- **Actividad.** Lo que están haciendo Codex, Claude y el resto del equipo ahora mismo, en panel de operaciones. Es la info de «la ciudad», pero en la Fortaleza se ve así.
 - **Objetivos.** Lista de lo permitido y los enlaces a plataformas (PortSwigger, TryHackMe, HTB…). Puedes añadir un objetivo tuyo confirmando que es tuyo o que tienes permiso por escrito.
 
 **Codex y Claude** lo manejan por el servidor MCP: `nimbo_seguridad` (estado y regla), `nimbo_auditar` (admite `rango`), `nimbo_laboratorio` (listar/arrancar/parar), `nimbo_preparar_ataque` (orden ya comprobada), `nimbo_recon` (OSINT pasivo) y `nimbo_campana` (listar/crear/activar/anotar/eventos/diff/informe). Todo pasa por el mismo candado.
@@ -248,16 +260,16 @@ Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas
 
 ## Terminales y asistentes dentro de cada estancia
 
-Legacy → Kali operativo ofrece terminal normal o root dentro del contenedor y operaciones con salida real. El trabajo persiste en ~/Documents/Legacy; informes HTML, Markdown, PDF y salida original en ~/Documents/Informes/Legacy.
+Fortaleza → Kali operativo ofrece terminal normal o root dentro del contenedor y operaciones con salida real. El trabajo persiste en ~/Documents/Legacy; informes HTML, Markdown, PDF y salida original en ~/Documents/Informes/Legacy.
 
 Asistente aquí abre Codex o Claude sin salir de la pestaña actual, con contexto opcional y revisable. Las terminales tienen pestañas por estancia y mantienen su sesión al pasar de HDMI a portátil. Las preguntas y selectores propios de Ágora se muestran dentro de la interfaz; la autenticación externa de KDE mantiene su mecanismo.
 
 Telegram: /codex pregunta y /claude pregunta usan hilos separados. /ambos pregunta pide dos opiniones sin duplicar operaciones.
 
 
-## Investigación visual en Legacy
+## Investigación visual en la Fortaleza
 
-Legacy → Investigación reúne mapa Cytoscape, capturas Gowitness, grabaciones/reproductor Asciinema, revisión Trivy, inspector HTTP Mitmproxy y conexión/importación/exportación de Reconmap. Las herramientas arrancan bajo demanda y sus ejecuciones aparecen también en Actividad.
+Fortaleza → Investigación reúne mapa Cytoscape, capturas Gowitness, grabaciones/reproductor Asciinema, revisión Trivy, inspector HTTP Mitmproxy y conexión/importación/exportación de Reconmap. Las herramientas arrancan bajo demanda y sus ejecuciones aparecen también en Actividad.
 
 Selecciona una evidencia para Explicar, Comparar o ver su informe. El contexto de Codex/Claude es revisable y no incluye las coincidencias de secretos de Trivy. Los presupuestos de tiempo y vigilancia aproximada de RAM se aplican a sus ejecuciones controladas; las terminales interactivas grabadas son manuales. Reconmap completo no está desplegado.
 
