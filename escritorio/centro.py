@@ -2139,7 +2139,7 @@ class Hub:
    if self.place_dirty:self.place()
   self.submit('place',lambda:run(code),callback=applied)
  def wallpaper(self):
-  image='agoraia-bloqueo.png'
+  image='vitral-bloqueo.png'
   for key in ('Image','PreviewImage'):datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key',key,(HERE/'assets'/image).as_uri()])
   datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key','FillMode','2'])
   js=(HERE/'wallpapers.js').read_text()
