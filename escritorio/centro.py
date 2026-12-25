@@ -621,13 +621,11 @@ class Screen(QWidget):
   hero=hrow(cv,15)
   greeting=QVBoxLayout();greeting.addStretch()
   greeting.addWidget(lbl('TU ESPACIO DE TRABAJO','eyebrow'))
-  saludo='Ágora en marcha' if ejecucion else '¿Qué hacemos hoy?'
-  bajada='La ciudad ejecuta aquí · dirige desde el portátil.' if ejecucion else 'Dirige desde aquí · la pantalla grande ejecuta.' if mando else 'Habla con Ágora o retoma el trabajo que dejaste abierto.'
-  self.voicestate=lbl(saludo,'habitatGreeting',True);greeting.addWidget(self.voicestate)
-  self.substate=lbl(bajada,'muted',True);greeting.addWidget(self.substate)
+  self.voicestate=lbl('¿Qué hacemos hoy?','habitatGreeting',True);greeting.addWidget(self.voicestate)
+  self.substate=lbl('Habla con Ágora o retoma el trabajo que dejaste abierto.','muted',True);greeting.addWidget(self.substate)
   greeting.addStretch();hero.addLayout(greeting,3)
   self.orb=Orb();self.orb.source=self.hub;self.orb.low_power=self.hub.routines.saving
-  self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (470 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,3 if ejecucion else 2)
+  self.orb.setMinimumSize(140,126);self.orb.setMaximumHeight(215 if self.compact else (540 if ejecucion else 300 if mando else 390));hero.addWidget(self.orb,4 if ejecucion else 2)
   from pluma import Pluma
   self.pluma=Pluma(self.orb)
   self.query=QLineEdit();self.query.setMinimumHeight(42 if self.compact else 50);self.query.setPlaceholderText('Habla con Ágora · '+brain(self.hub)+' te ayuda…');self.query.returnPressed.connect(self.send);r=hrow(cv);self.query.setObjectName('habitatPrompt');r.addWidget(self.query,1);r.addWidget(btn('Enviar',self.send,True));talk=btn('Voz',self.talk);talk.setToolTip('Hablar con Ágora');r.addWidget(talk)
@@ -664,10 +662,18 @@ class Screen(QWidget):
   grid.setColumnStretch(0,5);grid.setColumnStretch(1,0);grid.setColumnStretch(2,3)
   from tablero import Board
   board=Board(group='En curso')
-  board.add('nucleo',center,(0,0,7,23))
-  for name,box,cards in [
-   ('En curso',right,[('actividad',(7,0,5,7)),('motor',(7,7,2,7)),('red',(9,7,3,7)),('control',(7,14,5,8))]),
-   ('Mi equipo',left,[('diagnostico',(7,0,5,8)),('accesos',(7,8,5,8)),('agenda',(7,16,5,8))])]:
+  if ejecucion:
+   # HDMI · ejecución a lo grande: el núcleo manda, columna lateral fina.
+   board.add('nucleo',center,(0,0,9,24))
+   _groups=[
+    ('En curso',right,[('actividad',(9,0,3,7)),('motor',(9,7,3,5)),('red',(9,12,3,6)),('control',(9,18,3,6))]),
+    ('Mi equipo',left,[('diagnostico',(9,0,3,8)),('accesos',(9,8,3,8)),('agenda',(9,16,3,8))])]
+  else:
+   board.add('nucleo',center,(0,0,7,23))
+   _groups=[
+    ('En curso',right,[('actividad',(7,0,5,7)),('motor',(7,7,2,7)),('red',(9,7,3,7)),('control',(7,14,5,8))]),
+    ('Mi equipo',left,[('diagnostico',(7,0,5,8)),('accesos',(7,8,5,8)),('agenda',(7,16,5,8))])]
+  for name,box,cards in _groups:
    for key,rect in cards:
     tile=box.takeAt(0).widget()
     tile.setObjectName('habitatGlass')
@@ -678,7 +684,6 @@ class Screen(QWidget):
   for group in ('En curso','Mi equipo'):selector.addTab(group)
   selector.currentChanged.connect(lambda index:board.select(selector.tabText(index)))
   self.summary_tabs=selector
-  if mando:selector.setCurrentIndex(1)
   grid.setSpacing(5);grid.setRowStretch(1,1)
   grid.addWidget(selector,0,0,1,3)
   grid.addWidget(board,1,0,1,3)
