@@ -21,6 +21,20 @@
 - **La hora del vidrio**: día, tarde, noche o automática, en los tres puntos de arriba.
 - **Si algo va lento**, abre Ágora con `AGORA_SIN_GL=1` para el vidrio ligero, dibujado sin la gráfica.
 
+## Mando, paloma y vida del barrio
+
+- **El mando en el móvil** (Extras, «El móvil como mando», escanea el QR) es la misma ciudad. Arrastra para moverte, pellizca para acercarte, toca un edificio y pídele algo. Se enciende mientras trabaja. En Mando eliges Claude, ChatGPT o la IA local.
+- **Lanzar al PC.** Pulsa la flecha, elige una foto o un archivo y lánzalo hacia arriba: cae en el edificio que le va y se guarda en «Desde el móvil», sin gastar cuota. Si lo sueltas encima de un edificio, le dices qué hacer.
+- **Paloma mensajera** (Ciudad): lleva archivos de hasta 300 MB al móvil. Aparecen allí y pulsas «Recoger». Esperan una hora. Va por tu wifi firmada, pero sin cifrar, como el resto del mando.
+- **Vecinos que cruzan.** «Llamar a un vecino» en el móvil: corre al borde del monitor, sale y aparece allí con la piel que lleve. Lánzalo hacia arriba y vuelve.
+- **Aduana** (Ciudad): suelta un archivo antes de enviarlo y dice si lleva el sitio de la foto, DNI, cuentas, tarjetas, contraseñas, correos, teléfonos, comentarios o cambios sin aceptar. «Copia limpia» quita posición, cámara y autor en otro archivo; lo que pone dentro no lo cambia. Puede escaparse algo: ayuda, no garantiza.
+- **¿Por dónde iba?** Tras veinte minutos con el PC bloqueado o dormido, un vecino te lo dice en una frase. También en Ciudad. Sin IA.
+- **El hilo** que cuelga arriba a la derecha tiembla con la red: azul lo que baja, naranja lo que sube.
+- **La catedral del año**: cada pedido terminado es un vidrio, cada día una ventana y cada mes una vidriera de la fachada. Se guardan como imagen.
+- **Juzgado de ventanas**: juzga las que llevas seis horas sin mirar. Solo se cierran si firmas, y piden guardar como siempre. No ve las pestañas de dentro del navegador.
+- **Sindicato**: de 1 a 6, tras hora y media seguida, hay huelga con pancartas. Se negocia en Ciudad. No bloquea nada.
+- **Museo de los errores**: cada aplicación que se cierra de golpe, enmarcada.
+
 ## Memoria, tareas y red de seguridad
 
 - **Memoria** (pestaña propia): lo que Nimbo recuerda de ti, común a Codex, Claude y los especialistas. Di «recuerda que…» o escríbelo ahí. No admite claves ni números de cuenta.
@@ -114,6 +128,7 @@ A partir de ahí el puente solo acepta tu cuenta y chat privado. Ignora grupos y
 
 Escribe **/panel** y tendrás todo con botones: motor y límites, encargos, los 24 especialistas, estado del PC, sonido y brillo, abrir aplicaciones y páginas, rutinas, permisos, captura, bloqueo y energía. También puedes hablarle normal, mandar notas de voz (se transcriben en el PC) y fotos.
 
+- **En vidrio y en directo:** las tarjetas llevan la ciudad dibujada, con lo que queda de cada motor, y la respuesta se va escribiendo mientras piensa, con un botón para detenerla. Con Ágora cerrado, siguen en texto. La imagen no lleva títulos ni textos de tus trabajos.
 - **Encargos:** `/hermes objetivo` o `/pantalla objetivo`. Al terminar puedes pedir que te envíe los archivos.
 - **Permisos:** si un encargo necesita tu visto bueno, llega con botones Permitir y No, aunque lo hayas lanzado desde el PC.
 - **Captura:** envía a Telegram lo que haya en pantalla en ese momento. No funciona con el PC bloqueado ni con el permiso de pantalla quitado.

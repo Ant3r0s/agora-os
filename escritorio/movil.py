@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import secrets
 import socket
 import subprocess
@@ -16,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from PyQt6.QtCore import QBuffer, QIODevice, QObject, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal
 
 import nimbo_agente as agente
 import nimbo_buzon as buzon
@@ -24,6 +25,8 @@ import nimbo_juegos as juegos
 import nimbo_permisos as files
 import nimbo_routing
 import nimbo_sofa as sofa
+import paloma
+import vitral_ciudad as vidrio
 
 PORT = 17850
 CONFIG = Path.home() / '.config/nimbo/movil.json'
@@ -36,6 +39,21 @@ BUTTONS = {
     'vista': (*KWIN, 'Overview'), 'maximizar': (*KWIN, 'Window Maximize'), 'minimizar': (*KWIN, 'Window Minimize'), 'completa': (*KWIN, 'Window Fullscreen'), 'cambiar': (*KWIN, 'Walk Through Windows'),
     'mesa-': (*KWIN, 'Switch One Desktop to the Left'), 'mesa+': (*KWIN, 'Switch One Desktop to the Right')}
 CONTEXT = (('media', 'Suena ahora', ('anterior', 'atras10', 'pausa', 'adelante10', 'siguiente')), ('web', 'Navegando', ('completa', 'cambiar', 'vista')), ('app', 'Ventana', ('maximizar', 'minimizar', 'cambiar', 'vista')))
+
+
+# a qué edificio va cada cosa que lanzas desde el móvil, si no apuntas a ninguno
+KINDS = (('ilustrador', ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.heic')), ('media', buzon.VIDEO), ('research', ('.pdf', '.epub')), ('redactor', ('.doc', '.docx', '.odt', '.txt', '.md', '.rtf')),
+         ('datos', ('.csv', '.xls', '.xlsx', '.ods', '.json')), ('forge', ('.py', '.js', '.html', '.css', '.zip')))
+
+
+def building(name):
+    end = Path(name).suffix.lower()
+    return next((k for k, ends in KINDS if end in ends), 'files')
+
+
+def page():
+    """La página del mando, con los iconos de vidrio de la barra puestos en su sitio."""
+    return re.sub(r'<!--icono:(\w+)-->', lambda m: vidrio.svg(m[1]).replace('<svg ', '<svg aria-hidden="true" ', 1), PAGE.read_text()).encode()
 
 
 def key(new=False):
@@ -92,7 +110,7 @@ class Remote(QObject):
 
     def __init__(self, hub):
         super().__init__()
-        self.hub, self.server, self.city, self.picture, self.drawn, self.app, self.app_at = hub, None, None, b'', 0.0, '', 0.0
+        self.hub, self.server, self.pictures, self.app, self.app_at = hub, None, {}, '', 0.0
         self.host, self.phones, self.gate, self._mouse = '', {}, None, None
         self.ask.connect(lambda job: job())
 
@@ -135,7 +153,7 @@ class Remote(QObject):
                 if self.outsider():
                     return self.reply(403, b'{}')
                 if self.path == '/':
-                    return self.reply(200, PAGE.read_bytes(), 'text/html; charset=utf-8')
+                    return self.reply(200, page(), 'text/html; charset=utf-8')
                 return self.reply(404, b'{}')
 
             def upload(self, size):
@@ -164,7 +182,11 @@ class Remote(QObject):
                     data = json.loads(body)
                     remote.seen(self.client_address[0])
                     if self.path == '/ciudad':
-                        return self.reply(200, remote.main(remote.draw_city), 'image/jpeg')
+                        return self.reply(200, remote.draw_city(str(data.get('hora'))), 'image/jpeg')
+                    if self.path == '/bicho':
+                        return self.reply(200, remote.dress(), 'image/png')
+                    if self.path == '/bajar':
+                        return self.reply(200, paloma.piece(data['id'], data['desde']), 'application/octet-stream')
                     answer = remote.act(str(data.get('que')), data)
                     return self.reply(200, json.dumps(answer, ensure_ascii=False).encode())
                 except (ValueError, RuntimeError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
@@ -217,27 +239,31 @@ class Remote(QObject):
             raise RuntimeError(str(box[0][1])[:200])
         return box[0][1]
 
-    def draw_city(self):
-        """La ciudad de verdad, dibujada para el móvil. Solo si alguien la está mirando."""
-        if time.monotonic() - self.drawn > .8:
-            from ciudad import City
-            if self.city is None:
-                self.city = City()
-                self.city.motion = True
-                self.city.resize(560, 820)
-            state = self.hub.state
-            self.city.set_jobs((state.get('conversaciones') or []) + (state.get('encargos') or []), nimbo_routing.label(self.hub.route))
-            self.city.set_state({**state.get('sample', {}).get('agents', {}), '_nimbo_busy': self.hub.thinking()})
-            now = time.monotonic()
-            gap = min(3, now - self.drawn) if self.drawn else .1
-            self.city.clock += gap
-            for actor in list(self.city.actors.values()):
-                actor.move(gap * 90, gap)
-            buffer = QBuffer()
-            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-            self.city.grab().toImage().save(buffer, 'JPG', 72)
-            self.picture, self.drawn = bytes(buffer.data()), now
-        return self.picture
+    def draw_city(self, hour):
+        """La ciudad del escritorio a esa hora. Se pide una vez: lo que se mueve lo pinta el móvil."""
+        if hour not in vidrio.HOURS:
+            raise ValueError('Esa hora no existe')
+        if hour not in self.pictures:
+            import postal
+            self.pictures = {hour: postal.backdrop(hour)}
+        return self.pictures[hour]
+
+    @staticmethod
+    def dress():
+        """El vecino que está de visita, dibujado con la piel que lleve puesta."""
+        import habitantes_vidrio
+        import nimbo_vestuario
+        row = juegos.away()
+        if not row:
+            raise ValueError('Ya no hay nadie de visita')
+        name = row['nombre']
+        home = nimbo_vestuario.PEOPLE.get(name, ('', '', 'hq'))[2]
+        return habitantes_vidrio.strip(row['tipo'], row['color'], nimbo_vestuario.wearing(name), home)
+
+    def buildings(self):
+        import pedidos
+        return [{'id': a['id'], 'nombre': a['lugar'], 'quien': a['n'], 'hace': a['hace'], 'color': a['col'], 'x': round(a['x']), 'y': round(a['y']), 'h': round(vidrio.site('ciudad', a['id'])['h']),
+                 'ideas': [e for e in pedidos.examples(a['id'])][:4]} for a in vidrio.AG]
 
     def context(self):
         now = time.monotonic()
@@ -264,7 +290,13 @@ class Remote(QObject):
             for name, source in (('codex', 'codex_limits'), ('claude', 'claude_limits')):
                 left[name] = next((w['remaining'] for w in (state.get(source) or {}).get('windows', []) if w.get('minutes') == 300), None)
             asks = agente.questions()
-            return {'motor': 'claude' if str(self.hub.route).startswith('claude') else 'codex' if self.hub.route == 'codex' else 'otro', 'queda': left, 'contexto': self.context(),
+            import ia_local
+            import vitral
+            hour = vitral.hour()
+            return {'motor': 'claude' if str(self.hub.route).startswith('claude') else self.hub.route if self.hub.route in ('codex', 'local') else 'otro', 'queda': left, 'contexto': self.context(),
+                    'hora': hour, 'oscuro': vidrio.HOURS[hour]['dark'], 'reserva': bool(self.hub.dark), 'local': bool(ia_local.motor.ready()),
+                    'encendidos': {k: str(v)[:120] for k, v in self.hub.city_work(state).items() if k in vidrio.BY_ID},
+                    'paquetes': [{k: r[k] for k in ('id', 'nombre', 'peso')} for r in paloma.waiting() if not r['hecho']],
                     'trabajo': [{k: r.get(k, '') for k in ('name', 'text', 'state', 'role')} for r in working(state.get('conversaciones') or [], state.get('encargos') or [], asks)][:8],
                     'preguntas': [{k: q[k] for k in ('id', 'text', 'detail', 'options')} for q in asks], 'ram': round(state.get('sample', {}).get('mem', 0)), 'cpu': round(state.get('sample', {}).get('cpu', 0)),
                     'tiempo': (state.get('weather') or {}).get('temp')}
@@ -279,21 +311,40 @@ class Remote(QObject):
                 raise RuntimeError('El PC no pudo hacerlo')
             return {'ok': True}
         if what == 'motor':
-            if data['cual'] not in ('codex', 'claude'):
+            if data['cual'] not in ('codex', 'claude', 'local'):
                 raise ValueError('Motor no disponible')
             self.main(lambda: self.hub.windows[0].choose_brain(data['cual']))
+            return {'ok': True}
+        if what == 'ciudad':
+            return {'edificios': self.buildings(), 'ancho': vidrio.WW, 'alto': vidrio.WH}
+        if what == 'pedir':
+            return self.order(str(data.get('edificio') or ''), str(data.get('texto') or ''), str(data.get('nombre') or ''))
+        if what == 'lanzar':
+            name = buzon.find(data['nombre']).name
+            place = data.get('edificio') if data.get('edificio') in vidrio.BY_ID else building(name)
+            self.main(lambda: self.hub.land(place))
+            return {'ok': True, 'edificio': place, 'nombre': vidrio.BY_ID[place]['lugar']}
+        if what == 'llamar':
+            import nimbo_extras
+            if not nimbo_extras.on('habitantes'):
+                raise ValueError('Los vecinos están en casa. Enciéndelos en el PC: clic derecho en Ciudad.')
+            juegos.call()
+            return {'ok': True}
+        if what == 'entregado':
+            paloma.forget(str(data['id']))
             return {'ok': True}
         if what == 'charla':
             conv = agente.current('centro')
             rows = [r for r in agente.transcript(conv['id'], 60) if r['rol'] in ('tu', 'nimbo', 'aviso', 'cambios', 'relevo')][-14:]
             return {'titulo': conv.get('title') or 'Conversación nueva', 'filas': [{'rol': r['rol'], 'text': r['text'][:4000]} for r in rows],
-                    'trabajando': next((r['last'] for r in agente.live() if r['id'] == conv['id'] and r['status'] == 'ejecutando'), '')}
+                    'trabajando': next((r['last'] for r in agente.live() if r['id'] == conv['id'] and r['status'] == 'ejecutando'), ''),
+                    'dice': next((r.get('dice', '') for r in agente.live() if r['id'] == conv['id'] and r['status'] == 'ejecutando'), '')}
         if what == 'mensaje':
             text = str(data['texto']).strip()
             if not 1 <= len(text) <= 4000:
                 raise ValueError('Escribe algo')
             if not nimbo_routing.full_session(self.hub.route):
-                raise ValueError('Elige Codex o Claude en Ágora')
+                raise ValueError('Elige Claude, ChatGPT o la IA local')
             self.main(lambda: self.hub.sesion('centro').send(text))
             return {'ok': True}
         if what == 'parar':
@@ -343,6 +394,23 @@ class Remote(QObject):
             return self.deliver(str(data['destino']), str(data.get('texto', '')), path=buzon.find(data['nombre']))
         raise ValueError('Acción no disponible')
 
+    def order(self, place, text, name=''):
+        """Un pedido desde la ciudad del móvil: a ese edificio, o al que mejor le vaya."""
+        text = text.strip()
+        if not 1 <= len(text) <= 4000:
+            raise ValueError('Escribe qué quieres')
+        if not nimbo_routing.full_session(self.hub.route):
+            raise ValueError('Elige Claude, ChatGPT o la IA local')
+        found = vidrio.BY_ID.get(place) or vidrio.specialist_for(text)
+        slot, files = found['id'] if found else 'centro', [buzon.find(name)] if name else []
+
+        def go():
+            self.hub.sesion(slot).send(text, files)
+            if found:
+                self.hub.land(slot)
+        self.main(go)
+        return {'ok': True, 'edificio': slot if found else '', 'nombre': found['lugar'] if found else 'Ágora'}
+
     def deliver(self, to, text, url='', path=None):
         """Un enlace o un archivo del buzón: a la tele, al navegador o a un especialista."""
         from nimbo_equipo import TEAM
@@ -354,7 +422,7 @@ class Remote(QObject):
         if to != 'centro' and to not in TEAM:
             raise ValueError('Ese destino no existe')
         if not nimbo_routing.full_session(self.hub.route):
-            raise ValueError('Elige Codex o Claude en Ágora')
+            raise ValueError('Elige Claude, ChatGPT o la IA local')
         words = text.strip()[:3000] or 'Mira esto que te mando desde el móvil y dime qué ves útil.'
         self.main(lambda: self.hub.sesion(to).send(words + ('\n\nEnlace: ' + url if url else ''), [path] if path else []))
         return {'ok': True}

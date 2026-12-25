@@ -98,6 +98,7 @@ class Life:
         self.scene, self.clock, self.links, self.arcs = scene, 0.0, [], {}
         self.rng, self.movers, self.asked = random.Random(seed), [], []
         self.cables, self.strong, self.pings, self.dark = [], False, [], False
+        self.falls, self.net, self.wish, self.dove = [], [0.0, 0.0], [0.0, 0.0], None
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -154,6 +155,24 @@ class Life:
         if ident in BY_ID or ident == 'plaza':
             self.pings = [*self.pings, [ident, color or (BY_ID[ident]['col'] if ident in BY_ID else '#ffd38a'), 0.0, self.strand(ident, goal) if goal in BY_ID and ident in BY_ID and goal != ident else None]][-24:]
 
+    def land(self, ident):
+        """Una tarjeta que viene del móvil cae girando en ese edificio."""
+        if ident in BY_ID:
+            self.falls = [*self.falls[-4:], [ident, 0.0]]
+
+    def set_net(self, down, up):
+        """Bytes por segundo. De 1 KB a 20 MB, en escala de oído: lo poco también se nota."""
+        self.wish = [min(1.0, max(0.0, math.log10(max(1, v) / 1000) / 4.3)) for v in (down, up)]
+
+    def set_dove(self, flight):
+        self.dove = flight
+
+    THREAD = QRectF(WW - 330, 0, 120, 372)
+
+    def dove_at(self):
+        k = self.dove[0]
+        return QPointF(WW / 2 + 1000 * k, 620 - 470 * k + math.sin(self.clock * 3) * 14)
+
     def posts(self):
         """Dónde va cada columna, de atrás adelante."""
         s = site(self.scene, 'pedidos')
@@ -166,6 +185,13 @@ class Life:
         for p in self.pings:
             p[2] += dt / 1.5
         self.pings = [p for p in self.pings if p[2] < 1]
+        self.net = [v + (w - v) * min(1, dt * 2.5) for v, w in zip(self.net, self.wish)]
+        for f in self.falls:
+            f[1] += dt / 1.1
+        for ident, t in self.falls:
+            if t >= 1:
+                self.ping(ident)
+        self.falls = [f for f in self.falls if f[1] < 1]
         for m in self.movers:
             if m.street:
                 m.t += m.speed * dt / m.street.long
@@ -199,6 +225,13 @@ class Life:
         rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows]
         rows += [QRectF(x - 20, y - 92, 40, 100) for k, x, y in self.posts() if k < len(self.asked) and self.asked[k][1]]
         rows += [QRectF(at.x() - 95, at.y() - 95, 190, 190) for who, _c, _t, _w in self.pings for at in (place(self.scene, who),)] + [w.boundingRect().adjusted(-30, -30, 30, 30) for *_x, w in self.pings if w]
+        rows.append(self.THREAD)
+        for ident, _t in self.falls:
+            at = place(self.scene, ident)
+            rows.append(QRectF(at.x() - 70, 0, 140, at.y() + 40))
+        if self.dove:
+            at = self.dove_at()
+            rows.append(QRectF(at.x() - 170, at.y() - 130, 340, 260))
         if self.strong:
             rows += [path.boundingRect().adjusted(-14, -14, 14, 14) for *_x, path in self.cables]
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
@@ -224,6 +257,69 @@ class Life:
         self.paint_cables(p, night)
         self.paint_links(p)
         self.paint_pings(p)
+        self.paint_thread(p, night)
+        for ident, t in self.falls:
+            self.paint_fall(p, ident, t)
+        if self.dove:
+            self.paint_dove(p)
+
+    def paint_thread(self, p, night):
+        """El hilo de la red: cuelga quieto si no pasa nada y tiembla con el tráfico. Azul lo que baja, naranja lo que sube."""
+        x, long = self.THREAD.center().x(), 318
+        down, up = self.net
+        wide = 3 + 42 * max(down, up)
+        spots = [QPointF(x + math.sin(k / 24 * math.pi) * wide * math.sin(self.clock * (3 + 14 * max(down, up)) + k * .55) * .8, k / 24 * long) for k in range(25)]
+        path = QPainterPath(spots[0])
+        for a, b in zip(spots[1:], spots[2:]):
+            path.quadTo(a, (a + b) / 2)
+        path.lineTo(spots[-1])
+        color = QColor('#ff9a5c' if up > down else '#58b8f0')
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for width, alpha in ((8, 60), (2.2, 235 if night else 200)):
+            color.setAlpha(alpha)
+            p.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawPath(path)
+        p.setPen(Qt.PenStyle.NoPen)
+        end = spots[-1]
+        self.glow(p, end.x(), end.y() + 14, 22 + 16 * max(down, up), color.name(), 150)
+        for pts, light in (((0, 0, 11, 14, 0, 17), 135), ((0, 0, -11, 14, 0, 17), 112), ((-11, 14, 0, 32, 0, 17), 92), ((11, 14, 0, 32, 0, 17), 104)):
+            p.setBrush(QColor(color.name()).lighter(light))
+            p.drawPolygon(QPolygonF([QPointF(end.x() + pts[i], end.y() + pts[i + 1]) for i in (0, 2, 4)]))
+
+    def paint_fall(self, p, ident, t):
+        at, color = place(self.scene, ident), QColor(BY_ID[ident]['col'])
+        p.save()
+        p.translate(at.x() + math.sin(t * 9) * 22 * (1 - t), -50 + (at.y() + 50) * t * t)
+        p.rotate(t * 380)
+        p.scale(1.15 - .6 * t, 1.15 - .6 * t)
+        p.setPen(QPen(QColor(255, 255, 255, 230), 2))
+        for pts, light in (((-26, -32, 26, -32, -26, 32), 128), ((26, -32, 26, 32, -26, 32), 100)):
+            c = color.lighter(light)
+            c.setAlpha(235)
+            p.setBrush(c)
+            p.drawPolygon(QPolygonF([QPointF(pts[i], pts[i + 1]) for i in (0, 2, 4)]))
+        p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
+
+    def paint_dove(self, p):
+        """La paloma sale de la plaza hacia tu móvil. Con mala wifi va perdiendo plumas."""
+        _k, messy = self.dove
+        flap = math.sin(self.clock * (7 + 9 * messy))
+        p.save()
+        p.translate(self.dove_at())
+        p.rotate(-14 + messy * 9 * math.sin(self.clock * 11))
+        p.scale(2.2, 2.2)
+        p.setPen(QPen(QColor(255, 255, 255, 235), 1))
+        for color, *pts in (('#7fb4dc', -22, 2, -42, -6, -38, 8), ('#a9d0ee', -24, 2, 0, -10, 2, 12), ('#dcebf7', 0, -10, 20, -4, 2, 12), ('#8fc3e6', 2, 12, 20, -4, 14, 10), ('#f4f9fd', 16, -8, 28, -14, 31, -4),
+                            ('#f5b21d', 30, -11, 40, -7, 31, -5), ('#5f9ccb', -14, -3, 4, -6, -18, -6 - 34 * flap), ('#c5e0f4', -2, -5, 12, -4, -12, -8 - 38 * flap), ('#ff8a63', -5, 14, 11, 14, 3, 27)):
+            p.setBrush(QColor(color))
+            p.drawPolygon(QPolygonF([QPointF(pts[i], pts[i + 1]) for i in (0, 2, 4)]))
+        for k in range(round(messy * 5)):
+            y = (self.clock * 26 + k * 17) % 44
+            p.setBrush(QColor('#cfe3f3'))
+            p.drawPolygon(QPolygonF([QPointF(-26 - k * 8, y - 12), QPointF(-19 - k * 8, y - 14), QPointF(-21 - k * 8, y - 7)]))
+        p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
 
     def paint_plaza(self, p, night):
         """Tus pedidos, en pie: una columna de vidrio por cada uno, del color de quien lo hizo."""

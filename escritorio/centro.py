@@ -128,6 +128,12 @@ class Bridge(QObject):
  def Cajon(self):self.hub.cajon()
  @pyqtSlot(str)
  def Open(self,name):self.hub.open(name)
+ @pyqtSlot(str,result=str)
+ def Postal(self,view):
+  '''La tarjeta con la ciudad para el bot de Telegram. Devuelve dónde la ha dejado.'''
+  import postal
+  try:return postal.for_telegram(self.hub,view[:40])
+  except Exception as error:print('Ágora: postal',type(error).__name__,flush=True);return ''
  @pyqtSlot(result=str)
  def TerminalState(self):
   manager=getattr(self.hub,'terminals',None)
@@ -309,14 +315,14 @@ class Bridge(QObject):
   if w and w.stack.currentWidget() is self.hub.native.views.get(m['screen']) and self.hub.native.geometry.get(m['screen'],[None])[0]!=key and not w.city_mode:self.Select(key)
  @pyqtSlot(bool)
  def Locked(self,active):
-  self.hub.locked=active;self.hub.native.settle(3)
+  self.hub.locked=active;self.hub.gone_or_back(active);self.hub.native.settle(3)
   for w in self.hub.windows:
    if active:w.hide()
    else:w.showNormal()
   if not active:self.hub.recover_windows('desbloqueo')
  @pyqtSlot(bool)
  def Sleeping(self,active):
-  self.hub.sleeping=active;self.hub.native.settle(4)
+  self.hub.sleeping=active;self.hub.gone_or_back(active);self.hub.native.settle(4)
   if not active:self.hub.recover_windows('reanudar')
  @pyqtSlot(bool)
  def LidChanged(self,closed):
@@ -483,7 +489,7 @@ class Screen(Escritorio,QWidget):
   menu=QMenu(self)
   for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Tus pedidos',lambda:self.open_compa('pedidos')),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Ver toda la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
   more=menu.addMenu('La ciudad, por dentro')
-  for text,fn in self.orchestra_items():more.addAction(text,fn)
+  for row in self.orchestra_items():more.addAction(*row) if row else more.addSeparator()
   self.scene_menu(menu.addMenu('Paisaje de esta pantalla'));self.hour_menu(menu.addMenu('Hora del vidrio'));menu.addSeparator()
   menu.addAction('Aplicaciones de bandeja y más…',self.habitat_menu);menu.addAction('Apartar Ágora OS',self.hub.lower);menu.exec(pos)
  def hour_menu(self,menu):
@@ -1696,10 +1702,78 @@ class Hub:
    from orquesta_vista import Recado
    self._note=Recado()
   return self._note
+ strike=False
+ def gone_or_back(self,leaving):
+  '''Al bloquear o dormir se apunta la hora; al volver, si ha pasado un rato, un vecino te dice por dónde ibas.'''
+  now=time.time()
+  if leaving:
+   self.away_at=getattr(self,'away_at',None) or now
+   if not hasattr(self,'away_app') or self.away_at==now:self.away_app=self.front_app()
+   return
+  if self.locked or getattr(self,'sleeping',False):return
+  since,self.away_at=getattr(self,'away_at',None),None;self.session_at=now
+  if since and now-since>=__import__('barrio').AWAY:QTimer.singleShot(5000,lambda:self.where_was_i(since,False))
+ def front(self):
+  '''Las ventanas que se están viendo: la elegida en cada pantalla.'''
+  keys=set()
+  for w in self.windows:
+   view=w.pages.get('workspace')
+   if view is not None and w.here()=='workspace' and not w.city_mode and view.frames():keys.update(view.frames())
+  return keys
+ def front_app(self):
+  row=next((self.native.clients[k] for k in self.front() if k in self.native.clients),None)
+  return str(row.get('title') or row.get('app') or '').rsplit(' - ',1)[-1].rsplit(' — ',1)[-1][:30] if row else ''
+ def where_was_i(self,since=None,asked=True):
+  import barrio,nimbo_seguir
+  since=since or time.time();rows=list(self.pedidos);app=self.front_app() if asked else getattr(self,'away_app','')
+  def work():
+   docs=[]
+   for path in nimbo_seguir.documents(3):
+    try:
+     at=Path(path).stat();docs.append((Path(path).name,max(at.st_mtime,at.st_atime)))
+    except OSError:pass
+   return barrio.where(rows,since,app,docs)
+  self.submit('por-donde-iba',work,lambda text:self.whisper(text) if text else self.whisper('No tenías nada a medias.') if asked else None)
+ def whisper(self,text):
+  '''Se lo dice un vecino. Si no hay ninguno fuera, un aviso.'''
+  import nimbo_extras,nimbo_juegos,nimbo_permisos
+  if not nimbo_extras.on('habitantes'):return [w.toast('Ágora',text) for w in self.windows]
+  nimbo_permisos._atomic(nimbo_juegos.TOLD,{'texto':text,'at':time.time()})
+  def check():
+   if nimbo_juegos.TOLD.exists():
+    nimbo_juegos.TOLD.unlink(missing_ok=True)
+    for w in self.windows:w.toast('Ágora',text)
+  QTimer.singleShot(4000,check)
+ def land(self,ident):
+  '''Algo llega del móvil y cae en su edificio.'''
+  for w in self.windows:
+   view=w.pages.get('workspace')
+   if view is not None:view.port.life.land(ident);view.port.nudge()
+ def neighbourhood(self):
+  '''El hilo de la red, la paloma en vuelo, el juzgado y el sindicato. Nada de esto gasta motor.'''
+  import barrio,paloma
+  now,sample=time.monotonic(),self.state['sample'];last,self.net_last=getattr(self,'net_last',None),(now,sample['rx'],sample['tx'])
+  if last and now>last[0]:
+   down,up=max(0,sample['rx']-last[1])/(now-last[0]),max(0,sample['tx']-last[2])/(now-last[0]);bird=paloma.flight()
+   for w in self.windows:
+    view=w.pages.get('workspace')
+    if view is not None:view.port.life.set_net(down,up);view.port.life.set_dove(bird)
+  if self.locked:return
+  if self.counter%10==3:
+   keys=self.front();mark=(sorted(keys),len(self.pedidos),self.pedidos[0]['at'] if self.pedidos else 0)
+   if mark!=getattr(self,'touch_mark',None):self.touch_mark,self.touch_at=mark,time.time()
+  if self.counter%60==13 and self.native.clients:
+   keys,rows=self.front(),dict(self.native.clients);self.submit('juzgado',lambda:barrio.watch(rows,keys),lambda _:None)
+  if self.counter%30==17:
+   if not hasattr(self,'session_at'):self.session_at=time.time()
+   was,self.strike=self.strike,barrio.strike(self.session_at,getattr(self,'touch_at',0))
+   if self.strike and not was:self.whisper('¡Huelga! Llevas mucho rato y es muy tarde. Negocia en Ciudad, «Negociar con el sindicato».')
+   if barrio.rested():self.whisper('Se acabó el descanso. ¿Has bebido agua?')
  def orchestra(self):
   '''Cables, reserva, médico y costumbres. Nada de esto gasta motor; lo que lo gasta pasa por una conversación.'''
   import cables,reserva
   self.note
+  self.neighbourhood()
   if self.counter%5==2:self.reserve_turn()
   if self.counter%2==0:self.share_city()
   import ia_local
@@ -1756,7 +1830,7 @@ class Hub:
     shelves+=[[at.x()+r.x(),at.y()+r.y(),r.width(),r.height()] for r in solid]
    except RuntimeError:continue                              # una pantalla que se está cerrando
   gifts={r['conv']:str(Path(r['files'][0]).parent) for r in self.pedidos if r['files'] and not r['busy'] and time.time()-r['end']<900}
-  row={'apagon':bool(self.dark),'puertas':doors,'repisas':shelves,'entregas':gifts}
+  row={'apagon':bool(self.dark),'huelga':bool(self.strike),'puertas':doors,'repisas':shelves,'entregas':gifts}
   if row!=getattr(self,'city_told',None) or time.monotonic()-getattr(self,'city_told_at',0)>20:
    self.city_told,self.city_told_at=row,time.monotonic()
    import nimbo_permisos;nimbo_permisos._atomic(R/'nimbo-ciudad.json',{**row,'at':time.time()})
