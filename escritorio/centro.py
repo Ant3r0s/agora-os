@@ -446,7 +446,7 @@ class Screen(QWidget):
   r.addWidget(btn('⏻',self.session_menu))
   self.systemclock=btn('',lambda:self.page('calendar'));self.systemclock.setMinimumWidth(85);r.addWidget(self.systemclock)
  def command_app(self,args,app):
-  self.hub.native.launch({'id':app+'.desktop','name':app,'argv':args,'any_new':True},self)
+  self.hub.native.launch({'id':app+'.desktop','name':app,'argv':args,'any_new':True},self);self.hub.log_action('app','Abrió '+app)
  def session_menu(self):
   menu=QMenu(self)
   menu.addAction('Bloquear',lambda:datos.command(['loginctl','lock-session']))
@@ -580,18 +580,20 @@ class Screen(QWidget):
   scr=self.screen();pix=scr.grabWindow(0) if scr else None
   if pix is None or pix.isNull() or not pix.save(str(shot)):
    return self.toast('Captura','No se pudo capturar la pantalla.')
-  self.toast('Captura','Guardada: '+shot.name)
+  self.toast('Captura','Guardada: '+shot.name);self.hub.log_action('captura','Captura de pantalla: '+shot.name,{'op':'rmfile','path':str(shot)})
  def toggle_habitantes(self):
   '''Enciende o apaga los habitantes de la ciudad (servicio nimbo-habitantes).'''
   try:active=subprocess.run(['systemctl','--user','is-active','nimbo-habitantes.service'],capture_output=True,text=True,timeout=3).stdout.strip()=='active'
   except Exception:active=False
   subprocess.Popen(['systemctl','--user','stop' if active else 'start','nimbo-habitantes.service'])
+  self.hub.log_action('servicio',('Apagó' if active else 'Encendió')+' los habitantes',{'op':'service','unit':'nimbo-habitantes.service','to':'start' if active else 'stop'})
   self.toast('Habitantes','Apagando la ciudad…' if active else 'Despertando la ciudad…')
  def focus_mode(self,minutes=30):
   '''Modo concentración: silencia avisos y pausa la ciudad un rato.'''
   self.toast('Concentración','Silencio '+str(minutes)+' min · ciudad en pausa.')
   self.hub.dnd_until=time.time()+minutes*60
   subprocess.Popen(['systemctl','--user','stop','nimbo-habitantes.service'])
+  self.hub.log_action('concentración','Modo concentración '+str(minutes)+' min',{'op':'focus_off'})
  def make_ambiente(self):
   root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
   v.addWidget(lbl('Media y energía','title'))
@@ -615,9 +617,12 @@ class Screen(QWidget):
   except Exception:pass
   self.refresh_ambiente()
  def _power_profile(self,prof):
+  try:prev=subprocess.run(['powerprofilesctl','get'],capture_output=True,text=True,timeout=2).stdout.strip()
+  except Exception:prev=''
   try:
-   if subprocess.run(['powerprofilesctl','set',prof],timeout=3).returncode:self.toast('Energía','Ese perfil no está disponible.')
-  except Exception:self.toast('Energía','No se pudo cambiar el perfil.')
+   if subprocess.run(['powerprofilesctl','set',prof],timeout=3).returncode:return self.toast('Energía','Ese perfil no está disponible.')
+  except Exception:return self.toast('Energía','No se pudo cambiar el perfil.')
+  if prev and prev!=prof:self.hub.log_action('energía','Perfil de energía: '+prof,{'op':'power','prof':prev})
   self.refresh_ambiente()
  def refresh_ambiente(self):
   if not getattr(self,'_ambiente_root',None) or not self._ambiente_root.isVisible():return
@@ -858,6 +863,44 @@ class Screen(QWidget):
   for ip in sorted(set(prev)-set(cur)):self.red_list.addItem('🔴 ya no está  '+ip+'   '+str(prev[ip]))
   self._red_path().write_text(json.dumps(cur,ensure_ascii=False,indent=1))
   if not cur:self.red_list.addItem('Sin vecinos ARP visibles ahora mismo.')
+ def make_historial(self):
+  root=QWidget();v=QVBoxLayout(root);v.setContentsMargins(0,0,0,0);v.setSpacing(10)
+  r=hrow(v);r.addWidget(lbl('Historial de acciones','title'));r.addStretch();r.addWidget(btn('Actualizar',self.refresh_historial))
+  v.addWidget(lbl('Lo que ha hecho la propia Ágora, con hora. Donde el inverso es claro, puedes deshacer. Lo que Codex o Claude cambian en tus archivos NO se deshace desde aquí: usa git o sus propias herramientas.','muted',True))
+  holder=QWidget();self.hist_box=QVBoxLayout(holder);self.hist_box.setContentsMargins(0,0,0,0);self.hist_box.setSpacing(4)
+  sc=QScrollArea();sc.setWidgetResizable(True);sc.setWidget(holder);sc.setFrameShape(QFrame.Shape.NoFrame);v.addWidget(sc,1)
+  self.refresh_historial();return root
+ def refresh_historial(self):
+  if not hasattr(self,'hist_box'):return
+  for i in reversed(range(self.hist_box.count())):
+   w=self.hist_box.itemAt(i).widget()
+   if w:w.setParent(None)
+  try:data=json.loads((HERE/'historial.json').read_text()) if (HERE/'historial.json').exists() else []
+  except Exception:data=[]
+  for idx in range(len(data)-1,max(-1,len(data)-61),-1):
+   e=data[idx]
+   rw=QWidget();rl=QHBoxLayout(rw);rl.setContentsMargins(0,0,0,0)
+   rl.addWidget(lbl(e.get('at','')+'  ·  '+('↩ ' if e.get('done') else '')+str(e.get('label','')),'muted'));rl.addStretch()
+   if e.get('undo') and not e.get('done'):rl.addWidget(btn('Deshacer',lambda _=0,i=idx:self.do_undo(i)))
+   self.hist_box.addWidget(rw)
+  if not data:self.hist_box.addWidget(lbl('Aún no hay acciones registradas.','muted'))
+ def do_undo(self,idx):
+  path=HERE/'historial.json'
+  try:data=json.loads(path.read_text())
+  except Exception:return
+  if idx>=len(data):return
+  e=data[idx];u=e.get('undo') or {};op=u.get('op')
+  try:
+   if op=='service' and u.get('unit'):subprocess.Popen(['systemctl','--user',u.get('to','stop'),u['unit']])
+   elif op=='focus_off':self.hub.dnd_until=0;subprocess.Popen(['systemctl','--user','start','nimbo-habitantes.service'])
+   elif op=='power' and u.get('prof'):subprocess.run(['powerprofilesctl','set',u['prof']],timeout=3)
+   elif op=='rmfile' and u.get('path'):Path(u['path']).unlink(missing_ok=True)
+   else:return self.toast('Historial','Esta acción no se puede deshacer.')
+  except Exception:return self.toast('Historial','No se pudo deshacer.')
+  data[idx]['done']=True
+  try:path.write_text(json.dumps(data,ensure_ascii=False,indent=1))
+  except Exception:pass
+  self.toast('Historial','Deshecho: '+str(e.get('label','')));self.refresh_historial()
  def toggle_rail(self):
   self.rail_collapsed=not self.rail_collapsed
   target=52 if self.rail_collapsed else self.rail_full
@@ -886,7 +929,7 @@ class Screen(QWidget):
     if 'investigacion' in getattr(view,'tabs',{}):view.show('investigacion')
  def habitat_menu(self):
   menu=QMenu(self)
-  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Encargos y actividad','cola'),('Bóveda','boveda'),('Escenas','escenas'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
+  routes=[('Buscar en el PC','palette'),('Media y energía','ambiente'),('Clima por horas','clima'),('Lo de hoy','timeline'),('Perfiles de agente','perfiles'),('Encargos y actividad','cola'),('Bóveda','boveda'),('Escenas','escenas'),('Historial','historial'),('Vista global','overview'),('Memoria','mine'),('Taller','taller'),('Juegos','juegos'),('Extras','extras'),('Cuentas','settings'),('Multimedia','media'),('Guía','guide')]
   for label,key in routes:
    menu.addAction(label,lambda checked=False,k=key:self.page(k))
   menu.addAction('Multimedia rápida',lambda:self.page('media'))
@@ -1488,6 +1531,14 @@ class Hub:
    bridge.run=serial;bridge.nimbo_serial=True
   self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
   self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.selected();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+ def log_action(self,kind,label,undo=None):
+  '''Apunta una acción de la propia Ágora en el historial, con su inverso si lo tiene.'''
+  path=HERE/'historial.json'
+  try:data=json.loads(path.read_text()) if path.exists() else []
+  except Exception:data=[]
+  data.append({'at':datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),'kind':kind,'label':label,'undo':undo,'done':False})
+  try:path.write_text(json.dumps(data[-120:],ensure_ascii=False,indent=1))
+  except Exception:pass
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   self.native=Native(self)
