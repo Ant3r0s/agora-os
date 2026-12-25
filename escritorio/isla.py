@@ -283,14 +283,18 @@ class Isla:
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 return
             GLib.idle_add(lambda: self.lights(self.camera, names) and False)
+        pending = threading.Event()
         while True:
             ask()
             try:
                 with subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, 'LC_ALL': 'C.UTF-8'}) as p:
                     self.pactl = p
                     for line in p.stdout:
-                        if 'source-output' in line:
-                            ask()
+                        if 'source-output' in line and not pending.is_set():      # llegan a ráfagas: se pregunta una vez por ráfaga
+                            pending.set()
+                            timer = threading.Timer(1.2 if "'change'" in line else .2, lambda: (pending.clear(), ask()))
+                            timer.daemon = True
+                            timer.start()
             except OSError:
                 return
             time.sleep(4)
