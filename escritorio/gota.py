@@ -659,7 +659,7 @@ def main():
         Gtk.main_quit()
         return False
     for number in (signal.SIGINT, signal.SIGTERM):
-        GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, stop)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, stop)      # con PRIORITY_HIGH, Gtk.main_quit() se queda bloqueado
     Gtk.main()
     return 0
 

@@ -158,8 +158,7 @@ def show(rows=None):
             return True
 
         def end(self, *_):
-            Gtk.main_quit()
-            return True
+            os._exit(0)                                  # no hay nada que guardar, y tapa toda la pantalla: fuera ya, sin despedidas
         press = key = wheel = release = end
 
         def motion(self, _w, event):
@@ -178,9 +177,9 @@ def show(rows=None):
         films[0].main = True
     for f in films:
         GLib.timeout_add(42 if f.main else 5000, f.beat)
-    GLib.timeout_add_seconds(1200, lambda: Gtk.main_quit())        # si nadie apaga la pantalla, tampoco se queda toda la noche
-    import signal
-    GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, lambda *_: Gtk.main_quit())
+    GLib.timeout_add_seconds(1200, lambda: os._exit(0))        # si nadie apaga la pantalla, tampoco se queda toda la noche
+    # SIGTERM no se atiende a propósito: así lo cierra el sistema, aunque el programa esté atascado.
+    # Con unix_signal_add(PRIORITY_HIGH) y Gtk.main_quit() se quedaba bloqueado, tapando la pantalla, y había que apagar el PC.
     Gtk.main()
 
 
@@ -189,7 +188,9 @@ def watch():
     if not now['activo']:
         return
     me = f'/usr/bin/python {HERE / "dia.py"}'
-    os.execvp('swayidle', ['swayidle', '-w', 'timeout', str(now['minutos'] * 60), f'{me} solo & echo $! > "$XDG_RUNTIME_DIR/nimbo-dia.pid"', 'resume', 'kill $(cat "$XDG_RUNTIME_DIR/nimbo-dia.pid") 2>/dev/null; rm -f "$XDG_RUNTIME_DIR/nimbo-dia.pid"'])
+    # al volver: se le pide que se quite y, si en medio segundo sigue ahí, se le obliga
+    back = 'p=$(cat "$XDG_RUNTIME_DIR/nimbo-dia.pid" 2>/dev/null) || exit 0; rm -f "$XDG_RUNTIME_DIR/nimbo-dia.pid"; grep -qa dia.py "/proc/$p/cmdline" 2>/dev/null || exit 0; kill "$p"; sleep .5; kill -9 "$p" 2>/dev/null; true'
+    os.execvp('swayidle', ['swayidle', '-w', 'timeout', str(now['minutos'] * 60), f'{me} solo & echo $! > "$XDG_RUNTIME_DIR/nimbo-dia.pid"', 'resume', back])
 
 
 def busy():
