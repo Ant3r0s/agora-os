@@ -29,6 +29,7 @@ import casa  # noqa: E402
 import hilo  # noqa: E402
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
+import vitral_tono  # noqa: E402
 from archivos_piezas import PATH, ROW, behind, kind_of, moment, short  # noqa: E402
 from vitral_piezas import column, ink, plate, soft  # noqa: E402
 
@@ -1220,7 +1221,9 @@ class Ventana(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         night, w, h = vitral.dark(), self.width(), self.height()
         p.fillRect(self.rect(), QColor('#10303f' if night else '#eef5f2'))
-        colors = ('#1fbf83', '#5a8df0', '#ff8f6b', '#f5b21d', '#9b6be0')
+        hues = vitral_tono.shared().rows                 # los colores de lo que suena, si suena algo
+        vitral_tono.backdrop(p, self.rect(), hues, night)
+        colors = [hues[k % 4][0] for k in range(5)] if hues else ('#1fbf83', '#5a8df0', '#ff8f6b', '#f5b21d', '#9b6be0')
         lead = QPen(QColor(255, 255, 255, 16 if night else 150), 1)
         points = [QPointF(0, h), QPointF(0, h * .62), QPointF(w * .13, h * .74), QPointF(w * .10, h), QPointF(w * .30, h * .86), QPointF(w * .27, h), QPointF(w, 0), QPointF(w * .74, 0), QPointF(w * .86, h * .12), QPointF(w, h * .20), QPointF(w * .9, h * .3), QPointF(w, h * .42)]
         for k, tri in enumerate(((0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5), (6, 7, 8), (6, 8, 9), (9, 8, 10), (9, 10, 11))):

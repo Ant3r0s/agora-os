@@ -8,7 +8,7 @@ sys.path[:0]=[str(HERE),str(DATA),str(Path.home()/'.local/share/taller-agentes')
 from PyQt6.QtCore import Qt,QTimer,QSize,QPointF,QPoint,QObject,pyqtSlot,QEvent,pyqtClassInfo,QSocketNotifier,QPropertyAnimation,QEasingCurve,QAbstractAnimation,QRect
 from PyQt6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QPixmap,QLinearGradient,QRadialGradient,QPolygonF,QDesktopServices,QCursor
 from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,QPushButton,QSplitter,QStackedWidget,QLineEdit,QScrollArea,QListWidget,QListWidgetItem,QTextBrowser,QPlainTextEdit,QMessageBox,QProgressBar,QFileDialog,QSizePolicy,QSlider,QMenu,QComboBox,QSpinBox,QTabBar,QTabWidget,QGraphicsOpacityEffect
-from PyQt6.QtDBus import QDBusConnection
+from PyQt6.QtDBus import QDBusConnection,QDBusMessage
 import tema,datos,nucleo,nimbo_routing
 import habitat
 import vitral,vitral_ciudad
@@ -363,9 +363,20 @@ class Bridge(QObject):
   if not m:return
   w=next((w for w in self.hub.windows if w.output_name==m['screen']),None)
   if not w:return
+  self.hub.native.lift(key)
   self.hub.foreground=True;w.page('workspace');v=w.pages['workspace'];v.space=m['space']
   w.set_city(False);self.hub.native.focus_target=key;self.hub.native.intent_until=time.monotonic()+1.2;self.hub.native.current[m['screen']]=m['space'];self.hub.native.selection[m['screen']+'|'+str(m['space'])]=key
   v.update_tabs();self.hub.native.save();self.hub.native.fit(v)
+ @pyqtSlot(int,QDBusMessage)
+ def Vista(self,seen,message):self.hub.vistas.asked(seen,message)
+ @pyqtSlot(bool)
+ def VistaRaton(self,over):self.hub.vistas.mouse(over)
+ @pyqtSlot(str)
+ def Traer(self,key):self.hub.vistas.hide();self.hub.native.bring(key)
+ @pyqtSlot(str)
+ def Cerrar(self,key):self.hub.vistas.hide();self.hub.native.close(key)
+ @pyqtSlot(str)
+ def Minimizar(self,key):self.hub.native.minimize(key)
  @pyqtSlot(str,str,int)
  def Move(self,key,screen,space):self.hub.native.move(key,screen,space-1)
  @pyqtSlot(str)
@@ -491,7 +502,9 @@ class Screen(Escritorio,QWidget):
   self.city_mode=False;self.compas=[];self.gotas={};self.edges={};self.sync_pending=False
   self.glass=vitral.make(self);self.glass.scene=self.scene();self.glass.setGeometry(self.rect());self.glass.lower()
   if hasattr(self.glass,'failed'):self.glass.failed.connect(self.glass_failed)
-  self.dock=vitral.Muelle(self);self.dock.reordered.connect(self.order_dock)
+  hub.color_music(self)
+  self.dock=vitral.Muelle(self);self.dock.reordered.connect(self.order_dock);self.dock.pointed.connect(lambda k:self.peek(self.dock,k))
+  self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips,True)       # Ágora casi nunca es la ventana activa, y Qt callaría sus rótulos
   self.root=QVBoxLayout(self);self.root.setSpacing(12)
   if self.compact:self._compact_css=TIGHT_CSS
   self.apply_theme()
@@ -544,7 +557,7 @@ class Screen(Escritorio,QWidget):
  def glass_failed(self,why):
   '''La gráfica no quiere: misma pantalla con el vidrio pintado a mano.'''
   print('Ágora: vidrio sin gráfica · '+why,flush=True)
-  old=self.glass;self.glass=vitral.FlatGlass(self);self.glass.scene=old.scene;self.glass.panes=old.panes;self.glass.working=old.working
+  old=self.glass;self.glass=vitral.FlatGlass(self);self.glass.scene=old.scene;self.glass.panes=old.panes;self.glass.working=old.working;self.hub.color_music(self)
   self.glass.setGeometry(self.rect());old.hide();old.deleteLater();self.glass.show();self.glass.lower();self.glass_sync()
  def eventFilter(self,obj,event):
   if event.type() in (QEvent.Type.Resize,QEvent.Type.Move,QEvent.Type.Show,QEvent.Type.Hide):self.glass_sync()
@@ -612,6 +625,8 @@ class Screen(Escritorio,QWidget):
  def hour_menu(self,menu):
   for key,name in (('dia','Día'),('tarde','Tarde'),('noche','Noche'),('auto','Seguir la hora')):
    action=menu.addAction(vitral_ciudad.icon(key) if key in vitral_ciudad.ICONS else QIcon(),name,lambda checked=False,k=key:self.hub.set_hour(k));action.setCheckable(True);action.setChecked(vitral.chosen()==key)
+  from vitral_tono import choose,wanted
+  menu.addSeparator();music=menu.addAction('Teñir con la música',choose);music.setCheckable(True);music.setChecked(wanted())
  def pick_hour(self):
   menu=QMenu(self);self.hour_menu(menu);menu.exec(QCursor.pos())
  def make_legacy(self):
@@ -744,6 +759,7 @@ class Screen(Escritorio,QWidget):
   keys=[k for k,_ in found if k in self.hub.native.clients]
   if not keys:return
   now=self.hub.native.geometry.get(self.output_name,(None,))[0]
+  if keys==[now] and self.here()=='workspace' and not self.city_mode:return self.hub.native.minimize(now)      # la única y ya delante: a la barra
   self.hub.bridge.Select(keys[(keys.index(now)+1)%len(keys)] if now in keys else keys[0])
  def open_legacy_tab(self,tab):
   self.page('legacy')
@@ -1560,7 +1576,8 @@ class Hub:
   self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.desk();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
-  self.native=Native(self)
+  from vistas import Vistas
+  self.vistas=Vistas();self.native=Native(self)
   from recogida import Recogida
   self.recogida=Recogida(self)
   from sistema import Notices
@@ -1585,6 +1602,7 @@ class Hub:
   self.refresh_connections();self.refresh_cloud();self.refresh_weather()
   QTimer.singleShot(60000,lambda:self.submit('version-buena',lambda:__import__('guardian').good(),lambda _:None));QTimer.singleShot(5000,self.guardian_note);QTimer.singleShot(4000,self.wake_extras);QTimer.singleShot(9000,self.welcome);self.warned={}
   if not self.bus.registerService('org.nimbo.Centro'):raise RuntimeError('El centro ya está activo')
+  self.vistas.renew=lambda:self.submit('vistas',self.vistas.install,callback=lambda _:None);self.vistas.again()
  def log_action(self,kind,label,undo=None):
   '''Apunta una acción de la propia Ágora en el historial, con su inverso si lo tiene.'''
   path=HERE/'historial.json'
@@ -1602,6 +1620,23 @@ class Hub:
   for w in self.windows[:1]:self.foreground=True;w.page('legacy');self.place()
  def set_hour(self,key):
   vitral.choose(key);self.retone()
+ def color_music(self,*only):
+  '''El color de lo que suena, en todas las pantallas.'''
+  if not hasattr(self,'tono'):
+   from vitral_tono import Tono
+   self.tono=Tono();self.tono.changed.connect(self.color_music)
+  for w in only or self.windows:w.glass.beat_of=self.beat;w.glass.set_music(self.tono.rows,self.tono.playing)
+ def beat(self):
+  '''El golpe del bajo, de 0 a 1. Con batería no se escucha: el color se mueve igual, sin latir.'''
+  sample=self.state.get('sample') or {}
+  if sample.get('battery') is not None and not sample.get('plug'):return 0
+  now=time.monotonic()
+  if now-getattr(self,'beat_asked',-9)>5:
+   import nimbo_extras
+   self.beat_asked=now;self.beat_on=nimbo_extras.on('baile')
+  if not self.beat_on:return 0
+  from musica import LISTENER
+  return LISTENER.want().beat
  def retone(self):
   for w in self.windows:
    w.glass.reload();w.apply_theme();w.hourbtn.setIcon(vitral_ciudad.icon(vitral.hour()))

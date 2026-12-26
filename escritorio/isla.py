@@ -541,13 +541,19 @@ class Isla:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
         if (colors or not self.full or rows) and not self.panel.w.get_visible():
-            top, music = y if rows else 3, self.music.on()
-            self.light(c, said, colors, mid, top, now, music)
+            line, high = self.level()
+            top, music = y if rows else line, self.music.on()
+            self.light(c, said, colors, mid, top, now, music, high)
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
         return True
 
-    def light(self, c, said, colors, mid, y, now, tall):
+    def level(self):
+        """Dónde y cómo de altas son las cápsulas de Ágora y de la hora, para ir a su misma línea (centro.py, fit y heading)."""
+        tight = bool(self.monitor) and self.monitor.get_geometry().height < 900
+        return (7, 36) if tight else (10, 40)
+
+    def light(self, c, said, colors, mid, y, now, tall, h):
         """La luz: habla unos segundos y se queda en un punto."""
         age = now - self.spoke
         open_ = min(1, age / .3) if age < 4 else max(0, 1 - (age - 4) / .4)
@@ -556,11 +562,10 @@ class Isla:
         if self.still:
             open_ = round(open_)
         new = sum(r['last'] > self.read_at for r in self.book.history)
-        t = self.text(c, said or (f'{new} aviso{"s" * (new > 1)} sin ver' if new else 'Buscar y avisos'), 12, True, WIDE - 90)
+        t = self.text(c, said or (f'{new} aviso{"s" * (new > 1)} sin ver' if new else 'Buscar y avisos'), 13, True, WIDE - 100)
         dots = 11 * len(colors)
-        size, extra = 11 + 5 * max(open_, tall), 9 if new else 0
-        w = 14 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
-        h = 16 + 10 * max(open_, tall)
+        size, extra, lip = 20, 9 if new else 0, (h - 20) / 2
+        w = lip * 2 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
         # una sola cápsula: la lupa y las luces a la izquierda, lo que suena a la derecha; al tocarlo crece ella misma
         grow = self.music.grow() if tall else 0
         side = self.music.width(c) if tall and not grow else 0
@@ -568,12 +573,12 @@ class Isla:
         x, hue = mid - (w + side) / 2, colors[0] if colors else TONES['ágora']
         if grow:
             big = w + (isla_musica.WIDE - w) * grow, h + isla_musica.HIGH * grow
-            self.glass(c, mid - big[0] / 2, y, *big, min(big[1] / 2, 24), hue, 1, isla_musica.COLOR)
+            self.glass(c, mid - big[0] / 2, y, *big, min(big[1] / 2, 24), hue, 1, self.music.hue())
         else:
-            self.glass(c, x, y, w + side, h, h / 2, hue, 1, isla_musica.COLOR if side else '')
-        self.lens_of(c, x + 7, y + (h - size) / 2, size)
+            self.glass(c, x, y, w + side, h, h / 2, hue, 1, self.music.hue() if side else '')
+        self.lens_of(c, x + lip, y + (h - size) / 2, size)
         for k, color in enumerate(colors):
-            at = x + 7 + size + 8 + 11 * k, y + h / 2
+            at = x + lip + size + 8 + 11 * k, y + h / 2
             c.arc(*at, 5.6, 0, 6.2832)
             c.set_source_rgba(*rgb(color), .28)
             c.fill()
@@ -581,11 +586,11 @@ class Isla:
             c.set_source_rgb(*rgb(color, .1))
             c.fill()
         if new:
-            c.arc(x + 7 + size + dots + 6, y + h / 2, 3, 0, 6.2832)
+            c.arc(x + lip + size + dots + 6, y + h / 2, 3, 0, 6.2832)
             c.set_source_rgb(*rgb(TONES['ágora']))
             c.fill()
         if open_ > .6:
-            c.move_to(x + 13 + size + dots + extra, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.move_to(x + lip + 6 + size + dots + extra, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.ink(), (open_ - .6) / .4)
             PangoCairo.show_layout(c, t)
         self.hits.append((x, y, w, h, 0, ''))

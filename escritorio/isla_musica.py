@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import cairo
+import tono
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, PangoCairo
 
 from isla_formas import leaded, rgb, rounded, spring
@@ -33,10 +34,11 @@ class Musica:
     def __init__(self, isla):
         self.isla, self.bus, self.rows, self.owners, self.who = isla, None, {}, {}, ''
         self.open, self.born, self.left, self.beat, self.told, self.title = False, 0, 0, 0, -99, ''
-        self.pics, self.hushed, self.bar = {}, set(), None
+        self.pics, self.hushed, self.bar, self.shades, self.wrote = {}, set(), None, {}, None
 
     def start(self, bus):
         self.bus = bus
+        self.share()
         bus.signal_subscribe(None, 'org.freedesktop.DBus.Properties', 'PropertiesChanged', PATH, None, 0, lambda _b, who, *_: self.ask(self.owners.get(who, '')))
         bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', FACE, Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE, lambda *a: self.moved(*a[5].unpack()))
         self.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames', None, lambda got: [self.meet(n) for n in got[0] if n.startswith(FACE + '.')])
@@ -95,6 +97,28 @@ class Musica:
         if self.who or was[0]:
             self.run()
             self.isla.wake()
+        self.share()
+
+    def share(self):
+        """Deja escrito qué suena en Música y de qué colores es. De otros programas no se cuenta nada."""
+        r = self.now() if self.who == OURS else None
+        row = {'titulo': r['title'], 'autor': r['artist'], 'suena': r['status'] == 'Playing', 'colores': self.shade(r['art'])} if r else {}
+        if row != self.wrote:
+            self.wrote = row
+            try:
+                tono.write(row)
+            except OSError as error:
+                print('Isla: colores;', str(error)[:120], flush=True)
+
+    def shade(self, url):
+        if url not in self.shades:
+            pix = self.picture(url, 40) if url else None
+            self.shades = dict(list(self.shades.items())[-8:]) | {url: tono.palette(pix.get_pixels(), pix.get_rowstride(), pix.get_n_channels(), pix.get_width(), pix.get_height()) if pix else []}
+        return self.shades[url]
+
+    def hue(self):
+        rows = self.shade(self.now().get('art', '')) if self.who else []
+        return rows[0]['c'] if rows else COLOR
 
     def now(self):
         return self.rows.get(self.who) or {}
@@ -245,7 +269,7 @@ class Musica:
 
     def label(self, c):
         r = self.now()
-        return self.isla.text(c, r['title'] or r['artist'], 12, True, 150)
+        return self.isla.text(c, r['title'] or r['artist'], 13, True, 150)
 
     def grow(self):
         """Cuánto ha crecido la cápsula: 0 recogida, 1 del todo."""
@@ -255,22 +279,22 @@ class Musica:
         return max(.01, spring(age / .36)) if self.open else max(0, 1 - age / .16)
 
     def width(self, c):
-        return 50 + (self.label(c).get_pixel_size()[0] + 8) * self.said()
+        return 66 + (self.label(c).get_pixel_size()[0] + 9) * self.said()
 
     def inside(self, c, x, y, w, h):
         """Su mitad de la cápsula, tras una junta de plomo."""
-        r = self.now()
-        seam = cairo.LinearGradient(0, y + 3, 0, y + h - 3)
+        r, size = self.now(), 24
+        seam = cairo.LinearGradient(0, y + 5, 0, y + h - 5)
         for at, alpha in ((0, 0), (.5, .3), (1, 0)):
             seam.add_color_stop_rgba(at, *self.isla.ink(), alpha)
         c.set_source(seam)
-        c.rectangle(x - .5, y + 3, 1, h - 6)
+        c.rectangle(x - .5, y + 5, 1, h - 10)
         c.fill()
-        self.cover(c, x + 7, y + 4, h - 8, r)
-        self.bars(c, x + h + 4, y + 6, h - 12, r['status'] == 'Playing')
+        self.cover(c, x + 9, y + (h - size) / 2, size, r)
+        self.bars(c, x + 40, y + h / 2 - 8, 16, r['status'] == 'Playing')
         if self.said() > .6:
             t = self.label(c)
-            c.move_to(x + h + 25, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.move_to(x + 61, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.isla.ink(), (self.said() - .6) / .4)
             PangoCairo.show_layout(c, t)
         self.isla.hits.append((x, y, w, h, 'm', 'abre'))
@@ -298,7 +322,7 @@ class Musica:
         self.bar = None
         if r['long']:
             at, self.bar = self.at(), (text, right - text)
-            for wide, color, alpha in ((right - text, ink, .18), (max(5, (right - text) * at / r['long']), rgb(COLOR, .1), 1)):
+            for wide, color, alpha in ((right - text, ink, .18), (max(5, (right - text) * at / r['long']), rgb(self.hue(), .1), 1)):
                 rounded(c, text, top, wide, 5, 2.5)
                 c.set_source_rgba(*color, alpha)
                 c.fill()
@@ -312,7 +336,7 @@ class Musica:
         for k, (key, can) in enumerate((('Previous', r['back']), ('PlayPause', True), ('Next', r['next']))):
             cx, big = left + 17 + k * 42, key == 'PlayPause'
             c.arc(cx, line, 17 if big else 15, 0, 6.2832)
-            c.set_source_rgba(*rgb(COLOR), .95 if big else .5 if over == key else .22)
+            c.set_source_rgba(*rgb(self.hue()), .95 if big else .5 if over == key else .22)
             c.fill()
             c.set_source_rgba(*((1, 1, 1) if big else ink), 1 if can else .35)
             if big and playing:
@@ -337,7 +361,7 @@ class Musica:
         t = isla.text(c, 'Abrir ' + name, 12.5, True, 150)
         wide = t.get_pixel_size()[0] + 26
         rounded(c, right - wide, line - 15, wide, 30, 11)
-        c.set_source_rgba(*rgb(COLOR), .5 if over == 'programa' else .24)
+        c.set_source_rgba(*rgb(self.hue()), .5 if over == 'programa' else .24)
         c.fill()
         c.move_to(right - wide + 13, line - t.get_pixel_size()[1] / 2)
         c.set_source_rgba(*ink)

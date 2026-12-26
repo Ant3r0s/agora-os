@@ -32,6 +32,7 @@ import navegador_motor as motor  # noqa: E402
 import navegador_vigila as vigila  # noqa: E402
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
+import vitral_tono  # noqa: E402
 from archivos import button, hub_call, label  # noqa: E402
 from vitral_piezas import ink, plate  # noqa: E402
 
@@ -1402,10 +1403,12 @@ class Ventana(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         night, w, h = vitral.dark(), self.width(), self.height()
         p.fillRect(self.rect(), QColor(('#1d1836' if self.private else '#10303f') if night else '#e9e4f4' if self.private else '#eef5f2'))
+        hues = [] if self.private else vitral_tono.shared().rows      # los colores de lo que suena, si suena algo
+        vitral_tono.backdrop(p, self.rect(), hues, night)
         lead, points = QPen(QColor(255, 255, 255, 18 if night else 150), 1), [QPointF(0, h), QPointF(0, h * .5), QPointF(130, h * .72), QPointF(90, h), QPointF(260, h * .9), QPointF(0, 0), QPointF(w * .4, 0), QPointF(w * .2, 70), QPointF(0, h * .22), QPointF(w, 0), QPointF(w * .72, 0), QPointF(w * .86, 60), QPointF(w, h * .16)]
         p.setPen(lead)
         for k, tri in enumerate(((0, 1, 2), (0, 2, 3), (3, 2, 4), (5, 6, 7), (5, 7, 8), (10, 9, 11), (9, 12, 11))):
-            c = QColor(('#9b6be0', '#5a8df0')[k % 2] if self.private else TINTS[k % 5])
+            c = QColor(('#9b6be0', '#5a8df0')[k % 2] if self.private else hues[k % 4][0] if hues else TINTS[k % 5])
             c.setAlpha(46 if night else 48)
             p.setBrush(c)
             p.drawPolygon(QPolygonF([points[i] for i in tri]))

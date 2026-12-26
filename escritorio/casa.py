@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, 
 
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
+from vitral_tono import Tono, backdrop  # noqa: E402
 
 HOME = Path.home()
 CACHE, STATE, CONF = HOME / '.cache/nimbo', HOME / '.local/state/nimbo', HOME / '.config/nimbo'
@@ -197,6 +198,7 @@ HANDS = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'nimbo-manos.json'
 class Ventana(QWidget):
     """Ventana de vidrio con su fondo, su aviso y sus atajos."""
     least = (460, 340)
+    phase = 0.0                                          # por dónde van las manchas de color de la música
 
     def hands(self):
         """Lo que hacen aquí los gestos de la cámara mientras la tienes delante: {gesto: (lo que dice, función)}."""
@@ -235,10 +237,13 @@ class Ventana(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         night, w, h = vitral.dark(), self.width(), self.height()
         p.fillRect(self.rect(), QColor('#10303f' if night else '#eef5f2'))
+        hues = self.shell.tono.rows
+        if hues:
+            backdrop(p, self.rect(), hues, night, self.phase)
         p.setPen(QPen(QColor(255, 255, 255, 18 if night else 150), 1))
         at = [QPointF(0, h), QPointF(0, h * .5), QPointF(130, h * .72), QPointF(90, h), QPointF(260, h * .9), QPointF(0, 0), QPointF(210, 0), QPointF(80, 120), QPointF(0, 210), QPointF(w, 0), QPointF(w - 260, 0), QPointF(w - 90, 90), QPointF(w, 190)]
         for k, tri in enumerate(((0, 1, 2), (0, 2, 3), (3, 2, 4), (5, 6, 7), (5, 7, 8), (10, 9, 11), (9, 12, 11))):
-            c = QColor(TINTS[k % 5])
+            c = QColor(hues[k % 4][0] if hues else TINTS[k % 5])
             c.setAlpha(46 if night else 48)
             p.setBrush(c)
             p.drawPolygon(QPolygonF([at[i] for i in tri]))
@@ -298,6 +303,8 @@ class Programa(QObject):
         self.clock = QTimer(self, interval=30000)
         self.clock.timeout.connect(self.beat)
         self.clock.start()
+        self.tono = Tono(self)
+        self.tono.changed.connect(lambda: [w.update() for w in self.windows])
         self.door = door(self)
         bus = QDBusConnection.sessionBus()
         bus.registerObject('/' + self.name, self.door, QDBusConnection.RegisterOption.ExportAllSlots)

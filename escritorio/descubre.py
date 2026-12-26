@@ -33,6 +33,7 @@ CHAPTERS = (
         ('Algo que viste y no sabes dónde', 'Recuerdos mira en todo lo que has tenido delante: archivos, webs, lo copiado y la terminal.', 'lamina:recuerdos'))),
     ('ventanas', 'Ventanas y pantallas', 'apps', '#4f7fd6', 'Se colocan solas, y las mueves cuando quieras.', (
         ('Mover y repartir', 'Arrastra una ventana por su cabecera y las demás se recolocan. Tira de la junta entre dos para darle más sitio a una.', ''),
+        ('Minimizar', 'El botón «–» de la cabecera la manda a la barra. Pasa el ratón por su icono para verla en pequeño y toca para traerla. Cada botón dice su nombre al señalarlo.', ''),
         ('Maximizar', 'Doble clic en la cabecera o Meta + RePág. Lleva el ratón abajo del todo y sale la barra para restaurarla.', ''),
         ('Dos pantallas', 'El HDMI es otro escritorio, con sus ventanas y su paisaje. Pasa una ventana con ⇄ o con Meta + Mayús + flecha.', ''),
         ('Anclar un programa', 'Botón derecho sobre él y «Anclar a la barra».', 'pagina:apps'),
@@ -60,6 +61,7 @@ CHAPTERS = (
         ('«Llevar a…»', 'En todos ellos: convierte un correo en cita, una nota en correo o una foto en nota, y quedan unidos.', ''),
         ('Buenos días', 'La primera vez que enciendes el PC cada día: qué tienes hoy, qué quedó a medias y qué correos esperan.', 'app:org.nimbo.Hoy'))),
     ('musica', 'Música y fotos', 'musica', '#ee4f9b', 'Tuyas, y sin cuentas ni anuncios.', (
+        ('El escritorio, del color de la canción', 'La ciudad, los vidrios y tus programas toman los colores de la carátula, y los habitantes la comentan y la bailan. Se quita en el botón de la hora del vidrio.', 'app:org.nimbo.Musica'),
         ('Música de todas partes', 'YouTube, Audius, radios de todo el mundo, música libre y tus archivos. Al cerrarla sigue sonando y la mandas desde la isla, junto a la lupa.', 'app:org.nimbo.Musica'),
         ('Sigue sonando', 'Puedes cerrar la ventana. Se maneja con las teclas del teclado, con la mano o escribiendo «pausa» en la lupa.', ''),
         ('Letras y parecidas', 'La letra va al compás. «Parecidas» monta una lista a partir de la que suena.', 'app:org.nimbo.Musica'),

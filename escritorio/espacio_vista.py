@@ -7,13 +7,14 @@ import math
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
 import mosaico
 import ia_local
 import vitral
+from vistas import Nombres
 import vitral_ciudad as ciudad
 import vitral_vida as vida
 from vitral_escritorio import Costura
@@ -433,11 +434,18 @@ class Cabeza(QWidget):
         row.addWidget(self.join)
         self.other = vitral.small_button('⇄', lambda: view.send(key), 'Pasar a la otra pantalla')
         row.addWidget(self.other)
+        row.addWidget(vitral.small_button('–', lambda: view.m.minimize(key), 'Minimizar: se queda en la barra de abajo'))
         row.addWidget(vitral.small_button('⛶', lambda: view.m.maximize(key), 'Maximizar: la barra se esconde y sale al llevar el ratón abajo'))
         row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta de Plasma'))
         row.addWidget(vitral.small_button('✕', lambda: view.m.close(key), 'Cerrar'))
+        names = Nombres(self, view.m.hub.vistas, view.screen)
+        self.title.installEventFilter(names)
         for button in self.findChildren(QPushButton):
             button.setCursor(Qt.CursorShape.ArrowCursor)
+            button.installEventFilter(names)
+
+    def event(self, event):
+        return True if event.type() == QEvent.Type.ToolTip else super().event(event)      # quedaría debajo de la ventana
 
     # ---------- moverla ----------
     def mousePressEvent(self, event):
@@ -516,6 +524,7 @@ class Workspace(QWidget):
         self.tabs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tabs.customContextMenuRequested.connect(self.tab_menu)
         self.tabs.currentChanged.connect(self.selected)
+        self.tabs.tabBarClicked.connect(self.tapped)
         self.tabs.tabCloseRequested.connect(self.close_client)
         r.addWidget(self.tabs)
         r.addWidget(vitral.small_button('＋', lambda: self.screen.page('apps'), 'Abrir una aplicación'))
@@ -547,7 +556,11 @@ class Workspace(QWidget):
 
     def tree(self):
         """El reparto de este espacio, sin las ventanas que ya no están."""
-        return mosaico.only(mosaico.valid(self.m.trees.get(self.slot())), set(self.ids()))
+        return mosaico.only(mosaico.valid(self.m.trees.get(self.slot())), set(self.awake()))
+
+    def awake(self):
+        """Las que no están minimizadas."""
+        return [k for k in self.ids() if not self.m.clients[k].get('low')]
 
     def set_tree(self, tree):
         self.m.trees[self.slot()] = tree if isinstance(tree, dict) else None
@@ -555,7 +568,7 @@ class Workspace(QWidget):
     def shown(self):
         """Las aplicaciones que se ven ahora."""
         current = self.current_id()
-        if not current or self.screen.city_mode:
+        if not current or self.screen.city_mode or self.m.clients.get(current, {}).get('low'):
             return []
         rows = mosaico.leaves(self.tree())
         return rows if current in rows else [current]
@@ -584,7 +597,7 @@ class Workspace(QWidget):
 
     def spread(self):
         """Todas las de este espacio a la vista, repartidas."""
-        keys = self.ids()
+        keys = self.awake()
         now = self.current_id()
         keys = ([now] if now in keys else []) + [k for k in keys if k != now]
         if len(keys) < 2:
@@ -676,6 +689,7 @@ class Workspace(QWidget):
         self._settle()
 
     def show_only(self, key):
+        self.m.lift(key)
         self.m.selection[self.slot()] = key
         self.m.save()
         self.update_tabs()
@@ -704,6 +718,7 @@ class Workspace(QWidget):
 
     def window_menu(self, key):
         menu = QMenu(self)
+        menu.addAction('Minimizar', lambda: self.m.minimize(key))
         menu.addAction('Maximizar', lambda: self.m.maximize(key, True))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
         menu.addSeparator()
@@ -800,7 +815,9 @@ class Workspace(QWidget):
             title = meta['title'] or meta.get('app', 'Aplicación')
             idx = self.tabs.addTab(app_icon(meta.get('app', '')), title[:20 if self.compact else 28])
             self.tabs.setTabData(idx, key)
-            self.tabs.setTabToolTip(idx, meta['title'])
+            self.tabs.setTabToolTip(idx, meta['title'] + (' (minimizada)' if meta.get('low') else ''))
+            if meta.get('low'):
+                self.tabs.setTabTextColor(idx, QColor(246, 244, 238, 130) if vitral.dark() else QColor(16, 38, 45, 130))
             if key == current:
                 self.tabs.setCurrentIndex(idx)
         for i, b in enumerate(self.buttons):
@@ -824,6 +841,13 @@ class Workspace(QWidget):
         self.m.focus_target, self.m.intent_until = self.current_id(), time.monotonic() + 1.2
         self.m.fit(self)
 
+    def tapped(self, index):
+        """Tocar la pestaña de una minimizada la devuelve, aunque ya fuera la elegida."""
+        key = self.tabs.tabData(index) if index >= 0 else None
+        if key and key == self.current_id() and self.m.clients.get(key, {}).get('low'):
+            self.screen.set_city(False)
+            self.show_only(key)
+
     def selected(self, *_):
         if self.current_id():
             self.screen.set_city(False)
@@ -835,6 +859,8 @@ class Workspace(QWidget):
             return
         key = self.tabs.tabData(index)
         menu = QMenu(self)
+        low = self.m.clients[key].get('low')
+        menu.addAction('Volver a enseñarla' if low else 'Minimizar', lambda: self.show_only(key) if low else self.m.minimize(key))
         menu.addAction('Maximizar / restaurar', lambda: self.m.maximize(key))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
         if key != self.current_id():

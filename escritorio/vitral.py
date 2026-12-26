@@ -19,6 +19,7 @@ from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainte
 from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 import vitral_ciudad as ciudad
+from vitral_tono import backdrop, spots
 from vitral_ciudad import AG, BY_ID, CX, CY, HOURS, WH, WW, font, iso, rgb
 
 HERE = Path(__file__).parent
@@ -55,13 +56,19 @@ FS = '''#version 410 core
 out vec4 o;
 uniform sampler2D bg;uniform vec2 res,mundo,raton;uniform vec3 cam,vid;uniform float mz,osc,dpr;
 uniform int n,nl;uniform vec4 R[%d];uniform vec4 C[%d];uniform vec4 Q[%d];
-uniform vec4 L[%d];uniform vec4 LC[%d];uniform vec4 P;uniform vec4 PC;uniform vec4 T;uniform vec4 F;
+uniform vec4 L[%d];uniform vec4 LC[%d];uniform vec4 P;uniform vec4 PC;uniform vec4 T;uniform vec4 F;uniform vec4 MU[4];uniform vec4 MC[4];uniform vec2 MG;
 float caja(vec2 p,vec4 r,float q){vec2 d=abs(p-r.xy)-r.zw+q;return length(max(d,0.))+min(max(d.x,d.y),0.)-q;}
 float funde(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float mapa(vec2 p){float d=1e4,e=1e4;for(int i=0;i<n;i++){float c=caja(p,R[i],Q[i].x);if(Q[i].y<.5)d=funde(d,c,Q[i].w);else e=funde(e,c,Q[i].w);}return min(d,e);}
 vec2 uv(vec2 p){return (cam.xy+(p-res*.5)/cam.z)/mundo;}
 vec3 luces(vec2 p){vec2 w=cam.xy+(p-res*.5)/cam.z;vec3 s=vec3(0);for(int i=0;i<nl;i++){vec2 d=(w-L[i].xy)*vec2(1.,1.7);float q=dot(d,d)/(L[i].z*L[i].z);s+=LC[i].rgb*L[i].w*(exp(-q*3.)+exp(-q*60.)*2.);}return s;}
 vec3 tinta(vec2 p,vec3 c){float k=T.a;if(F.z>0.)k*=smoothstep(.12,1.,length(cam.xy+(p-res*.5)/cam.z-F.xy)/F.z);return mix(c,T.rgb,k);}
+vec3 musica(vec2 p,vec3 c,float k){
+ vec2 q=p/res;vec3 f=vec3(0);float s=1e-4;
+ for(int i=0;i<4;i++){vec2 d=(q-MU[i].xy)*vec2(res.x/res.y,1.);float w=exp(-dot(d,d)/(MU[i].z*MU[i].z))*MU[i].w;f+=MC[i].rgb*w;s+=w;}
+ f/=s;float l=dot(c,vec3(.3,.56,.14));
+ vec3 m=vid.r>.5?c*mix(vec3(1),f,.62)*1.05:mix(f*(l*1.3+.045),c,.22);
+ return mix(c,m,k);}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,res.y*dpr-gl_FragCoord.y)/dpr;
  float d=mapa(p);vec3 c;
@@ -92,6 +99,7 @@ void main(){
   float an=abs(-d-13.);c+=exp(-an*an*.12)*.09*f2;
  }
  vec2 q=p-P.xy;c+=PC.rgb*P.w*exp(-dot(q,q)/(P.z*P.z))*step(d,0.);
+ if(MG.x>.003)c=musica(p,c,MG.x*(d>0.?1.:MG.y));
  o=vec4(c,1);}''' % (N, N, N, NL, NL)
 
 
@@ -154,6 +162,8 @@ class Core:
         self.cam, self.cam_goal = None, None
         self.tint, self.tint_goal, self.beam, self.lamp = [0.0] * 4, 0.0, (0, 0, 0), None      # luz de otra hora o del apagón, hueco del Faro y lámpara
         self.saving, self.last, self.frames = False, 0.0, 0
+        self.mu = [[1.0, 1.0, 1.0, .5] for _ in range(4)]      # los colores de lo que suena: van de una canción a otra
+        self.mu_goal, self.glow, self.glow_goal, self.dancing, self.phase, self.beat_of, self.kick = None, 0.0, 0.0, False, 0.0, None, 0.0
         self.engine = QTimer(self)
         self.engine.setInterval(16)
         self.engine.timeout.connect(self.advance)
@@ -251,6 +261,38 @@ class Core:
         else:
             self.wake()
 
+    def set_music(self, rows, playing):
+        """Tiñe el paisaje con cuatro (color, peso). Sin filas, vuelve a ser el de siempre."""
+        if rows:
+            self.mu_goal = [[*rgb(c), .45 + .55 * min(1, share * 1.6)] for c, share in rows]
+            if self.glow < .01:
+                self.mu = [list(m) for m in self.mu_goal]
+        self.glow_goal, self.dancing = 1.0 if rows else 0.0, bool(rows and playing)
+        if self.saving or not self.isVisible():
+            self.glow, self.mu = self.glow_goal, [list(m) for m in self.mu_goal or self.mu]
+        self.wake()
+
+    def flow(self, dt):
+        """Un paso del color. Devuelve si está pasando de una canción a otra."""
+        changing = abs(self.glow_goal - self.glow) > .004
+        self.glow = self.glow + (self.glow_goal - self.glow) * min(1, dt * 1.9) if changing else self.glow_goal
+        for now, goal in zip(self.mu, self.mu_goal or ()):
+            for k in range(4):
+                gap = goal[k] - now[k]
+                if abs(gap) > .004:
+                    now[k] += gap * min(1, dt * 1.9)
+                    changing = True
+                else:
+                    now[k] = goal[k]
+        if self.dancing:
+            self.kick = max(self.kick * .8, self.beat_of() if self.beat_of else 0)
+            self.phase += dt * (.5 + self.kick * .5)
+        return changing
+
+    def stains(self):
+        """(x, y, radio, peso) de cada mancha."""
+        return [(x, y, .5 + .1 * self.kick * (k % 2 * 2 - 1), self.mu[k][3]) for k, (x, y) in enumerate(spots(self.phase))]
+
     def flash(self, a, b, color):
         self.pulse = [QPointF(a), QPointF(b), rgb(color), 0.0]
         self.wake()
@@ -285,7 +327,8 @@ class Core:
 
     def advance(self):
         now = time.monotonic()
-        dt, self.last, moving = min(.033, now - self.last), now, False
+        gone = min(.12, now - self.last)
+        dt, self.last, moving = min(.033, gone), now, False
         for p in self.panes.values():
             moving |= p.step(dt / 2) | p.step(dt / 2)
         if self.cam and self.cam_goal:
@@ -309,9 +352,12 @@ class Core:
             if self.pulse[3] >= 1:
                 self.pulse = None
             moving = True
+        flowing = self.flow(gone)
         if not moving:
-            if walking:
+            if walking or flowing:
                 self.engine.setInterval(33)
+            elif self.dancing and not self.saving:
+                self.engine.setInterval(66)              # con música basta con quince veces por segundo
             else:
                 self.engine.stop()
         elif self.engine.interval() != 16 and not self.saving:
@@ -397,6 +443,10 @@ class FlatGlass(Core, QWidget):
                 p.fillRect(self.rect(), shade)
             else:
                 p.fillRect(self.rect(), full)
+        if self.glow > .01:
+            p.setOpacity(self.glow)
+            backdrop(p, QRectF(self.rect()), [(QColor.fromRgbF(*m[:3]).name(), m[3]) for m in self.mu], t['dark'], self.phase)
+            p.setOpacity(1)
         for at, radius, force, color in self.lights():
             c, r = self.to_screen(at), radius * self.cam[2]
             glow = QRadialGradient(c, r)
@@ -454,7 +504,7 @@ if QOpenGLWidget:
                 kinds = QOpenGLShader.ShaderTypeBit
                 if not (self.program.addShaderFromSourceCode(kinds.Vertex, VS) and self.program.addShaderFromSourceCode(kinds.Fragment, FS) and self.program.link()):
                     raise RuntimeError(self.program.log())
-                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC', 'T', 'F')}
+                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC', 'T', 'F', 'MU', 'MC', 'MG')}
                 self.vao = QOpenGLVertexArrayObject()
                 self.vao.create()
                 self.load()
@@ -515,6 +565,10 @@ if QOpenGLWidget:
             p.setUniformValueArray(u['Q'], [QVector4D(min(r.radius, r.now[3], r.now[2]), r.group, 0, r.melt) for r in rows] or pad)
             p.setUniformValue(u['T'], QVector4D(*self.tint[:3], self.tint[3]))
             p.setUniformValue(u['F'], QVector4D(*self.beam, 0))
+            p.setUniformValue(u['MG'], QVector2D(self.glow, .5))
+            if self.glow > .003:
+                p.setUniformValueArray(u['MU'], [QVector4D(*s) for s in self.stains()])
+                p.setUniformValueArray(u['MC'], [QVector4D(*m[:3], 0) for m in self.mu])
             lit = self.lights()
             p.setUniformValue(u['nl'], len(lit))
             p.setUniformValueArray(u['L'], [QVector4D(at.x(), at.y(), r, f) for at, r, f, _c in lit] or pad)
@@ -549,6 +603,7 @@ class Raya:
 class Muelle(QWidget):
     """Barra inferior. El icono crece y se levanta, el vidrio se abomba debajo y su nombre aparece al pie. Arrastrando se cambia de sitio."""
 
+    pointed = pyqtSignal(int)                            # el icono que tienes debajo del ratón, o -1
     reordered = pyqtSignal(list)                         # [el que se ha movido, el de su izquierda, el de su derecha]
 
     def __init__(self, screen):
@@ -645,6 +700,8 @@ class Muelle(QWidget):
 
     def point(self, index, x):
         self.x_mouse, changed, self.index = x, index != self.index, index
+        if changed and not self.moving:
+            self.pointed.emit(index)
         if changed:
             self.setCursor(Qt.CursorShape.PointingHandCursor if index >= 0 else Qt.CursorShape.ArrowCursor)
         if self.screen.glass.saving:
@@ -717,6 +774,7 @@ class Muelle(QWidget):
 
     def mousePressEvent(self, event):
         self.pressed = self.at(event.position())
+        self.pointed.emit(-2)                            # se ha pulsado: fuera la vista previa, sin margen
         self.grip, self.moving = event.position().x(), False
         self.update()
         if event.button() == Qt.MouseButton.RightButton and self.pressed >= 0:
@@ -816,6 +874,10 @@ class Muelle(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(color))
                 long = 14 if state == 'aqui' else 5
+                if state == 'baja':                      # minimizada: el punto, hueco
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.setPen(QPen(QColor(color), 1.5))
+                    long = 9
                 if k != self.index:
                     p.drawRoundedRect(QRectF(self.left + x - long / 2, floor - 7, long, 4), 2, 2)
         if self.index >= 0 and self.items[self.index]:

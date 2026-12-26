@@ -506,24 +506,53 @@ class Escritorio:
             if self.asoma is not None and self.asoma.shown:
                 self.asoma.fill()
 
+    dock_windows = {}
+
     def app_items(self):
         """Los anclados, con su punto si están abiertos, y detrás lo que haya abierto sin anclar."""
         running = {}
         for k, m in self.hub.native.clients.items():
             if m['screen'] == self.output_name:
                 running.setdefault(m.get('app') or m.get('klass', ''), []).append((k, m))
+        self.dock_windows = {}
+        state = lambda found: ('baja' if all(m.get('low') for _k, m in found) else 'abierta') if found else ''
+        hide = lambda found: [('Minimizar', lambda k=k: self.hub.native.minimize(k)) for k, m in found[:1] if len(found) == 1 and not m.get('low')]
         windows = lambda found: [((m['title'] or m['app'])[:50], lambda k=k: self.hub.bridge.Select(k)) for k, m in found]
         rows, tint = [], self.app_tint
         for app in pins():
             mine = [row for name in list(running) if same_app(app, name) for row in running.pop(name)]
             menu = (windows(mine) + [None] if mine else []) + [('Ventana nueva', lambda a=app: self.open_pin(a, True)), ('Quitar de la barra', lambda a=app: self.pin(a, False))]
+            self.dock_windows['ancla:' + app] = [k for k, _m in mine]
             if mine:
+                menu += hide(mine)
                 menu.append(('Cerrar', lambda k=mine[0][0]: self.hub.native.close(k)))
-            rows.append(('ancla:' + app, app_name(app), app_icon(app), tint(app), (lambda f=mine: self.next_window(f)) if mine else (lambda a=app: self.open_pin(a)), menu, 'abierta' if mine else ''))
+            rows.append(('ancla:' + app, app_name(app), app_icon(app), tint(app), (lambda f=mine: self.next_window(f)) if mine else (lambda a=app: self.open_pin(a)), menu, state(mine)))
         for app, found in list(running.items())[:4 if self.compact else 8]:
+            self.dock_windows['app:' + app] = [k for k, _m in found]
             rows.append(('app:' + app, app_name(app)[:18], app_icon(app), tint(app), lambda f=found: self.next_window(f),
-                         windows(found) + [None, ('Anclar a la barra', lambda a=app: self.pin(a)), ('Cerrar', lambda k=found[0][0]: self.hub.native.close(k))], 'abierta'))
+                         windows(found) + [None, ('Anclar a la barra', lambda a=app: self.pin(a)), *hide(found), ('Cerrar', lambda k=found[0][0]: self.hub.native.close(k))], state(found)))
+        names = [w.output_name for w in self.hub.windows]
+        for r in self.hub.native.lost[:4]:               # diálogos y ventanas sueltas minimizados
+            if r['output'] == self.output_name or r['output'] not in names and self.role == 'primary':
+                self.dock_windows['suelta:' + r['id']] = [r['id']]
+                rows.append(('suelta:' + r['id'], (r['title'] or 'Ventana')[:18], app_icon(r['app']), tint(r['app']), lambda k=r['id']: self.hub.native.bring(k), [('Volver a enseñarla', lambda k=r['id']: self.hub.native.bring(k))], 'baja'))
         return rows
+
+    def peek(self, bar, index):
+        """El ratón está en un icono de la barra: si tiene ventanas, se ven en pequeño."""
+        if index == -2:
+            return self.hub.vistas.hide()
+        item = bar.items[index] if 0 <= index < len(bar.items) else None
+        if not item or not self.dock_windows.get(item[0]):
+            return self.hub.vistas.leave()
+        native = self.hub.native
+
+        def rows():
+            lost = {r['id']: r for r in native.lost}
+            found = [(k, native.clients.get(k) or lost.get(k)) for k in self.dock_windows.get(item[0], ())]
+            return [(k, m['title'] or m.get('app', 'Ventana'), k in lost or bool(m.get('low'))) for k, m in found if m]
+        x = next((x for k, x, _side in bar.spots()[0] if k == index), 0)
+        return self.hub.vistas.windows(self, round(bar.left + x), rows, item[3])
 
     @staticmethod
     def app_tint(app):

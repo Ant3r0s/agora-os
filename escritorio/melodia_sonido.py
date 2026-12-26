@@ -161,7 +161,8 @@ class Ficha:
         d, V, s = self.disco, self.GLib.Variant, self.disco.song
         meta = {'mpris:trackid': V('o', '/org/nimbo/Musica/' + ('t' + str(d.turn) if s else 'nada'))}
         if s:
-            meta |= {'xesam:title': V('s', s['titulo']), 'xesam:artist': V('as', [s['autor']] if s['autor'] else []), 'xesam:album': V('s', s.get('album') or '')}
+            live = d.live if s.get('vivo') else ''                 # en una radio, la canción que ponen; la emisora va de autor
+            meta |= {'xesam:title': V('s', live or s['titulo']), 'xesam:artist': V('as', [s['titulo']] if live else [s['autor']] if s['autor'] else []), 'xesam:album': V('s', s.get('album') or '')}
             if long := int((d.sound.long or s['dura'] or 0) * 1e6):
                 meta['mpris:length'] = V('x', long)
             if d.art:

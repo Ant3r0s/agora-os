@@ -294,10 +294,18 @@ class Ventana(casa.Ventana):
         self.art = QTimer(self, singleShot=True, interval=160)
         self.art.timeout.connect(self.paint_covers)
         self.keys([('Ctrl+F', self.search.setFocus), ('Ctrl+W', self.close), ('Ctrl+Q', shell.leave), ('Media Play', shell.toggle)])
+        self.tide = QTimer(self, interval=180)            # el fondo se mueve despacio con lo que suena
+        self.tide.timeout.connect(self.drift)
+        self.tide.start()
         self.tab(0)
         self.go('todo')
         self.song_changed()
         behind(self, motor.scan, lambda v: v and not isinstance(v, Exception) and self.place in ('todo', 'mio') and not self.search.text().strip() and self.look(), 'biblioteca', 1)
+
+    def drift(self):
+        if self.shell.tono.playing and self.isVisible() and not self.isMinimized():
+            self.phase += .14
+            self.update()
 
     # ----- buscar -----
     def go(self, place):

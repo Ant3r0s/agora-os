@@ -1,0 +1,134 @@
+"""Vista previa de las ventanas al pasar por la barra, y el nombre de cada botón al señalarlo.
+
+Los pinta KWin (vistas.qml), que es quien puede enseñar una ventana en directo y ponerse por encima de todas.
+Él pregunta «¿hay algo nuevo?» y Ágora no contesta hasta que lo hay: así aparece al momento y sin preguntar mil veces.
+"""
+import json
+from pathlib import Path
+
+from PyQt6.QtCore import QEvent, QObject, QPoint, QTimer
+from PyQt6.QtDBus import QDBusConnection, QDBusMessage
+
+import vitral
+
+NAME, WAIT, NEXT, LINGER = 'nimbo-vistas', 380, 60, 280               # lo que hay que pararse encima; con una ya a la vista, casi nada
+
+
+class Vistas(QObject):
+    def __init__(self):
+        super().__init__()
+        self.serial, self.said, self.asking = 1, {'clase': 'nada'}, None
+        self.next, self.over = None, False
+        self.wait = QTimer(self, singleShot=True)
+        self.wait.timeout.connect(self.go)
+        self.beat = QTimer(self, singleShot=True, interval=18000)      # antes de que la pregunta caduque se contesta «nada nuevo»
+        self.beat.timeout.connect(lambda: self.reply(''))
+        self.quiet = QTimer(self, singleShot=True, interval=60000)     # si KWin deja de preguntar (se ha reiniciado), se vuelve a colocar
+        self.quiet.timeout.connect(self.again)
+        self.renew = None
+
+    # ----- con KWin -----
+    def install(self):
+        """Deja la pieza en KWin, siempre la de esta versión."""
+        import workspace
+        workspace.unregister(NAME)
+        workspace.register(NAME, Path(__file__).with_name('vistas.qml'), declarative=True)
+
+    def again(self):
+        if self.renew:
+            self.renew()
+        self.quiet.start()
+
+    def asked(self, seen, message):
+        self.quiet.start()
+        message.setDelayedReply(True)
+        if self.asking is not None:
+            self.reply('')
+        self.asking = QDBusMessage(message)              # copia propia: el original se destruye al volver de aquí
+        if seen != self.serial:
+            self.reply(self.text())
+        else:
+            self.beat.start()
+
+    def text(self):
+        return json.dumps({**self.said, 'n': self.serial, 'noche': vitral.dark()}, ensure_ascii=False)
+
+    def reply(self, text):
+        message, self.asking = self.asking, None
+        self.beat.stop()
+        if message is not None:
+            QDBusConnection.sessionBus().send(message.createReply([text]))
+
+    def say(self, row):
+        if row != self.said:
+            self.said, self.serial = row, self.serial % 1000000 + 1
+            if self.asking is not None:
+                self.reply(self.text())
+
+    # ----- qué se enseña -----
+    def plan(self, make, wait):
+        self.next = make
+        self.wait.start(wait)
+
+    def go(self):
+        row = self.next() if self.next else None
+        self.next = None
+        self.say(row or {'clase': 'nada'})
+
+    def hide(self):
+        self.wait.stop()
+        self.next, self.over = None, False
+        self.say({'clase': 'nada'})
+
+    def leave(self):
+        """El ratón sale del icono: un momento de margen para llegar hasta la vista."""
+        if self.said['clase'] == 'vista':
+            if not self.over:
+                self.plan(None, LINGER)
+        else:
+            self.hide()
+
+    def mouse(self, over):
+        """El ratón entra en la vista, o sale."""
+        self.over = over
+        if over:
+            self.wait.stop()
+            self.next = None
+        else:
+            self.leave()
+
+    def windows(self, screen, x, rows, color):
+        """Las ventanas de un icono de la barra. rows: () -> [(clave, título, minimizada)]."""
+        def make():
+            found, box = rows(), screen.sc.geometry()
+            if not found:
+                return None
+            side = min(230, int((box.width() - 60) / min(6, len(found))) - 8)
+            return {'clase': 'vista', 'x': box.x() + x, 'y': box.y() + box.height() - screen.dock.high - screen.dock.over - 6, 'caja': list(box.getRect()), 'color': color, 'lado': side,
+                    'filas': [{'id': k, 'titulo': t, 'baja': low} for k, t, low in found[:6]]}
+        self.plan(make, NEXT if self.said['clase'] == 'vista' else WAIT)
+
+    def button(self, widget, screen):
+        def make():
+            from PyQt6 import sip
+            if sip.isdeleted(widget) or not widget.isVisible() or not widget.toolTip():
+                return None
+            at = widget.mapToGlobal(QPoint(widget.width() // 2, widget.height() + 5))
+            return {'clase': 'rotulo', 'x': at.x(), 'y': at.y(), 'caja': list(screen.sc.geometry().getRect()), 'texto': widget.toolTip()}
+        self.plan(make, NEXT if self.said['clase'] == 'rotulo' else WAIT)
+
+
+class Nombres(QObject):
+    """En una cabecera: al señalar un botón, su nombre. Los rótulos de Qt quedarían debajo de la ventana."""
+
+    def __init__(self, parent, vistas, screen):
+        super().__init__(parent)
+        self.vistas, self.screen = vistas, screen
+
+    def eventFilter(self, widget, event):
+        kind = event.type()
+        if kind == QEvent.Type.Enter:
+            self.vistas.button(widget, self.screen)
+        elif kind in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress, QEvent.Type.Hide):
+            self.vistas.hide()
+        return kind == QEvent.Type.ToolTip                 # el de Qt, no: saldrían dos

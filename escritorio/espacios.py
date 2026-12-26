@@ -7,16 +7,16 @@ from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,Q
 
 def native_info():
  from bridge import run
- return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}));''')
+ return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}));''')
 def native_snapshot():
  from bridge import run
- return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),rows:all.filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
+ return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),lost:all.filter(w=>(w.normalWindow||w.dialog)&&w.minimized&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&!['kwin_wayland','plasmashell'].includes(String(w.resourceClass))).map(w=>({id:String(w.internalId),app:String(w.desktopFileName),title:String(w.caption),output:w.output?w.output.name:''})),rows:all.filter(w=>w.normalWindow&&!w.dialog&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
 
 from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set()
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
    data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{})
@@ -161,12 +161,13 @@ class Native:
   return bool(not fullscreen and rect and not Native.fits(row['rect'],rect))
  def refresh(self):
   if self.paused() or not self.presence.ready():return
-  generation=self.presence.generation;self.asked=True
+  generation=self.presence.generation;self.asked=True;asked=time.monotonic()
   def result(snapshot):
    self.asked=False
    if self.paused() or generation!=self.presence.generation or not self.presence.ready():return
    if not isinstance(snapshot,dict) or not isinstance(snapshot.get('rows'),list) or not isinstance(snapshot.get('ids'),list) or not snapshot.get('screens'):return
    rows=snapshot['rows'];live=set(snapshot['ids']);changed=False
+   self.stray(snapshot.get('lost') or [])
    if not rows and self.clients and not self.confirmed_closed:return
    gone=set(self.presence.absent(self.clients,live))|{key for key in self.confirmed_closed if key not in live}
    # Muñecos, bocadillos y paneles: existen para KWin, pero no son aplicaciones.
@@ -189,6 +190,9 @@ class Native:
       meta['maxed']=grown;self.last_applied=None;changed=True
       if grown and rect is not None:self.selection[meta['screen']+'|'+str(meta['space'])]=key
      if self.moving.get(key,(0,))[0]>time.monotonic():continue          # la tienes en la mano
+     if self.last_applied is not None and not self.busy and asked>self.placed:       # la foto es posterior a lo último que ordenó Ágora: esto lo has hecho tú
+      if rect is not None and row.get('minimized'):QTimer.singleShot(0,lambda k=key:self.minimize(k));continue
+      if meta.get('low') and not row.get('minimized'):QTimer.singleShot(0,lambda k=key:self.hub.bridge.Select(k));continue
      if self.drift(row,meta,rect is not None,rect,getattr(self.hub,'foreground',True)):self.last_applied=None;changed=True
     else:
      row['fresh']=key not in self.known
@@ -254,7 +258,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
    try:run(code);return True
    except Exception as error:print('Ágora: reintento de ventanas · '+type(error).__name__+' · '+str(error)[:200],flush=True);return False
   def done(ok):
-   self.busy=False
+   self.busy=False;self.placed=time.monotonic()
    if generation!=self.presence.generation or self.paused():self.last_applied=None;return
    if ok is None:self.last_applied=None;return
    if ok:
@@ -313,14 +317,44 @@ return [];'''.replace('DATA',json.dumps(metadata))
  def fullscreen(self,key):
   if key not in self.clients:self.missing();return
   from bridge import run
-  code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.fullScreen=!w.fullScreen;w.keepAbove=!w.fullScreen;workspace.activeWindow=w;}return [];'
+  self.lift(key)
+  code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.minimized=false;w.fullScreen=!w.fullScreen;w.keepAbove=!w.fullScreen;workspace.activeWindow=w;}return [];'
   self.last_applied=None
   self.hub.submit('native-fullscreen',lambda:run(code),callback=lambda _:QTimer.singleShot(150,self.refresh))
+ def minimize(self,key):
+  """A la barra. Se queda en su espacio, con su punto hueco, y vuelve a su mismo sitio al tocar su icono."""
+  m=self.clients.get(key)
+  if not m or m.get('low'):return
+  m['low']=True;slot=m['screen']+'|'+str(m['space']);view=self.views.get(m['screen'])
+  if self.selection.get(slot)==key:
+   awake=[k for k,o in self.clients.items() if o['screen']==m['screen'] and o['space']==m['space'] and not o.get('low')]
+   from mosaico import leaves
+   beside=[k for k in leaves(self.trees.get(slot)) if k in awake] if view else []
+   if awake:self.selection[slot]=self.focus_target=(beside or awake[::-1])[0];self.intent_until=time.monotonic()+1.2
+  self.save()
+  if view:view.update_tabs();self.fit(view)
+  for w in self.hub.windows:w.fill_dock()
+ def lift(self,key):
+  """Ya no está minimizada."""
+  if self.clients.get(key,{}).pop('low',None):
+   self.save()
+   for w in self.hub.windows:w.fill_dock()
+ def stray(self,rows):
+  """Minimizadas que Ágora no lleva (diálogos, ventanas sueltas): sin un icono en la barra se perderían."""
+  rows=[r for r in rows if r['id'] not in self.clients]
+  if rows!=self.lost:
+   self.lost=rows
+   for w in self.hub.windows:w.fill_dock()
+ def bring(self,key):
+  if key in self.clients:self.hub.bridge.Select(key);return
+  from bridge import run
+  self.hub.submit('native-bring',lambda:run('const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.minimized=false;workspace.raiseWindow(w);workspace.activeWindow=w;}return [];'),callback=lambda _:self.refresh())
  def maximize(self,key,on=None):
   """Toda la pantalla para ella, con el maximizado de KWin: así también lo sabe el programa y vale su propio botón."""
   if key not in self.clients:self.missing();return
   if key in self.growing:return
   m=self.clients[key];on=not m.get('maxed') if on is None else on;self.growing.add(key)
+  if on:self.lift(key)
   if on:self.selection[m['screen']+'|'+str(m['space'])]=key
   from bridge import run
   code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(!w)return "";if(ON&&!w.maximizable)return "fija";if(ON&&w.fullScreen)w.fullScreen=false;w.setMaximize(ON,ON);if(ON){workspace.raiseWindow(w);workspace.activeWindow=w;}return "bien";'.replace('ON','true' if on else 'false')
