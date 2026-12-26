@@ -1,4 +1,4 @@
-"""Máquina del tiempo: cómo estaba un archivo antes. Junta las instantáneas del sistema, Git y las copias que hace Ágora.
+"""Máquina del tiempo: cómo estaba un archivo antes. Junta las instantáneas del sistema, Git, la memoria de carpetas y las copias que hace Ágora.
 
 Nunca pisa el archivo de ahora: lo de antes se guarda al lado, con la fecha en el nombre.
 """
@@ -75,6 +75,15 @@ def copies(path):
     return rows
 
 
+def tide(path):
+    """Lo que ha guardado la memoria de carpetas, que mira cada diez minutos."""
+    try:
+        import nimbo_marea
+        return nimbo_marea.versions(path)
+    except Exception:                                    # sin ella, quedan las demás fuentes
+        return []
+
+
 def content(path, row):
     if 'git' in row:
         done = _git(path, 'cat-file', 'blob', row['git'][0] + ':' + row['git'][1], text=False)
@@ -92,7 +101,7 @@ def versions(path):
     path = Path(path)
     now = hashlib.sha256(path.read_bytes()).digest() if path.is_file() and path.stat().st_size <= BIG else b''
     out, last = [], now
-    for row in sorted(snapshots(path) + commits(path) + copies(path), key=lambda r: -r['at']):
+    for row in sorted(snapshots(path) + commits(path) + copies(path) + tide(path), key=lambda r: -r['at']):
         try:
             data = content(path, row)
         except (OSError, RuntimeError, subprocess.SubprocessError):
