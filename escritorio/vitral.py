@@ -1114,6 +1114,8 @@ class Pedir(QFrame):
         return self.screen.toast('Esta noche', 'En cola para las dos, si el PC está encendido. Lo ves en Ciudad, Modo reserva y cola.')
 
     def toggle(self):
+        if not self.isVisible():
+            self.screen.lend()
         self.setVisible(not self.isVisible())
         if self.isVisible():
             self.show_reply()
@@ -1124,6 +1126,10 @@ class Pedir(QFrame):
         else:
             self.screen.glass.set_hover(None)
         self.screen.glass_sync()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        QTimer.singleShot(0, self.screen.give_back)
 
     def think(self, text):
         big = self.share.isChecked() or self.mind == 'dos'

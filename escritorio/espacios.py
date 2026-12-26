@@ -16,7 +16,7 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={}
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set()
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
    data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{})
@@ -127,8 +127,10 @@ class Native:
    match={'screen':screen.output_name,'space':self.current.get(screen.output_name,0)}
    screen.page('workspace');self.hub.foreground=True;self.hub.place()
   else:self.pending.remove(match)
-  self.clients[key]={**data,'screen':match['screen'],'preferred':match['screen'],'space':match['space'],'born':time.time()};self.save()
+  grown=bool(data.get('maximized')) and not data.get('fullscreen')      # las que nacen maximizadas entran en su sitio, como todas
+  self.clients[key]={**data,'screen':match['screen'],'preferred':match['screen'],'space':match['space'],'born':time.time(),'maxed':False};self.save()
   self.hub.bridge.Select(key)
+  if grown:self.maximize(key,False)
  def paused(self):return getattr(self.hub,'locked',False) or getattr(self.hub,'sleeping',False)
  def settle(self,seconds=3):
   self.presence.settle(seconds);self.confirmed_closed.clear();self.last_applied=None;self.focus_target=None
@@ -149,11 +151,11 @@ class Native:
  @staticmethod
  def drift(row,meta,selected,rect,foreground):
   if not selected:return not row.get('minimized',False)
-  fullscreen=row.get('fullscreen',False) or bool(row.get('maximized',0))
+  fullscreen=row.get('fullscreen',False) or bool(row.get('maximized',0));maxed=row.get('maximized',0)==3 and not row.get('fullscreen',False)
   if row.get('minimized') or row.get('below',False):return True
   if row.get('output') and row['output']!=meta['screen']:return True
   if row.get('opacity',1)<.99:return True
-  expected_above=bool(foreground and not fullscreen)
+  expected_above=bool(foreground and (maxed or not fullscreen))
   if 'above' in row and bool(row['above'])!=expected_above:return True
   if not fullscreen and 'border' in row and not row['border']:return True
   return bool(not fullscreen and rect and not Native.fits(row['rect'],rect))
@@ -182,6 +184,10 @@ class Native:
      if self.clients[key]['title']!=row['title']:self.clients[key]['title']=row['title'];changed=True
      meta=self.clients[key];rect=self.tiles.get(meta['screen'],{}).get(key)
      if meta.get('fullscreen',False)!=row.get('fullscreen',False):meta['fullscreen']=row.get('fullscreen',False);self.last_applied=None;changed=True
+     grown=row.get('maximized',0)==3 and not row.get('fullscreen',False)
+     if bool(meta.get('maxed'))!=grown and key not in self.growing:             # con su propio botón, con Meta+RePág o arrastrándola
+      meta['maxed']=grown;self.last_applied=None;changed=True
+      if grown and rect is not None:self.selection[meta['screen']+'|'+str(meta['space'])]=key
      if self.moving.get(key,(0,))[0]>time.monotonic():continue          # la tienes en la mano
      if self.drift(row,meta,rect is not None,rect,getattr(self.hub,'foreground',True)):self.last_applied=None;changed=True
     else:
@@ -207,16 +213,18 @@ class Native:
   if view.screen.output_name not in [w.output_name for w in self.hub.windows]:return
   active=view.screen.stack.currentWidget() is view and not view.screen.city_mode
   frames=view.frames() if active else {};key=view.current_id() if frames else None
+  for other in frames:                              # si pides otra ventana de las de al lado, la maximizada le deja sitio
+   if other!=key and self.clients[other].get('maxed') and other not in self.growing:self.maximize(other,False)
   name=view.screen.output_name;tiles={}
   for k,(frame,hole) in frames.items():
    at=view.port.mapToGlobal(hole.topLeft());tiles[k]=[at.x(),at.y(),max(50,hole.width()),max(50,hole.height())]
   self.tiles[name]=tiles;self.geometry[name]=(key,tiles.get(key,[0,0,1,1]))
   if key:self.selection[view.slot()]=key;self.save()
-  view.place_heads();view.screen.glass_sync()
+  view.place_heads();view.screen.glass_sync();view.screen.cover_sync()
   self.hub.place();self.apply()
  def hide(self,screen):
   name=screen.output_name;self.tiles[name]={}
-  self.geometry[name]=(None,[0,0,1,1]);self.hub.place();self.apply()
+  self.geometry[name]=(None,[0,0,1,1]);screen.cover_sync();self.hub.place();self.apply()
  def apply(self):
   if self.paused() or not self.presence.ready():return
   self.dirty=True;self.hurry()
@@ -224,7 +232,7 @@ class Native:
   self.busy=True;self.dirty=False
   metadata=[]
   for key,m in self.clients.items():
-   rect=self.tiles.get(m['screen'],{}).get(key);metadata.append({'id':key,'active':rect is not None,'rect':rect or [0,0,1,1],'screen':m['screen'],'above':self.hub.foreground,'focus':self.focus_target==key,'represent':self.represent.get(key,0)})
+   rect=self.tiles.get(m['screen'],{}).get(key);metadata.append({'id':key,'active':rect is not None,'rect':rect or [0,0,1,1],'screen':m['screen'],'above':self.hub.foreground,'focus':self.focus_target==key,'represent':self.represent.get(key,0),'maxed':bool(rect is not None and m.get('maxed'))})
   code='''const rows=DATA;
 const previous=workspace.activeWindow;let restoreActive=false;
 for(const info of rows){const w=workspace.windowList().find(w=>String(w.internalId)===info.id);if(!w)continue;
@@ -232,7 +240,7 @@ for(const info of rows){const w=workspace.windowList().find(w=>String(w.internal
  const s=workspace.screens.find(s=>s.name===info.screen);if(s&&w.output!==s)workspace.sendClientToScreen(w,s);
  if(info.represent){if(w===previous)restoreActive=true;w.minimized=true;}
  w.opacity=1;w.keepBelow=false;w.desktops=workspace.desktops;
- if(w.fullScreen||(typeof w.maximizeMode==='number'&&w.maximizeMode!==0)){w.keepAbove=false;w.minimized=false;if(info.focus)workspace.activeWindow=w;continue;}
+ if(w.fullScreen||(typeof w.maximizeMode==='number'&&w.maximizeMode!==0)){w.keepAbove=!w.fullScreen&&w.maximizeMode===3&&info.above;w.minimized=false;if(info.focus)workspace.activeWindow=w;if(info.maxed)workspace.raiseWindow(w);continue;}
  w.minimized=false;w.noBorder=true;w.keepAbove=info.above;
  w.frameGeometry={x:info.rect[0],y:info.rect[1],width:info.rect[2],height:info.rect[3]};if(info.focus)workspace.activeWindow=w;
 }if(restoreActive&&previous&&!previous.minimized&&!rows.some(info=>info.focus))workspace.activeWindow=previous;
@@ -308,6 +316,27 @@ return [];'''.replace('DATA',json.dumps(metadata))
   code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w){w.fullScreen=!w.fullScreen;w.keepAbove=!w.fullScreen;workspace.activeWindow=w;}return [];'
   self.last_applied=None
   self.hub.submit('native-fullscreen',lambda:run(code),callback=lambda _:QTimer.singleShot(150,self.refresh))
+ def maximize(self,key,on=None):
+  """Toda la pantalla para ella, con el maximizado de KWin: así también lo sabe el programa y vale su propio botón."""
+  if key not in self.clients:self.missing();return
+  if key in self.growing:return
+  m=self.clients[key];on=not m.get('maxed') if on is None else on;self.growing.add(key)
+  if on:self.selection[m['screen']+'|'+str(m['space'])]=key
+  from bridge import run
+  code='const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(!w)return "";if(ON&&!w.maximizable)return "fija";if(ON&&w.fullScreen)w.fullScreen=false;w.setMaximize(ON,ON);if(ON){workspace.raiseWindow(w);workspace.activeWindow=w;}return "bien";'.replace('ON','true' if on else 'false')
+  def work():
+   try:return run(code)
+   except Exception as error:print('Ágora: maximizar ·',str(error)[:160],flush=True);return ''
+  def done(said):
+   self.growing.discard(key);m=self.clients.get(key)
+   if m is None:return
+   if said=='bien':m['maxed']=on
+   elif said=='fija':
+    for w in self.hub.windows:
+     if w.output_name==m['screen']:w.toast('Ventanas','Este programa no deja cambiar el tamaño de esa ventana.')
+   self.last_applied=None;self.save();view=self.views.get(m['screen'])
+   if view:view.update_tabs();self.fit(view)
+  self.hub.submit('native-maximize-'+key,work,callback=done)
  def close(self,key):
   from bridge import run
   self.hub.submit('native-close-'+key,lambda:run('const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w)w.closeWindow();return [];'),callback=lambda _:QTimer.singleShot(400,self.refresh))

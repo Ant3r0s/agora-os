@@ -1928,9 +1928,9 @@ class Hub:
       c=vitral_ciudad.site(w.glass.scene,a['id']);p=w.glass.to_screen(QPointF(c['x'],c['y']-c['h']*.35))
       if 40<p.x()<w.width()-40 and 70<p.y()<w.height()-60:made['hq' if a['id']=='pedidos' else a['id']]=[round(at.x()+p.x()),round(at.y()+p.y())]
     doors.append([[at.x(),at.y()],made])
-    solid=[w.dock.bar()] if w.dock.isVisible() else []
+    over=w.covered();solid=[w.dock.bar()] if w.dock.isVisible() and (not over or w.asoma and w.asoma.shown) else []
     for c in w.compas:
-     if c.isVisible():solid.append(QRect(c.mapTo(w,QPoint(0,0)),c.size()))
+     if c.isVisible() and not over:solid.append(QRect(c.mapTo(w,QPoint(0,0)),c.size()))
     if here!='workspace':solid.append(QRect(w.stack.mapTo(w,QPoint(0,0)),w.stack.size()))
     shelves+=[[at.x()+r.x(),at.y()+r.y(),r.width(),r.height()] for r in solid]
    except RuntimeError:continue                              # una pantalla que se está cerrando
@@ -2196,7 +2196,7 @@ class Hub:
  def topology_changed(self,*_):
   from PyQt6 import sip
   for window in self.windows:
-   if sip.isdeleted(window.sc):window.setUpdatesEnabled(False);window.hide()
+   if sip.isdeleted(window.sc):window.setUpdatesEnabled(False);window.hide();window.asoma and window.asoma.close()
   self.native.settle(3);self.topology_timer.start(600)
  def arrange(self):
   screens=sorted(self.app.screens(),key=screen_rank)
@@ -2213,6 +2213,7 @@ class Hub:
   inline_dialogs.detach(self)
   if hasattr(self,'chat_body'):self.chat_body.setParent(None);self.chat_body.hide()
   for w in self.windows:
+   if w.asoma is not None:w.asoma.close()
    w.setParent(None);w.hide();w.deleteLater()
   self.windows=[];self.native.views={}
   self.native.topology([s.name() for s in screens]);self.native.geometry={}
@@ -2235,7 +2236,7 @@ class Hub:
   if self.locked or self.sleeping:return
   from bridge import run
   code='''for(const w of workspace.windowList()){
-    if(String(w.desktopFileName)!=="nimbo-centro")continue;
+    if(String(w.desktopFileName)!=="nimbo-centro"||String(w.caption)==="nimbo-asoma")continue;
     let s=workspace.screens.find(s=>String(w.caption).includes(s.name));
     if(!s)s=w.output;
     if(s)w.frameGeometry=workspace.clientArea(KWin.MaximizeArea,s,workspace.currentDesktopForScreen(s));

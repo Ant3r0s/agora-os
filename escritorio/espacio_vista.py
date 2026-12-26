@@ -409,7 +409,7 @@ class Cabeza(QWidget):
         super().__init__(view.port)
         self.view, self.key, self.start, self.moving = view, key, None, False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip('Arrástrala para cambiar la ventana de sitio o de pantalla. Doble clic: sola o con las demás')
+        self.setToolTip('Arrástrala para cambiar la ventana de sitio o de pantalla. Doble clic: maximizar')
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 2, 6, 0)
         row.setSpacing(3)
@@ -424,7 +424,7 @@ class Cabeza(QWidget):
         row.addWidget(self.join)
         self.other = vitral.small_button('⇄', lambda: view.send(key), 'Pasar a la otra pantalla')
         row.addWidget(self.other)
-        row.addWidget(vitral.small_button('⛶', lambda: view.m.fullscreen(key), 'Pantalla completa'))
+        row.addWidget(vitral.small_button('⛶', lambda: view.m.maximize(key), 'Maximizar: la barra se esconde y sale al llevar el ratón abajo'))
         row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta de Plasma'))
         row.addWidget(vitral.small_button('✕', lambda: view.m.close(key), 'Cerrar'))
         for button in self.findChildren(QPushButton):
@@ -455,7 +455,8 @@ class Cabeza(QWidget):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def mouseDoubleClickEvent(self, _event):
-        self.view.alone(self.key)
+        self.start = None
+        self.view.m.maximize(self.key)
 
     def contextMenuEvent(self, event):
         self.view.window_menu(self.key).exec(event.globalPos())
@@ -515,6 +516,7 @@ class Workspace(QWidget):
         more.setStyleSheet('QPushButton::menu-indicator{image:none;width:0;}')
         menu.addAction('Repartir todas las ventanas', self.spread)
         menu.addAction('Vista global de los espacios', lambda: self.screen.page('overview'))
+        menu.addAction('Maximizar / restaurar', lambda: self.m.maximize(self.current_id()))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(self.current_id()))
         menu.addAction('Sacar de Ágora', lambda: self.m.detach(self.current_id()))
         menu.addAction('Recuperar vista sin cerrar', lambda: self.m.recover_surfaces(self.screen.output_name))
@@ -582,7 +584,7 @@ class Workspace(QWidget):
         self.show_only(keys[0])
 
     def alone(self, key):
-        """Doble clic en la cabecera: sola a lo grande; otra vez, con las de antes."""
+        """Sola en su espacio; otra vez, con las de antes."""
         rows = mosaico.leaves(self.tree())
         if len(rows) > 1:
             self.m.trees[self.slot() + '|antes'] = self.tree()
@@ -693,6 +695,9 @@ class Workspace(QWidget):
 
     def window_menu(self, key):
         menu = QMenu(self)
+        menu.addAction('Maximizar', lambda: self.m.maximize(key, True))
+        menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
+        menu.addSeparator()
         for side in ('izquierda', 'derecha', 'arriba', 'abajo'):
             menu.addAction('Llevar ' + ('a la ' if side in ('izquierda', 'derecha') else '') + side, lambda checked=False, s=side: self.push(key, s))
         menu.addSeparator()
@@ -821,6 +826,7 @@ class Workspace(QWidget):
             return
         key = self.tabs.tabData(index)
         menu = QMenu(self)
+        menu.addAction('Maximizar / restaurar', lambda: self.m.maximize(key))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
         if key != self.current_id():
             menu.addAction('Poner al lado de la de delante', lambda: self.join(self.current_id(), key))

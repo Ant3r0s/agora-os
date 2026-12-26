@@ -434,6 +434,8 @@ class Escritorio:
         if mark != getattr(self, 'dock_mark', ''):
             self.dock_mark = mark
             self.dock.set_items(rows)
+            if self.asoma is not None and self.asoma.shown:
+                self.asoma.fill()
 
     def app_items(self):
         """Los anclados, con su punto si están abiertos, y detrás lo que haya abierto sin anclar."""
@@ -506,9 +508,44 @@ class Escritorio:
         if self.rail is not None:
             self.rail.mark(self.leaf())
 
+    # ---------- una ventana maximizada ----------
+    asoma, lent = None, None
+
+    def covered(self):
+        """La ventana maximizada que tapa esta pantalla, si la hay."""
+        native = self.hub.native
+        key = native.geometry.get(self.output_name, (None,))[0]
+        meta = native.clients.get(key) or {}
+        return key if meta.get('maxed') and not meta.get('fullscreen') else None
+
+    def cover_sync(self):
+        key = self.covered()
+        if key is None and self.asoma is None:
+            return
+        if self.asoma is None:
+            from asoma import Asoma
+            self.asoma = Asoma(self)
+        self.asoma.sync(key)
+
+    def lend(self):
+        """Lo que vas a abrir va en el escritorio: la maximizada se aparta y vuelve cuando lo cierres."""
+        key = self.covered()
+        if key:
+            self.lent = key
+            self.hub.native.maximize(key, False)
+
+    def give_back(self):
+        """Cerrado lo que se abrió encima, la ventana recupera la pantalla, si sigue siendo la de delante."""
+        from PyQt6 import sip
+        if self.lent and not sip.isdeleted(self) and not self.compas and not self.pedir.isVisible():
+            key, self.lent = self.lent, None
+            if self.hub.native.geometry.get(self.output_name, (None,))[0] == key:
+                self.hub.native.maximize(key, True)
+
     # ---------- láminas al lado ----------
     def open_compa(self, key):
         """Claude, ChatGPT, un especialista o el trabajo de la ciudad, al lado de lo que haya."""
+        self.lend()
         found = next((c for c in self.compas if c.key == key), None)
         if found is None:
             if key == 'mesas':                           # en pantalla pequeña su lámina quita la charla, y la mesa la quiere
@@ -575,6 +612,7 @@ class Escritorio:
         self.glass_sync()
         self.fill_dock()
         self.show_talking()
+        QTimer.singleShot(0, self.give_back)               # si detrás se abre otra lámina, aún no
 
     def toggle_compa(self, key):
         self.hub.foreground = True
