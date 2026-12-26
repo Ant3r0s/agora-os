@@ -349,6 +349,17 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.
 - **Navegador.** Grupos por tema, vídeo flotante, preguntar a varias pestañas, vigilar una web (mira cada hora), webs como aplicaciones, bloqueo de anuncios y extensiones. Las listas de anuncios y las extensiones las pones tú desde el menú del Escudo. Algunas extensiones no funcionan: este motor solo admite una parte.
 
+## Ajustes, Reloj, Calculadora y Llaves
+
+- **Ajustes.** Wifi, Bluetooth, sonido, pantallas, aspecto, energía, bloqueo, programas, impresora, accesibilidad, tu cuenta y el equipo, en una ventana con buscador. Lo raro sigue en KDE y tiene su botón.
+- **Bloqueo.** Se elige en «Bloqueo y seguridad» a los cuántos minutos pide la contraseña.
+- **Reloj.** Las alarmas y temporizadores suenan con el Reloj cerrado; el equipo tiene que estar encendido. También se ponen desde la lupa o pidiéndoselo a una IA: «temporizador de 10 minutos para la pasta», «alarma a las 7:30 de lunes a viernes».
+- **Calculadora.** Cuentas, porcentajes y unidades. No consulta internet, así que no cambia monedas.
+- **Llaves.** Guarda las contraseñas en el llavero cifrado de tu sesión. Solo ve las suyas, no las de Chrome. Las trae de un `.csv` que exportes tú. Se cierra a los 3 minutos sin usarla.
+- **Abrir y guardar archivos.** La ventana es de Ágora en los programas que la piden al sistema. Los que traen la suya propia siguen con ella. `propios.py --quitar` devuelve la de KDE.
+- **Bienvenida.** Sale una vez, al entrar. Se repite desde «Descubre Ágora».
+- **Actualizaciones.** Una vez por semana avisa si hay pendientes, con un botón. No instala nada por su cuenta.
+
 ## Agenda, Notas, Contactos, Música, Fotos y Hoy
 
 Seis programas propios que se conocen entre ellos. En **Tu día**, la tarjeta «Descubre Ágora» lo explica todo con imágenes.

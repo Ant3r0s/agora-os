@@ -141,16 +141,17 @@ class Sistema(QWidget):
         top.addWidget(hands, 2)
         box.addLayout(top)
 
-        def kcm(name):
-            return lambda: screen.command_app(['kcmshell6', name], 'org.kde.kcmshell6')
+        def own(part):
+            return lambda: screen.command_app(['/usr/bin/python', str(Path(__file__).with_name('ajustes.py')), part], 'org.nimbo.Ajustes')
         grid, _ = tiles([
-            ('Pantallas', 'Distribución, escala y resolución', '#7cc4f0', kcm('kcm_kscreen'), 'apps'),
+            ('Ajustes', 'Todo el equipo en una ventana', '#25c0c8', own('red'), 'ajustes'),
+            ('Pantallas', 'Tamaño, escala y brillo', '#7cc4f0', own('pantallas'), 'apps'),
             ('Paisaje de esta pantalla', 'Ciudad o bahía, y la hora del vidrio', '#ee4f9b', self.scenery, 'ciudad'),
-            ('Wi-Fi', 'Redes y VPN', '#25c0c8', kcm('kcm_networkmanagement'), 'web'),
+            ('Wi-Fi', 'Redes y VPN', '#25c0c8', own('red'), 'web'),
             ('Bluetooth', 'Auriculares, ratón y más', '#5a8df0', lambda: screen.open_compa('bluetooth'), 'conexiones'),
             ('Cámara', 'Mírate antes de una llamada', '#1fbf83', lambda: screen.open_compa('camara'), 'media'),
             ('Gestos con la mano', 'Volumen, música, retrato y fiesta', '#ee4f9b', screen.gestures, 'juegos'),
-            ('Entrada y salida de sonido', 'Altavoz, micrófono y HDMI', '#ff8f6b', kcm('kcm_pulseaudio'), 'juegos'),
+            ('Entrada y salida de sonido', 'Altavoz, micrófono y HDMI', '#ff8f6b', own('sonido'), 'juegos'),
             ('Archivos', 'Tu carpeta personal', '#4f9cf5', lambda: screen.command_app(['dolphin', '--new-window', str(Path.home())], 'org.kde.dolphin'), 'archivos'),
             ('Memoria y trabajos de IA', 'Qué hay en marcha y cómo pararlo', '#b78af0', screen.ram_menu, 'memoria'),
             ('Qué puede hacer Ágora', 'Permisos y rutinas', '#f5b21d', lambda: screen.page('routines'), 'encargos'),

@@ -54,6 +54,13 @@ CHAPTERS = (
         ('Los habitantes', 'Pasean por el escritorio. Tócalos para hablar, arrástralos, o botón derecho para mandarlos a dormir.', 'pagina:extras'),
         ('Su edificio', 'Tócalo: hacerlo translúcido, moverlo, elegir hasta dónde crece, destruirlo o quitarlo. También se arrastra.', ''),
         ('Los puentes de luz', 'Unen edificios cuando unes cosas: una nota con una cita, un correo con una persona. Cuanto más los usas, más brillan.', 'lamina:lazos'))),
+    ('diario', 'Ajustes, reloj, cuentas y llaves', 'ajustes', '#5a8df0', 'Lo pequeño que se usa todos los días.', (
+        ('Ajustes', 'Wifi, sonido, pantallas, bloqueo, letra grande… todo en una sola ventana y con buscador.', 'app:org.nimbo.Ajustes'),
+        ('Reloj', 'Alarmas, temporizador, cronómetro y la hora en otras ciudades. En la lupa escribe «temporizador 10 minutos» o «alarma a las 7» y ya está.', 'app:org.nimbo.Reloj'),
+        ('Calculadora', 'Escribe la cuenta como la dirías, con porcentajes y unidades. Lo que llevas hecho queda al lado.', 'app:org.nimbo.Calculadora'),
+        ('Llaves', 'Tus contraseñas, cifradas con tu sesión, y los códigos de dos pasos. Se cierra sola y lo copiado se borra a los 30 segundos.', 'app:org.nimbo.Llaves'),
+        ('Abrir y guardar', 'Cuando un programa te pide un archivo, sale la ventana de Ágora, con miniaturas y lo último que has tocado.', ''),
+        ('El paseo de bienvenida', 'Ver otra vez el paso a paso del primer día.', 'app:org.nimbo.Bienvenida'))),
     ('vida', 'Agenda, notas, gente y correo', 'agenda', '#ee4438', 'Cuatro programas que se conocen entre ellos.', (
         ('Agenda', 'Escribe «cena con Ana el viernes a las 21» y ya está puesta. Arrastra una cita para cambiarla de hora. Puede enseñar tu Google Calendar.', 'app:org.nimbo.Agenda'),
         ('Notas', 'Se guardan solas. Con casillas para listas, fotos dentro, y las puedes dejar flotando encima de todo.', 'app:org.nimbo.Notas'),

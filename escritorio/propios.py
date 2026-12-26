@@ -17,9 +17,12 @@ STATE = HOME / '.local/state/nimbo/propios.json'
 FILES, TERM, WEB = 'org.nimbo.Archivos', 'org.nimbo.Terminal', 'org.nimbo.Navegador'
 VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimbo.Correo', 'org.nimbo.Monitor', 'org.nimbo.Capturas'
 DATES, NOTES, PEOPLE, MUSIC, PHOTOS, TODAY = ('org.nimbo.' + x for x in ('Agenda', 'Notas', 'Contactos', 'Musica', 'Fotos', 'Hoy'))
+TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'Calculadora', 'Reloj', 'Llaves', 'Elegir', 'Bienvenida'))
+PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 UNITS = HOME / '.config/systemd/user'
-ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer')
+ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
+LATER = ('nimbo-bienvenida.service',)                     # se activa, pero sale al entrar la próxima vez, no ahora en medio de lo que hagas
 # Lo que abre cada uno. Los .docx, que se abrían con el editor de libros, se ven en el Visor. Lo de LibreOffice, GIMP, Obsidian y las webs no cambia de dueño.
 OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
          + ['video/' + x for x in 'mp4 x-matroska webm quicktime x-msvideo vnd.avi mpeg ogg x-ms-wmv x-flv 3gpp mp2t'.split()]
@@ -28,6 +31,7 @@ OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-com
          + ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
          EDIT: ['text/plain', 'text/x-python', 'text/x-python3', 'text/css', 'text/javascript', 'application/javascript', 'application/json', 'application/toml', 'application/yaml', 'application/x-yaml', 'application/xml', 'text/xml',
                 'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql'],
+         MAIL: ['x-scheme-handler/mailto'], **({'google-chrome': ['text/html', 'application/xhtml+xml']} if Path('/usr/share/applications/google-chrome.desktop').is_file() else {}),
          DATES: ['text/calendar'], PEOPLE: ['text/vcard', 'text/x-vcard']}
 
 
@@ -80,6 +84,15 @@ def do(*args):
     return done.returncode == 0
 
 
+def preferred():
+    """Lo que ya manda el escritorio para los portales, con los archivos para nosotros y KDE detrás por si acaso."""
+    try:
+        lines = Path('/usr/share/xdg-desktop-portal/kde-portals.conf').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        lines = ['[preferred]', 'default=kde']
+    return '\n'.join([x for x in lines if not x.startswith('org.freedesktop.impl.portal.FileChooser') and x.strip()] + ['org.freedesktop.impl.portal.FileChooser=nimbo;kde']) + '\n'
+
+
 def pieces():
     py = '/usr/bin/python ' + str(LIVE)
     entry = '[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={}\nIcon={}\nCategories={}\nStartupWMClass={}\n{}'
@@ -99,7 +112,20 @@ def pieces():
             (PEOPLE, 'Contactos', 'Cada persona, con sus correos, citas y notas', 'contactos.py %F', 'Office;ContactManagement;Qt;', 'MimeType=text/vcard;text/x-vcard;\n'),
             (MUSIC, 'Música', 'YouTube, Audius, radios y tus discos en un sitio', 'melodia.py %F', 'AudioVideo;Audio;Player;Qt;', ''),
             (PHOTOS, 'Fotos', 'Tus fotos por días, sitios y personas', 'fotos.py', 'Graphics;Photography;Qt;', ''),
-            (TODAY, 'Hoy', 'Buenos días: citas, correos y lo que quedó a medias', 'hoy.py', 'Office;Utility;Qt;', ''))},
+            (TODAY, 'Hoy', 'Buenos días: citas, correos y lo que quedó a medias', 'hoy.py', 'Office;Utility;Qt;', ''),
+            (TUNE, 'Ajustes', 'Wifi, sonido, pantallas, bloqueo y todo lo del equipo', 'ajustes.py', 'Settings;Qt;', 'Keywords=configuración;preferencias;opciones;wifi;\n'),
+            (SUMS, 'Calculadora', 'Cuentas, porcentajes y unidades', 'calculadora.py', 'Utility;Calculator;Qt;', ''),
+            (CLOCK, 'Reloj', 'Alarmas, temporizador, cronómetro y la hora en el mundo', 'reloj.py', 'Utility;Clock;Qt;', ''),
+            (KEYS, 'Llaves', 'Tus contraseñas, cifradas y a un toque', 'llaves.py', 'Utility;Security;Qt;', ''),
+            (PICK, 'Abrir y guardar', 'La ventana de elegir archivos', 'elegir.py', 'Qt;', 'NoDisplay=true\n'),
+            (HELLO, 'Bienvenida', 'El paseo de cuando estrenas Ágora', 'bienvenida.py', 'Qt;', 'NoDisplay=true\n'))},
+        HOME / '.local/share/xdg-desktop-portal/portals/nimbo.portal': f'[portal]\nDBusName={PORTAL}\nInterfaces=org.freedesktop.impl.portal.FileChooser;\nUseIn=KDE\n',
+        HOME / '.config/xdg-desktop-portal/kde-portals.conf': preferred(),
+        HOME / f'.local/share/dbus-1/services/{PORTAL}.service': f'[D-BUS Service]\nName={PORTAL}\nExec={py}/elegir.py\n',
+        UNITS / 'nimbo-reloj.service': unit.format('Ágora · suena una alarma', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/reloj_motor.py suena\nMemoryMax=150M\nTimeoutStartSec=60'),
+        UNITS / 'nimbo-novedades.service': unit.format('Ágora · mirar si hay actualizaciones', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/novedades.py mira\nNice=15\nMemoryMax=250M\nTimeoutStartSec=1800'),
+        UNITS / 'nimbo-novedades.timer': '[Unit]\nDescription=Ágora · actualizaciones, una vez a la semana\n[Timer]\nOnCalendar=Sat *-*-* 11:00:00\nPersistent=true\nRandomizedDelaySec=20min\n[Install]\nWantedBy=timers.target\n',
+        UNITS / 'nimbo-bienvenida.service': unit.format('Ágora · la bienvenida, la primera vez', f'ConditionPathExists=!{HOME}/.config/nimbo/bienvenida.json\nPartOf=graphical-session.target\nAfter=nimbo-centro.service', "Type=exec\nExecStartPre=/usr/bin/sleep 7\nExecStart=" + py + '/bienvenida.py --orden \'{"primera": true}\'') + '[Install]\nWantedBy=graphical-session.target\n',
         UNITS / 'nimbo-agenda.service': unit.format('Ágora · avisar de las citas', f'ConditionPathExists={HOME}/.local/share/nimbo-agenda', f'Type=oneshot\nExecStart={py}/agenda_motor.py avisa\nNice=15\nMemoryMax=250M\nTimeoutStartSec=90'),
         UNITS / 'nimbo-agenda.timer': '[Unit]\nDescription=Ágora · las citas, cada cinco minutos\n[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=5min\nAccuracySec=10s\n[Install]\nWantedBy=timers.target\n',
         UNITS / 'nimbo-hoy.service': unit.format('Ágora · buenos días, una vez al día', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/hoy_motor.py alba\nNice=15\nMemoryMax=150M\nTimeoutStartSec=30'),
@@ -124,7 +150,7 @@ def icons():
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
     for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas'),
-                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy')):
+                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (PICK, 'archivos'), (HELLO, 'agora')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)
@@ -211,6 +237,7 @@ def put():
     do('systemctl', '--user', 'daemon-reload')
     do('busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig')
     do('systemctl', '--user', 'enable', '--now', *ENABLED)
+    do('systemctl', '--user', 'enable', *LATER)
     do('systemctl', '--user', 'start', '--no-block', 'nimbo-marea.service')
 
 
@@ -227,7 +254,9 @@ def take():
     unset(set(back.pop('', [])))
     for app, mimes in back.items():
         do('xdg-mime', 'default', app, *mimes)
-    do('systemctl', '--user', 'disable', '--now', *ENABLED)
+    do('systemctl', '--user', 'disable', '--now', *ENABLED, *LATER)
+    if (UNITS / 'nimbo-reloj.timer').is_file():
+        do('systemctl', '--user', 'disable', '--now', 'nimbo-reloj.timer')
     for path in pieces():
         if str(path) in before['nuevos']:
             path.unlink(missing_ok=True)

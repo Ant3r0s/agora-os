@@ -1,4 +1,6 @@
 """Láminas: quién habla con quién, tu internet y el cuentagotas."""
+from pathlib import Path
+
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QSizePolicy, QWidget
@@ -165,7 +167,7 @@ class Red(Lamina):
             self.box.addWidget(label('Mirando…' if self.rows is None else 'Ninguno de tus programas está hablando con internet.'))
         self.box.addWidget(label('Se cuentan conexiones, no cuánto gasta cada uno: eso pide permisos de administrador.', 'muted'))
         line = QHBoxLayout()
-        line.addWidget(mini('Redes y wifi', lambda: self.screen.command_app(['kcmshell6', 'kcm_networkmanagement'], 'org.kde.kcmshell6')))
+        line.addWidget(mini('Redes y wifi', lambda: self.screen.command_app(['/usr/bin/python', str(Path(__file__).with_name('ajustes.py')), 'red'], 'org.nimbo.Ajustes')))
         line.addWidget(mini('Radar de red', lambda: self.screen.page('redlog')))
         line.addStretch()
         self.box.addLayout(line)

@@ -572,6 +572,10 @@ class Hacer:
         import vida_ia
         self.say(vida_ia.handle('parecidas'))
 
+    def reloj(self, _data):
+        import vida_ia
+        self.say(vida_ia.ring(self.turn.text))
+
     def que_suena(self, _data):
         import vida_ia
         self.say(vida_ia.handle('que'))

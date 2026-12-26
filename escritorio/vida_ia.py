@@ -76,6 +76,20 @@ def play(words):
 PLAYS = {'pausa': 'Música en pausa.', 'sigue': 'Sigue la música.', 'siguiente': 'Pasa a la siguiente.', 'anterior': 'Vuelve a la anterior.', 'gusta': 'Apuntada entre las que te gustan.', 'parecidas': 'Busca canciones parecidas.'}
 
 
+def ring(text):
+    """Una alarma o un temporizador, dicho con palabras. Lo pone el motor: no hace falta abrir el Reloj."""
+    import reloj_motor
+    got = reloj_motor.understand(str(text or ''))
+    if not got:
+        raise ValueError('No entiendo la hora. Dilo como «temporizador de 10 minutos» o «alarma a las 7:30 de lunes a viernes».')
+    if got.get('cuenta'):
+        reloj_motor.count(got['cuenta'], got['nombre'])
+    else:
+        h, m = map(int, got['alarma'].split(':'))
+        reloj_motor.alarm(h, m, got['dias'], got['nombre'], '', got.get('dia', ''))
+    return 'Puesto: ' + reloj_motor.told(got) + '. Suena aunque cierres el Reloj, con el equipo encendido.'
+
+
 def handle(action):
     if action == 'que':
         import tono
@@ -236,6 +250,8 @@ def run(args, who, allow):
     if op == 'nota':
         note = add_note(args.get('titulo'), text, args.get('ref', ''))
         return f"Guardado en Notas: {note['titulo']}. Referencia: nota {note['id'] or note['ruta']}"
+    if op == 'reloj':
+        return ring(text)
     if op == 'musica':
         return handle(args['accion']) if args.get('accion') else play(text)
     if op == 'correo':
@@ -290,6 +306,10 @@ def pick(ask, front=''):
     low = plain(' '.join(ask.split()))
     if len(low) >= 400:
         return None
+    if len(low) < 120 and re.search(r'temporizador|cuenta atras|cronometra|alarma|despertador|despiertame|avisame|llamame', low):
+        import reloj_motor
+        if reloj_motor.understand(ask):
+            return 'reloj'
     got = next((action for rule, action in RULES if re.search(rule, low)), None)
     if got == 'quien' and re.match(ASKED + 'quien es ', low) and not person(name_of(ask)):
         return None                                      # «¿quién es Cervantes?» se contesta hablando

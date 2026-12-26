@@ -264,9 +264,9 @@ class Bridge(QObject):
    self.hub.open('agents');self.hub.windows[0].agent_command(text)
  @pyqtSlot(str)
  def Control(self,name):
-  controls={'bluetooth':['kcmshell6','kcm_bluetooth'],'wifi':['kcmshell6','kcm_networkmanagement'],'audio':['kcmshell6','kcm_pulseaudio'],'display':['kcmshell6','kcm_kscreen']}
+  controls={'bluetooth':'aparatos','wifi':'red','audio':'sonido','display':'pantallas','power':'energia','settings':'red'}
   if name=='bluetooth' and self.hub.windows and hasattr(self.hub.windows[0],'open_compa'):self.hub.foreground=True;self.hub.place();self.hub.windows[0].open_compa('bluetooth');return
-  if name in controls and self.hub.windows:self.hub.windows[0].command_app(controls[name],'org.kde.kcmshell6')
+  if name in controls and self.hub.windows:self.Ir('ajustes:'+controls[name])
  @pyqtSlot(str)
  def Tool(self,name):
   names={'cuaderno.py':'taller-cuaderno','piloto.py':'nimbo-piloto','rueda.py':'taller-rueda','mesas.py':'taller-mesas','nube.py':'nimbo-nube'}
@@ -307,6 +307,8 @@ class Bridge(QObject):
   if self.hub.locked or not self.hub.windows:return
   kind,_,rest=what.partition(':');screen=self.hub.working_screen()
   if kind=='util':return self.util(rest,screen)
+  if kind=='hora':return self.hub.set_hour(rest) if rest in (*vitral.HOURS,vitral.AUTO) else None
+  if kind=='ajustes':return screen.command_app(['/usr/bin/python',str(HERE/'ajustes.py'),*([rest] if rest.isalpha() else [])],'org.nimbo.Ajustes')
   self.hub.foreground=True;self.hub.place()
   if kind=='pagina':
    page,_,tab=rest.partition('/')
@@ -646,7 +648,7 @@ class Screen(Escritorio,QWidget):
   whole=QHBoxLayout(bar);whole.setContentsMargins(10,3,10,3);whole.setSpacing(1);inner=QWidget();whole.addWidget(inner);r=QHBoxLayout(inner);r.setContentsMargins(0,0,0,0);r.setSpacing(1)
   self.tray_items=[];self.traysignature=None
   self.piensa=Piensa(self);r.addWidget(self.piensa);r.addSpacing(6)
-  self.sysnet=btn('Red',lambda:self.command_app(['kcmshell6','kcm_networkmanagement'],'org.kde.kcmshell6'));r.addWidget(self.sysnet)
+  self.sysnet=btn('Red',lambda:self.command_app(['/usr/bin/python',str(HERE/'ajustes.py'),'red'],'org.nimbo.Ajustes'));r.addWidget(self.sysnet)
   self.sysbt=btn('Bluetooth',lambda:self.open_compa('bluetooth') if hasattr(self,'open_compa') else self.command_app(['kcmshell6','kcm_bluetooth'],'org.kde.kcmshell6'));r.addWidget(self.sysbt)
   self.sysvol=btn('Sonido',lambda:self.page('system'));r.addWidget(self.sysvol)
   self.sysgest=btn('Gestos',self.gestures_menu);self.sysgest.setToolTip('Gestos con la mano');r.addWidget(self.sysgest)

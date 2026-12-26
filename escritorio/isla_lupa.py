@@ -88,7 +88,17 @@ PLACES = (
     ('Motor: qué IA contesta', 'motor modelo proveedor ia cambiar', 'pagina:models', 'conexiones', '#2fd3a0'),
     ('Modo reserva', 'reserva limite sin conexion agotado local', 'lamina:reserva', 'conexiones', '#2fd3a0'),
     ('Estado del PC y mandos', 'sistema bateria sonido brillo temperatura memoria control mandos', 'pagina:system', 'sistema', '#8a97a0'),
-    ('Todos los ajustes', 'ajustes configuracion opciones preferencias control', 'pagina:settings_catalogue', 'sistema', '#8a97a0'),
+    ('Ajustes', 'ajustes configuracion opciones preferencias control equipo', 'ajustes:red', 'ajustes', '#25c0c8'),
+    ('Wifi y red', 'wifi internet conexion red router contraseña conectar', 'ajustes:red', 'web', '#25c0c8'),
+    ('Sonido: altavoz y micrófono', 'sonido volumen altavoz microfono audio salida entrada', 'ajustes:sonido', 'musica', '#ee4f9b'),
+    ('Pantallas: tamaño, letra y brillo', 'pantalla monitor resolucion escala brillo hdmi girar luz nocturna', 'ajustes:pantallas', 'visor', '#ff8f6b'),
+    ('Energía y batería', 'energia bateria ahorro rendimiento apagar', 'ajustes:energia', 'sistema', '#7cc043'),
+    ('Bloqueo y seguridad del equipo', 'bloqueo automatico contraseña seguridad cortafuegos', 'ajustes:bloqueo', 'fortaleza', '#4f7fd6'),
+    ('Con qué programa se abre cada cosa', 'predeterminado abrir programa navegador correo arranque inicio', 'ajustes:programas', 'apps', '#9b6be0'),
+    ('Impresoras y escáner', 'impresora imprimir escaner escanear papel', 'ajustes:imprimir', 'archivos', '#2f7de0'),
+    ('Ver y manejar mejor: accesibilidad', 'accesibilidad cursor grande teclado pantalla lector lupa ampliar movimiento', 'ajustes:facil', 'hoy', '#f5b21d'),
+    ('Este equipo', 'version memoria disco procesador informacion equipo', 'ajustes:equipo', 'monitor', '#7cc4f0'),
+    ('Todos los ajustes de KDE', 'kde avanzado sistema todos', 'pagina:settings_catalogue', 'sistema', '#8a97a0'),
     ('Bluetooth', 'bluetooth auriculares raton cascos emparejar', 'lamina:bluetooth', 'conexiones', '#5a8df0'),
     ('Cámara', 'camara webcam', 'lamina:camara', 'conexiones', '#1fbf83'),
     ('Gestos con la mano: encender o apagar', 'gestos camara mano webcam', 'util:gestos', 'conexiones', '#1fbf83'),
@@ -102,14 +112,15 @@ PLACES = (
     ('Copiar texto de la pantalla', 'copiar texto imagen ocr leer', 'util:copiar', 'capturas', '#25c0c8'),
     ('La bandeja del borde', 'bandeja dejar guardar archivos borde', 'util:bandeja', 'bandeja', '#9b6be0'),
     ('Colores de Ágora', 'colores tema paleta aspecto vidrio', 'lamina:colores', 'sistema', '#ee4f9b'),
-    ('Modo claro u oscuro, y el fondo', 'oscuro claro noche tema fondo ciudad bahia paisaje', 'pagina:system', 'sistema', '#ee4f9b'),
+    ('Modo claro u oscuro, y el fondo', 'oscuro claro noche tema fondo ciudad bahia paisaje', 'ajustes:aspecto', 'sistema', '#ee4f9b'),
     ('Bloquear el PC', 'bloquear pantalla salir', 'util:bloquear', 'sistema', '#8a97a0'),
     ('Apagar, reiniciar o suspender', 'apagar reiniciar suspender cerrar sesion dormir', 'util:apagar', 'sistema', '#ee4438'),
     ('Silenciar el sonido', 'silencio mudo callar volumen', 'util:silencio', 'sistema', '#8a97a0'),
 )
 OWN = {'Agenda': 'calendario citas eventos cumpleaños quedar reunion', 'Notas': 'apuntes lista escribir post-it pendientes', 'Contactos': 'personas gente telefonos amigos agenda telefonica', 'Musica': 'musica canciones escuchar spotify youtube radio letra', 'Fotos': 'imagenes galeria recuerdos google photos album',
        'Correo': 'mail email gmail mensajes bandeja', 'Navegador': 'internet web chrome youtube marcadores', 'Archivos': 'carpetas documentos dolphin descargas ficheros', 'Terminal': 'consola konsole comandos', 'Editor': 'codigo texto programar', 'Visor': 'pdf imagen video ver abrir',
-       'Monitor': 'procesos rendimiento memoria tareas cerrar programa lento', 'Capturas': 'pantallazo grabar pantalla recorte', 'Hoy': 'buenos dias resumen mañana'}
+       'Monitor': 'procesos rendimiento memoria tareas cerrar programa lento', 'Capturas': 'pantallazo grabar pantalla recorte', 'Hoy': 'buenos dias resumen mañana', 'Calculadora': 'cuentas sumar porcentaje convertir unidades',
+       'Reloj': 'alarma temporizador cronometro despertador cuenta atras hora mundo', 'Llaves': 'contraseñas claves codigos dos pasos gestor', 'Ajustes': 'configuracion opciones preferencias'}
 KIND_NAMES = {'persona': 'Persona', 'cita': 'Cita', 'nota': 'Nota', 'correo': 'Correo', 'foto': 'Foto', 'cancion': 'Música', 'archivo': 'Archivo', 'web': 'Web', 'charla': 'Conversación'}
 KIND_LOOK = {'persona': ('contactos', '#ee4f9b'), 'cita': ('agenda', '#ee4438'), 'nota': ('notas', '#f5b21d'), 'correo': ('correo', '#4f9cf5'), 'foto': ('fotos', '#1fbf83'), 'cancion': ('musica', '#9b6be0'), 'archivo': ('archivos', '#4f9cf5'),
              'web': ('navegador', '#25c0c8'), 'charla': ('claude', '#ff8f6b')}
@@ -211,6 +222,11 @@ def doings(text):
     got = calculate(clean)
     if got is not None:
         out.append(row('= ' + got, 'Copiar el resultado', {'copia': got}, 'apps', '#7cc043', seguro=True))
+    with contextlib.suppress(Exception):
+        import reloj_motor
+        if ring := reloj_motor.understand(clean):
+            out.append(row(reloj_motor.told(ring), 'Ponerlo en el Reloj', {'orden': ['reloj.py', ring]}, 'reloj', '#f5a524', seguro=True))
+            return out
     m = re.match(r'(?:apunta|anota|nota|apuntame)[: ]+(.{2,})', low)
     if m:
         rest = clean[m.start(1):]

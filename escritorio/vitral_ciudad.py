@@ -577,6 +577,10 @@ ICONS = {
     'visor': '<path d="M24 4 44 24 24 44 4 24z" fill="#ff8f6b"/><path d="M24 4 44 24H24z" fill="#f5b21d"/><path d="M4 24h20v20z" fill="#ee4f9b"/><circle cx="24" cy="24" r="9.500" fill="#8fe9e4"/><path d="M24 14.500a9.500 9.500 0 0 1 0 19z" fill="#1c74c9"/>',
     'correo': '<rect x="4" y="10" width="40" height="29" rx="6" fill="#5a8df0"/><path d="M5 13l19 15L43 13v-1a4 4 0 0 0-3-2H8a4 4 0 0 0-3 2z" fill="#ff8f6b"/><path d="M4 36l14-13 6 5 6-5 14 13a6 6 0 0 1-5 3H9a6 6 0 0 1-5-3z" fill="#8cc8ff"/>',
     'editor': '<rect x="7" y="4" width="28" height="40" rx="6" fill="#2fb8a0"/><path d="M12 13h18v3.500H12zM12 21h12v3.500H12zM12 29h15v3.500H12z" fill="#ffffff"/><path d="m44 12-17 21-3 9 8-4 15-20z" fill="#f5b21d"/>',
+    'ajustes': '<path d="M24 4 41 14v20L24 44 7 34V14z" fill="#25c0c8"/><path d="M24 4 41 14 24 24z" fill="#8cc8ff"/><path d="M41 14v20L24 24z" fill="#9b6be0"/><path d="M24 44 7 34l17-10z" fill="#ff8f6b"/><path d="M7 14 24 4v20z" fill="#2fd3a0"/><circle cx="24" cy="24" r="7.500" fill="#ffd38a"/>',
+    'calculadora': '<rect x="7" y="4" width="34" height="40" rx="7" fill="#9b6be0"/><rect x="12" y="9" width="24" height="9" rx="3" fill="#8fe9e4"/>' + ''.join(f'<rect x="{12 + 8.6 * (k % 3):.1f}" y="{22 + 6.6 * (k // 3):.1f}" width="6.800" height="4.800" rx="1.800" fill="{c}"/>' for k, c in enumerate(('#ffffff', '#ffffff', '#ff8f6b', '#ffffff', '#ffffff', '#f5b21d', '#ffffff', '#ffffff', '#ee4f9b'))),
+    'reloj': '<circle cx="24" cy="25" r="19" fill="#f5b21d"/><path d="M24 6a19 19 0 0 1 19 19H24z" fill="#ff8f6b"/><path d="M5 25a19 19 0 0 0 19 19V25z" fill="#ee4f9b"/><circle cx="24" cy="25" r="12.500" fill="#fff7e2"/><path d="M24 16v9l7 4" fill="none" stroke="#143645" stroke-width="3" stroke-opacity="1" stroke-linecap="round"/>',
+    'llaves': '<circle cx="16" cy="17" r="12.500" fill="#f5b21d"/><path d="M16 4.500a12.500 12.500 0 0 1 0 25z" fill="#ff8f6b"/><circle cx="16" cy="17" r="5" fill="#fff7e2"/><path d="m24 23 19 17-4 4-4-4-3 2-4-4 1-3-9-8z" fill="#9b6be0"/>',
     'monitor': '<path d="M4 28h9v15H4z" fill="#29a3e0"/><path d="M15 17h9v26h-9z" fill="#7cc043"/><path d="M26 6h9v37h-9z" fill="#ff5d4d"/><path d="M37 22h8v21h-8z" fill="#f5b21d"/>',
     'capturas': '<path d="M5 17V9a4 4 0 0 1 4-4h8v6h-6v6zM43 17V9a4 4 0 0 0-4-4h-8v6h6v6zM5 31v8a4 4 0 0 0 4 4h8v-6h-6v-6zM43 31v8a4 4 0 0 1-4 4h-8v-6h6v-6z" fill="#25c0c8"/><circle cx="24" cy="24" r="8.500" fill="#ff8f6b"/><path d="M24 15.500a8.500 8.500 0 0 1 0 17z" fill="#f5b21d"/>',
     'bandeja': '<path d="M4 27h40l-4 13a4 4 0 0 1-4 3H12a4 4 0 0 1-4-3z" fill="#9b6be0"/><path d="M12 6h11v18H12z" fill="#ff8f6b"/><path d="M25 11h12v13H25z" fill="#8cc8ff"/>',
@@ -601,7 +605,7 @@ ICONS = {
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
 TINT = dict(agenda='#5a8df0', notas='#f5b21d', contactos='#9b6be0', musica='#ee4f9b', fotos='#25c0c8', hoy='#ff8f6b', agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
-            taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff', visor='#ff8f6b', correo='#5a8df0', editor='#2fb8a0', monitor='#7cc043', capturas='#25c0c8', bandeja='#9b6be0')
+            taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff', visor='#ff8f6b', correo='#5a8df0', editor='#2fb8a0', monitor='#7cc043', ajustes='#25c0c8', calculadora='#9b6be0', reloj='#f5b21d', llaves='#ff8f6b', capturas='#25c0c8', bandeja='#9b6be0')
 
 
 def svg(name):
