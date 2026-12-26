@@ -156,6 +156,7 @@ class Panel(Gtk.Box):
             if env.get('ZDOTDIR'):
                 env['AGORA_ZDOTDIR'] = env['ZDOTDIR']
             env['ZDOTDIR'] = str(HERE / 'terminal_zsh')
+            env['AGORA_RED'] = str(HOME / '.local/share/taller/nimbo_red.py')
         self.ended, self.at_prompt = False, False
 
         def ready(_t, pid, error, *_):
@@ -229,7 +230,7 @@ class Panel(Gtk.Box):
             if row < 1 or len(self.line(row - 1)) < cols - 1 or any(m['row'] == row for m in self.marks[-1:]):
                 break
             row -= 1
-        self.now = {'row': row, 'que': said, 'at': time.monotonic(), 'code': None, 'took': 0, 'text': self.line(row)}
+        self.now = {'row': row, 'que': said, 'at': time.monotonic(), 'clock': time.time(), 'code': None, 'took': 0, 'text': self.line(row)}
         self.marks = [m for m in self.marks if m['row'] < row][-1500:] + [self.now]
         self.at_prompt, self.row = False, None
 
@@ -675,6 +676,8 @@ class Ventana(Gtk.ApplicationWindow):
             if t and t is not self.tabs[self.current]:
                 t['news'] = True
         said = mark['que'].strip()[:60]
+        if said:                                         # un alias puede esconder un rm: se mira siempre si hay nota
+            threading.Thread(target=self.net, args=(panel, mark), daemon=True).start()
         if away and mark['took'] > 12:
             text = f'«{said}» ' + ('ha terminado bien' if not mark['code'] else f'ha fallado (error {mark["code"]})') + f' en {lasted(mark["took"])}.'
             Gio.bus_get_sync(Gio.BusType.SESSION).call('org.nimbo.Isla', '/Isla', 'org.nimbo.Isla', 'Decir', GLib.Variant('(ss)', ('Terminal', text)), None, 0, 3000, None, None)
@@ -682,6 +685,40 @@ class Ventana(Gtk.ApplicationWindow):
             self.say(f'«{said}» ha fallado (error {mark["code"]}).', ('Que me lo expliquen', lambda: self.explain(panel, mark)), ('Escribirla otra vez', lambda: panel.type(mark['que'])))
         elif self.shelf.get_reveal_child() and self.child is None and not self.asking():
             self.shut_bar(False)
+
+    def net(self, panel, mark):
+        """¿Esa orden se llevó algo por delante? Si lo tengo guardado, lo ofrezco. En un hilo: mira el disco."""
+        import nimbo_red
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            note = nimbo_red.last(panel.pid, mark['clock'] - 8)
+            text = note and not nimbo_red.quiet(note) and nimbo_red.tell(note)
+            if text:
+                GLib.idle_add(lambda: (panel in self.panels() and not self.asking() and self.child is None and self.say(text, ('Devolver', lambda: self.bring(note['id']))), False)[1])
+
+    def bring(self, ident=None):
+        import nimbo_red
+
+        def work():
+            try:
+                note, n = nimbo_red.undo(ident)
+                text = f'Devuelto. «{note["orden"][:60]}» ya no cuenta.' if n else 'Todo estaba ya como antes.'
+            except (OSError, ValueError) as error:
+                text = str(error)
+            GLib.idle_add(lambda: (self.say(text), False)[1])
+        threading.Thread(target=work, daemon=True).start()
+
+    def nets(self):
+        """Lo guardado de los últimos días, para devolverlo cuando quieras."""
+        import nimbo_red
+        menu, rows = Gtk.Menu(), []
+        menu.attach_to_widget(self.more_button)
+        for n in [n for n in nimbo_red.notes() if not n.get('hecho')][:12]:
+            order = ' '.join(n['orden'].split())
+            rows.append((time.strftime('%d/%m %H:%M  ', time.localtime(n['at'])) + order[:50] + ('…' if len(order) > 50 else ''), lambda n=n: self.say(f'¿Dejo como estaba lo que tocó «{" ".join(n["orden"].split())[:50]}»?', ('Devolver', lambda: self.bring(n['id'])))))
+        on = nimbo_red.active()
+        rows += ([None] if rows else [('No hay nada que devolver', lambda: None), None]) + [('Apagar la red' if on else 'Encender la red', lambda: (nimbo_red.configure(not on), self.say('Red apagada: lo que borres aquí no se podrá devolver.' if on else 'Red encendida.')))]
+        self.pop(menu, rows)
+        menu.popup_at_widget(self.more_button, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, None)
 
     def explain(self, panel, mark):
         """Lleva la orden y lo que escribió a la conversación de Ágora. Allí decides si lo mandas."""
@@ -844,7 +881,7 @@ class Ventana(Gtk.ApplicationWindow):
     def more(self):
         menu = Gtk.Menu()
         menu.attach_to_widget(self.more_button)
-        self.pop(menu, [*self.common(self.panel), None, ('Letra más grande', lambda: self.zoom(1)), ('Letra más pequeña', lambda: self.zoom(-1)), None, ('Abrir en Konsole', lambda: subprocess.Popen(['konsole', '--workdir', self.panel.cwd()], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))])
+        self.pop(menu, [*self.common(self.panel), None, ('Devolver lo borrado o cambiado', self.nets), None, ('Letra más grande', lambda: self.zoom(1)), ('Letra más pequeña', lambda: self.zoom(-1)), None, ('Abrir en Konsole', lambda: subprocess.Popen(['konsole', '--workdir', self.panel.cwd()], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))])
         menu.popup_at_widget(self.more_button, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, None)
 
     def leaving(self, *_):
