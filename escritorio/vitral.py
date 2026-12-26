@@ -272,6 +272,11 @@ class Core:
             self.glow, self.mu = self.glow_goal, [list(m) for m in self.mu_goal or self.mu]
         self.wake()
 
+    def unseen(self):
+        """Hay una ventana maximizada delante: moverse detrás sería gastar para nadie."""
+        covered = getattr(self.parent(), 'covered', None)
+        return bool(covered and covered())
+
     def flow(self, dt):
         """Un paso del color. Devuelve si está pasando de una canción a otra."""
         changing = abs(self.glow_goal - self.glow) > .004
@@ -356,8 +361,8 @@ class Core:
         if not moving:
             if walking or flowing:
                 self.engine.setInterval(33)
-            elif self.dancing and not self.saving:
-                self.engine.setInterval(66)              # con música basta con quince veces por segundo
+            elif self.dancing and not self.saving and not self.unseen():
+                self.engine.setInterval(100)             # el color va despacio: diez veces por segundo bastan
             else:
                 self.engine.stop()
         elif self.engine.interval() != 16 and not self.saving:

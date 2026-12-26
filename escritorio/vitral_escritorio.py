@@ -618,6 +618,8 @@ class Escritorio:
 
     def cover_sync(self):
         key = self.covered()
+        if not key and self.glass.dancing:
+            self.glass.wake()                            # destapada: el color vuelve a moverse
         if key is None and self.asoma is None:
             return
         if self.asoma is None:
