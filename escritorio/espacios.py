@@ -180,7 +180,7 @@ class Native:
     if m and key not in live:
      try:self.hub.recogida.broke(m,self.tiles.get(m.get('screen'),{}).get(key))
      except Exception as error:print('Ágora: cristales',type(error).__name__,str(error)[:120],flush=True)
-    if m:print('Ágora: ventana ausente tras comprobaciones · '+m.get('app','')+' · espacio '+str(m.get('space',0)+1),flush=True)
+    if m:print('Ágora: ventana ausente tras comprobaciones · '+(m.get('app') or 'sin nombre, de '+str(m.get('klass')))+' · espacio '+str(m.get('space',0)+1),flush=True)
    for row in rows:
     key=row['id']
     if key in self.clients:

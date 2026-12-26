@@ -349,17 +349,12 @@ class Bridge(QObject):
   elif name=='cine':
    import cine
    on=not cine.settings()['activo'];cine.settings(activo=on)
-   self.hub.notice.emit('Modo cine','Con un vídeo a pantalla completa, la otra se apaga.' if on else 'La otra pantalla ya no se apaga con los vídeos.')
-  elif name=='blancos':
-   import antideslumbra
-   on=not antideslumbra.settings()['activo'];antideslumbra.settings(activo=on)
-   self.hub.submit('blancos',lambda:antideslumbra.sync(antideslumbra.night()),lambda _:None)
-   self.hub.notice.emit('Antideslumbrante','De noche, lo muy blanco baja solo.' if on else 'Los blancos se quedan como son.')
+   screen.toast('Modo cine','Con un vídeo a pantalla completa, la otra se apaga.' if on else 'La otra pantalla ya no se apaga con los vídeos.')
   elif name=='subtitulos':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(HERE/'subtitulos.py')],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
   elif name=='ayudantes':
    import ayudantes_motor
    on=not ayudantes_motor.settings()['activo'];ayudantes_motor.settings(activo=on)
-   self.hub.notice.emit('Habitantes','Se acercarán a echarte una mano cuando abras un programa.' if on else 'Pasean, pero ya no ofrecen ayuda.')
+   screen.toast('Habitantes','Se acercarán a echarte una mano cuando abras un programa.' if on else 'Pasean, pero ya no ofrecen ayuda.')
   elif name=='seguir':
    import vuelta
    vuelta.back(self.hub,lambda text:screen.toast('Seguir donde lo dejaste',text))

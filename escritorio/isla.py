@@ -29,7 +29,6 @@ gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
-import antideslumbra  # noqa: E402
 import cine  # noqa: E402
 import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
@@ -116,7 +115,6 @@ class Isla:
         self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
         GLib.timeout_add_seconds(60, self.watch_hour)
-        GLib.timeout_add_seconds(12, self.shade)
         self.look = Gio.File.new_for_path(str(Path.home() / '.config/Ágora/Apariencia.conf')).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
         self.look.connect('changed', lambda *_: self.watch_hour())
         threading.Thread(target=self.watch_mic, daemon=True).start()
@@ -427,32 +425,7 @@ class Isla:
     def watch_hour(self):
         if hour() != self.when:
             self.wake()
-        self.shade()
         return True
-
-    shading = False
-
-    def shade(self):
-        """De noche, lo muy blanco baja solo. Se mira una vez por minuto, sin parar a la isla."""
-        if self.shading:
-            return False
-        self.shading = True
-
-        def work():
-            said = ''
-            try:
-                said = antideslumbra.sync(antideslumbra.night())
-            except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
-                print('Isla: antideslumbrante', str(error)[:120], flush=True)
-
-            def end():
-                self.shading = False
-                if said and self.book.say('Antideslumbrante', said)[1]:
-                    self.wake()
-                return False
-            GLib.idle_add(end)
-        threading.Thread(target=work, daemon=True).start()
-        return False
 
     def wake(self):
         if self.book.locked:

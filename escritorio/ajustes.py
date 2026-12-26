@@ -26,7 +26,7 @@ PARTS = (
     ('aparatos', 'Bluetooth', 'conexiones', '#5a8df0', 'bluetooth auriculares mando raton teclado movil aparatos emparejar'),
     ('sonido', 'Sonido', 'musica', '#ee4f9b', 'sonido volumen altavoz microfono audio hdmi silenciar'),
     ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo girar hdmi luz nocturna noche'),
-    ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores antideslumbrante blanco brillo deslumbra cine pelicula video oscurecer'),
+    ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores cine pelicula video oscurecer'),
     ('energia', 'Energía', 'sistema', '#7cc043', 'energia bateria ahorro rendimiento apagar pantalla suspender'),
     ('bloqueo', 'Bloqueo y seguridad', 'fortaleza', '#4f7fd6', 'bloqueo contraseña seguridad cortafuegos cifrado huella pantalla de bloqueo'),
     ('programas', 'Programas', 'apps', '#9b6be0', 'predeterminado abrir con navegador correo arranque inicio aplicaciones actualizar'),
@@ -429,9 +429,6 @@ class Ventana(casa.Ventana):
         import cine
         box = self.card('Modo cine', seed=73)
         box.addWidget(line('Apagar la otra pantalla', 'Cuando veas un vídeo a pantalla completa. Lleva el ratón a la apagada y se enciende', switch(cine.settings()['activo'], lambda on: self.act(lambda: cine.settings(activo=on)))))
-        import antideslumbra
-        box = self.card('De noche', seed=87)
-        box.addWidget(line('Antideslumbrante', 'De nueve de la noche a ocho de la mañana, lo muy blanco de las ventanas baja solo. Lo oscuro, los vídeos y las fotos no cambian', switch(antideslumbra.settings()['activo'], lambda on: self.act(lambda: (antideslumbra.settings(activo=on), antideslumbra.sync(antideslumbra.night()))))))
         self.more(('Colores', 'kcm_colors'), ('Letra', 'kcm_fonts'), ('Efectos de las ventanas', 'kcm_kwin_effects'), ('Iconos', 'kcm_icons'))
 
     def hour(self, key):

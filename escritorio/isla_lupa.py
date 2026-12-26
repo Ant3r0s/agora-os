@@ -109,7 +109,6 @@ PLACES = (
     ('El tiempo que hace', 'clima tiempo lluvia temperatura hace mañana', 'pagina:clima', 'dia', '#f5b21d'),
     ('Ayuda de los habitantes: encender o apagar', 'habitantes ayudar ofrecer programas ventanas vecinos asistente', 'util:ayudantes', 'ciudad', '#ee4f9b'),
     ('Subtítulos de lo que suena: poner o quitar', 'subtitulos transcribir voz video pelicula sordo leer directo audio', 'util:subtitulos', 'capturas', '#5a8df0'),
-    ('Antideslumbrante de noche: encender o apagar', 'blanco brillo deslumbra noche ojos bajar luz ventana', 'util:blancos', 'sistema', '#9b6be0'),
     ('Traducir algo de la pantalla', 'traducir idioma ingles encima rodear pantalla lupa', 'util:lupa', 'capturas', '#25c0c8'),
     ('Capturar la pantalla', 'captura pantallazo foto pantalla recorte', 'util:captura', 'capturas', '#25c0c8'),
     ('Rodear algo y preguntar qué es', 'rodear que es pantalla reconocer buscar lupa circulo', 'util:lupa', 'capturas', '#25c0c8'),
