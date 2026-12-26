@@ -1014,9 +1014,9 @@ class Ventana(QWidget):
 
     def more(self):
         menu, s = QMenu(self), motor.settings()
-        for text, fn in (('Página nueva', self.new_tab), ('Ventana nueva', lambda: self.shell.open([])), ('Ventana privada', lambda: self.shell.open([], True)), None, ('Historial', self.history), ('Descargas', self.show_down_list), ('Buscar en la página', self.begin_find), ('Guardar en PDF', self.pdf), None,
+        for row in (('Página nueva', self.new_tab), ('Ventana nueva', lambda: self.shell.open([])), ('Ventana privada', lambda: self.shell.open([], True)), None, ('Historial', self.history), ('Descargas', self.show_down_list), ('Buscar en la página', self.begin_find), ('Guardar en PDF', self.pdf), None,
                          ('Más grande', lambda: self.zoom(.1)), ('Más pequeña', lambda: self.zoom(-.1)), ('Pantalla completa', lambda: self.whole(True)), None):
-            menu.addSeparator() if not text else menu.addAction(text, fn)
+            menu.addAction(*row) if row else menu.addSeparator()
         if not self.private:
             sub = menu.addMenu('Buscar con')
             for key, (name, _u) in motor.SEARCH.items():

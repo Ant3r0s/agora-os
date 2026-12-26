@@ -10,6 +10,7 @@
 import datetime
 import math
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -1288,7 +1289,16 @@ def unwatched(widget):
     return not widget.window().underMouse()
 
 
+def survive(kind, error, trace):
+    """Sin esto, PyQt cierra el programa entero por un fallo en un botón. Se apunta y se sigue."""
+    import traceback
+    traceback.print_exception(kind, error, trace)
+    sys.stderr.flush()
+
+
 def install(app):
+    if sys.excepthook is sys.__excepthook__:
+        sys.excepthook = survive
     app.setStyle('Fusion')                               # Breeze pinta en negro el fondo de las barras sobre vidrio
     letter = app.font()                             # hay temas de KDE que lo dan todo en negrita
     letter.setFamilies(ciudad.FAMILIES)
