@@ -1140,7 +1140,9 @@ class Descargas(QFrame):
             if w:
                 w.deleteLater()
         rows = [d for d in self.window_.shell.downs if not sip.isdeleted(d)][-6:][::-1]
-        self.col.addWidget(label('Descargas' if rows else 'No hay descargas en esta sesión.', 'title' if rows else 'muted'))
+        head = label('Descargas' if rows else 'No hay descargas en esta sesión.', 'title' if rows else 'muted')
+        self.col.addWidget(head)
+        head.show()                                      # si no, el panel ya abierto no cuenta con ello
         for d in rows:
             box = QWidget()
             line = QHBoxLayout(box)
@@ -1161,7 +1163,7 @@ class Descargas(QFrame):
                 line.addWidget(bar)
                 line.addWidget(button('Parar', d.cancel))
             self.col.addWidget(box)
-            box.show()                                   # si no, el panel ya abierto no cuenta con ella
+            box.show()
         self.beat()
         self.put()
 

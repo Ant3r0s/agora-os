@@ -313,6 +313,19 @@ Todo está en el botón Ciudad de la barra (clic derecho) y en el clic derecho d
 - **Volver a otro día.** Arrastra el sol; por los bordes se cambia de día. Llega hasta 90 días atrás. Enseña lo que pasó, no cambia tus archivos.
 - **Escuchar este día.** Cada edificio que trabajó es un instrumento: Claude suena a madera y ChatGPT a campana. Al final queda la vidriera de ese día, que se guarda en Imágenes, Vidrieras.
 
+## Mesas, recuerdos, lupa y navegador
+
+Todo está en el buscador (`Meta + K`) y en el clic derecho de Ciudad, en la barra.
+
+- **Mesas.** Coloca lo que uses para algo, ponle nombre y «Guardar lo que tengo abierto». «Montar» lo devuelve: ventanas en su pantalla y espacio, carpetas y pestañas de Archivos, divisiones de la terminal, webs y conversaciones. No cierra nada: lo que estorba pasa a otro espacio. De los programas que no son de Ágora se sabe cuál era y dónde estaba, no qué tenía dentro. Nunca guarda órdenes de la terminal ni ventanas privadas. `~/.config/nimbo/mesas.json`.
+- **Recuerdos.** Busca a la vez en archivos, conversaciones, webs del navegador de Ágora, lo copiado, las órdenes de la terminal y, si la enciendes en Extras, la memoria visual. «Qué se mira» quita fuentes. Las órdenes con contraseñas o claves no salen. Nada sale del PC.
+- **Red de la terminal.** Antes de `rm`, `mv`, `>`, `sed -i`, `git reset --hard` y parecidas guarda cómo estaba lo que tocan, y al acabar ofrece «Devolver». También en el menú de los tres puntos. Guarda tres días. No cubre lo que va con `sudo`, lo de otros equipos, lo que está fuera de tu carpeta, los scripts que borran por dentro ni `node_modules` y cachés; cuando ve que no puede, lo dice.
+- **La lupa.** `Meta + Mayús + L` y rodea algo. Tabla: hoja de cálculo. Cartel: cita para Google Calendar o archivo. Ticket: Gastos. Error: pregunta escrita, sin enviar. Se lee en el PC; revisa lo que ha entendido.
+- **Móvil en ventana.** Android con la depuración activada en el propio móvil. Se maneja con el ratón y se le sueltan archivos. Apaga la depuración cuando no lo uses.
+- **Cristales.** Una ventana cerrada se rompe y deja un pedazo doce segundos: tócalo y vuelve. `Meta + Mayús + Z` recupera la última. Vuelve lo que había abierto en Archivos, la terminal y el navegador; de los demás, el programa. Lo que no guardaste no se recupera. Se apaga en Mesas.
+- **Tu día.** Con el PC enchufado y tres minutos sin nadie, la ciudad pasea por lo que ha trabajado hoy. No sustituye al bloqueo. Se apaga desde el buscador.
+- **Navegador.** El motor de Chromium con pestañas de vidrio, escudo contra rastreadores, dos páginas juntas, modo lectura y ventanas privadas. Chrome sigue siendo el de siempre: algunas webs con vídeo protegido (Netflix) o el inicio de sesión de Google pueden no ir, y para eso está «Abrir esta página en Chrome». No guarda contraseñas ni usa extensiones.
+
 ## Si algo se queda atascado
 
 Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas apagadas; `espacios.js` avisa de los cambios. Los habitantes se retiran si se apagan todas las pantallas. Sin cámara, los gestos se apagan solos.

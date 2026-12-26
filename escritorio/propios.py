@@ -101,11 +101,27 @@ def icons():
 CONF = (('TerminalApplication', f'/usr/bin/python {LIVE}/terminal.py'), ('TerminalService', TERM + '.desktop'))
 
 
+def folders():
+    """Quién abre las carpetas. xdg-mime da por roto un lanzador con «Exec = …» y contesta otro: se lee lo que está escrito."""
+    import configparser
+    for name in ('kde-mimeapps.list', 'mimeapps.list'):
+        conf = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
+        conf.optionxform = str
+        try:
+            conf.read(HOME / '.config' / name, encoding='utf-8')
+            for app in conf.get('Default Applications', 'inode/directory', fallback='').split(';'):
+                if app.strip():
+                    return app.strip()
+        except configparser.Error:
+            pass
+    return said('xdg-mime', 'query', 'default', 'inode/directory')
+
+
 def put():
     from nimbo_permisos import _atomic
     if not on():
         lists = HOME / '.config/xdg-terminals.list'
-        before = {'carpetas': said('xdg-mime', 'query', 'default', 'inode/directory'), 'terminales': lists.read_text() if lists.is_file() else None, 'nuevos': [str(p) for p in pieces() if not p.exists()],
+        before = {'carpetas': folders(), 'terminales': lists.read_text() if lists.is_file() else None, 'nuevos': [str(p) for p in pieces() if not p.exists()],
                   'conf': {k: said('kreadconfig6', '--file', 'kdeglobals', '--group', 'General', '--key', k) for k, _ in CONF}}
     else:
         before = json.loads(STATE.read_text())['antes']
