@@ -276,8 +276,6 @@ class Life:
     def set_dove(self, flight):
         self.dove = flight
 
-    THREAD = QRectF(WW - 330, 0, 120, 372)
-
     def dove_at(self):
         k = self.dove[0]
         return QPointF(WW / 2 + 1000 * k, 620 - 470 * k + math.sin(self.clock * 3) * 14)
@@ -336,8 +334,8 @@ class Life:
         rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows] if movers else []
         rows += [QRectF(x - 20, y - 92, 40, 100) for k, x, y in self.posts() if k < len(self.asked) and self.asked[k][1]]
         rows += [QRectF(at.x() - 95, at.y() - 95, 190, 190) for who, _c, _t, _w in self.pings for at in (place(self.scene, who),)] + [w.boundingRect().adjusted(-30, -30, 30, 30) for *_x, w in self.pings if w]
-        if movers or max(*self.net, *self.wish) > .004:           # sin tráfico, el hilo cuelga quieto
-            rows.append(self.THREAD)
+        if movers or max(*self.net, *self.wish) > .004:           # sin tráfico, la antena se queda quieta
+            rows.append(self.net_area())
         for ident, _t in self.falls:
             at = place(self.scene, ident)
             rows.append(QRectF(at.x() - 70, 0, 140, at.y() + 40))
@@ -383,7 +381,7 @@ class Life:
         self.paint_cables(p, night)
         self.paint_links(p)
         self.paint_pings(p)
-        self.paint_thread(p, night)
+        self.paint_net(p, night)
         for ident, t in self.falls:
             self.paint_fall(p, ident, t)
         if self.dove:
@@ -405,28 +403,41 @@ class Life:
         getattr(self, 'draw_' + m.kind)(p, m, night)
         p.restore()
 
-    def paint_thread(self, p, night):
-        """El hilo de la red: cuelga quieto si no pasa nada y tiembla con el tráfico. Azul lo que baja, naranja lo que sube."""
-        x, long = self.THREAD.center().x(), 318
-        down, up = self.net
-        wide = 3 + 42 * max(down, up)
-        spots = [QPointF(x + math.sin(k / 24 * math.pi) * wide * math.sin(self.clock * (3 + 14 * max(down, up)) + k * .55) * .8, k / 24 * long) for k in range(25)]
-        path = QPainterPath(spots[0])
-        for a, b in zip(spots[1:], spots[2:]):
-            path.quadTo(a, (a + b) / 2)
-        path.lineTo(spots[-1])
-        color = QColor('#ff9a5c' if up > down else '#58b8f0')
+    def lamp(self):
+        """La punta del Faro: ahí está la antena de tu internet."""
+        s = site(self.scene, 'system')
+        return QPointF(s['x'], s['y'] - s['h'] - 30)
+
+    def net_area(self):
+        at = self.lamp()
+        return QRectF(at.x() - 78, at.y() - 58, 156, 116)
+
+    def paint_net(self, p, night):
+        """La red vive en el Faro: una piedra de vidrio en lo alto, y ondas que llegan (azul) o salen (naranja). Sin tráfico, solo la piedra."""
+        at, (down, up) = self.lamp(), self.net
+        color, much = QColor('#ff9a5c' if up > down else '#58b8f0'), max(down, up)
+        p.save()
+        p.translate(at)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        for width, alpha in ((8, 60), (2.2, 235 if night else 200)):
-            color.setAlpha(alpha)
-            p.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawPath(path)
+        p.setPen(QPen(QColor(230, 240, 240, 210) if night else QColor(70, 96, 104, 210), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(0, 8), QPointF(0, 26))
+        for value, tone, way in ((down, '#58b8f0', -1), (up, '#ff9a5c', 1)):
+            if value <= .02:
+                continue
+            for k in range(3):
+                t = (self.clock * (.35 + .75 * value) * way + k / 3) % 1.0
+                r, c = 16 + 44 * t, QColor(tone)
+                c.setAlphaF(min(1.0, .35 + value) * math.sin(math.pi * t) * (.95 if night else .85))
+                p.setPen(QPen(c, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                for side in (-38, 142):
+                    p.drawArc(QRectF(-r, -r, 2 * r, 2 * r), side * 16, 76 * 16)
         p.setPen(Qt.PenStyle.NoPen)
-        end = spots[-1]
-        self.glow(p, end.x(), end.y() + 14, 22 + 16 * max(down, up), color.name(), 150)
-        for pts, light in (((0, 0, 11, 14, 0, 17), 135), ((0, 0, -11, 14, 0, 17), 112), ((-11, 14, 0, 32, 0, 17), 92), ((11, 14, 0, 32, 0, 17), 104)):
+        self.glow(p, 0, 0, 15 + 12 * much, color.name(), 90 + int(110 * much))
+        for pts, light in (((0, -10, 8, 0, 0, 2), 140), ((0, -10, -8, 0, 0, 2), 116), ((-8, 0, 0, 10, 0, 2), 92), ((8, 0, 0, 10, 0, 2), 106)):
             p.setBrush(QColor(color.name()).lighter(light))
-            p.drawPolygon(QPolygonF([QPointF(end.x() + pts[i], end.y() + pts[i + 1]) for i in (0, 2, 4)]))
+            p.drawPolygon(QPolygonF([QPointF(pts[i], pts[i + 1]) for i in (0, 2, 4)]))
+        p.restore()
+        p.setPen(Qt.PenStyle.NoPen)
 
     def paint_fall(self, p, ident, t):
         at, color = place(self.scene, ident), QColor(BY_ID[ident]['col'])

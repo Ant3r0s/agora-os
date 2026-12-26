@@ -540,6 +540,7 @@ class Escritorio:
         self.dock_windows = {}
         state = lambda found: ('baja' if all(m.get('low') for _k, m in found) else 'abierta') if found else ''
         hide = lambda found: [('Minimizar', lambda k=k: self.hub.native.minimize(k)) for k, m in found[:1] if len(found) == 1 and not m.get('low')]
+        many = [('Traer varias a la vez…', self.open_zones)] if sum(len(f) for f in running.values()) > 1 else []
         windows = lambda found: [((m['title'] or m['app'])[:50], lambda k=k: self.hub.bridge.Select(k)) for k, m in found]
         rows, tint = [], self.app_tint
         for app in pins():
@@ -547,13 +548,13 @@ class Escritorio:
             menu = (windows(mine) + [None] if mine else []) + [('Ventana nueva', lambda a=app: self.open_pin(a, True)), ('Quitar de la barra', lambda a=app: self.pin(a, False))]
             self.dock_windows['ancla:' + app] = [k for k, _m in mine]
             if mine:
-                menu += hide(mine)
+                menu += hide(mine) + many
                 menu.append(('Cerrar', lambda k=mine[0][0]: self.hub.native.close(k)))
             rows.append(('ancla:' + app, app_name(app), app_icon(app), tint(app), (lambda f=mine: self.next_window(f)) if mine else (lambda a=app: self.open_pin(a)), menu, state(mine)))
         for app, found in list(running.items())[:4 if self.compact else 8]:
             self.dock_windows['app:' + app] = [k for k, _m in found]
             rows.append(('app:' + app, app_name(app)[:18], app_icon(app), tint(app), lambda f=found: self.next_window(f),
-                         windows(found) + [None, ('Anclar a la barra', lambda a=app: self.pin(a)), *hide(found), ('Cerrar', lambda k=found[0][0]: self.hub.native.close(k))], state(found)))
+                         windows(found) + [None, ('Anclar a la barra', lambda a=app: self.pin(a)), *hide(found), *many, ('Cerrar', lambda k=found[0][0]: self.hub.native.close(k))], state(found)))
         names = [w.output_name for w in self.hub.windows]
         for r in self.hub.native.lost[:4]:               # diálogos y ventanas sueltas minimizados
             if r['output'] == self.output_name or r['output'] not in names and self.role == 'primary':
@@ -628,6 +629,16 @@ class Escritorio:
     def mark_rail(self):
         if self.rail is not None:
             self.rail.mark(self.leaf())
+
+    zonas = None
+
+    def open_zones(self):
+        """Elegir varias ventanas y repartirlas de una vez."""
+        from PyQt6 import sip
+        if self.zonas is not None and not sip.isdeleted(self.zonas):
+            return self.zonas.leave()
+        import zonas
+        self.zonas = zonas.open_on(self)
 
     # ---------- una ventana maximizada ----------
     asoma, lent = None, None

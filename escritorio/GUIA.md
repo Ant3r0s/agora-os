@@ -33,7 +33,7 @@
 - **Vecinos que cruzan.** «Llamar a un vecino» en el móvil: corre al borde del monitor, sale y aparece allí con la piel que lleve. Lánzalo hacia arriba y vuelve.
 - **Aduana** (Ciudad): suelta un archivo antes de enviarlo y dice si lleva el sitio de la foto, DNI, cuentas, tarjetas, contraseñas, correos, teléfonos, comentarios o cambios sin aceptar. «Copia limpia» quita posición, cámara y autor en otro archivo; lo que pone dentro no lo cambia. Puede escaparse algo: ayuda, no garantiza.
 - **¿Por dónde iba?** Tras veinte minutos con el PC bloqueado o dormido, un vecino te lo dice en una frase. También en Ciudad. Sin IA.
-- **El hilo** que cuelga arriba a la derecha tiembla con la red: azul lo que baja, naranja lo que sube.
+- **La antena del Faro** late con la red: ondas azules lo que baja, naranjas lo que sube. Tócala para ver qué programas la usan.
 - **La catedral del año**: cada pedido terminado es un vidrio, cada día una ventana y cada mes una vidriera de la fachada. Se guardan como imagen.
 - **Juzgado de ventanas**: juzga las que llevas seis horas sin mirar. Solo se cierran si firmas, y piden guardar como siempre. No ve las pestañas de dentro del navegador.
 - **Sindicato**: de 1 a 6, tras hora y media seguida, hay huelga con pancartas. Se negocia en Ciudad. No bloquea nada.
@@ -218,7 +218,7 @@ Nada de esto gasta tokens.
 - **Clavar un trozo de pantalla.** `Meta + Mayús + V` (o Taller). Marcas un trozo y se queda flotando encima de todo: arrastra para moverlo, también a la otra pantalla; rueda para el tamaño; doble clic o botón derecho para quitarlo. Al pasar el ratón: Copiar y Guardar. Hasta ocho. Vive en memoria: al quitarlo no queda nada.
 - **Dibujar en la pantalla.** `Meta + Mayús + D`. Lápiz, flecha, marco y foco, con seis vidrios. «Se borra solo» deja el trazo tres segundos. `Esc` sale, `Ctrl + Z` deshace.
 - **Cuentagotas.** `Meta + Mayús + C`, tocas un punto y el color se copia. En Taller, Cuentagotas: tonos, colores que casan y si se lee texto encima.
-- **Tu internet.** Es el hilo que cuelga en la ciudad, con su etiqueta. Tócalo: noventa segundos de tráfico y qué programas tienen conexiones abiertas.
+- **Tu internet.** Es la antena del Faro. Tócala: noventa segundos de tráfico y qué programas tienen conexiones abiertas.
 - **Archivos.** El explorador propio; abre las carpetas en lugar de Dolphin, que sigue instalado. Pestañas, buscador también por dentro de los textos, espacio para la mirada rápida, `Ctrl + Z` para deshacer y soltar archivos en un edificio.
 - **Volver una carpeta a otro día.** En Archivos, la franja del tiempo de abajo: ves cómo estaba y traes lo que quieras. Recuerda desde que se instaló, mirando cada diez minutos; no sustituye a una copia de seguridad.
 - **Terminal.** Ventana propia en lugar de Konsole: reiniciar Ágora no la cierra. Cada orden lleva su pieza al lado (verde bien, coral con fallo); si algo falla puedes pedir que te lo expliquen. «Dilo con tus palabras» escribe la orden, pero la lanzas tú con Intro.

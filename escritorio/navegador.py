@@ -63,11 +63,11 @@ class Escudo(QWebEngineUrlRequestInterceptor):
              R.ResourceTypeXhr: 'xhr', R.ResourceTypePing: 'ping', R.ResourceTypeWebSocket: 'websocket'}
 
     def guards(self, url):
-        return self.on and motor.host(url) not in self.free
+        return self.on and motor.host(url) not in self.free and motor._top(motor.host(url)) not in self.pause
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.on, self.free = motor.settings()['escudo'], set()
+        self.on, self.free, self.pause = motor.settings()['escudo'], set(), set()     # pause: hasta que se cierre el navegador
 
     def interceptRequest(self, info):
         first = info.firstPartyUrl().host()
@@ -96,6 +96,8 @@ class Pagina(QWebEnginePage):
     def javaScriptConsoleMessage(self, _level, text, _line, _source):
         if text.startswith('agora-video-falla ') and motor._top(motor.host(self.url().toString())) in escudo.FREE:
             self.tab.video_failed(text[18:900])
+        elif text == 'agora-video-va':
+            self.tab.video_fine()
 
 
 class Hoja(QWebEngineView):
@@ -160,6 +162,7 @@ class Pestana(QObject):
         super().__init__(window)
         self.window_, self.url, self.title, self.icon, self.view, self.load, self.caught = window, url, title, QIcon(), None, 100, 0
         self.color, self.last, self.read, self.bad = tint(motor.host(url)), time.monotonic(), None, ''
+        self.tries = []                                  # cuándo ha fallado aquí un vídeo
         self.group, self.fixed, self.floating, self.failed = '', False, None, False
 
     def wake(self):
@@ -271,17 +274,42 @@ class Pestana(QObject):
                 QTimer.singleShot(wait, lambda: sip.isdeleted(page) or page.runJavaScript(escudo.NAMES, 1, got))
 
     def video_failed(self, why):
-        """Lo apunta para poder saber por qué, y ofrece salidas."""
-        w = self.window_
+        """Lo intenta otra vez solo: primero sin el Escudo, que es lo que YouTube suele no perdonar, y luego tal cual. Si no, ofrece salidas."""
+        page, name, w = self.view.page(), motor.host(self.url), self.window_
+        guards, now = w.shell.shield.guards(self.url), time.monotonic()
+        if self.tries and now - self.tries[-1] > 600:
+            self.tries = []
+        self.tries.append(now)
+        step = len(self.tries)
+
+        def noted(more):
+            with contextlib.suppress(ValueError, TypeError):
+                self.note_video({'escudo': guards, 'listas': escudo.rules.count, 'intento': step, **json.loads(why), **json.loads(more or '{}')})
+            if sip.isdeleted(self) or not self.view:
+                return
+            if step == 1 and guards:
+                w.shell.shield.pause.add(motor._top(name))
+            w.quiet('YouTube ')
+            if step <= 2:
+                w.ask_bar('YouTube ha fallado. Lo intento otra vez' + (' sin el Escudo, hasta que cierres el navegador.' if step == 1 and guards else '.'), ())
+                QTimer.singleShot(600 if step == 1 else 2500, lambda: sip.isdeleted(self) or self.view and self.view.reload())
+            else:
+                w.ask_bar('YouTube sigue sin poner este vídeo. No es tu conexión: se lo niega a este navegador.', (('Abrir en Chrome', lambda: w.in_chrome(self)), ('Volver a cargar', lambda: self.view and self.view.reload())), self)
+        page.runJavaScript(escudo.WHY, 0, noted)
+
+    def video_fine(self):
+        if self.tries and self.tries[-1] > 0:
+            self.note_video({'recuperado': True, 'intento': len(self.tries), 'escudo': self.window_.shell.shield.guards(self.url)})
+            self.tries = []
+            self.window_.quiet('YouTube ')
+
+    @staticmethod
+    def note_video(row):
+        """Para poder saber por qué, la próxima vez. Sin la dirección del vídeo."""
         with contextlib.suppress(OSError, ValueError):
             path = motor.STORE / 'fallos.jsonl'
             rows = path.read_text().splitlines()[-49:] if path.is_file() else []
-            path.write_text('\n'.join([*rows, json.dumps({'at': time.time(), 'escudo': w.shell.shield.guards(self.url), 'listas': escudo.rules.count, **json.loads(why)}, ensure_ascii=False)]) + '\n')
-        name = motor.host(self.url)
-        rows = [('Volver a cargar', lambda: self.view and self.view.reload())]
-        if w.shell.shield.guards(self.url):
-            rows.insert(0, ('Probar sin escudo', lambda: (w.shell.shield.free.add(name), w.told(self), self.view and self.view.reload())))
-        w.ask_bar('YouTube no ha podido con este vídeo.', (*rows, ('Abrir en Chrome', lambda: w.in_chrome(self))), self)
+            path.write_text('\n'.join([*rows, json.dumps({'at': time.time(), **row}, ensure_ascii=False)]) + '\n')
 
     def sprout(self, request):
         kind = QWebEngineNewWindowRequest.DestinationType

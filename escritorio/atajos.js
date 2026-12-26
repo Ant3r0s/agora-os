@@ -12,6 +12,7 @@ registerShortcut('NimboTexto','Nimbo · Copiar texto de la pantalla','Meta+Shift
 
 registerShortcut('NimboClavar','Ágora · Clavar un trozo de pantalla','Meta+Shift+V',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','clavar'));
 registerShortcut('NimboRecoger','Ágora · Recuperar la última ventana cerrada','Meta+Shift+Z',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','recoger'));
+registerShortcut('NimboZonas','Ágora · Zonas: varias ventanas a la vez','Meta+Z',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','zonas'));
 registerShortcut('NimboBandeja','Ágora · La bandeja: juntar cosas de varios programas','Meta+Shift+B',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','bandeja'));
 registerShortcut('NimboContigo','Ágora · Contigo: la IA ve lo que tienes delante','Meta+Shift+I',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','contigo'));
 registerShortcut('NimboCaptura','Ágora · Capturar una zona','Meta+Shift+S',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));

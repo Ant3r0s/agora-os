@@ -7,10 +7,10 @@ from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,Q
 
 def native_info():
  from bridge import run
- return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='org.nimbo.Elegir'&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}));''')
+ return run('''return workspace.windowList().filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='org.nimbo.Elegir'&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,least:w.minSize?[w.minSize.width,w.minSize.height]:[0,0],output:w.output?w.output.name:''}));''')
 def native_snapshot():
  from bridge import run
- return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),lost:all.filter(w=>(w.normalWindow||w.dialog)&&w.minimized&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&!['kwin_wayland','plasmashell'].includes(String(w.resourceClass))).map(w=>({id:String(w.internalId),app:String(w.desktopFileName),title:String(w.caption),output:w.output?w.output.name:''})),rows:all.filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='org.nimbo.Elegir'&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,output:w.output?w.output.name:''}))};""")
+ return run("""const all=workspace.windowList();return {ids:all.map(w=>String(w.internalId)),screens:workspace.screens.map(s=>s.name),lost:all.filter(w=>(w.normalWindow||w.dialog)&&w.minimized&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&!['kwin_wayland','plasmashell'].includes(String(w.resourceClass))).map(w=>({id:String(w.internalId),app:String(w.desktopFileName),title:String(w.caption),output:w.output?w.output.name:''})),rows:all.filter(w=>w.normalWindow&&!w.dialog&&String(w.desktopFileName)!=='org.nimbo.Elegir'&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&!['nimbo-vista','nimbo-rotulo'].includes(String(w.caption))&&String(w.desktopFileName)!=='nimbo-centro'&&String(w.resourceClass)!=='kwin_wayland'&&String(w.resourceClass)!=='plasmashell').map(w=>({id:String(w.internalId),app:String(w.desktopFileName),klass:String(w.resourceClass),title:String(w.caption),rect:[w.frameGeometry.x,w.frameGeometry.y,w.frameGeometry.width,w.frameGeometry.height],border:w.noBorder,minimized:w.minimized,above:w.keepAbove,below:w.keepBelow,opacity:w.opacity,active:w.active,fullscreen:w.fullScreen,maximized:w.maximizeMode,least:w.minSize?[w.minSize.width,w.minSize.height]:[0,0],output:w.output?w.output.name:''}))};""")
 
 from espacio_vista import Workspace
 
@@ -158,7 +158,8 @@ class Native:
   expected_above=bool(foreground and (maxed or not fullscreen))
   if 'above' in row and bool(row['above'])!=expected_above:return True
   if not fullscreen and 'border' in row and not row['border']:return True
-  return bool(not fullscreen and rect and not Native.fits(row['rect'],rect))
+  small=row.get('least') or (0,0)                  # un programa que no puede encoger más no se persigue
+  return bool(not fullscreen and rect and not Native.fits(row['rect'],rect) and not Native.fits(row['rect'],[rect[0],rect[1],max(rect[2],small[0]),max(rect[3],small[1])]))
  def refresh(self):
   if self.paused() or not self.presence.ready():return
   generation=self.presence.generation;self.asked=True;asked=time.monotonic()
@@ -184,6 +185,8 @@ class Native:
     if key in self.clients:
      if self.clients[key]['title']!=row['title']:self.clients[key]['title']=row['title'];changed=True
      meta=self.clients[key];rect=self.tiles.get(meta['screen'],{}).get(key)
+     small=[int(n) for n in row.get('least') or (0,0)]
+     if small!=meta.get('least',[0,0]):meta['least']=small;changed=True
      if meta.get('fullscreen',False)!=row.get('fullscreen',False):meta['fullscreen']=row.get('fullscreen',False);self.last_applied=None;changed=True
      grown=row.get('maximized',0)==3 and not row.get('fullscreen',False)
      if bool(meta.get('maxed'))!=grown and key not in self.growing:             # con su propio botón, con Meta+RePág o arrastrándola

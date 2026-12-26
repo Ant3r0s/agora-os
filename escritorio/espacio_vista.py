@@ -32,7 +32,7 @@ def tint(app):
     return next((c for k, c in APP_TINT if k in low), ciudad.AG[sum(map(ord, low)) % 24]['col'])
 
 
-NET_TIP = 'El hilo de tu internet: azul cuando baja, naranja cuando sube, y tiembla más cuanto más pasa. Tócalo para ver qué lo usa.'
+NET_TIP = 'La antena del Faro: ondas azules cuando baja, naranjas cuando sube. Tócala para ver qué lo usa.'
 
 
 def speed(v):
@@ -141,40 +141,17 @@ class Mesa(QFrame):
             self.life.set_ties(rows, strong)
             self.update()
 
-    # ---------- el hilo de la red ----------
+    # ---------- la antena del Faro: tu internet ----------
     def net_text(self):
         down, up = self.life.rate
-        return f'{speed(down)} ↓', f'{speed(up)} ↑'
-
-    def net_box(self):
-        """La etiqueta que cuelga del hilo, para que se sepa qué es."""
-        glass = self.screen.glass
-        at = glass.to_screen(QPointF(self.life.THREAD.center().x(), 356)) - QPointF(self.mapTo(self.screen, QPoint(0, 0)))
-        return QRectF(at.x() - 48, at.y(), 96, 47)
+        return f'Tu internet: {speed(down)} ↓   {speed(up)} ↑'
 
     def on_net(self, pos):
-        """¿El ratón está en el hilo o en su etiqueta?"""
+        """¿El ratón está en la piedra de lo alto del Faro?"""
         if not self.free() or self.era is not None or self.screen.glass.cam is None:
             return False
-        box = self.net_box()
-        if box.right() > self.width():
-            return False
-        return box.contains(QPointF(pos)) or abs(pos.x() - box.center().x()) < 20 and pos.y() < box.bottom()
-
-    def paint_net(self, p, night):
-        box = self.net_box()
-        if self.era is not None or box.right() > self.width() or not p.clipRegion().intersects(box.toAlignedRect()):
-            return
-        down, up = self.life.rate
-        p.setPen(QPen(QColor('#ff9a5c' if up > down else '#58b8f0'), 1.5))
-        p.setBrush(QColor(8, 30, 42, 210) if night else QColor(255, 255, 255, 226))
-        p.drawRoundedRect(box.adjusted(1, 1, -1, -1), 11, 11)
-        p.setPen(QColor('#f6f4ee' if night else '#10262d'))
-        p.setFont(ciudad.font(11, 600))
-        p.drawText(box.adjusted(0, 3, 0, -30), Qt.AlignmentFlag.AlignCenter, 'Tu internet')
-        p.setFont(ciudad.font(10, 500))
-        for k, row in enumerate(self.net_text()):
-            p.drawText(box.adjusted(0, 17 + 13 * k, 0, -17 + 13 * k), Qt.AlignmentFlag.AlignCenter, row)
+        at = self.screen.glass.to_screen(self.life.lamp()) - self.spot(pos)
+        return abs(at.x()) < 18 and abs(at.y()) < 18
 
     def set_dark(self, on):
         """Apagón: no hay cuota. Solo queda encendido el Faro."""
@@ -199,9 +176,6 @@ class Mesa(QFrame):
         if (now, coming, work) != (self.minute, *self.brief):
             self.minute, self.brief = now, (coming, work)
             self.update()
-        if self.awake() and self.screen.glass.cam and self.net_text() != getattr(self, 'net_said', None):
-            self.net_said = self.net_text()
-            self.update(self.net_box().toAlignedRect().adjusted(-1, -1, 1, 1))
         self.nudge()
 
     def showEvent(self, event):
@@ -229,12 +203,12 @@ class Mesa(QFrame):
                 self.wire = at
                 glass.set_hover(agent if agent not in (None, ciudad.PLAZA, self.press) else None)
                 return self.update()
-        net = agent is None and self.on_net(event.position().toPoint())
+        net = self.on_net(event.position().toPoint())
         if agent is not glass.hover or net != getattr(self, 'net_hover', False):
             glass.set_hover(agent)
             self.net_hover, self.life.focus = net, ('plaza' if agent is ciudad.PLAZA else agent['id']) if agent else None
             self.setCursor(Qt.CursorShape.PointingHandCursor if agent or net else Qt.CursorShape.ArrowCursor)
-            self.setToolTip(NET_TIP if net else f"{agent['lugar']}: {agent['hace']}" + self.screen.friends(self.life.focus) if agent else '')
+            self.setToolTip(self.net_text() + '\n' + NET_TIP if net else f"{agent['lugar']}: {agent['hace']}" + ('\n' + self.net_text() if agent['id'] == 'system' else '') + self.screen.friends(self.life.focus) if agent else '')
             self.update()
         return None
 
@@ -262,7 +236,7 @@ class Mesa(QFrame):
                 self.screen.new_cable(agent['id'], here['id'])
         elif self.era is not None:
             return                                        # se está mirando otro día
-        elif agent is None and here is None and event.button() == Qt.MouseButton.LeftButton and self.on_net(event.position().toPoint()):
+        elif event.button() == Qt.MouseButton.LeftButton and self.on_net(event.position().toPoint()):
             self.screen.open_compa('red')
         elif agent is here is ciudad.PLAZA:
             self.screen.open_compa('pedidos')
@@ -311,7 +285,6 @@ class Mesa(QFrame):
         p.restore()
         if glass.scene == 'bahia' and self.era is None:
             self.paint_clock(p, night)
-        self.paint_net(p, night)
         self.paint_names(p, glass, off, night)
 
     def paint_wire(self, p, glass):
@@ -549,6 +522,7 @@ class Workspace(QWidget):
         menu = QMenu(more)
         more.setMenu(menu)
         more.setStyleSheet('QPushButton::menu-indicator{image:none;width:0;}')
+        menu.addAction('Zonas: elegir cuáles y cómo…', self.screen.open_zones)
         menu.addAction('Repartir todas las ventanas', self.spread)
         menu.addAction('Vista global de los espacios', lambda: self.screen.page('overview'))
         menu.addAction('Maximizar / restaurar', lambda: self.m.maximize(self.current_id()))
@@ -569,7 +543,7 @@ class Workspace(QWidget):
         return self.tabs.tabData(self.tabs.currentIndex()) if self.tabs.currentIndex() >= 0 else None
 
     def limit(self):
-        return 3 if self.compact else 4
+        return 4 if self.compact else 6
 
     def tree(self):
         """El reparto de este espacio, sin las ventanas que ya no están."""
@@ -593,6 +567,35 @@ class Workspace(QWidget):
     def layout_now(self):
         tree, current = self.tree(), self.current_id()
         return None if not self.shown() else tree if current in mosaico.leaves(tree) else current
+
+    def sizes(self, keys):
+        """Lo mínimo que admite cada programa, con su marco."""
+        head = 27 if self.compact else 32
+        return {k: (m[0] + 16, m[1] + head + 8) for k in keys if (m := self.m.clients[k].get('least') or (0, 0))}
+
+    def fitted(self):
+        tree = self.layout_now()
+        return mosaico.suit(tree, self.room().getRect(), self.sizes(mosaico.leaves(tree)), SEAM)
+
+    def zones(self, tree):
+        """Todas esas a la vez en ese reparto, estuvieran minimizadas, maximizadas o en otro espacio."""
+        keys = [k for k in mosaico.leaves(tree) if k in self.m.clients]
+        tree = mosaico.only(tree, keys)
+        if not keys:
+            return
+        for k in keys:
+            meta = self.m.clients[k]
+            meta.pop('low', None)
+            meta['space'], meta['screen'], meta['preferred'] = self.space, self.screen.output_name, self.screen.output_name
+            if meta.get('maxed'):
+                self.m.maximize(k, False)
+        self.set_tree(tree)
+        self.m.hub.foreground = True
+        self.screen.page('workspace')
+        self.screen.set_city(False)
+        self.show_only(keys[0])
+        for w in self.m.hub.windows:
+            w.fill_dock()
 
     def join(self, key, other, side='derecha'):
         """Pone other pegada a key; si no caben más, sale la que lleva más tiempo sin mirarse."""
@@ -743,6 +746,7 @@ class Workspace(QWidget):
         for side in ('izquierda', 'derecha', 'arriba', 'abajo'):
             menu.addAction('Llevar ' + ('a la ' if side in ('izquierda', 'derecha') else '') + side, lambda checked=False, s=side: self.push(key, s))
         menu.addSeparator()
+        menu.addAction('Zonas: varias a la vez…', self.screen.open_zones)
         menu.addAction('Repartir todas', self.spread)
         menu.addAction('Sola / con las demás', lambda: self.alone(key))
         app = self.m.clients[key].get('app', '')
@@ -777,12 +781,12 @@ class Workspace(QWidget):
     def frames(self):
         """{clave: (marco de vidrio, hueco de la ventana)} en coordenadas de port."""
         head = 27 if self.compact else 32
-        boxes = mosaico.rects(self.layout_now(), self.room().getRect(), SEAM)
+        boxes = mosaico.rects(self.fitted(), self.room().getRect(), SEAM)
         return {key: (QRect(*box), QRect(*box).adjusted(8, head, -8, -8)) for key, box in boxes.items()}
 
     def pairs(self):
         """Las uniones entre dos ventanas sueltas: ahí cuelga una gota."""
-        return [(way, QRect(*line), a[0], b[0]) for _path, way, line, _room, a, b in mosaico.seams(self.layout_now(), self.room().getRect(), SEAM) if len(a) == len(b) == 1]
+        return [(way, QRect(*line), a[0], b[0]) for _path, way, line, _room, a, b in mosaico.seams(self.fitted(), self.room().getRect(), SEAM) if len(a) == len(b) == 1]
 
     def _settle(self):
         if not hasattr(self, 'settle'):
@@ -809,7 +813,7 @@ class Workspace(QWidget):
         self.port.nudge()
 
     def place_seams(self):
-        rows = {path + way: (path, way, line, room) for path, way, line, room, _a, _b in mosaico.seams(self.layout_now(), self.room().getRect(), SEAM)}
+        rows = {path + way: (path, way, line, room) for path, way, line, room, _a, _b in mosaico.seams(self.fitted(), self.room().getRect(), SEAM)}
         for key in [k for k in self.seams if k not in rows]:
             self.seams.pop(key).deleteLater()
         for key, (path, way, line, room) in rows.items():

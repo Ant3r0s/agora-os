@@ -287,6 +287,9 @@ class Bridge(QObject):
   elif name=='color':self.hub.pick_color()
   elif name=='recoger':self.hub.recogida.back()
   elif name=='contigo':self.hub.with_me()
+  elif name=='zonas':
+   w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None)
+   if w:w.open_zones()
   elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()

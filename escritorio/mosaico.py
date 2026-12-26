@@ -63,16 +63,74 @@ def swap(tree, one, two):
     return {**tree, 'a': swap(tree['a'], one, two), 'b': swap(tree['b'], one, two)} if tree else tree
 
 
+def h(s, a, b):
+    return {'d': 'h', 's': s, 'a': a, 'b': b}
+
+
+def v(s, a, b):
+    return {'d': 'v', 's': s, 'a': a, 'b': b}
+
+
+# Las formas que se ofrecen para cada número de ventanas. Las hojas son huecos: '0' es el principal.
+FORMS = {
+    2: (('A medias', h(.5, '0', '1')), ('Una grande', h(.68, '0', '1')), ('Una sobre otra', v(.5, '0', '1'))),
+    3: (('Una grande y dos', h(.6, '0', v(.5, '1', '2'))), ('Tres columnas', h(1 / 3, '0', h(.5, '1', '2'))), ('Dos y una ancha', v(.55, h(.5, '0', '1'), '2')), ('En el centro la grande', h(.24, '1', h(.684, '0', '2')))),
+    4: (('Cuatro esquinas', h(.5, v(.5, '0', '2'), v(.5, '1', '3'))), ('Una grande y tres', h(.62, '0', v(1 / 3, '1', v(.5, '2', '3')))), ('Una ancha y tres', v(.6, '0', h(1 / 3, '1', h(.5, '2', '3')))), ('Cuatro columnas', h(.5, h(.5, '0', '1'), h(.5, '2', '3')))),
+    5: (('Una grande y cuatro', h(.44, '0', h(.5, v(.5, '1', '3'), v(.5, '2', '4')))), ('Dos y tres', v(.5, h(.5, '0', '1'), h(1 / 3, '2', h(.5, '3', '4')))), ('En el centro la grande', h(.26, v(.5, '1', '3'), h(.65, '0', v(.5, '2', '4'))))),
+    6: (('Seis iguales', h(1 / 3, v(.5, '0', '3'), h(.5, v(.5, '1', '4'), v(.5, '2', '5')))), ('Una grande y cinco', v(.64, h(.66, '0', v(.5, '1', '2')), h(1 / 3, '3', h(.5, '4', '5'))))),
+}
+
+
+def fill(form, keys):
+    """La forma con esas ventanas dentro, por orden. Si sobran huecos, los vecinos los ocupan."""
+    names = {str(k): key for k, key in enumerate(keys)}
+
+    def walk(node):
+        if isinstance(node, str):
+            return names.get(node)
+        a, b = walk(node['a']), walk(node['b'])
+        return {**node, 'a': a, 'b': b} if a and b else a or b
+    return walk(form)
+
+
+def blank(tree):
+    """Lo contrario: el reparto que tienes, sin ventanas, para guardarlo como forma tuya."""
+    names = {key: str(k) for k, key in enumerate(leaves(tree))}
+
+    def walk(node):
+        return names[node] if isinstance(node, str) else {'d': node['d'], 's': round(node['s'], 3), 'a': walk(node['a']), 'b': walk(node['b'])}
+    return walk(tree) if tree else None
+
+
 def spread(keys, wide=True):
-    """Un reparto parejo: dos al lado; con más, la primera grande y las otras apiladas."""
+    """Un reparto parejo con la primera forma de las de ese número."""
     keys = list(keys)
     if len(keys) < 2:
         return keys[0] if keys else None
     if len(keys) == 2:
-        return {'d': 'h' if wide else 'v', 's': .5, 'a': keys[0], 'b': keys[1]}
-    if len(keys) == 4:
-        return {'d': 'h', 's': .5, 'a': spread(keys[:2], False), 'b': spread(keys[2:], False)}
-    return {'d': 'h', 's': .58, 'a': keys[0], 'b': spread(keys[1:], False)}
+        return h(.5, *keys) if wide else v(.5, *keys)
+    return fill(FORMS[len(keys)][0][1], keys) if len(keys) in FORMS else h(.5, keys[0], spread(keys[1:], False))
+
+
+def least(tree, sizes, gap):
+    """Lo mínimo (ancho, alto) que necesita ese reparto para que nadie se salga de su hueco."""
+    if isinstance(tree, str):
+        return tuple(sizes.get(tree, (0, 0)))
+    a, b = least(tree['a'], sizes, gap), least(tree['b'], sizes, gap)
+    return (a[0] + b[0] + gap, max(a[1], b[1])) if tree['d'] == 'h' else (max(a[0], b[0]), a[1] + b[1] + gap)
+
+
+def suit(tree, rect, sizes, gap):
+    """El mismo reparto, cediendo lo justo a los programas que no pueden hacerse tan pequeños."""
+    if tree is None or isinstance(tree, str):
+        return tree
+    k = 0 if tree['d'] == 'h' else 1
+    free = max(1, rect[2 + k] - gap)
+    a, b = least(tree['a'], sizes, gap)[k], least(tree['b'], sizes, gap)[k]
+    part = min(1 - b / free, max(a / free, tree['s'])) if a + b <= free else a / (a + b)
+    now = {**tree, 's': part}
+    one, two, _ = _cut(now, rect, gap)
+    return {**now, 'a': suit(tree['a'], one, sizes, gap), 'b': suit(tree['b'], two, sizes, gap)}
 
 
 def _cut(tree, rect, gap):

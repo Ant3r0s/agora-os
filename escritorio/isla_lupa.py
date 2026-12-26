@@ -59,6 +59,7 @@ PLACES = (
     ('Aplicaciones', 'programas apps instaladas todas', 'pagina:apps', 'apps', '#4f7fd6'),
     ('Vista global de los escritorios', 'espacios escritorios ventanas vista abiertas', 'pagina:overview', 'apps', '#4f7fd6'),
     ('Recuperar la última ventana cerrada', 'recuperar cristales cerrada ventana deshacer abrir otra vez', 'util:recoger', 'apps', '#4f7fd6'),
+    ('Zonas: poner varias ventanas a la vez', 'zonas repartir ventanas cuatro tres restaurar minimizadas mosaico esquinas columnas dividir pantalla', 'util:zonas', 'apps', '#4f7fd6'),
     ('Ordenar las ventanas', 'juntar traer ventanas ordenar perdidas fuera', 'util:ordena', 'apps', '#4f7fd6'),
     ('El móvil en una ventana', 'movil telefono android pantalla kdeconnect mando', 'lamina:telefono', 'conexiones', '#2fd3a0'),
     ('Mandar al móvil y recibir', 'paloma movil enviar qr archivo telefono compartir', 'lamina:paloma', 'conexiones', '#2fd3a0'),

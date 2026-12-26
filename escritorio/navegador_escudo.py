@@ -215,7 +215,13 @@ setInterval(()=>{const p=document.querySelector('.html5-video-player'),v=p&&p.qu
 const ad=p.classList.contains('ad-showing')||p.classList.contains('ad-interrupting');
 if(st.on&&ad){if(!st.mine)st.mine=[v.muted];v.muted=true}
 else if(st.mine){v.muted=st.mine[0];st.mine=null}
-const e=p.querySelector('.ytp-error');if(e&&e.offsetHeight>0&&st.told!==location.href){st.told=location.href;console.warn('agora-video-falla '+JSON.stringify({dice:e.innerText.slice(0,200),error:v.error&&(v.error.code+' '+v.error.message).slice(0,200),estado:[v.readyState,v.networkState],anuncio:ad}))}},350)})()'''
+const e=p.querySelector('.ytp-error');if(e&&e.offsetHeight>0&&st.told!==location.href){st.told=location.href;console.warn('agora-video-falla '+JSON.stringify({dice:e.innerText.slice(0,200),error:v.error&&(v.error.code+' '+v.error.message).slice(0,200),estado:[v.readyState,v.networkState],anuncio:ad}))}
+if(v.currentTime>4&&st.told!==location.href&&st.fine!==location.href){st.fine=location.href;console.warn('agora-video-va')}},350)})()'''
+
+
+# Por qué dice YouTube que no: se lee en su propio reproductor, sin direcciones ni nada tuyo.
+WHY = r'''(() => {try{const p=document.querySelector('#movie_player'),r=p&&p.getPlayerResponse&&p.getPlayerResponse(),s=r&&r.playabilityStatus||{};
+return JSON.stringify({motivo:s.status||null,razon:String(s.reason||'').slice(0,160),video:!!(r&&r.streamingData),visto:Math.round(p&&p.getCurrentTime&&p.getCurrentTime()||0),dentro:!!(window.ytcfg&&ytcfg.get('LOGGED_IN')),version:window.ytcfg&&ytcfg.get('INNERTUBE_CONTEXT_CLIENT_VERSION')})}catch(e){return JSON.stringify({motivo:'no se deja leer'})}})()'''
 
 
 # ---------- extensiones ----------

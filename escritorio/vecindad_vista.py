@@ -134,7 +134,7 @@ def users():
 
 class Red(Lamina):
     def __init__(self, screen):
-        super().__init__(screen, 'red', 'Tu internet', DOWN, 'Es el hilo que cuelga en la ciudad: azul cuando baja, naranja cuando sube, y tiembla más cuanto más pasa.')
+        super().__init__(screen, 'red', 'Tu internet', DOWN, 'Es la antena del Faro: ondas azules cuando baja, naranjas cuando sube, y más vivas cuanto más pasa.')
         self.rows = None
         self.big = label('', 'laminaTitulo')
         self.river = Rio(self.hub)
