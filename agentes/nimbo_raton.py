@@ -112,6 +112,27 @@ class Mouse:
                 raise RuntimeError('KDE ha cortado el control. Vuelve a intentarlo.') from None
         return True
 
+    def paste(self):
+        """Ctrl+V en la ventana activa, para poner en su sitio un texto que la persona ha pedido cambiar."""
+        ctrl, v = 0xffe3, 0x76
+        with self.lock:
+            if self.session is None or time.monotonic() - self.used > IDLE:
+                self.stop()
+                self.start()
+            self.checked = 0.0, False
+            self.writable()
+            self.used = time.monotonic()
+            try:
+                self.call('NotifyKeyboardKeysym', '(oa{sv}iu)', (self.session, {}, ctrl, 1))
+                try:
+                    for down in (1, 0):
+                        self.call('NotifyKeyboardKeysym', '(oa{sv}iu)', (self.session, {}, v, down))
+                finally:                                 # que Ctrl no se quede pulsada
+                    self.call('NotifyKeyboardKeysym', '(oa{sv}iu)', (self.session, {}, ctrl, 0))
+            except Exception:
+                self.stop()
+                raise RuntimeError('KDE ha cortado el control') from None
+
     def writable(self):
         now = time.monotonic()
         if now - self.checked[0] > 2:

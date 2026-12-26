@@ -20,7 +20,7 @@ COMMANDS = {
     "work": ("Ágora · Escena Curro", f"/usr/bin/python {TALLER}/workspace.py scene curro"),
     "sofa": ("Ágora · Escena Sofá", f"/usr/bin/python {TALLER}/workspace.py scene sofa"),
     "ocr": ("Ágora · Leer última foto recibida", f"/usr/bin/python {TALLER}/archive.py --ultima-foto"),
-    "archive": ("Ágora · Abrir carpeta de entrada", f"/usr/bin/dolphin {HOME}/Documents/Taller/Entrada"),
+    "archive": ("Ágora · Abrir carpeta de entrada", f"/usr/bin/xdg-open {HOME}/Documents/Taller/Entrada"),
 }
 
 
