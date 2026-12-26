@@ -247,35 +247,38 @@ class Musica:
         r = self.now()
         return self.isla.text(c, r['title'] or r['artist'], 12, True, 150)
 
-    def width(self, c):
-        return 0 if self.open else 50 + (self.label(c).get_pixel_size()[0] + 8) * self.said()
+    def grow(self):
+        """Cuánto ha crecido la cápsula: 0 recogida, 1 del todo."""
+        age = time.monotonic() - self.born
+        if self.isla.still:
+            return int(self.open)
+        return max(.01, spring(age / .36)) if self.open else max(0, 1 - age / .16)
 
-    def pill(self, c, x, y, h):
-        r, w = self.now(), self.width(c)
-        self.isla.glass(c, x, y, w, h, h / 2, COLOR)
-        self.cover(c, x + 5, y + 4, h - 8, r)
-        self.bars(c, x + h + 3, y + 6, h - 12, r['status'] == 'Playing')
+    def width(self, c):
+        return 50 + (self.label(c).get_pixel_size()[0] + 8) * self.said()
+
+    def inside(self, c, x, y, w, h):
+        """Su mitad de la cápsula, tras una junta de plomo."""
+        r = self.now()
+        seam = cairo.LinearGradient(0, y + 3, 0, y + h - 3)
+        for at, alpha in ((0, 0), (.5, .3), (1, 0)):
+            seam.add_color_stop_rgba(at, *self.isla.ink(), alpha)
+        c.set_source(seam)
+        c.rectangle(x - .5, y + 3, 1, h - 6)
+        c.fill()
+        self.cover(c, x + 7, y + 4, h - 8, r)
+        self.bars(c, x + h + 4, y + 6, h - 12, r['status'] == 'Playing')
         if self.said() > .6:
             t = self.label(c)
-            c.move_to(x + h + 24, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.move_to(x + h + 25, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.isla.ink(), (self.said() - .6) / .4)
             PangoCairo.show_layout(c, t)
         self.isla.hits.append((x, y, w, h, 'm', 'abre'))
 
     def card(self, c, mid, y):
-        """La ficha, con los mandos."""
-        isla, r = self.isla, self.now()
-        grow = 1 if isla.still else spring((time.monotonic() - self.born) / .36)
-        w, h, hits = 60 + (WIDE - 60) * grow, 24 + (HIGH - 24) * grow, isla.hits
-        x = mid - w / 2
-        isla.glass(c, x, y, w, h, min(h / 2, 22), COLOR)
-        hits.append((x, y, w, h, 'm', 'cierra'))
-        if grow < .7:
-            return y + h
+        """Los mandos, dentro de la cápsula ya crecida."""
+        isla, r, hits = self.isla, self.now(), self.isla.hits
         left, right, ink = mid - WIDE / 2 + 14, mid + WIDE / 2 - 14, isla.ink()
-        c.save()
-        rounded(c, x, y, w, h, min(h / 2, 22))
-        c.clip()
         over = isla.over[1] if self.over() else ''
 
         def words(text, px, bold, wide, ax, ay, alpha=1.0, side=0):
@@ -349,5 +352,3 @@ class Musica:
             c.line_to(cx + 4.5, cy + 4.5 * d)
             c.stroke()
         hits.insert(0, (cx - 14, cy - 14, 28, 28, 'm', 'para'))
-        c.restore()
-        return y + h

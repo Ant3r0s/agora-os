@@ -499,7 +499,7 @@ class Isla:
         t.set_text(words, -1)
         return t
 
-    def glass(self, c, x, y, w, h, r, color, a=1.0):
+    def glass(self, c, x, y, w, h, r, color, a=1.0, other=''):
         """Vidrio: casi opaco para que se lea, con el canto teñido del color del programa."""
         for k in range(5):
             rounded(c, x - k, y - k + 3, w + 2 * k, h + 2 * k, r + k)
@@ -513,12 +513,18 @@ class Isla:
         wash.add_color_stop_rgba(.55, *rgb(color), .05 * a)
         wash.add_color_stop_rgba(1, *rgb(color), 0)
         c.set_source(wash)
-        c.fill()
+        c.fill_preserve() if other else c.fill()
+        if other:                                        # dos cosas en el mismo vidrio: el color pasa de una a otra
+            wash = cairo.LinearGradient(x + w * .3, y, x + w, y + h)
+            wash.add_color_stop_rgba(0, *rgb(other), 0)
+            wash.add_color_stop_rgba(1, *rgb(other), .34 * a)
+            c.set_source(wash)
+            c.fill()
         rounded(c, x + .8, y + .8, w - 1.6, h - 1.6, r - .8)
         rim = cairo.LinearGradient(x, y, x + w, y + h)
         rim.add_color_stop_rgba(0, *rgb(color, .15), .95 * a)
         rim.add_color_stop_rgba(.4, 1, 1, 1, (.45 if self.dark else .9) * a)
-        rim.add_color_stop_rgba(1, *rgb(color, .4), .7 * a)
+        rim.add_color_stop_rgba(1, *rgb(other or color, .4), .7 * a)
         c.set_source(rim)
         c.set_line_width(1.6)
         c.stroke()
@@ -536,13 +542,7 @@ class Isla:
         said, colors = self.telltale()
         if (colors or not self.full or rows) and not self.panel.w.get_visible():
             top, music = y if rows else 3, self.music.on()
-            side = self.music.width(c) + 6 if music and not self.music.open else 0
-            foot = self.light(c, said, colors, mid - side / 2, top, now, music)
-            x, _y, w, h = self.hits[-1][:4]
-            if side and w + side <= WIDE:
-                self.music.pill(c, x + w + 6, top, h)
-            elif music and self.music.open:
-                self.music.card(c, mid, foot + 6)
+            self.light(c, said, colors, mid, top, now, music)
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
         return True
@@ -561,8 +561,16 @@ class Isla:
         size, extra = 11 + 5 * max(open_, tall), 9 if new else 0
         w = 14 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
         h = 16 + 10 * max(open_, tall)
-        x = mid - w / 2
-        self.glass(c, x, y, w, h, h / 2, colors[0] if colors else TONES['ágora'])
+        # una sola cápsula: la lupa y las luces a la izquierda, lo que suena a la derecha; al tocarlo crece ella misma
+        grow = self.music.grow() if tall else 0
+        side = self.music.width(c) if tall and not grow else 0
+        side = side if w + side <= WIDE else 0
+        x, hue = mid - (w + side) / 2, colors[0] if colors else TONES['ágora']
+        if grow:
+            big = w + (isla_musica.WIDE - w) * grow, h + isla_musica.HIGH * grow
+            self.glass(c, mid - big[0] / 2, y, *big, min(big[1] / 2, 24), hue, 1, isla_musica.COLOR)
+        else:
+            self.glass(c, x, y, w + side, h, h / 2, hue, 1, isla_musica.COLOR if side else '')
         self.lens_of(c, x + 7, y + (h - size) / 2, size)
         for k, color in enumerate(colors):
             at = x + 7 + size + 8 + 11 * k, y + h / 2
@@ -581,6 +589,12 @@ class Isla:
             c.set_source_rgba(*self.ink(), (open_ - .6) / .4)
             PangoCairo.show_layout(c, t)
         self.hits.append((x, y, w, h, 0, ''))
+        if grow:
+            self.hits.append((mid - big[0] / 2, y, *big, 'm', 'cierra'))
+            if grow > .7:
+                self.music.card(c, mid, y + h - 4)
+        elif side:
+            self.music.inside(c, x + w, y, side, h)
         return y + h
 
     def ink(self):
