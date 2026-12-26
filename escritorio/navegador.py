@@ -230,13 +230,19 @@ class Pestana(QObject):
         what = ASKS.get(permission.permissionType())
         if not what:
             return permission.deny()
+        permission = QWebEnginePermission(permission)   # el que llega solo vale durante esta llamada
         self.window_.ask_bar(f'{spoken(permission.origin())} quiere {what}.', (('Permitir', lambda: permission.isValid() and permission.grant()), ('No', lambda: permission.isValid() and permission.deny())), self, lambda: permission.isValid() and permission.deny())
 
     def wants_screen(self, request):
         screens = request.screensModel()
         if not screens.rowCount():
             return request.cancel()
-        self.window_.ask_bar(f'{spoken(self.url)} quiere ver tu pantalla.', (('Enseñar la pantalla', lambda: request.selectScreen(screens.index(0, 0))), ('No', request.cancel)), self, request.cancel)
+        # Esta petición no se puede guardar para luego: se contesta aquí mismo.
+        from archivos import ask
+        if ask(self.window_, 'Compartir la pantalla', f'{spoken(self.url)} quiere ver tu pantalla.', (('no', 'No', 'mini'), ('si', 'Enseñar la pantalla', 'primary'))) == 'si':
+            request.selectScreen(screens.index(0, 0))
+        else:
+            request.cancel()
 
     def fell(self, how, _code):
         if how != QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
@@ -895,7 +901,7 @@ class Ventana(QWidget):
             if not sip.isdeleted(self):
                 self.next_ask()
         for text, fn in row[1]:
-            self.band_row.addWidget(button(text, lambda f=fn: answer(f), name='primary' if text == row[1][0][0] and len(row[1]) == 1 else 'mini'))
+            self.band_row.addWidget(button(text, lambda f=fn: answer(f)))
         self.band_row.addWidget(button('✕', lambda: answer(row[3]), 'Cerrar'))
 
     # ----- buscar dentro -----
@@ -1152,6 +1158,7 @@ class Descargas(QFrame):
                 line.addWidget(bar)
                 line.addWidget(button('Parar', d.cancel))
             self.col.addWidget(box)
+            box.show()                                   # si no, el panel ya abierto no cuenta con ella
         self.beat()
         self.put()
 
