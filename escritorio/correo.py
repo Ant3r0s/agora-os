@@ -117,6 +117,11 @@ class Hoja(QWebEngineView):
         menu.exec(event.globalPos())
 
 
+def called(account):
+    """Cómo llamas tú a esa cuenta."""
+    return account.conf.get('alias') or account.address
+
+
 class Lector(QWidget):
     """La conversación elegida."""
 
@@ -454,6 +459,27 @@ class Pincel(QStyledItemDelegate):
 # ---------- escribir ----------
 class Escribir(casa.Ventana):
     least = (420, 380)
+    signed = ''
+
+    def sign_of(self, address):
+        return next((a.conf.get('firma') for a in self.shell.accounts if a.address == address), '') or ''
+
+    def resign(self, address):
+        """Otra cuenta, otra firma. Si has tocado la que había, se queda la tuya."""
+        if not hasattr(self, 'text'):
+            return
+        new, old, text = self.sign_of(address), self.signed, self.text.toPlainText()
+        if new == old or old and '\n\n' + old not in text:
+            return
+        spot = text.index('\n\n' + old) if old else len(text) if not self.answer else 0
+        at = self.text.textCursor()
+        keep = at.position()
+        at.setPosition(spot)
+        at.setPosition(spot + (len(old) + 2 if old else 0), at.MoveMode.KeepAnchor)
+        at.insertText('\n\n' + new if new else '')
+        at.setPosition(min(keep, len(self.text.toPlainText())))
+        self.text.setTextCursor(at)
+        self.signed = new
 
     def __init__(self, shell, first):
         super().__init__(shell, 'Correo nuevo', (720, 620))
@@ -468,6 +494,8 @@ class Escribir(casa.Ventana):
         self.sender.setCurrentText(first.get('de') or '')
         self.sender.setAccessibleName('Desde')
         self.sender.setVisible(len(shell.accounts) > 1)
+        self.sender.setToolTip('Desde qué cuenta sale')
+        self.sender.currentTextChanged.connect(self.resign)
         box.addWidget(self.sender)
         self.lines = {}
         book = shell.book()
@@ -482,7 +510,7 @@ class Escribir(casa.Ventana):
             self.lines[key].setVisible(bool(first.get(key)))
         self.text = QPlainTextEdit()
         self.text.setAccessibleName('Mensaje')
-        sign = next((a.conf.get('firma') for a in shell.accounts if a.address == (first.get('de') or self.sender.currentText())), '') or ''
+        sign = self.signed = self.sign_of(self.sender.currentText())
         self.text.setPlainText(first.get('entero') or ('\n\n' + sign if sign else '') + (first.get('texto') or ''))
         box.addWidget(self.text, 1)
         self.held = QHBoxLayout()
@@ -611,6 +639,7 @@ class Ventana(casa.Ventana):
     def __init__(self, shell):
         super().__init__(shell, 'Correo', (1240, 780))
         self.place, self.rows_, self.busy, self.query = None, [], 0, ''
+        self.marks, self.heads = {}, {}
         box = QHBoxLayout(self)
         box.setContentsMargins(10, 10, 10, 10)
         box.setSpacing(10)
@@ -630,7 +659,9 @@ class Ventana(casa.Ventana):
         rail.addWidget(self.b_new)
         self.shelf, self.places = column((0, 4, 4, 0), 3)
         rail.addWidget(self.shelf, 1)
-        self.b_conf = button('Cuentas', self.settings, 'Añadir, cambiar o quitar')
+        self.b_add = button('+ Añadir cuenta', self.add_account, 'Gmail, Yahoo, iCloud, la del trabajo…')
+        rail.addWidget(self.b_add)
+        self.b_conf = button('Cuentas', self.settings, 'Nombre, firma, orden, contraseña o quitar')
         rail.addWidget(self.b_conf)
         side.setMinimumWidth(130)
         self.side = side
@@ -689,6 +720,7 @@ class Ventana(casa.Ventana):
         for account in self.shell.accounts:
             self.act(account, lambda a=account: a.folders(True), lambda _: self.draw_places())
         self.sync()
+        self.others()
 
     def draw_places(self):
         while self.places.count():
@@ -696,12 +728,20 @@ class Ventana(casa.Ventana):
             if w:
                 w.hide()
                 w.deleteLater()
-        self.marks = {}
+        self.marks, self.heads = {}, {}
         several = len(self.shell.accounts) > 1
         for account in self.shell.accounts:
-            if several:
-                self.places.addWidget(label(account.address, 'muted', True))
             rows = account.folders()
+            if several:
+                shut, inbox = bool(account.conf.get('plegada')), next((f['sin_leer'] for f in rows if f['papel'] == 'entrada'), 0)
+                h = button(('▸  ' if shut else '▾  ') + called(account) + (f'   {inbox}' if shut and inbox else ''), lambda a=account: self.fold(a), account.address + ' · clic derecho, más opciones')
+                h.setStyleSheet('text-align:left;padding:8px 6px 4px;font-weight:700;')
+                h.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                h.customContextMenuRequested.connect(lambda _p, a=account, h=h: under(h, self.options(a)))
+                self.places.addWidget(h)
+                self.heads[account.address] = h
+                if shut:
+                    continue
             for f in rows:
                 name = NAMES.get(f['papel']) or f['nombre'].replace('[Gmail]/', '')
                 many = f' {f["sin_leer"]}' if f['sin_leer'] and f['papel'] not in ('papelera', 'basura', 'enviados', 'todos') else ''
@@ -751,7 +791,7 @@ class Ventana(casa.Ventana):
             self.busy -= 1
             self.b_sync.setEnabled(self.busy < 1)
             if isinstance(value, motor.Problema):
-                self.said.setText(str(value))
+                self.said.setText((called(account) + ': ' if len(self.shell.accounts) > 1 else '') + str(value))
             elif isinstance(value, Exception):
                 self.said.setText(f'Ha fallado algo ({type(value).__name__}).')
                 print('correo:', type(value).__name__, value, file=sys.stderr, flush=True)
@@ -771,6 +811,17 @@ class Ventana(casa.Ventana):
         if not self.model.items:
             self.said.setText('Trayendo tus correos…')
         self.act(account, lambda: account.sync(folder), done)
+
+    def others(self):
+        """Lo recibido en las cuentas que no estás mirando."""
+        for account in self.shell.accounts:
+            if self.place and account is not self.place[0]:
+                self.act(account, lambda a=account: a.sync(a.role('entrada') or 'INBOX', bodies=15), lambda _: self.draw_places())
+
+    def fold(self, account):
+        account.conf['plegada'] = not account.conf.get('plegada')
+        self.shell.save()
+        self.draw_places()
 
     def older(self):
         account, folder = self.place
@@ -914,21 +965,39 @@ class Ventana(casa.Ventana):
             super().keyPressEvent(event)
 
     # ----- cuentas -----
+    def options(self, account):
+        first = account is self.shell.accounts[0]
+        return [('Ponerle un nombre…', lambda: self.rename(account)), ('Tu nombre y firma…', lambda: self.sign(account)), ('Cambiar la contraseña…', lambda: self.rekey(account)),
+                *([] if first else [('Ponerla la primera', lambda: self.lift(account))]), None, ('Quitar esta cuenta del PC…', lambda: self.forget(account))]
+
     def settings(self):
-        rows = []
-        for a in self.shell.accounts:
-            rows.append((a.address, [('Tu nombre y firma…', lambda a=a: self.sign(a)), ('Cambiar la contraseña…', lambda a=a: self.rekey(a)), ('Quitar esta cuenta del PC…', lambda a=a: self.forget(a))]))
-        under(self.b_conf, [*rows, None, ('Añadir otra cuenta…', self.add_account)])
+        under(self.b_conf, [('Añadir otra cuenta…', self.add_account), None, *((called(a) + (f'  ({a.address})' if called(a) != a.address else ''), [r for r in self.options(a) if r]) for a in self.shell.accounts)])
 
     def add_account(self):
         self.welcome.fresh()
         self.pile.setCurrentWidget(self.welcome)
+        self.welcome.first.setFocus()
+
+    def rename(self, account):
+        said, got = ask(self, account.address, 'Un nombre corto para reconocerla: Casa, Trabajo… Solo lo ves tú.', [('alias', 'Nombre', account.conf.get('alias') or '', False)], (('no', 'Cancelar', ''), ('si', 'Guardar', 'primary')))
+        if said == 'si':
+            account.conf['alias'] = ' '.join(got['alias'].split())[:30]
+            self.shell.save()
+            self.draw_places()
+
+    def lift(self, account):
+        """La primera es la que se abre y desde la que se escribe al empezar."""
+        rows = self.shell.accounts
+        rows.remove(account)
+        rows.insert(0, account)
+        self.shell.save()
+        self.draw_places()
 
     def sign(self, account):
         said, got = ask(self, account.address, 'La firma va debajo de lo que escribes.', [('nombre', 'Tu nombre', account.conf.get('nombre') or '', False), ('firma', 'Firma', account.conf.get('firma') or '', False)], (('no', 'Cancelar', ''), ('si', 'Guardar', 'primary')))
         if said == 'si':
             account.conf.update(got)
-            motor.save_accounts([a.conf for a in self.shell.accounts])
+            self.shell.save()
 
     def rekey(self, account):
         said, got = ask(self, f'Contraseña de {account.address}', motor.HELP.get(motor.guess(account.address)[4], ''), [('clave', 'Contraseña', '', True)], (('no', 'Cancelar', ''), ('si', 'Guardar', 'primary')))
@@ -981,6 +1050,9 @@ class Ventana(casa.Ventana):
         return 'Borrador abierto. Lo revisa y lo envía la persona.'
 
 
+SERVICES = {'Google (Gmail, o del trabajo o estudios)': 'gmail.com', 'Yahoo': 'yahoo.com', 'iCloud': 'icloud.com', 'Outlook o Hotmail': 'outlook.com', 'GMX': 'gmx.com'}
+
+
 class Bienvenida(QWidget):
     """Añadir una cuenta."""
 
@@ -995,7 +1067,8 @@ class Bienvenida(QWidget):
         box = QVBoxLayout(card)
         box.setContentsMargins(26, 20, 26, 22)
         box.setSpacing(8)
-        box.addWidget(label('Añade tu correo', 'title'))
+        self.top = label('Añade tu correo', 'title')
+        box.addWidget(self.top)
         box.addWidget(label('Se habla directamente con tu servidor. La contraseña se guarda en el llavero del sistema.', 'muted', True))
         self.lines = {}
         for key, name in (('correo', 'Dirección de correo'), ('nombre', 'Tu nombre, como lo verán los demás'), ('clave', 'Contraseña')):
@@ -1009,6 +1082,13 @@ class Bienvenida(QWidget):
         box.addWidget(self.help)
         self.b_help = button('Crear la contraseña de aplicación en Google', lambda: casa.run(['/usr/bin/python', casa.HERE / 'navegador.py', 'https://myaccount.google.com/apppasswords']), '', '')
         box.addWidget(self.b_help)
+        self.kind = QComboBox()
+        self.kind.addItems(['Lo averiguo por la dirección', *SERVICES])
+        self.kind.setAccessibleName('De qué servicio es')
+        self.kind.setToolTip('Para una dirección del trabajo o de estudios que por dentro es de Google, elige Google')
+        box.addWidget(label('De qué servicio es'))
+        box.addWidget(self.kind)
+        self.kind.currentIndexChanged.connect(lambda _: self.typed(self.lines['correo'].text()))
         self.b_hosts = button('Cambiar los servidores', lambda: self.hosts.setVisible(self.b_hosts.isChecked()), '', 'mini', True)
         box.addWidget(self.b_hosts, 0, Qt.AlignmentFlag.AlignLeft)
         self.hosts = QWidget()
@@ -1044,16 +1124,19 @@ class Bienvenida(QWidget):
     def fresh(self):
         for line in self.lines.values():
             line.clear()
+        self.kind.setCurrentIndex(0)
         self.said.setText('')
-        self.b_back.setVisible(bool(self.window_.shell.accounts))
+        more = bool(self.window_.shell.accounts)
+        self.b_back.setVisible(more)
+        self.top.setText('Añade otra cuenta' if more else 'Añade tu correo')
         self.typed('')
 
     def typed(self, text):
         known = '.' in text.rpartition('@')[2]
-        imap, port, smtp, out, kind = motor.guess(text.strip()) if known else ('', 0, '', 0, '')
+        imap, port, smtp, out, kind = motor.guess('x@' + SERVICES[self.kind.currentText()]) if self.kind.currentIndex() > 0 else motor.guess(text.strip()) if known else ('', 0, '', 0, '')
         self.lines['imap'].setText(f'{imap}:{port}' if imap else '')
         self.lines['smtp'].setText(f'{smtp}:{out}' if smtp else '')
-        self.help.setText(motor.HELP.get(kind, ''))
+        self.help.setText(motor.HELP.get(kind, '') + (' Si tienes varias cuentas de Google, mira arriba a la derecha que estés en esta.' if kind == 'google' and self.window_.shell.accounts else ''))
         self.help.setVisible(bool(kind))
         self.b_help.setVisible(kind == 'google')
 
@@ -1065,6 +1148,8 @@ class Bienvenida(QWidget):
         key = got.pop('clave')
         if not re.fullmatch(r'[^@\s]+@[^@\s]+', got['correo']) or not key or not got['imap'] or not got['smtp']:
             return self.said.setText('Faltan la dirección o la contraseña.')
+        if any(a.address.lower() == got['correo'].lower() for a in self.window_.shell.accounts):
+            return self.said.setText('Esa cuenta ya está puesta. Si ha cambiado la contraseña: Cuentas, esa cuenta, «Cambiar la contraseña…».')
         conf = {'correo': got['correo'], 'nombre': got['nombre'], 'usuario': got['usuario']}
         for name, base in (('imap', 993), ('smtp', 465)):
             host, _, port = got[name].partition(':')
@@ -1135,6 +1220,8 @@ class Programa(casa.Programa):
     def write(self, first):
         if not self.accounts:
             return self.open([])
+        if not first.get('de') and self.main() and alive(self.main()) and self.main().place:
+            first = {**first, 'de': self.main().place[0].address}         # desde la que estás mirando
         same = next((w for w in self.windows if isinstance(w, Escribir) and first.get('ident') and w.ident == first['ident']), None)
         if same:
             same.activateWindow()
@@ -1156,14 +1243,18 @@ class Programa(casa.Programa):
 
     def join(self, account):
         self.accounts = [a for a in self.accounts if a.address != account.address] + [account]
-        motor.save_accounts([a.conf for a in self.accounts])
+        self.save()
         w = self.main() or self.add(Ventana(self))
         w.place = None
+        w.go(account, account.role('entrada') or 'INBOX')            # a la vista, la que acabas de poner
         w.setup()
+
+    def save(self):
+        motor.save_accounts([a.conf for a in self.accounts])
 
     def drop(self, account):
         self.accounts.remove(account)
-        motor.save_accounts([a.conf for a in self.accounts])
+        self.save()
         account.shut()
         with contextlib.suppress(Exception):
             motor.drop_key(account.address)
@@ -1212,6 +1303,7 @@ class Programa(casa.Programa):
         w = self.main()
         if w and self.ticks % 6 == 0 and w.busy < 1 and not w.find.text():
             w.sync()                                     # cada tres minutos, si está abierto
+            w.others()
 
     def closing(self, window):
         if isinstance(window, Ventana):
