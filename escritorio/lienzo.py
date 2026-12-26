@@ -3,6 +3,7 @@
 
     lienzo.py clavar [imagen]     marcas un trozo y se queda flotando
     lienzo.py dibujar             lápiz, flecha, marco y foco; Esc para salir
+    lienzo.py lupa                rodeas algo y se convierte en lo que es
 
 Un solo proceso para todo, y se apaga solo cuando no queda nada. Lo clavado vive en memoria: al cerrarlo desaparece.
 """
@@ -488,6 +489,8 @@ class App(Gtk.Application):
         what = args[0] if args else 'clavar'
         if what == 'dibujar':
             self.wipe() if self.pizarra else self.chalk()
+        elif what == 'lupa' and not self.pizarra:
+            self.look()
         elif what == 'clavar' and len(args) > 1:
             self.pin(args[1])
         elif what == 'clavar':
@@ -498,6 +501,11 @@ class App(Gtk.Application):
     def chalk(self):
         self.hold()
         self.pizarra = Pizarra(self)
+
+    def look(self):
+        """La lupa: congela la pantalla y deja rodear lo que sea."""
+        import lupa
+        lupa.open_on(self)
 
     def wipe(self):
         if self.pizarra:
@@ -540,6 +548,15 @@ class App(Gtk.Application):
             image = GdkPixbuf.Pixbuf.new_from_file(path)
         except GLib.Error as error:
             return self.tell('No es una imagen', error.message[:160])
+        monitor = self.monitor_here()
+        g, shift = monitor.get_geometry(), 26 * sum(len(b.pins) for b in self.boards.values())
+        w, h = fit(image.get_width(), image.get_height(), g.width, g.height)
+        self.board(monitor).add(Pin(image, ((g.width - w) / 2 + shift, (g.height - h) / 2 + shift, w, h)))
+        return None
+
+    @staticmethod
+    def monitor_here():
+        """La pantalla en la que se está trabajando."""
         display = Gdk.Display.get_default()
         try:
             _screen, x, y = display.get_default_seat().get_pointer().get_position()
@@ -553,10 +570,7 @@ class App(Gtk.Application):
             monitor = next((m for k in range(display.get_n_monitors()) if (m := display.get_monitor(k)) and (m.get_geometry().x, m.get_geometry().y) == tuple(at[:2])), monitor)
         except GLib.Error:
             pass
-        g, shift = monitor.get_geometry(), 26 * sum(len(b.pins) for b in self.boards.values())
-        w, h = fit(image.get_width(), image.get_height(), g.width, g.height)
-        self.board(monitor).add(Pin(image, ((g.width - w) / 2 + shift, (g.height - h) / 2 + shift, w, h)))
-        return None
+        return monitor
 
     def board(self, monitor):
         if monitor not in self.boards:

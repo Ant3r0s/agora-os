@@ -10,7 +10,7 @@ from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QPushButton
 
 import nimbo_mesas as mesas
-import nimbo_recuerdos as recuerdos
+import nimbo_hallar as recuerdos
 from maravillas_vista import Lamina
 from orquesta_vista import mini
 from pedidos_vista import ago, label
@@ -316,7 +316,7 @@ class Recuerdos(Lamina):
         self.empty()
         text, only = self.input.text().strip(), self.pick.currentData()
         if len(text) < 2:
-            self.box.addWidget(label('Escribe un par de palabras. Miro archivos, conversaciones, webs del navegador de Ágora, lo que copiaste y las órdenes de la terminal. Todo dentro de este PC.'))
+            self.box.addWidget(label('Escribe un par de palabras. Miro archivos, conversaciones, webs del navegador de Ágora, lo que copiaste, las órdenes de la terminal y, si la tienes encendida en Extras, la memoria visual. Todo dentro de este PC.'))
             return self.box.addStretch()
         rows = sorted((r for r in self.rows if not only or r['kind'] == only), key=lambda r: -r['at'])
         last = ''
@@ -355,10 +355,9 @@ class Recuerdos(Lamina):
             if not compa.session.open(what):
                 self.toast('Esa conversación está trabajando. Espera a que termine.')
 
-    def closeEvent(self, event):
+    def leave(self):
         if self.busca:
             self.busca.halt()
-        super().closeEvent(event)
 
 
 SHEETS = {'mesas': Mesas, 'recuerdos': Recuerdos}

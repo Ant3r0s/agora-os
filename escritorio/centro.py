@@ -260,7 +260,7 @@ class Bridge(QObject):
  def Utensilio(self,name):
   '''Atajos de teclado: clavar, dibujar o coger un color.'''
   if self.hub.locked:return
-  if name in ('clavar','dibujar'):self.hub.canvas(name)
+  if name in ('clavar','dibujar','lupa'):self.hub.canvas(name)
   elif name=='color':self.hub.pick_color()
  @pyqtSlot()
  def Palette(self):

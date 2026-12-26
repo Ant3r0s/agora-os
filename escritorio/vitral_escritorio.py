@@ -19,7 +19,7 @@ from vitral_iconos import app_icon
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -525,8 +525,9 @@ class Escritorio:
                 from maravillas_vista import SHEETS as NEW
                 from orquesta_vista import SHEETS
                 from mesas_vista import SHEETS as DESKS
+                from telefono_vista import SHEETS as PHONE
                 from vecindad_vista import SHEETS as NEAR
-                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS}[key](self)
+                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS, **PHONE}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -776,7 +777,7 @@ class Escritorio:
 
     # ---------- la orquesta ----------
     def orchestra_items(self):
-        return [('Mesas: guardar y montar proyectos', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), None, ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
+        return [('Mesas: guardar y montar proyectos', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), ('Lupa: rodea algo y úsalo', lambda: self.hub.canvas('lupa')), ('Móvil en ventana', lambda: self.open_compa('telefono')), None, ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
                 ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
