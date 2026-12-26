@@ -21,7 +21,7 @@ import nimbo_mesas as mesas
 import recogida
 import telefono_vista as tel
 
-ARCH, TERM, WEB = mesas.OWN
+ARCH, TERM, WEB = list(mesas.OWN)[:3]
 
 
 class Casa(unittest.TestCase):

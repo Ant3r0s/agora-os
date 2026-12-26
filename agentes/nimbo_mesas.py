@@ -12,7 +12,8 @@ from pathlib import Path
 from nimbo_permisos import _atomic
 
 PATH = Path.home() / '.config/nimbo/mesas.json'
-OWN = {'org.nimbo.Archivos': 'archivos.py', 'org.nimbo.Terminal': 'terminal.py', 'org.nimbo.Navegador': 'navegador.py'}
+OWN = {'org.nimbo.Archivos': 'archivos.py', 'org.nimbo.Terminal': 'terminal.py', 'org.nimbo.Navegador': 'navegador.py',
+       'org.nimbo.Visor': 'visor.py', 'org.nimbo.Editor': 'editor.py', 'org.nimbo.Correo': 'correo.py'}
 MOST = 24
 
 
