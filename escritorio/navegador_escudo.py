@@ -1,4 +1,4 @@
-"""El bloqueador: entiende las listas de uBlock y AdBlock (EasyList y compañía), salta los anuncios de YouTube y mete extensiones de Chrome.
+"""El bloqueador: entiende las listas de uBlock y AdBlock (EasyList y compañía), silencia los anuncios de YouTube y mete extensiones de Chrome.
 
 Las listas no se bajan solas la primera vez: lo pide quien usa el navegador.
 """
@@ -207,14 +207,15 @@ def style(selectors, key):
     return f'(() => {{const i={json.dumps("agora-" + key)};let s=document.getElementById(i);if(!s){{s=document.createElement("style");s.id=i;document.documentElement.appendChild(s)}}s.textContent={json.dumps(text)}}})()'
 
 
-# En YouTube el anuncio va por el mismo sitio que el vídeo: se salta en vez de cortarlo. Y si el reproductor falla, lo dice.
+# En YouTube no se corta, ni se adelanta, ni se acelera un anuncio: su reproductor se queda atascado y sin vídeo (comprobado).
+# Se le quita el sonido (su «Saltar» solo atiende a un clic de verdad) y se esconden los anuncios de la página. Y si el reproductor falla, lo dice.
 TUBE = r'''(() => {if(window.agoraTube)return;const st=window.agoraTube={on:SALTAR,mine:null,told:''};
-if(st.on){const s=document.createElement('style');s.textContent='ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,#masthead-ad,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer,.ytp-ad-overlay-container,ytd-player-legacy-desktop-watch-ads-renderer,#player-ads{display:none!important}';document.documentElement.appendChild(s)}
+if(st.on){const s=document.createElement('style');s.textContent='ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,#masthead-ad,ytd-promoted-sparkles-web-renderer,ytd-display-ad-renderer{display:none!important}';document.documentElement.appendChild(s)}
 setInterval(()=>{const p=document.querySelector('.html5-video-player'),v=p&&p.querySelector('video');if(!p||!v)return;
 const ad=p.classList.contains('ad-showing')||p.classList.contains('ad-interrupting');
-if(st.on&&ad){if(!st.mine)st.mine=[v.muted,v.playbackRate];v.muted=true;v.playbackRate=16;if(isFinite(v.duration)&&v.duration>0&&v.duration<400&&v.currentTime<v.duration-.3)v.currentTime=v.duration-.1;p.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern')?.click()}
-else if(st.mine){v.muted=st.mine[0];v.playbackRate=1;st.mine=null}
-const e=p.querySelector('.ytp-error');if(e&&e.offsetHeight>0&&st.told!==location.href){st.told=location.href;console.warn('agora-video-falla '+JSON.stringify({dice:e.innerText.slice(0,200),error:v.error&&(v.error.code+' '+v.error.message).slice(0,200),estado:[v.readyState,v.networkState]}))}},350)})()'''
+if(st.on&&ad){if(!st.mine)st.mine=[v.muted];v.muted=true}
+else if(st.mine){v.muted=st.mine[0];st.mine=null}
+const e=p.querySelector('.ytp-error');if(e&&e.offsetHeight>0&&st.told!==location.href){st.told=location.href;console.warn('agora-video-falla '+JSON.stringify({dice:e.innerText.slice(0,200),error:v.error&&(v.error.code+' '+v.error.message).slice(0,200),estado:[v.readyState,v.networkState],anuncio:ad}))}},350)})()'''
 
 
 # ---------- extensiones ----------

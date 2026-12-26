@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/share/taller')]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
+from PyQt6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, QUrlQuery, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEngineNewWindowRequest, QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo,  # noqa: E402
@@ -74,7 +74,7 @@ class Escudo(QWebEngineUrlRequestInterceptor):
             return
         host, mine = info.requestUrl().host(), motor._top(first)
         if mine in escudo.FREE or motor._top(info.initiator().host()) in escudo.FREE:
-            return                                       # YouTube: sus anuncios se saltan, no se cortan
+            return                                       # YouTube: sus anuncios se silencian, no se cortan
         if motor.blocked(host, first) or escudo.rules.count and info.requestUrl().scheme() in ('http', 'https', 'ws', 'wss') and escudo.rules.blocks(info.requestUrl().toString(), host, first, motor._top(host) != mine, self.kinds.get(info.resourceType(), 'other')):
             info.block(True)
             self.caught.emit(first)
@@ -215,6 +215,15 @@ class Pestana(QObject):
         self.view.setZoomFactor(motor.site(motor.host(text))[0])
         self.shut_reader()
         self.window_.told(self)
+        if url.host() == 'accounts.google.com' and '/signin/rejected' in url.path():
+            self.no_google(url)
+
+    def no_google(self, url):
+        """Google decide en qué programas deja identificarse. No se disfraza nada: se dice y se ofrece Chrome."""
+        back = QUrl(QUrlQuery(url).queryItemValue('continue', QUrl.ComponentFormattingOption.FullyDecoded))
+        good = back.scheme() == 'https' and motor._top(back.host()) in ('google.com', 'youtube.com')
+        where = back.toString(QUrl.ComponentFormattingOption.FullyEncoded) if good else 'https://accounts.google.com/'
+        self.window_.ask_bar('Google no deja iniciar sesión en este navegador. En Chrome sí puedes.', (('Seguir en Chrome', lambda: self.window_.chrome_at(where)),), self)
 
     def named(self, title):
         self.title = title
@@ -244,7 +253,7 @@ class Pestana(QObject):
         self.window_.told(self)
 
     def clean(self):
-        """Esconde los huecos de los anuncios y, en YouTube, se los salta."""
+        """Esconde los huecos de los anuncios y, en YouTube, los silencia."""
         page, name, guards = self.view.page(), QUrl(self.url).host(), self.window_.shell.shield.guards(self.url)
         if motor._top(name) in escudo.FREE:
             page.runJavaScript(escudo.TUBE.replace('SALTAR', 'true' if guards else 'false'), 1)
@@ -1349,8 +1358,11 @@ class Ventana(QWidget):
         menu.exec(self.b_more.mapToGlobal(QPoint(self.b_more.width() - menu.sizeHint().width(), self.b_more.height() + 4)))
 
     def in_chrome(self, tab=None):
+        self.chrome_at((tab or self.tab).url)
+
+    @staticmethod
+    def chrome_at(url):
         from archivos import run
-        url = (tab or self.tab).url
         if url.startswith(('http://', 'https://')):
             run(['google-chrome-stable', url])
 

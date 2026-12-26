@@ -117,9 +117,16 @@ class Hoja(QWebEngineView):
         menu.exec(event.globalPos())
 
 
+ALL = (None, '')                                         # lo recibido en todas las cuentas, junto
+
+
 def called(account):
     """Cómo llamas tú a esa cuenta."""
     return account.conf.get('alias') or account.address
+
+
+def inbox_of(account):
+    return account.role('entrada') or 'INBOX'
 
 
 class Lector(QWidget):
@@ -365,7 +372,7 @@ class Lector(QWidget):
         w, row = self.window_, self.now
         star = '\\Flagged' in row['marcas']
         off = re.findall(r'<((?:https?|mailto):[^>]+)>', motor.head(self.msg, 'List-Unsubscribe')) if self.msg else []
-        moves = [(NAMES.get(f['papel'], f['nombre']), lambda n=f['nombre']: w.move(n)) for f in self.account.folders() if f['nombre'] != row['carpeta'] and f['papel'] not in ('todos', 'destacados', 'enviados', 'borradores')]
+        moves = [(NAMES.get(f['papel'], f['nombre']), lambda n=f['nombre'], a=self.account: w.move(n, account=a)) for f in self.account.folders() if f['nombre'] != row['carpeta'] and f['papel'] not in ('todos', 'destacados', 'enviados', 'borradores')]
         under(self.b_more, [('Quitar la estrella' if star else 'Poner una estrella', lambda: w.star(not star)), ('Dejar sin leer', w.unread), ('Mover a', moves or [('No hay más carpetas', None)]), ('Es correo no deseado', w.junk), None,
                             ('Resumirlo en la conversación', lambda: self.to_city('Resúmeme este correo')), ('Ayúdame a contestarlo', lambda: self.to_city('Ayúdame a contestar a este correo. Escribe solo la respuesta')), None,
                             *([('Darse de baja de esta lista', lambda: self.follow(QUrl(next((x for x in off if x.startswith('http')), off[0]))))] if off else []),
@@ -400,7 +407,7 @@ class Cartas(QAbstractListModel):
     def data(self, index, role):
         r = self.items[index.row()] if 0 <= index.row() < len(self.items) else None
         if r and role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
-            return f'{"Sin leer. " if r.get("nuevo") else ""}{r["nombre"] or r["de"]}: {r["asunto"]}'
+            return f'{"Sin leer. " if r.get("nuevo") else ""}{r["nombre"] or r["de"]}: {r["asunto"]}{". En " + r["donde"] if r.get("donde") else ""}'
         return r if role == Qt.ItemDataRole.UserRole else None
 
     def put(self, items):
@@ -444,7 +451,10 @@ class Pincel(QStyledItemDelegate):
         side = p.fontMetrics().horizontalAdvance(when) + 4
         p.setPen(soft())
         p.drawText(QRectF(x + w - side, box.y() + 8, side, 18), Qt.AlignmentFlag.AlignRight, when)
-        p.drawText(QRectF(x, box.y() + 47, w, 18), Qt.AlignmentFlag.AlignLeft, p.fontMetrics().elidedText(r['asoma'] or '', Qt.TextElideMode.ElideRight, int(w)))
+        where = p.fontMetrics().elidedText(r.get('donde') or '', Qt.TextElideMode.ElideRight, int(w * .45))
+        room = p.fontMetrics().horizontalAdvance(where) + 12 if where else 0
+        p.drawText(QRectF(x, box.y() + 47, w, 18), Qt.AlignmentFlag.AlignRight, where)              # en «Todos», a qué cuenta ha llegado
+        p.drawText(QRectF(x, box.y() + 47, w - room, 18), Qt.AlignmentFlag.AlignLeft, p.fontMetrics().elidedText(r['asoma'] or '', Qt.TextElideMode.ElideRight, int(w - room)))
         font.setPixelSize(13)
         font.setWeight(QFont.Weight.Bold if new else QFont.Weight.Medium)
         p.setFont(font)
@@ -639,7 +649,7 @@ class Ventana(casa.Ventana):
     def __init__(self, shell):
         super().__init__(shell, 'Correo', (1240, 780))
         self.place, self.rows_, self.busy, self.query = None, [], 0, ''
-        self.marks, self.heads = {}, {}
+        self.marks, self.heads, self.wrong = {}, {}, {}
         box = QHBoxLayout(self)
         box.setContentsMargins(10, 10, 10, 10)
         box.setSpacing(10)
@@ -716,7 +726,8 @@ class Ventana(casa.Ventana):
         self.pile.setCurrentWidget(self.body)
         self.draw_places()
         if not self.place:
-            self.go(self.shell.accounts[0], self.shell.accounts[0].role('entrada') or 'INBOX')
+            first = self.shell.accounts[0]
+            self.go(*(ALL if len(self.shell.accounts) > 1 else (first, inbox_of(first))))
         for account in self.shell.accounts:
             self.act(account, lambda a=account: a.folders(True), lambda _: self.draw_places())
         self.sync()
@@ -730,6 +741,13 @@ class Ventana(casa.Ventana):
                 w.deleteLater()
         self.marks, self.heads = {}, {}
         several = len(self.shell.accounts) > 1
+        if several:
+            new = sum(f['sin_leer'] for a in self.shell.accounts for f in a.folders() if f['papel'] == 'entrada')
+            b = button('Todos' + (f'    {new}' if new else ''), lambda: self.go(*ALL), 'Lo recibido en todas tus cuentas', 'mini', True)
+            b.setStyleSheet('text-align:left;padding:6px 10px;')
+            b.setChecked(self.place == ALL)
+            self.marks['', ''] = b
+            self.places.addWidget(b)
         for account in self.shell.accounts:
             rows = account.folders()
             if several:
@@ -768,7 +786,7 @@ class Ventana(casa.Ventana):
         self.find.clear()
         self.find.blockSignals(False)
         for key, b in self.marks.items():
-            b.setChecked(key == (account.address, folder))
+            b.setChecked(key == (account.address if account else '', folder))
         self.refresh()
         self.reader.show_none()
         self.sync()
@@ -790,8 +808,10 @@ class Ventana(casa.Ventana):
         def end(value):
             self.busy -= 1
             self.b_sync.setEnabled(self.busy < 1)
+            self.wrong.pop(account.address, None)
             if isinstance(value, motor.Problema):
-                self.said.setText((called(account) + ': ' if len(self.shell.accounts) > 1 else '') + str(value))
+                self.wrong[account.address] = (called(account) + ': ' if len(self.shell.accounts) > 1 else '') + str(value)
+                self.said.setText(self.wrong[account.address])
             elif isinstance(value, Exception):
                 self.said.setText(f'Ha fallado algo ({type(value).__name__}).')
                 print('correo:', type(value).__name__, value, file=sys.stderr, flush=True)
@@ -802,21 +822,29 @@ class Ventana(casa.Ventana):
     def sync(self):
         if not self.place:
             return
-        account, folder = self.place
 
         def done(_):
-            self.said.setText('')
+            here = [a.address for a in self.shell.accounts]
+            self.said.setText(' '.join(v for k, v in self.wrong.items() if k in here))      # que una vaya bien no tapa que otra falle
             self.refresh()
             self.draw_places()
         if not self.model.items:
             self.said.setText('Trayendo tus correos…')
-        self.act(account, lambda: account.sync(folder), done)
+        for account, folder in self.spots():
+            self.act(account, lambda a=account, f=folder: a.sync(f), done)
+
+    def spots(self):
+        """Las carpetas que se están viendo: una, o lo recibido en cada cuenta."""
+        return [(a, inbox_of(a)) for a in self.shell.accounts] if self.place == ALL else [self.place]
+
+    def owner(self, row):
+        return next((a for a in self.shell.accounts if a.address == row['cuenta']), None)
 
     def others(self):
         """Lo recibido en las cuentas que no estás mirando."""
         for account in self.shell.accounts:
-            if self.place and account is not self.place[0]:
-                self.act(account, lambda a=account: a.sync(a.role('entrada') or 'INBOX', bodies=15), lambda _: self.draw_places())
+            if self.place and self.place != ALL and account is not self.place[0]:
+                self.act(account, lambda a=account: a.sync(inbox_of(a), bodies=15), lambda _: self.draw_places())
 
     def fold(self, account):
         account.conf['plegada'] = not account.conf.get('plegada')
@@ -824,30 +852,41 @@ class Ventana(casa.Ventana):
         self.draw_places()
 
     def older(self):
-        account, folder = self.place
+        got = []
+
+        def done(new):
+            got.extend(new)
+            self.refresh()
+            self.said.setText('' if got else 'No hay más antiguos.')
         self.said.setText('Trayendo los anteriores…')
-        self.act(account, lambda: account.sync(folder, True, 0), lambda new: (self.refresh(), self.said.setText('' if new else 'No hay más antiguos.')))
+        for account, folder in self.spots():
+            self.act(account, lambda a=account, f=folder: a.sync(f, True, 0), done)
 
     def refresh(self):
         if not self.place or self.query:
             return
-        account, folder = self.place
-        self.put(account.rows(folder, self.find.text().strip()))
+        words = self.find.text().strip()
+        self.put([r for account, folder in self.spots() for r in account.rows(folder, words)])
 
     def put(self, rows):
-        account = self.place[0]
-        mine = next((f['papel'] for f in account.folders() if f['nombre'] == self.place[1]), '') in ('enviados', 'borradores')
-        for r in rows:
-            r['mio'] = mine
-        was, chosen = self.now(), {r['hilo'] for r in self.picked()}
+        if self.place == ALL:
+            rows = sorted(rows, key=lambda r: -r['fecha'])
+            names = {a.address: called(a) for a in self.shell.accounts}
+            for r in rows:
+                r['donde'] = names.get(r['cuenta'], '')
+        else:
+            mine = next((f['papel'] for f in self.place[0].folders() if f['nombre'] == self.place[1]), '') in ('enviados', 'borradores')
+            for r in rows:
+                r['mio'] = mine
+        was, chosen = self.now(), {(r['cuenta'], r['hilo']) for r in self.picked()}
         spot = self.list.verticalScrollBar().value()
         model = self.list.selectionModel()
         model.blockSignals(True)
         self.model.put(rows)
         for k, r in enumerate(rows):
-            if r['hilo'] in chosen:
+            if (r['cuenta'], r['hilo']) in chosen:
                 model.select(self.model.index(k), model.SelectionFlag.Select)
-            if was and r['hilo'] == was['hilo']:
+            if was and (r['cuenta'], r['hilo']) == (was['cuenta'], was['hilo']):
                 model.setCurrentIndex(self.model.index(k), model.SelectionFlag.NoUpdate)
         model.blockSignals(False)
         self.list.verticalScrollBar().setValue(spot)
@@ -864,16 +903,17 @@ class Ventana(casa.Ventana):
         words = self.find.text().strip()
         if not words:
             return
-        account, folder = self.place
-        where = account.role('todos') or folder
+        place, found = self.place, []
         self.said.setText('Buscando en el servidor…')
 
         def done(rows):
-            if self.find.text().strip() == words:
+            if self.find.text().strip() == words and self.place == place:
                 self.query = words
-                self.put(rows)
-                self.said.setText(f'{len(rows)} en el servidor.' if rows else 'No sale nada.')
-        self.act(account, lambda: account.search(where, words), done)
+                found.extend(rows)
+                self.put(list(found))
+                self.said.setText(f'{len(found)} en el servidor.' if found else 'No sale nada.')
+        for account, folder in self.spots():
+            self.act(account, lambda a=account, f=folder: a.search(a.role('todos') or f, words), done)
 
     # ----- lo elegido -----
     def now(self):
@@ -885,41 +925,56 @@ class Ventana(casa.Ventana):
 
     def open_row(self, k):
         if 0 <= k < len(self.model.items):
-            self.reader.show_talk(self.place[0], self.model.items[k])
+            row = self.model.items[k]
+            if self.owner(row):
+                self.reader.show_talk(self.owner(row), row)
 
     def items(self):
         rows = self.picked() or ([self.now()] if self.now() else [])
         return rows, [i for r in rows for i in r['todos']]
 
-    def move(self, target, say=''):
-        rows, items = self.items()
-        if not items:
+    def parts(self):
+        """Lo elegido, separado por cuentas: [(cuenta, conversaciones, correos)]."""
+        out = {}
+        for r in self.items()[0]:
+            out.setdefault(r['cuenta'], []).append(r)
+        return [(self.owner(rows[0]), rows, [i for r in rows for i in r['todos']]) for rows in out.values() if self.owner(rows[0])]
+
+    def move(self, target, say='', account=None):
+        """A una carpeta de esa cuenta."""
+        self.carry([(a, rows, items, target) for a, rows, items in self.parts() if account in (None, a)], say)
+
+    def carry(self, jobs, say=''):
+        if not jobs:
             return
-        account, folder = self.place
-        folder = items[0][0]
         k = self.list.currentIndex().row()
-        gone = {r['hilo'] for r in rows}
-        self.model.put([r for r in self.model.items if r['hilo'] not in gone])
+        gone = {(r['cuenta'], r['hilo']) for _a, rows, _i, _t in jobs for r in rows}
+        self.model.put([r for r in self.model.items if (r['cuenta'], r['hilo']) not in gone])
         self.reader.show_none()
         if self.model.items:
             self.list.setCurrentIndex(self.model.index(min(max(0, k), len(self.model.items) - 1)))
-        name = next((NAMES.get(f['papel'], f['nombre']) for f in account.folders() if f['nombre'] == target), target)
+        moved = []
 
-        def back(idents):
-            self.act(account, lambda: account.bring(idents, target, folder), lambda _: self.refresh())
+        def back():
+            for account, idents, target, folder in moved:
+                self.act(account, lambda a=account, i=idents, t=target, f=folder: a.bring(i, t, f), lambda _: self.refresh())
 
-        def done(idents):
-            self.refresh()
-            self.say(say or f'Movido a {name}', 'Deshacer', lambda: back(idents))
-        self.act(account, lambda: account.move(items, target), done)
+        for account, _rows, items, target in jobs:
+            name = next((NAMES.get(f['papel'], f['nombre']) for f in account.folders() if f['nombre'] == target), target)
+
+            def done(idents, a=account, t=target, f=items[0][0], name=name):
+                moved.append((a, idents, t, f))
+                self.refresh()
+                self.say(say or f'Movido a {name}', 'Deshacer', back)
+            self.act(account, lambda a=account, i=items, t=target: a.move(i, t), done)
 
     def to(self, say, *roles):
-        target = self.place[0].role(*roles) if self.place else None
-        if not target:
+        jobs = [(a, rows, items, a.role(*roles)) for a, rows, items in self.parts()]
+        if any(not j[3] for j in jobs):
             return self.say('Este servidor no tiene esa carpeta.')
-        if target == self.place[1]:
+        if jobs and all(j[3] == j[2][0][0] for j in jobs):
             return self.say('Ya está ahí.')
-        return self.move(target, say)
+        return self.carry([j for j in jobs if j[3] != j[2][0][0]], say)
 
     def archive(self):
         self.to('Archivado', 'archivo', 'todos')
@@ -931,17 +986,13 @@ class Ventana(casa.Ventana):
         self.to('Marcado como no deseado', 'basura')
 
     def flag(self, flag, on):
-        _rows, items = self.items()
-        account = self.place[0]
-        if items:
-            self.act(account, lambda: account.flag(items, flag, on), lambda _: (self.refresh(), self.draw_places()))
+        for account, _rows, items in self.parts():
+            self.act(account, lambda a=account, i=items: a.flag(i, flag, on), lambda _: (self.refresh(), self.draw_places()))
 
     def star(self, on=True):
-        rows, _ = self.items()
-        account = self.place[0]
-        last = [r['todos'][0] for r in rows] if on else [i for r in rows for i in r['todos']]
-        if last:
-            self.act(account, lambda: account.flag(last, '\\Flagged', on), lambda _: self.refresh())
+        for account, rows, items in self.parts():
+            last = [r['todos'][0] for r in rows] if on else items
+            self.act(account, lambda a=account, i=last: a.flag(i, '\\Flagged', on), lambda _: self.refresh())
             if self.reader.now:
                 self.reader.now['marcas'] = self.reader.now['marcas'].replace('\\Flagged', '') + (' \\Flagged' if on else '')
 
@@ -986,7 +1037,7 @@ class Ventana(casa.Ventana):
             self.draw_places()
 
     def lift(self, account):
-        """La primera es la que se abre y desde la que se escribe al empezar."""
+        """La primera sale arriba, y desde ella se escribe si estás en «Todos»."""
         rows = self.shell.accounts
         rows.remove(account)
         rows.insert(0, account)
@@ -1080,7 +1131,7 @@ class Bienvenida(QWidget):
         self.lines['clave'].setEchoMode(QLineEdit.EchoMode.Password)
         self.help = label('', 'muted', True)
         box.addWidget(self.help)
-        self.b_help = button('Crear la contraseña de aplicación en Google', lambda: casa.run(['/usr/bin/python', casa.HERE / 'navegador.py', 'https://myaccount.google.com/apppasswords']), '', '')
+        self.b_help = button('Crear la contraseña de aplicación en Google', lambda: casa.run(['google-chrome-stable', 'https://myaccount.google.com/apppasswords']), 'En Chrome: Google no deja identificarse en el navegador de Ágora', '')
         box.addWidget(self.b_help)
         self.kind = QComboBox()
         self.kind.addItems(['Lo averiguo por la dirección', *SERVICES])
@@ -1220,7 +1271,7 @@ class Programa(casa.Programa):
     def write(self, first):
         if not self.accounts:
             return self.open([])
-        if not first.get('de') and self.main() and alive(self.main()) and self.main().place:
+        if not first.get('de') and self.main() and alive(self.main()) and (self.main().place or ALL)[0]:
             first = {**first, 'de': self.main().place[0].address}         # desde la que estás mirando
         same = next((w for w in self.windows if isinstance(w, Escribir) and first.get('ident') and w.ident == first['ident']), None)
         if same:
@@ -1246,7 +1297,7 @@ class Programa(casa.Programa):
         self.save()
         w = self.main() or self.add(Ventana(self))
         w.place = None
-        w.go(account, account.role('entrada') or 'INBOX')            # a la vista, la que acabas de poner
+        w.go(account, inbox_of(account))            # a la vista, la que acabas de poner
         w.setup()
 
     def save(self):
