@@ -31,7 +31,7 @@ OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-com
          + ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
          EDIT: ['text/plain', 'text/x-python', 'text/x-python3', 'text/css', 'text/javascript', 'application/javascript', 'application/json', 'application/toml', 'application/yaml', 'application/x-yaml', 'application/xml', 'text/xml',
                 'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql'],
-         MAIL: ['x-scheme-handler/mailto'], **({'google-chrome': ['text/html', 'application/xhtml+xml']} if Path('/usr/share/applications/google-chrome.desktop').is_file() else {}),
+         MAIL: ['x-scheme-handler/mailto'], **({'com.google.Chrome': ['text/html', 'application/xhtml+xml']} if Path('/usr/share/applications/com.google.Chrome.desktop').is_file() else {}),
          DATES: ['text/calendar'], PEOPLE: ['text/vcard', 'text/x-vcard']}
 
 
