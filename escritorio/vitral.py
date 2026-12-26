@@ -193,11 +193,11 @@ class Core:
         if self.cam is None:
             return None
         best = None
-        for a in AG:
+        for a in AG + ciudad.PROJ:
             c = ciudad.site(self.scene, a['id'])
             at, z = self.to_screen(QPointF(c['x'], c['y'])), self.cam[2]
             thin = .32 if self.scene == 'ciudad' and a['f'] == 'aguja' and pos.y() < at.y() - c['h'] * z * .4 else 1      # la aguja deja ver, y tocar, lo de detrás
-            if abs(pos.x() - at.x()) < c['w'] * z * thin and at.y() - c['h'] * z < pos.y() < at.y() + (44 if self.scene == 'ciudad' else 6) * z and (best is None or a['y'] > best['y']):
+            if abs(pos.x() - at.x()) < c['w'] * z * thin and at.y() - c['h'] * z < pos.y() < at.y() + (44 if self.scene == 'ciudad' else 6) * z and (best is None or c['y'] > ciudad.site(self.scene, best['id'])['y']):
                 best = a
         if best is None:                                  # la plaza queda detrás de todos
             c, z = ciudad.site(self.scene, 'pedidos'), self.cam[2]

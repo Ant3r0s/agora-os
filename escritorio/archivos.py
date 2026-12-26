@@ -19,12 +19,14 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/
 from PyQt6 import sip  # noqa: E402
 from PyQt6.QtCore import QEvent, QFileSystemWatcher, QItemSelectionModel, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
-from PyQt6.QtGui import QAction, QColor, QDrag, QIcon, QImage, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QPolygonF  # noqa: E402
+from PyQt6.QtGui import QAction, QColor, QCursor, QDrag, QIcon, QImage, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QPolygonF  # noqa: E402
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy,  # noqa: E402
                              QStackedLayout, QTabBar, QVBoxLayout, QWidget)
 
 import archivos_motor as motor  # noqa: E402
 import archivos_piezas as piezas  # noqa: E402
+import casa  # noqa: E402
+import hilo  # noqa: E402
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
 from archivos_piezas import PATH, ROW, behind, kind_of, moment, short  # noqa: E402
@@ -915,9 +917,21 @@ class Ficha(QFrame):
             behind(self, lambda: motor.weigh([r.real for r in rows], lambda: self.mark is not halt), lambda v: self.mark is halt and self.facts.setText(self.count(row, rows, v)))
         if len(rows) > 1 or row.old:
             return self.box.addStretch()
-        said = origen.tell(row.path)
+        thread = [] if row.folder else hilo.tell(row.path)
+        said = origen.tell(row.path, any(r['kind'] == 'web' for r in thread))
         if said:
             add(label(said, '', True))
+        made = origen.made.get(row.path)
+        if made and made.get('conv'):
+            add(button('Seguir esa conversación', lambda: casa.hub_call('Charla', made['conv']), 'Abrir la conversación de la que salió'))
+        for r in thread[:3]:
+            add(label(f'{hilo.said(r)} {moment(r["at"], True)}.', '', True))
+            names = {'web': 'Volver a esa web', 'correo': 'Abrir ese correo', 'charla': 'Seguir esa conversación', 'archivo': 'Ver el original'}
+            if r['ref'] and r['kind'] in names:
+                add(button(names[r['kind']], lambda r=r: self.follow(r)))
+            others = hilo.same(r, row.path)
+            if others:
+                add(button(f'Lo demás de ahí  {len(others)}', lambda o=others: self.others(o), 'Otros archivos que salieron del mismo sitio'))
         if not row.folder and self.window_.kind == 'dir':
             spot = QVBoxLayout()
             holder = QWidget()
@@ -928,6 +942,25 @@ class Ficha(QFrame):
             behind(self, lambda: self.versions(row.path), lambda v: self.mark is mark and not isinstance(v, Exception) and self.list_versions(spot, row, v))
         self.box.addStretch()
         return None
+
+    def follow(self, r):
+        """Tirar del hilo: a la web, al correo, a la conversación o al original."""
+        if r['kind'] == 'web':
+            casa.run(['/usr/bin/python', casa.HERE / 'navegador.py', r['ref']])
+        elif r['kind'] == 'correo':
+            casa.run(['/usr/bin/python', casa.HERE / 'correo.py', '--orden', json.dumps({'abre': r['ref']})])
+        elif r['kind'] == 'charla':
+            casa.hub_call('Charla', r['ref'])
+        elif os.path.exists(r['ref']):
+            casa.open_path(r['ref'])
+        else:
+            self.window_.say('El original ya no está en su sitio.')
+
+    def others(self, paths):
+        menu = QMenu(self)
+        for p in paths[:20]:
+            menu.addAction(os.path.basename(p), lambda p=p: casa.show_in_folder(p))
+        menu.exec(QCursor.pos())
 
     @staticmethod
     def count(row, rows, value):
@@ -2084,6 +2117,7 @@ class Ventana(QWidget):
         ask_ = menu.addMenu('Pedir algo con esto')
         for text, who in (('A quien piensa ahora', ''), ('A Claude', 'claude'), ('A ChatGPT', 'gpt')):
             ask_.addAction(text, lambda w=who: self.to_city(paths, w))
+        add('A la bandeja', lambda: casa.hub_call('Bandeja', json.dumps(paths)))
         if one and not row.folder:
             add('Mandar al móvil', lambda: self.to_phone(row.path))
         menu.addSeparator()

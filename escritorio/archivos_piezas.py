@@ -660,7 +660,8 @@ class Origen:
         self.made, self.at = made, time.monotonic()
         return len(made)
 
-    def tell(self, path):
+    def tell(self, path, web=False):
+        """web: el hilo ya sabe de qué web vino, y con más detalle."""
         r = self.made.get(path)
         out = []
         if r:
@@ -670,7 +671,7 @@ class Origen:
         with contextlib.suppress(OSError, ValueError):
             url = os.getxattr(path, 'user.xdg.origin.url').decode()
             host = urllib.parse.urlsplit(url).hostname
-            if host:
+            if host and not web:
                 out.append('Descargado de ' + host.removeprefix('www.') + '.')
         return ' '.join(out)
 

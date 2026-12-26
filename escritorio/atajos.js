@@ -12,6 +12,8 @@ registerShortcut('NimboTexto','Nimbo · Copiar texto de la pantalla','Meta+Shift
 
 registerShortcut('NimboClavar','Ágora · Clavar un trozo de pantalla','Meta+Shift+V',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','clavar'));
 registerShortcut('NimboRecoger','Ágora · Recuperar la última ventana cerrada','Meta+Shift+Z',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','recoger'));
+registerShortcut('NimboBandeja','Ágora · La bandeja: juntar cosas de varios programas','Meta+Shift+B',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','bandeja'));
+registerShortcut('NimboCaptura','Ágora · Capturar una zona','Meta+Shift+S',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
 registerShortcut('NimboLupa','Ágora · La lupa: rodea algo y se convierte en lo que es','Meta+Shift+L',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lupa'));
 registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
 registerShortcut('NimboColor','Ágora · Cuentagotas','Meta+Shift+C',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','color'));

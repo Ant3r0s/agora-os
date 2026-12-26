@@ -5,7 +5,10 @@ Todo se dibuja con QPainter en memoria normal (no toca la gráfica) y se guarda 
 el bloqueo, el acceso y el arranque salen de aquí: por eso cuadran entre sí.
 """
 import colorsys
+import hashlib
+import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -68,6 +71,53 @@ def _sites():
 
 _sites()
 BY_ID = {a['id']: a for a in AG}
+PROJ, LOTS = [], []                                 # los edificios de tus proyectos y los solares donde se levantan
+
+
+def _lots():
+    """Solares donde un edificio, con su letrero, ni tapa a nadie ni queda tapado. Los más céntricos, primero."""
+    room = lambda x, y, h, w=56: QRectF(x - w, y - h, 2 * w, h + 62)      # noqa: E731
+    busy = [room(a['x'], a['y'], a['h'] * (1.7 if a['f'] in ('aguja', 'faro') else 1.05), 70) for a in AG] + [QRectF(CX - 150, CY - 170, 300, 250), QRectF(WW - 340, 0, 240, 430)]
+    free = [(i, j) for i in range(-7, 14) for j in range(-8, 13) if 190 < iso(i, j).x() < WW - 190 and 270 < iso(i, j).y() < WH - 190]
+    free.sort(key=lambda c: math.hypot((iso(*c).x() - CX) / 1.9, iso(*c).y() - CY))
+    out = []
+    for c in free:
+        box = room(iso(*c).x(), iso(*c).y(), 118)
+        if not any(box.intersects(b) for b in busy):
+            out.append(c)
+            busy.append(box)
+    return out
+
+
+def set_projects(rows):
+    """[{id, n, sitio, forma, color, nivel}]. Entre los especialistas, más bajos, y crecen con lo que haces."""
+    if not LOTS:
+        LOTS.extend(_lots())
+    for a in PROJ:
+        BY_ID.pop(a['id'], None)
+    PROJ.clear()
+    for r in rows:
+        if not 0 <= r['sitio'] < len(LOTS):
+            continue
+        i, j = LOTS[r['sitio']]
+        at, tall = iso(i, j), min(4, max(0, r['nivel']))
+        a = {'id': r['id'], 'n': r['n'], 'lugar': r['n'], 'col': r['color'], 'hace': 'Entrar en tu proyecto', 'f': r['forma'], 're': '', 'i': i, 'j': j, 'x': at.x(), 'y': at.y(), 'h': 46 + 19 * tall, 'nivel': tall, 'sitio': r['sitio'], 'obra': True}
+        PROJ.append(a)
+        BY_ID[a['id']] = a
+
+
+def project_mark():
+    """La firma de lo que hay levantado: con ella se guarda cada dibujo."""
+    return hashlib.sha1(json.dumps([(a['sitio'], a['f'], a['col'], a['nivel']) for a in PROJ]).encode()).hexdigest()[:10] if PROJ else ''
+
+
+def read_projects():
+    try:
+        set_projects(json.loads((Path.home() / '.local/state/nimbo/proyectos-ciudad.json').read_text())[:12])
+    except (OSError, ValueError, KeyError, TypeError):
+        set_projects([])
+
+
 HOURS = {
     'dia': dict(name='Día', a='#f8f9f5', m='#edf3ef', b='#dfe9e6', via='#ffffffff', rel=(186, 14, 84), l=0, som=.8, glass=(.965, .98, .97), mz=.7, osc=.16, dark=False),
     'tarde': dict(name='Tarde', a='#17566f', m='#8a6c94', b='#ffab7d', via='#38ffe3cf', rel=(200, 42, 62), l=4, som=.85, glass=(.06, .175, .24), mz=.82, osc=.3, dark=True),
@@ -165,6 +215,11 @@ class Painter:
     def building(self, a, col):
         i, j, h, P, Y, C = a['i'], a['j'], a['h'], self.prism, self.pyramid, self.cylinder
         kind = a['f']
+        if a.get('obra'):                                # los proyectos, en planta más pequeña: así caben entre los demás
+            k, prism, spire, tube = .74, P, Y, C
+            P = lambda u, v, sx, sy, z, high, c: prism(i + (u - i) * k, j + (v - j) * k, sx * k, sy * k, z, high, c)      # noqa: E731
+            Y = lambda u, v, size, z, high, c: spire(i + (u - i) * k, j + (v - j) * k, size * k, z, high, c)      # noqa: E731
+            C = lambda u, v, r, z, high, c, dome=False: tube(i + (u - i) * k, j + (v - j) * k, r * k, z, high, c, dome)      # noqa: E731
         if kind == 'caja':
             P(i, j, .29, .29, 0, h, col)
         elif kind == 'esc':
@@ -202,7 +257,7 @@ class Painter:
         self.p = QPainter(low)
         self.p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.p.scale(.25, .25)
-        for a in AG:
+        for a in AG + PROJ:
             c, n, length = _hsl(a['col']), 5, a['h'] * 2.3
             for k in range(n):
                 s, e, d = iso(a['i'] - .3 + .6 * k / n, a['j'] + .3), iso(a['i'] - .3 + .6 * (k + 1) / n, a['j'] + .3), QPointF(length * .62, length * .66)
@@ -241,7 +296,7 @@ class Painter:
 
     def blocks(self, plaza):
         """Los edificios, de atrás adelante."""
-        taken = {(a['i'], a['j']): a for a in AG}
+        taken, mine = {(a['i'], a['j']): a for a in AG}, {(a['i'], a['j']): a for a in PROJ}
         for s in range(-14, 26):
             for i in range(-10, 18):
                 j = s - i
@@ -257,6 +312,10 @@ class Painter:
                     h, n = 14 + self.rnd() * 34, self.rnd()
                     if n > .62:
                         self.prism(i - .02, j, .14 + self.rnd() * .1, .14 + self.rnd() * .1, 0, h, self.t['rel'], .3 if self.t['dark'] else .6)
+                    if (i, j) in mine:                   # encima de la casita de relleno, y sin gastar sus números: el resto de la ciudad no cambia
+                        kept, c = self.seed, _hsl(mine[i, j]['col'])
+                        self.building(mine[i, j], (c[0], min(92, c[1] + 8), min(66, max(44, c[2] + self.t['l']))))
+                        self.seed = kept
 
     def columns(self, c):
         self.p.setPen(Qt.PenStyle.NoPen)
@@ -325,8 +384,16 @@ def site(scene, ident):
         return dict(x=WW / 2, y=SEA + 236, h=100, w=130) if scene == 'bahia' else dict(x=CX, y=CY, h=172, w=118)
     a = BY_ID[ident]
     if scene == 'bahia':
-        return _BAY[ident]
-    return dict(x=a['x'], y=a['y'], h=a['h'] * (1.9 if a['f'] in ('aguja', 'faro') else 1.35), w=78)
+        return boat(a) if a.get('obra') else _BAY[ident]
+    return dict(x=a['x'], y=a['y'], h=a['h'] * (1.9 if a['f'] in ('aguja', 'faro') else 1.35), w=58 if a.get('obra') else 78)
+
+
+def boat(a):
+    """En la bahía un proyecto es un velero: dos filas, con la vela más alta cuanto más crece."""
+    k = a['sitio']
+    side, row = (-1 if k % 2 else 1), k // 2
+    x = WW / 2 + side * (330 + (row % 3) * 330 + (60 if row > 2 else 0))
+    return dict(x=x, y=SEA + (150 if row < 3 else 285) + (row % 3) * 16, h=74 + 15 * a['nivel'], w=58)
 
 
 SKY = {'dia': ('#d9eef4', '#f4f3e4', '#ffe3c2', '#8fc7d2', '#4d93a8'),
@@ -455,18 +522,39 @@ class Bay(Painter):
             x, long = self.rnd() * WW, 14 + self.rnd() * (30 + y / 3)
             p.setPen(QPen(QColor(255, 255, 255, int(20 + self.rnd() * 40)), 1 + y / 220))
             p.drawLine(QPointF(x, SEA + y), QPointF(x + long, SEA + y))
+        for a in sorted(PROJ, key=lambda a: boat(a)['y']):
+            self.sail(boat(a), _hsl(a['col']))
         p.end()
         return img
+
+    def sail(self, s, c):
+        """Un velero de vidrio y su reflejo."""
+        x, y, h, w = s['x'], s['y'], s['h'], s['w']
+        for up, fade in ((-.45, .28), (1, 1)):          # primero lo que devuelve el agua
+            q = lambda u, v: QPointF(x + u * w, y - v * h * up)      # noqa: B023, E731
+            al = .94 * fade
+            line = '#96ffffff' if up > 0 else None
+            self.quad([q(-.06, .2), q(-.06, 1), q(-.74, .24)], hsla(c[0], c[1], c[2] + 12, al), line)
+            self.quad([q(-.06, 1), q(-.06, .2), q(-.32, .22)], hsla(c[0] + 14, c[1], c[2] + 2, al), line)
+            self.quad([q(.03, .2), q(.03, .84), q(.62, .24)], hsla(c[0] + 26, c[1], c[2] + 8, al), line)
+            self.quad([q(-.9, .15), q(.86, .15), q(.58, 0), q(-.62, 0)], hsla(c[0] - 12, max(20, c[1] - 14), max(26, c[2] - 16), al), line)
+            self.quad([q(-.9, .15), q(0, .15), q(-.2, 0), q(-.62, 0)], hsla(c[0] - 4, max(20, c[1] - 10), max(30, c[2] - 6), al), line)
 
 
 def city(hour, scene='ciudad'):
     """La imagen de ese escritorio a esa hora (QImage RGB32 de 2560×1440), de la caché si ya existe."""
-    path = CACHE / f'{scene}-{hour}-{VERSION}.png'
+    mark = project_mark()
+    path = CACHE / (f'{scene}-{hour}-{VERSION}' + (f'-{mark}' if mark else '') + '.png')
     image = QImage(str(path)) if path.is_file() else QImage()
     if image.isNull():
         image = (Bay if scene == 'bahia' else Painter)(hour).draw()
         CACHE.mkdir(parents=True, exist_ok=True)
-        image.save(str(path))
+        half = path.with_suffix(f'.{os.getpid()}')
+        if image.save(str(half), 'PNG'):                  # entero o nada: otro puede estar leyéndolo
+            half.replace(path)
+        for old in CACHE.glob(f'{scene}-{hour}-{VERSION}-*.png'):
+            if old != path:                              # la ciudad de antes de crecer
+                old.unlink(missing_ok=True)
     return image if image.format() == QImage.Format.Format_RGB32 else image.convertToFormat(QImage.Format.Format_RGB32)
 
 
@@ -591,3 +679,6 @@ if __name__ == '__main__':
         began = time.time()
         Painter(key).draw().save(f'{sys.argv[1]}/ciudad-{key}.png')
         print(key, round(time.time() - began, 2), 's')
+
+
+read_projects()

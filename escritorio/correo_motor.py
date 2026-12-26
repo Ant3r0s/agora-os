@@ -542,6 +542,11 @@ class Cuenta:
                 out.append({**r, 'cuenta': self.address})
         return out
 
+    def find(self, ident):
+        with self.db() as db:
+            r = db.execute('SELECT carpeta, uid FROM mensajes WHERE ident=? ORDER BY fecha DESC LIMIT 1', (ident,)).fetchone()
+        return next((x for x in self.rows(r[0], limit=100000) if (r[0], r[1]) in x['todos']), None) if r else None
+
     def search(self, folder, words):
         """Busca en el servidor, también en lo que no se ha bajado."""
         with self.box(folder) as link:

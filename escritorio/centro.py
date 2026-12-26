@@ -238,6 +238,20 @@ class Bridge(QObject):
   box=compa.view.input;old=box.toPlainText().strip();box.setPlainText((old+'\n\n' if old else '')+'\n\n«'+text.strip()[:20000]+'»')
   cursor=box.textCursor();cursor.setPosition(len(old)+2 if old else 0);box.setTextCursor(cursor);box.setFocus()
  @pyqtSlot(str)
+ def Bandeja(self,paths):
+  '''Desde Archivos: a la bandeja del borde.'''
+  try:rows=[p for p in json.loads(paths) if isinstance(p,str)][:40]
+  except (ValueError,TypeError):return
+  if rows and not self.hub.locked:self.hub.tray().put(rows,self.hub.interaction_screen or '')
+ @pyqtSlot(str)
+ def Charla(self,conv):
+  '''Desde Archivos: la conversación de la que salió algo.'''
+  agente=__import__('nimbo_agente');row=agente.load(conv) if re.fullmatch(r'c[\w-]{1,60}',conv) else None
+  if not row or self.hub.locked:return
+  slot=str(row.get('slot') or '').removeprefix('vidrio-');compa=self.helper('claude')
+  if compa and slot!='claude' and (slot in ('gpt','local') or slot in agente.TEAM):compa=compa.screen.open_compa(slot)
+  if compa and hasattr(compa.session,'open'):compa.session.open(conv)
+ @pyqtSlot(str)
  def Terminal(self,folder):
   p=Path(folder).expanduser()
   if self.hub.windows and not self.hub.locked:self.hub.native.launch({'id':'org.nimbo.Terminal.desktop','name':'Terminal','argv':['/usr/bin/python',str(Path(__file__).with_name('terminal.py')),str(p if p.is_dir() else Path.home())]},self.hub.windows[0])
@@ -269,6 +283,8 @@ class Bridge(QObject):
   if name in ('clavar','dibujar','lupa'):self.hub.canvas(name)
   elif name=='color':self.hub.pick_color()
   elif name=='recoger':self.hub.recogida.back()
+  elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+  elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
  def Palette(self):
   '''Barra de comandos global: trae Ágora al frente con el buscador abierto.'''
@@ -368,7 +384,7 @@ class Bridge(QObject):
   if w and w.stack.currentWidget() is self.hub.native.views.get(m['screen']) and self.hub.native.geometry.get(m['screen'],[None])[0]!=key and not w.city_mode:self.Select(key)
  @pyqtSlot(bool)
  def Locked(self,active):
-  self.hub.locked=active;self.hub.gone_or_back(active);self.hub.native.settle(3)
+  self.hub.locked=active;self.hub.gone_or_back(active);self.hub.tray().locked(active);self.hub.native.settle(3)
   for w in self.hub.windows:
    if active:w.hide()
    else:w.showNormal()
@@ -1545,6 +1561,14 @@ class Hub:
    jobs=(data.get('conversaciones') or [])+(data.get('encargos') or [])
    self.city_model.set_jobs(jobs,brain(self));self.city_model.set_state(data.get('sample',{}).get('agents',{}))
    self.city_working={a.role:(a.name+' · '+a.text)[:90] for a in self.city_model.actors.values() if a.gone is None and a.state not in ('hecho','fallido') and a.role in vitral_ciudad.BY_ID}
+   if vitral_ciudad.PROJ:                               # el edificio del proyecto se enciende mientras alguien trabaja en su carpeta
+    import proyectos;agente=__import__('nimbo_agente');mine=proyectos.load();self.work_folders=getattr(self,'work_folders',{})
+    for j in jobs:
+     if j.get('status') not in ('ejecutando','preparando') or not str(j.get('id','')).startswith('c'):continue
+     if j['id'] not in self.work_folders:self.work_folders[j['id']]=(agente.load(j['id']) or {}).get('cwd','')
+     p=proyectos.owner(self.work_folders[j['id']],mine) if self.work_folders[j['id']] else None
+     if p:self.city_working[p['id']]='Trabajando en tu carpeta'
+    if not jobs:self.work_folders={}
   return self.city_working
  def setup_voice(self):
   import socket
@@ -1615,7 +1639,7 @@ class Hub:
    from sistema import tray,desktop_state
    self.submit('tray',tray);self.submit('desktop-state',desktop_state);self.submit('media',datos.media)
   if self.counter%(60 if self.routines.saving else 15)==1:self.submit('failed',datos.failed);self.submit('services',datos.services);self.submit('docker',datos.docker)
-  if self.counter%(1200 if self.routines.saving else 600)==0:self.refresh_weather();self.refresh_cloud();self.refresh_connections()
+  if self.counter%(1200 if self.routines.saving else 600)==0:self.refresh_weather();self.refresh_cloud();self.refresh_connections();self.projects()
   for w in self.windows:
    w.refresh(self.state)
    if 'advanced' in w.pages and w.pages['advanced'].isVisible() and self.counter%3==0:w.pages['advanced'].refresh()
@@ -1796,6 +1820,31 @@ class Hub:
    self._note=Recado()
   return self._note
  strike=False
+ def projects(self):
+  '''Mira tus proyectos y, si alguno ha crecido, rehace la ciudad. El dibujo se hace aparte: aquí solo se cambia.'''
+  import proyectos
+  def work():
+   proyectos.survey()
+   return True
+  def done(value):
+   if isinstance(value,Exception):return print('Ágora: proyectos',type(value).__name__,flush=True)
+   before=vitral_ciudad.project_mark(),[a['n'] for a in vitral_ciudad.PROJ];vitral_ciudad.read_projects()
+   if before==(vitral_ciudad.project_mark(),[a['n'] for a in vitral_ciudad.PROJ]):return
+   hour=vitral.hour();scenes={w.glass.scene for w in self.windows}
+   self.submit('ciudad-nueva',lambda:[vitral_ciudad.city(hour,s) and 1 for s in scenes],lambda _:self.rebuilt())
+  if 'proyectos' in self.jobs or 'ciudad-nueva' in self.jobs:QTimer.singleShot(1500,self.projects);return
+  self.submit('proyectos',work,done)
+ def rebuilt(self):
+  '''La ciudad nueva ya está dibujada.'''
+  for w in self.windows:
+   w.glass.reload();view=w.pages.get('workspace')
+   if view is not None:view.port.new_scene()
+ def tray(self):
+  '''La bandeja del borde izquierdo. Una para todas las pantallas.'''
+  if not hasattr(self,'_tray'):
+   from bandeja import Bandeja
+   self._tray=Bandeja(self)
+  return self._tray
  def gone_or_back(self,leaving):
   '''Al bloquear o dormir se apunta la hora; al volver, si ha pasado un rato, un vecino te dice por dónde ibas.'''
   now=time.time()
@@ -2235,14 +2284,14 @@ class Hub:
   inline_dialogs.restore(self)
   terminales_estancia.restore(self)
   self.routines.sync_visuals()
-  QTimer.singleShot(800,self.place)
+  QTimer.singleShot(800,self.place);QTimer.singleShot(1200,lambda:self.tray().build());QTimer.singleShot(20000,self.projects)
   QTimer.singleShot(1600,self.native.refresh)
   self.submit('wallpaper',self.wallpaper)
  def place(self):
   if self.locked or self.sleeping:return
   from bridge import run
   code='''for(const w of workspace.windowList()){
-    if(String(w.desktopFileName)!=="nimbo-centro"||String(w.caption)==="nimbo-asoma")continue;
+    if(String(w.desktopFileName)!=="nimbo-centro"||["nimbo-asoma","nimbo-bandeja"].includes(String(w.caption)))continue;
     let s=workspace.screens.find(s=>String(w.caption).includes(s.name));
     if(!s)s=w.output;
     if(s)w.frameGeometry=workspace.clientArea(KWin.MaximizeArea,s,workspace.currentDesktopForScreen(s));

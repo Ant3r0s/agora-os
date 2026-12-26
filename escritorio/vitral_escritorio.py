@@ -20,7 +20,7 @@ PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
 HERE = Path(__file__).resolve().parent
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono', 'proyecto')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -563,9 +563,10 @@ class Escritorio:
                 from maravillas_vista import SHEETS as NEW
                 from orquesta_vista import SHEETS
                 from mesas_vista import SHEETS as DESKS
+                from proyectos_vista import SHEETS as WORKS
                 from telefono_vista import SHEETS as PHONE
                 from vecindad_vista import SHEETS as NEAR
-                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS, **PHONE}[key](self)
+                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS, **WORKS, **PHONE}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -816,7 +817,7 @@ class Escritorio:
 
     # ---------- la orquesta ----------
     def orchestra_items(self):
-        return [('Mesas: guardar y montar proyectos', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), ('Lupa: rodea algo y úsalo', lambda: self.hub.canvas('lupa')), ('Móvil en ventana', lambda: self.open_compa('telefono')), None, ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
+        return [('Tus proyectos: un edificio para cada uno', lambda: self.open_compa('proyecto')), ('Mesas: guardar y montar lo que tienes abierto', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), ('Bandeja: juntar cosas de varios programas', lambda: self.hub.tray().open(self.output_name)), ('Lupa: rodea algo y úsalo', lambda: self.hub.canvas('lupa')), ('Móvil en ventana', lambda: self.open_compa('telefono')), None, ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
                 ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
@@ -867,6 +868,15 @@ class Escritorio:
                 return str(error)
         self.hub.submit('extra-gestos', work, lambda problem: self.toast('Gestos', problem) if problem else None)
         return None
+
+    def bring(self, one, two):
+        """De un proyecto a un especialista, o al revés: esa persona trabaja en su carpeta."""
+        work, who = (one, two) if one.get('obra') else (two, one)
+        import proyectos
+        p = proyectos.get(work['id'])
+        if p is None or who.get('obra'):
+            return self.toast('Proyectos', 'Une un proyecto con un especialista, no con otro proyecto.')
+        return self.open_compa('proyecto').talk(p, who['id'])
 
     def new_cable(self, one, two):
         """Se ha tirado un cable en la ciudad: falta decir qué lleva."""

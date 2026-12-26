@@ -733,6 +733,15 @@ class Ventana(casa.Ventana):
         self.reader.show_none()
         self.sync()
 
+    def show_ident(self, ident):
+        for account in self.shell.accounts:
+            row = account.find(ident)
+            if row:
+                self.go(account, row['carpeta'])
+                self.reader.show_talk(account, row)
+                return True
+        return False
+
     def act(self, account, work, done=lambda value: None):
         """Algo con el servidor, de uno en uno por cuenta, y si falla se dice."""
         self.busy += 1
@@ -1094,6 +1103,11 @@ class Programa(casa.Programa):
             row = json.loads(text)
             if row.get('escribe') is not None:
                 self.write({k: v for k, v in row['escribe'].items() if k in ('para', 'asunto', 'texto', 'adjuntos')})
+                return
+            if row.get('abre'):
+                w = self.open([])
+                if self.accounts and not w.show_ident(str(row['abre'])):
+                    w.say('Ese correo ya no está en este PC.')
                 return
         self.open([])
 

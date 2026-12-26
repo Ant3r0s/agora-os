@@ -1179,6 +1179,16 @@ class Ventana(QWidget):
             return box.setFocus()
         tab.view.page().runJavaScript(motor.READ, 1, got)        # mundo aparte: la página no puede tocar esto
 
+    @staticmethod
+    def projects():
+        import proyectos
+        return proyectos.load()
+
+    def keep_in(self, p):
+        import proyectos
+        ok = proyectos.add_web(p['id'], self.tab.url, self.tab.title)
+        self.ask_bar(f"Guardada en «{p['nombre']}»." if ok else 'Esta página no se puede guardar.', ())
+
     def to_city(self, text):
         if not hub_call('Contar', f'{self.tab.title}\n{self.tab.url}\n\n{text}'[:18000], ''):
             self.ask_bar('Ágora no contesta ahora mismo.', ())
@@ -1254,6 +1264,12 @@ class Ventana(QWidget):
         menu.addAction('Vídeo flotante', lambda: extra.float_video(self, self.tab)).setEnabled(web)
         menu.addAction('Preguntar a varias pestañas…', lambda: extra.Varias(self)).setEnabled(any(t.url for t in self.tabs))
         if not self.private:
+            save = menu.addMenu('Guardar en un proyecto')
+            save.setEnabled(web)
+            for p in self.projects():
+                save.addAction(p['nombre'], lambda p=p: self.keep_in(p))
+            if save.isEmpty():
+                save.addAction('Levanta antes uno en la ciudad: Ágora, Tus proyectos').setEnabled(False)
             menu.addAction('Vigilar webs…', lambda: extra.Vigilancias(self))
             menu.addAction('Convertir en aplicación…', lambda: extra.Convertir(self)).setEnabled(web)
             menu.addAction('Extensiones…', lambda: Extensiones(self))
@@ -1913,6 +1929,14 @@ class Programa(QObject):
             k += 1
         return path
 
+    @staticmethod
+    def remember(path, title, link):
+        import hilo
+        try:
+            hilo.note(path, 'web', title, hilo.clean(link))
+        except Exception as error:                       # apuntarlo no puede estropear la descarga
+            print('hilo:', type(error).__name__, file=sys.stderr, flush=True)
+
     def download(self, d):
         name = Path(d.suggestedFileName() or 'descarga').name.lstrip('.') or 'descarga'
         path = self.free_name(name[-180:])
@@ -1921,6 +1945,10 @@ class Programa(QObject):
         d.accept()
         self.downs.append(d)
         page = d.page()
+        if not self.secret or page is None or page.profile() is not self.secret:
+            title, link = (page.title(), page.url().toString()) if page else ('', '')
+            link = link if link.startswith('http') else d.url().toString()
+            d.stateChanged.connect(lambda s, p=path: s == QWebEngineDownloadRequest.DownloadState.DownloadCompleted and self.remember(p, title, link))
         w = page.tab.window_ if isinstance(page, Pagina) and not sip.isdeleted(page.tab.window_) else next(iter(self.windows), None)
         for x in self.windows:
             d.receivedBytesChanged.connect(x.downs.beat)

@@ -240,7 +240,9 @@ class Mesa(QFrame):
         if wire is not None:
             self.setCursor(Qt.CursorShape.ArrowCursor)
             self.update()
-            if here not in (None, ciudad.PLAZA, agent):
+            if here not in (None, ciudad.PLAZA, agent) and (here.get('obra') or agent.get('obra')):
+                self.screen.bring(agent, here)            # un proyecto y alguien: que trabaje en su carpeta
+            elif here not in (None, ciudad.PLAZA, agent):
                 self.screen.new_cable(agent['id'], here['id'])
         elif self.era is not None:
             return                                        # se está mirando otro día
@@ -248,6 +250,8 @@ class Mesa(QFrame):
             self.screen.open_compa('red')
         elif agent is here is ciudad.PLAZA:
             self.screen.open_compa('pedidos')
+        elif agent and agent is here and agent.get('obra'):
+            self.screen.open_compa('proyecto').show(agent['id'])
         elif agent and agent is here:
             if event.button() == Qt.MouseButton.RightButton:
                 menu = QMenu(self)
@@ -363,12 +367,12 @@ class Mesa(QFrame):
         if glass.hover:
             full[glass.hover['id']] = glass.working.get(glass.hover['id']) or glass.hover['hace']
         bay, small, bold = glass.scene == 'bahia', ciudad.font(11, 500), ciudad.font(11 if self.view.compact else 12, 600)
-        rows = sorted([*ciudad.AG, ciudad.PLAZA], key=lambda a: (glass.hover is a, a['id'] in full, a.get('y', 0)))
+        rows = sorted([*ciudad.AG, *ciudad.PROJ, ciudad.PLAZA], key=lambda a: (glass.hover is a, a['id'] in full, a.get('y', 0)))
         taken = []
         for a in rows:
             s, text = ciudad.site(glass.scene, a['id']), full.get(a['id'])
             at = glass.to_screen(QPointF(s['x'], s['y'] + (-150 if a is ciudad.PLAZA and not bay else -128 if a is ciudad.PLAZA else 16 if bay else 50))) - off
-            if bay and text is None and a is not ciudad.PLAZA and ciudad._ROW.index(a['id']) % 2:
+            if bay and text is None and a is not ciudad.PLAZA and not a.get('obra') and ciudad._ROW.index(a['id']) % 2:
                 at.setY(at.y() + 17)                      # en fila no caben todos: al tresbolillo
             p.setFont(bold)
             wide = p.fontMetrics().horizontalAdvance(a['lugar'])
