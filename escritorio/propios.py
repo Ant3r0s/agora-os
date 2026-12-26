@@ -13,7 +13,7 @@ from pathlib import Path
 HERE, HOME = Path(__file__).resolve().parent, Path.home()
 LIVE = HOME / '.local/share/nimbo-centro'
 STATE = HOME / '.local/state/nimbo/propios.json'
-FILES, TERM = 'org.nimbo.Archivos', 'org.nimbo.Terminal'
+FILES, TERM, WEB = 'org.nimbo.Archivos', 'org.nimbo.Terminal', 'org.nimbo.Navegador'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 UNITS = HOME / '.config/systemd/user'
 
@@ -74,6 +74,7 @@ def pieces():
     return {
         HOME / f'.local/share/applications/{FILES}.desktop': entry.format('Archivos', 'Tus carpetas, y cómo estaban otros días', f'{py}/archivos.py %U', FILES, 'System;FileTools;FileManager;Qt;', FILES, 'MimeType=inode/directory;\n'),
         HOME / f'.local/share/applications/{TERM}.desktop': entry.format('Terminal', 'La terminal de Ágora', f'{py}/terminal.py', TERM, 'System;TerminalEmulator;GTK;', TERM, 'X-TerminalArgExec=-e\nX-TerminalArgDir=\n'),
+        HOME / f'.local/share/applications/{WEB}.desktop': entry.format('Navegador', 'Chromium por dentro, vidrio por fuera', f'{py}/navegador.py %U', WEB, 'Network;WebBrowser;Qt;', WEB, 'MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;\nActions=privada;\n\n[Desktop Action privada]\nName=Ventana privada\nExec=' + py + '/navegador.py --privada\n'),
         HOME / f'.local/share/dbus-1/services/{FILES}.service': f'[D-BUS Service]\nName={FILES}\nExec={py}/archivos.py --servicio\n',
         HOME / '.local/share/dbus-1/services/org.freedesktop.FileManager1.service': f'[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={py}/archivos.py --servicio\n',
         UNITS / 'nimbo-gota.service': unit.format('Ágora · la gota: qué hacer con un texto elegido', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service nimbo-isla.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'Type=dbus\nBusName=org.nimbo.Gota\nExecStart={py}/gota.py\nRestart=on-failure\nRestartSec=5\nEnvironment=GDK_BACKEND=wayland\nMemoryMax=900M') + '[Install]\nWantedBy=graphical-session.target\n',
@@ -88,7 +89,7 @@ def icons():
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
-    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal')):
+    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)

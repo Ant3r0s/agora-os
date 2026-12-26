@@ -307,7 +307,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
   self.hub.submit('native-fullscreen',lambda:run(code),callback=lambda _:QTimer.singleShot(150,self.refresh))
  def close(self,key):
   from bridge import run
-  self.hub.submit('native-close',lambda:run('const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w)w.closeWindow();return [];'),callback=lambda _:QTimer.singleShot(400,self.refresh))
+  self.hub.submit('native-close-'+key,lambda:run('const w=workspace.windowList().find(w=>String(w.internalId)==='+json.dumps(key)+');if(w)w.closeWindow();return [];'),callback=lambda _:QTimer.singleShot(400,self.refresh))
  def detach(self,key):
   if key not in self.clients:self.missing();return
   self.ignored.add(key);m=self.clients.pop(key);self.save();rect=m.get('rect') or [30,30,900,650]

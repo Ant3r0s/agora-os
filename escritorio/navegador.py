@@ -1319,7 +1319,7 @@ class Programa(QObject):
         return w.activateWindow()
 
     def state(self):
-        return [{'tabs': [{'url': t.url, 'title': t.title} for t in w.tabs if t.url], 'at': max(0, [t for t in w.tabs if t.url].index(w.tab) if w.tab and w.tab.url else 0), 'pair': len(w.shown) == 2} for w in self.windows if not w.private and any(t.url for t in w.tabs)]
+        return [{'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title} for t in w.tabs if t.url], 'at': max(0, [t for t in w.tabs if t.url].index(w.tab) if w.tab and w.tab.url else 0), 'pair': len(w.shown) == 2} for w in self.windows if not w.private and any(t.url for t in w.tabs)]
 
     def restore(self, rows):
         for row in rows[:8]:
@@ -1402,11 +1402,15 @@ class Programa(QObject):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    args = [a for k, a in enumerate(sys.argv) if k and not a.startswith('--') and sys.argv[k - 1] != '--montar']
     urls = [motor.where(a) for a in args]
     private = '--privada' in sys.argv
     bus = QDBusConnection.sessionBus()
+    mount = sys.argv[sys.argv.index('--montar') + 1] if '--montar' in sys.argv[:-1] else ''
     if bus.interface().isServiceRegistered(APP).value():
+        if mount:
+            QDBusInterface(APP, '/Navegador', APP, bus).call('Montar', mount)
+            return 0
         QDBusInterface(APP, '/Navegador', APP, bus).call('Privada' if private else 'Abrir', urls)
         return 0
     os.umask(0o077)
@@ -1420,7 +1424,10 @@ def main():
     app.setWindowIcon(ciudad.icon('navegador'))
     vitral.install(app)
     shell = app.shell = Programa(app)
-    if private:
+    if mount:
+        shell.door.Montar(mount)
+        shell.windows or shell.open([])
+    elif private:
         shell.open(urls, True)
     elif not (motor.settings()['volver'] and shell.restore(motor.session())):
         shell.open(urls)

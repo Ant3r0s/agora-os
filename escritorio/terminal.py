@@ -8,6 +8,7 @@ El emulador es VTE, el de la terminal de GNOME: lo que funciona en una terminal 
 Encima lleva cristal, un vidrio por cada orden (verde si salió bien, coral si falló), división de la ventana y «dilo con tus palabras».
 Va en su propio proceso: reiniciar Ágora no cierra lo que haya abierto.
 """
+import contextlib
 import json
 import math
 import os
@@ -592,6 +593,53 @@ class Ventana(Gtk.ApplicationWindow):
         self.strip.show_all()
         self.set_title(names[self.current].replace('  ●', '') + ' - Terminal')
 
+    # ----- mesas -----
+    def state(self):
+        """Pestañas, divisiones y carpetas. Las órdenes no se cuentan a nadie."""
+        def walk(w):
+            if isinstance(w, Panel):
+                return w.cwd()
+            if isinstance(w, Gtk.Paned):
+                tall = w.get_orientation() == Gtk.Orientation.VERTICAL
+                size = w.get_allocated_height() if tall else w.get_allocated_width()
+                return {'d': 'v' if tall else 'h', 's': round(min(.85, max(.15, w.get_position() / max(1, size))), 2), 'a': walk(w.get_child1()), 'b': walk(w.get_child2())}
+            return walk(w.get_children()[0])
+        return {'titulo': self.get_title(), 'tabs': [walk(t['box']) for t in self.tabs], 'at': self.current}
+
+    def mount(self, row):
+        """Vuelve a poner lo guardado sobre una ventana recién abierta."""
+        def build(tree, deep=0):
+            if not isinstance(tree, dict) or deep > 5:
+                return Panel(self, tree if isinstance(tree, str) and os.path.isdir(tree) else str(HOME))
+            tall = tree.get('d') == 'v'
+            pane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL if tall else Gtk.Orientation.HORIZONTAL)
+            pane.pack1(build(tree.get('a'), deep + 1), True, False)
+            pane.pack2(build(tree.get('b'), deep + 1), True, False)
+            part = tree.get('s') if isinstance(tree.get('s'), (int, float)) else .5
+
+            def put(w, box):
+                if not getattr(w, 'put', False) and (box.height if tall else box.width) > 60:
+                    w.put = True
+                    GLib.idle_add(lambda: w.set_position(int((box.height if tall else box.width) * part)) and False)
+            pane.connect('size-allocate', put)
+            return pane
+        first = self.tabs[0]
+        for tree in [t for t in row.get('tabs', []) if isinstance(t, (str, dict))][:12]:
+            box = Gtk.Box()
+            box.pack_start(build(tree), True, True, 0)
+            tab = {'box': box, 'panel': None, 'news': False}
+            self.tabs.append(tab)
+            tab['panel'] = self.panels(tab)[0]
+            box.show_all()
+            self.body.add(box)
+        if len(self.tabs) > 1:
+            for p in self.panels(first):
+                p.end()
+            self.tabs.remove(first)
+            first['box'].destroy()
+        at = row.get('at', 0)
+        self.go(at if isinstance(at, int) and 0 <= at < len(self.tabs) else 0)
+
     # ----- la barra de abajo -----
     def clear_bar(self):
         if self.child is not None and self.child.poll() is None:
@@ -820,6 +868,9 @@ class Programa(Gtk.Application):
         Gtk.Application.do_startup(self)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.dress(hour() != 'dia')
+        with contextlib.suppress(GLib.Error, TypeError):     # sin bus la terminal sirve igual
+            node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{APP}"><method name="Estado"><arg type="s" direction="out"/></method></interface></node>')
+            self.get_dbus_connection().register_object('/Terminal', node.interfaces[0], lambda *a: a[-1].return_value(GLib.Variant('(s)', (json.dumps([w.state() for w in self.get_windows() if isinstance(w, Ventana)]),))), None, None)
 
     def dress(self, dark):
         ink, soft, plate, line, solid = ('#eef6f4', 'rgba(238,246,244,.72)', 'rgba(255,255,255,.09)', 'rgba(255,255,255,.18)', '#143645') if dark else ('#10262d', 'rgba(16,38,45,.72)', 'rgba(255,255,255,.62)', 'rgba(16,60,70,.18)', '#ffffff')
@@ -841,6 +892,11 @@ class Programa(Gtk.Application):
 
     def do_command_line(self, line):
         args, argv = list(line.get_arguments())[1:], None
+        if args[:1] == ['--montar'] and len(args) > 1:
+            with contextlib.suppress(ValueError, TypeError, AttributeError):
+                for row in json.loads(args[1])[:8]:
+                    self.open_window(str(HOME)).mount(row)
+            return 0
         if '-e' in args:
             k = args.index('-e')
             args, argv = args[:k], args[k + 1:] or None

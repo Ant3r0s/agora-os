@@ -1328,6 +1328,9 @@ class Ventana(QWidget):
         self.bar.setVisible(len(self.tabs) > 1)
         return None
 
+    def state(self):
+        return {'titulo': self.windowTitle(), 'tabs': [t['place'] for t in self.tabs if t['place']], 'at': max(0, self.bar.currentIndex())}
+
     def folder(self):
         """La carpeta donde se puede guardar, o '' si lo que se ve no es una."""
         return self.at if self.kind == 'dir' else ''
@@ -2183,6 +2186,17 @@ class Mando(QObject):
         super().__init__()
         self.shell = shell
 
+    @pyqtSlot(result=str)
+    def Estado(self):
+        """Qué carpetas hay abiertas, para las mesas."""
+        return json.dumps([w.state() for w in self.shell.windows])
+
+    @pyqtSlot(str)
+    def Montar(self, text):
+        with contextlib.suppress(ValueError, TypeError, AttributeError):
+            for row in json.loads(text)[:8]:
+                self.shell.mount(row)
+
     @pyqtSlot('QStringList')
     def Abrir(self, places):
         for p in places or [str(HOME)]:
@@ -2231,6 +2245,14 @@ class Programa(QObject):
         w.activateWindow()
         return w
 
+    def mount(self, row):
+        places = [str(p) for p in row.get('tabs', [])][:30] or [str(HOME)]
+        w = self.open(places[0])
+        for p in places[1:]:
+            w.new_tab(p)
+        at = row.get('at', 0)
+        w.bar.setCurrentIndex(at if isinstance(at, int) and 0 <= at < w.bar.count() else 0)
+
     def gone(self, window):
         if window in self.windows:
             self.windows.remove(window)
@@ -2248,7 +2270,8 @@ class Programa(QObject):
 
 
 def main():
-    places = [a for a in sys.argv[1:] if a != '--servicio']
+    mount = sys.argv[sys.argv.index('--montar') + 1] if '--montar' in sys.argv[:-1] else ''
+    places = [a for a in sys.argv[1:] if a not in ('--servicio', '--montar') and a != mount]
     places = [p if ':' in p.split('/')[0] else os.path.abspath(os.path.expanduser(p)) for p in places]
     app = QApplication(sys.argv[:1])
     app.setApplicationName('Archivos')
@@ -2256,7 +2279,7 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     bus = QDBusConnection.sessionBus()
     if bus.interface().isServiceRegistered(APP).value():  # ya hay uno: que abra él la ventana
-        QDBusInterface(APP, '/Archivos', APP, bus).call('Abrir', places or [str(HOME)])
+        QDBusInterface(APP, '/Archivos', APP, bus).call('Montar', mount) if mount else QDBusInterface(APP, '/Archivos', APP, bus).call('Abrir', places or [str(HOME)])
         return 0
     QIcon.setThemeSearchPaths([str(HOME / '.local/share/icons'), '/usr/share/icons'])
     QIcon.setThemeName('ÁgoraGlass')
@@ -2264,7 +2287,9 @@ def main():
     vitral.install(app)
     os.umask(0o022)
     shell = app.shell = Programa(app)
-    if '--servicio' in sys.argv:
+    if mount:
+        shell.doors[1].Montar(mount)
+    elif '--servicio' in sys.argv:
         shell.rest()
     else:
         for p in places or [str(HOME)]:

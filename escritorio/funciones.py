@@ -50,7 +50,7 @@ class Palette(QWidget):
   commands=[('Rutinas Trabajo Presentación Ahorro y permisos de Ágora','routines'),('Encargos avanzados Hermes Codex Telegram','advanced'),('Centro de mando','control'),('Vista global de los espacios','overview'),('Conversación con Ágora','chat'),('Agentes y actividad','agents'),('Guía y atajos','guide'),('Cuentas y conexiones','settings'),('Control del PC y todos los ajustes','system'),('Multimedia y reproducción','media'),('Notificaciones','notifications')]
   for name,page in commands:
    if matches(name):self.add('ACCIÓN  '+name,lambda p=page:self.screen.page(p))
-  for name,fn in (('Clavar un trozo de pantalla encima de todo',lambda:self.hub.canvas('clavar')),('Dibujar en la pantalla: lápiz, flecha, marco y foco',lambda:self.hub.canvas('dibujar')),('Cuentagotas: coger un color de la pantalla',lambda:self.hub.pick_color()),('Archivos: tus carpetas, y cómo estaban otros días',lambda:self.command_app(['dolphin'],'org.nimbo.Archivos')),('Terminal en su ventana',lambda:self.command_app(['konsole'],'org.nimbo.Terminal')),('La gota: qué hacer con el texto elegido',lambda:__import__('datos').command(['gdbus','call','--session','--dest','org.nimbo.Gota','--object-path','/Gota','--method','org.nimbo.Gota.Mostrar'])),
+  for name,fn in (('Clavar un trozo de pantalla encima de todo',lambda:self.hub.canvas('clavar')),('Dibujar en la pantalla: lápiz, flecha, marco y foco',lambda:self.hub.canvas('dibujar')),('Cuentagotas: coger un color de la pantalla',lambda:self.hub.pick_color()),('Archivos: tus carpetas, y cómo estaban otros días',lambda:self.screen.command_app(['dolphin'],'org.nimbo.Archivos')),('Navegador vitral',lambda:self.screen.open_pin('org.nimbo.Navegador')),('Mesas: guardar y montar proyectos enteros',lambda:self.screen.open_compa('mesas')),('Recuerdos: buscar en todo lo que has visto',lambda:self.screen.open_compa('recuerdos')),('Terminal en su ventana',lambda:self.screen.command_app(['konsole'],'org.nimbo.Terminal')),('La gota: qué hacer con el texto elegido',lambda:__import__('datos').command(['gdbus','call','--session','--dest','org.nimbo.Gota','--object-path','/Gota','--method','org.nimbo.Gota.Mostrar'])),
                   ('Copiar texto de la pantalla',self.hub.copy_text),('Tu internet: qué lo está usando',lambda:self.screen.open_compa('red')),('Quién habla con quién en la ciudad',lambda:self.screen.open_compa('lazos'))):
    if matches(name):self.add('ACCIÓN  '+name,fn)
   from control_pc import catalog,matches as setting_matches,launch as setting_launch
@@ -61,6 +61,13 @@ class Palette(QWidget):
    if matches('Espacio '+str(n+1)):self.add('IR A ESPACIO '+str(n+1),lambda i=n:self.go(i))
   for app in self.apps:
    if matches(app['name']+' '+app.get('description','')):self.add('APP  '+app['name'],lambda a=app:self.hub.native.launch(a,self.screen),HERE/'assets/app-icons'/(app['id']+'.png'))
+  import nimbo_mesas,mesas_vista
+  for m in nimbo_mesas.load():
+   if matches('mesa '+m['nombre']):self.add('MESA  '+m['nombre'],lambda i=m['id']:mesas_vista.mount(self.hub,i,lambda t:self.screen.toast('Mesas',t)))
+  if len(query)>1:
+   def remember(t=text.strip()):
+    sheet=self.screen.open_compa('recuerdos');sheet.input.setText(t);sheet.look()
+   self.add('BUSCAR EN TUS RECUERDOS  '+text.strip(),remember)
   folder=Path.home()/'Documents/Taller/Proyectos'
   if query and folder.is_dir():
    for path in sorted(folder.iterdir(),key=lambda p:p.name.casefold())[:120]:

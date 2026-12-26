@@ -19,7 +19,7 @@ from vitral_iconos import app_icon
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos')                      # láminas que no son una conversación
 
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
@@ -369,6 +369,8 @@ class Escritorio:
             return self.command_app(['dolphin', '--new-window', str(Path.home())], app)
         if app in ('org.kde.konsole', 'org.nimbo.Terminal'):
             return self.command_app(['konsole'], app)
+        if app == 'org.nimbo.Navegador':
+            return self.command_app(['/usr/bin/python', str(HERE / 'navegador.py')], app)
         row = {'id': app + '.desktop', 'name': app_name(app)}
         if new:
             row['argv'] = ['gtk-launch', app + '.desktop']
@@ -508,6 +510,8 @@ class Escritorio:
         """Claude, ChatGPT, un especialista o el trabajo de la ciudad, al lado de lo que haya."""
         found = next((c for c in self.compas if c.key == key), None)
         if found is None:
+            if key == 'mesas':                           # en pantalla pequeña su lámina quita la charla, y la mesa la quiere
+                self.talks_before = [(c.key, c.session.conv['id']) for c in self.compas if hasattr(c.session, 'conv')]
             limit = 1 if self.compact else 2
             while len(self.compas) >= limit:
                 self.close_compa(self.compas[0].key)
@@ -520,8 +524,9 @@ class Escritorio:
                 from aparatos_vista import SHEETS as DEVICES
                 from maravillas_vista import SHEETS as NEW
                 from orquesta_vista import SHEETS
+                from mesas_vista import SHEETS as DESKS
                 from vecindad_vista import SHEETS as NEAR
-                found = {**SHEETS, **NEW, **DEVICES, **NEAR}[key](self)
+                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -771,7 +776,7 @@ class Escritorio:
 
     # ---------- la orquesta ----------
     def orchestra_items(self):
-        return [('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
+        return [('Mesas: guardar y montar proyectos', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), None, ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
                 ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
