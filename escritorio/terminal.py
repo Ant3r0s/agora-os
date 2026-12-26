@@ -818,7 +818,7 @@ class Programa(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.dress(hour() != 'dia')
 
     def dress(self, dark):
@@ -830,6 +830,7 @@ class Programa(Gtk.Application):
             window button:hover {{ background: {plate}; border-color: {line}; color: {ink}; }}
             window button.puesta {{ background: {plate}; border-color: rgba(255,143,107,.75); color: {ink}; }}
             window button.fuerte {{ background: rgba(255,143,107,.28); border-color: #ff8f6b; color: {ink}; }}
+            window button label, window button:backdrop label, menuitem label {{ color: inherit; }}
             .barra label {{ color: {ink}; font-size: 13px; }}
             entry {{ background: {plate}; background-image: none; color: {ink}; caret-color: #ff8f6b; border: 1px solid {line}; border-radius: 9px; box-shadow: none; padding: 3px 10px; min-height: 26px; font-size: 13px; }} entry:focus {{ border-color: #ff8f6b; }}
             scrolledwindow, viewport, stack, paned, box {{ background: transparent; border: 0; }} vte-terminal {{ padding: 3px 4px; }}
