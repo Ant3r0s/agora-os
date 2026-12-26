@@ -1,237 +1,149 @@
-#!/usr/bin/python
-"""Memoria visual: lee de vez en cuando la ventana que miras y te deja buscar en ella.
+"""Un solo sitio donde preguntar «¿dónde vi yo aquello?». Junta lo que ya guarda cada pieza de Ágora; no graba nada nuevo.
 
-Apagada de fábrica. Todo se queda en este PC: el texto y una miniatura, con caducidad. No mira aplicaciones excluidas,
-ventanas privadas, la sesión bloqueada ni nada mientras esté en pausa. Ningún modelo la lee sin tu permiso para esa búsqueda.
+Archivos, conversaciones, webs del navegador, lo copiado y las órdenes de la terminal. Todo se mira en este PC.
 """
-import difflib
+import contextlib
 import json
-import os
 import re
-import shutil
 import sqlite3
-import subprocess
-import sys
-import tempfile
 import time
-from contextlib import closing
 from pathlib import Path
 
-import nimbo_permisos as policy
+from nimbo_permisos import _atomic
+from nimbo_portapapeles import PATH as CLIPS
+from nimbo_portapapeles import fold, secret
 
-ROOT = Path.home() / '.local/state/nimbo/recuerdos'
-CONFIG = Path.home() / '.config/nimbo/recuerdos.json'
-EVERY, SAME = 12, 90                 # segundos entre miradas y espera mínima en una ventana que no cambia de título
-MAX_BYTES = 600_000_000
-DEFAULT = {'dias': 7, 'pausa': 0, 'excluidas': ['keepass', 'bitwarden', '1password', 'kwallet', 'pinentry', 'polkit', 'authenticator'],
-           'palabras': ['incógnito', 'incognito', 'navegación privada', 'private browsing', 'inprivate', 'contraseña', 'password', 'iniciar sesión', 'banco', 'bbva', 'santander', 'caixabank', 'ing.es', 'paypal', 'bizum',
-                        'gmail', 'outlook', 'correo', 'proton mail', 'whatsapp', 'telegram', 'historia clínica', 'mi salud']}
-SECRET = re.compile(r'\b(?:\d[ -]?){13,19}\b|\b[A-Z]{2}\d{2}(?: ?\d{4}){4,5}\b|\b(?:sk|gsk|ghp|AKIA)[-_A-Za-z0-9]{12,}|\b\d{8}[A-Z]\b')
+HOME = Path.home()
+CONF = HOME / '.config/nimbo/recuerdos.json'
+KINDS = {'archivos': ('Archivos', '#4f9cf5'), 'charlas': ('Conversaciones', '#ff8f6b'), 'webs': ('Webs', '#9b6be0'), 'copiado': ('Copiado', '#1fbf83'), 'ordenes': ('Terminal', '#25c0c8')}
 
 
-def config():
+def settings():
     try:
-        data = json.loads(CONFIG.read_text())
-        return {k: data[k] if isinstance(data.get(k), type(v)) else v for k, v in DEFAULT.items()}
-    except (OSError, ValueError, AttributeError):
-        return dict(DEFAULT)
+        said = json.loads(CONF.read_text())
+    except (OSError, ValueError):
+        said = {}
+    return {k: said.get(k) is not False for k in KINDS}
 
 
-def configure(**changes):
-    now = config()
-    for key, value in changes.items():
-        if key not in DEFAULT:
-            raise ValueError('Ajuste no válido')
-        now[key] = value
-    now['dias'] = max(1, min(30, int(now['dias'])))
-    for key in ('excluidas', 'palabras'):
-        now[key] = [str(w).strip()[:60] for w in now[key] if len(str(w).strip()) > 1][:100]
-    policy._atomic(CONFIG, now)
-    return now
+def configure(kind, on):
+    if kind in KINDS:
+        CONF.parent.mkdir(parents=True, exist_ok=True)
+        _atomic(CONF, settings() | {kind: bool(on)})
 
 
-def fold(text):
-    import unicodedata
-    return ''.join(c for c in unicodedata.normalize('NFKD', str(text).casefold()) if not unicodedata.combining(c))
+def words(text):
+    skip = {'el', 'la', 'los', 'las', 'lo', 'de', 'del', 'un', 'una', 'que', 'en', 'y', 'a', 'con', 'por', 'para', 'mi', 'aquello', 'eso'}
+    every = re.findall(r'\w+', fold(text))
+    return [w for w in every if w not in skip] or every
 
 
-def allowed(app, title, settings=None):
-    settings = settings or config()
-    where, what = fold(app), fold(app + ' ' + title)
-    return bool(app) and not any(fold(w) in where for w in settings['excluidas']) and not any(fold(w) in what for w in settings['palabras'])
+def has(text, wanted):
+    plain = fold(text)
+    return all(w in plain for w in wanted)
 
 
-def db():
-    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
-    conn = sqlite3.connect(ROOT / 'indice.db', timeout=5)
-    os.chmod(ROOT / 'indice.db', 0o600)
-    conn.execute('pragma secure_delete=ON')
-    conn.execute("create virtual table if not exists vistas using fts5(texto, titulo, app, at unindexed, foto unindexed, tokenize='unicode61 remove_diacritics 2')")
-    return conn
+def around(text, wanted, wide=150):
+    """El trozo donde aparece, no el principio."""
+    text = ' '.join(text.split())
+    plain = fold(text)
+    spots = [plain.find(w) for w in wanted if w in plain]
+    start = max(0, min(spots, default=0) - 40) if len(plain) == len(text) else 0
+    return ('…' if start else '') + text[start:start + wide] + ('…' if len(text) > start + wide else '')
 
 
-def store(text, title, app, photo=None, at=None):
-    text = SECRET.sub('▮▮▮▮', text)
-    with closing(db()) as conn, conn:
-        conn.execute('insert into vistas values(?,?,?,?,?)', (text[:20000], title[:300], app[:80], at or time.time(), photo or ''))
+def _row(kind, title, detail, at, act):
+    return {'kind': kind, 'title': ' '.join(str(title).split())[:140], 'detail': detail, 'at': float(at or 0), 'act': act}
 
 
-def search(query, limit=30):
-    """Busca por palabras; admite el principio de una palabra. Lo más reciente, primero."""
-    words = re.findall(r'\w+', query)[:8]
-    if not words or not (ROOT / 'indice.db').exists():
+def talks(wanted, most=40):
+    import nimbo_agente as agente
+    out = []
+    for conv in agente.listing():
+        best = None
+        for line in agente.transcript(conv['id']):
+            text = line.get('text')
+            if isinstance(text, str) and has(text, wanted):
+                best = _row('charlas', conv.get('title') or 'Conversación', around(text, wanted), line.get('at') or conv.get('last') or conv.get('at'), ('charla', conv['id'], conv.get('slot', '')))
+        if not best and has(conv.get('title', ''), wanted):
+            best = _row('charlas', conv['title'], '', conv.get('last') or conv.get('at'), ('charla', conv['id'], conv.get('slot', '')))
+        if best:
+            out.append(best)
+        if len(out) >= most:
+            break
+    return out
+
+
+def webs(wanted, most=40, path=None):
+    path = path or HOME / '.local/state/nimbo/navegador/nav.db'
+    if not path.exists():
         return []
-    match = ' '.join(f'"{w}"*' for w in words)
-    with closing(db()) as conn:
-        rows = conn.execute("select rowid,titulo,app,at,foto,snippet(vistas,0,'«','»',' … ',22) from vistas where vistas match ? order by at desc limit ?", (match, limit)).fetchall()
-    return [dict(zip(('id', 'titulo', 'app', 'at', 'foto', 'trozo'), r)) for r in rows]
+    with contextlib.closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=3)) as db:
+        rows = db.execute('SELECT url,titulo,at FROM visitas UNION ALL SELECT url,titulo,at FROM guardadas WHERE url NOT IN (SELECT url FROM visitas) ORDER BY at DESC LIMIT 8000').fetchall()
+    return [_row('webs', t or u, u, at, ('web', u)) for u, t, at in rows if has(f'{t} {u}', wanted)][:most]
 
 
-def recent(limit=30):
-    if not (ROOT / 'indice.db').exists():
+def clips(wanted, most=40):
+    if not CLIPS.exists():
         return []
-    with closing(db()) as conn:
-        rows = conn.execute('select rowid,titulo,app,at,foto,substr(texto,1,160) from vistas order by at desc limit ?', (limit,)).fetchall()
-    return [dict(zip(('id', 'titulo', 'app', 'at', 'foto', 'trozo'), r)) for r in rows]
+    with contextlib.closing(sqlite3.connect(f'file:{CLIPS}?mode=ro', uri=True, timeout=3)) as db:
+        rows = db.execute('SELECT texto,at FROM copias ORDER BY at DESC LIMIT 3000').fetchall()
+    return [_row('copiado', around(t, wanted, 90), 'Lo copiaste', at, ('copiar', t)) for t, at in rows if has(t, wanted)][:most]
 
 
-def photo(row):
-    path = ROOT / 'fotos' / Path(row['foto']).name if row.get('foto') else None
-    return path if path and path.is_file() else None
+def _zsh(raw):
+    """zsh guarda algunos bytes cambiados: 0x83 y el siguiente con un bit girado."""
+    out, k = bytearray(), 0
+    while k < len(raw):
+        if raw[k] == 0x83 and k + 1 < len(raw):
+            out.append(raw[k + 1] ^ 32)
+            k += 1
+        else:
+            out.append(raw[k])
+        k += 1
+    return out.decode('utf-8', 'replace')
 
 
-def forget(ident=None, since=None):
-    """Borra una vista, las posteriores a un momento, o todas."""
-    if ident is None and since is None:
-        shutil.rmtree(ROOT, ignore_errors=True)
-        return
-    if not (ROOT / 'indice.db').exists():
-        return
-    where, value = ('rowid=?', ident) if ident is not None else ('at>?', since)
-    with closing(db()) as conn, conn:
-        for (name,) in conn.execute(f'select foto from vistas where {where}', (value,)).fetchall():
-            if name:
-                (ROOT / 'fotos' / Path(name).name).unlink(missing_ok=True)
-        conn.execute(f'delete from vistas where {where}', (value,))
+def orders(wanted, most=30, path=None):
+    try:
+        text = _zsh((path or HOME / '.zsh_history').read_bytes()[-3_000_000:])
+    except OSError:
+        return []
+    out, seen = [], set()
+    for line in reversed(re.split(r'\n(?=: \d+:\d+;)', text)):
+        found = re.match(r'(?s): (\d+):\d+;(.*)', line)
+        order = found[2].strip() if found else ''
+        if order and order not in seen and has(order, wanted) and not secret(order) and not any(secret(w) for w in order.split()):
+            seen.add(order)
+            out.append(_row('ordenes', order, 'La escribiste en la terminal', found[1], ('copiar', order)))
+        if len(out) >= most:
+            break
+    return out
 
 
-def clean(days):
-    limit = time.time() - days * 86400
-    with closing(db()) as conn, conn:
-        conn.execute('delete from vistas where at<?', (limit,))
-    photos = sorted((ROOT / 'fotos').glob('*.jpg'), key=lambda p: p.stat().st_mtime)
-    size = sum(p.stat().st_size for p in photos)
-    for path in photos:
-        if path.stat().st_mtime < limit or size > MAX_BYTES:
-            size -= path.stat().st_size
-            path.unlink(missing_ok=True)
+def search(text, on=None):
+    """Lo inmediato. Los archivos se buscan aparte porque tardan más."""
+    wanted, on = words(text), on or settings()
+    if not wanted:
+        return []
+    out = []
+    for kind, fn in (('charlas', talks), ('webs', webs), ('copiado', clips), ('ordenes', orders)):
+        if on.get(kind):
+            with contextlib.suppress(OSError, sqlite3.Error, ValueError, KeyError):
+                out += fn(wanted)
+    return sorted(out, key=lambda r: -r['at'])
 
 
-def stats():
-    if not (ROOT / 'indice.db').exists():
-        return {'vistas': 0, 'mb': 0}
-    with closing(db()) as conn:
-        count = conn.execute('select count(*) from vistas').fetchone()[0]
-    return {'vistas': count, 'mb': round(sum(p.stat().st_size for p in ROOT.rglob('*') if p.is_file()) / 1e6, 1)}
-
-
-def missing():
-    """Qué falta instalar, o ''."""
-    if not shutil.which('tesseract'):
-        return 'sudo pacman -S tesseract tesseract-data-spa tesseract-data-eng'
-    langs = subprocess.run(['tesseract', '--list-langs'], capture_output=True, text=True, timeout=10).stdout.split()
-    return '' if 'spa' in langs else 'sudo pacman -S tesseract-data-spa'
-
-
-# ---------- la mirada ----------
-def active():
-    from bridge import run
-    row = run("const w=workspace.activeWindow;return w&&!w.minimized?[String(w.resourceClass||w.desktopFileName||''),String(w.caption||'')]:['',''];")
-    return (str(row[0]), str(row[1])) if isinstance(row, list) and len(row) == 2 else ('', '')
-
-
-def locked():
-    done = subprocess.run(['qdbus6', 'org.freedesktop.ScreenSaver', '/ScreenSaver', 'org.freedesktop.ScreenSaver.GetActive'], capture_output=True, text=True, timeout=4)
-    return done.stdout.strip() != 'false'
-
-
-def grab(target):
-    subprocess.run(['spectacle', '--new-instance', '-b', '-n', '-a', '-o', str(target)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12, check=True)
-
-
-def read_text(image):
-    done = subprocess.run(['tesseract', str(image), '-', '-l', 'spa+eng', '--psm', '3'], capture_output=True, text=True, errors='replace', timeout=40, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
-    lines = [' '.join(line.split()) for line in done.stdout.splitlines()]
-    return '\n'.join(line for line in lines if sum(c.isalnum() for c in line) > 2)
-
-
-def shrink(source, target):
-    from PyQt6.QtCore import Qt
-    from PyQt6.QtGui import QImage
-    image = QImage(str(source))
-    if image.isNull():
-        return False
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    ok = image.scaledToWidth(min(960, image.width()), Qt.TransformationMode.SmoothTransformation).save(str(target), 'JPG', 42)
-    target.chmod(0o600)
-    return ok
-
-
-class Eye:
-    def __init__(self):
-        self.last_key, self.last_at, self.last_text = None, 0.0, ''
-
-    def look(self, now=None):
-        """Una mirada. Devuelve por qué no guardó nada, o 'guardada'."""
-        now, settings = now or time.time(), config()
-        if settings['pausa'] > now:
-            return 'en pausa'
-        policy.require('pantalla', 'Memoria visual')
-        if locked():
-            return 'bloqueado'
-        app, title = active()
-        if not allowed(app, title, settings) or 'nimbo' in app.casefold() or app == 'plasmashell':
-            return 'excluida'
-        key = app, title
-        if key == self.last_key and now - self.last_at < SAME:
-            return 'sin cambios'
-        with tempfile.TemporaryDirectory(prefix='nimbo-vista-', dir=os.environ.get('XDG_RUNTIME_DIR')) as folder:      # en memoria, no en disco
-            image = Path(folder) / 'vista.png'
-            grab(image)
-            if active() != key:                      # cambió de ventana mientras: podría ser una excluida
-                return 'cambió'
-            text = read_text(image)
-            self.last_key, self.last_at = key, now
-            if len(text) < 25 or difflib.SequenceMatcher(None, text[:3000], self.last_text[:3000]).quick_ratio() > .97:
-                return 'repetida'
-            if any(fold(w) in fold(text[:1500]) for w in ('contraseña', 'iniciar sesion', 'numero de tarjeta')):
-                return 'delicada'
-            self.last_text = text
-            name = time.strftime('%Y%m%d-%H%M%S.jpg', time.localtime(now))
-            store(text, title, app, name if shrink(image, ROOT / 'fotos' / name) else '', now)
-        return 'guardada'
-
-
-def serve():
-    import nimbo_extras
-    eye, cleaned = Eye(), 0
-    while nimbo_extras.on('recuerdos'):
-        try:
-            if time.time() - cleaned > 3600:
-                clean(config()['dias'])
-                cleaned = time.time()
-            eye.look()
-        except policy.Denied:
-            pass
-        except Exception as error:
-            print('recuerdos:', type(error).__name__, str(error)[:160], flush=True)
-            time.sleep(30)
-        time.sleep(EVERY)
-
-
-if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'buscar':
-        for row in search(' '.join(sys.argv[2:])):
-            print(time.strftime('%d/%m %H:%M', time.localtime(row['at'])), row['titulo'], '·', row['trozo'])
-    else:
-        serve()
+def day(at, now=None):
+    """El rótulo de cada tramo de la línea del tiempo."""
+    now = now or time.time()
+    midnight = time.mktime((*time.localtime(now)[:3], 0, 0, 0, 0, 0, -1))
+    if at >= midnight:
+        return 'Hoy'
+    if at >= midnight - 86400:
+        return 'Ayer'
+    if at >= midnight - 6 * 86400:
+        return ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')[time.localtime(at).tm_wday]
+    if at >= midnight - 31 * 86400:
+        return 'Este último mes'
+    return time.strftime('%Y', time.localtime(at)) if at else 'Sin fecha'
