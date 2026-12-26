@@ -66,7 +66,7 @@ class Unido(unittest.TestCase):
 
     def test_lo_que_se_entiende(self):
         for ask, want in (('mándale un correo a Ana diciendo que llego tarde', 'escribe_correo'), ('Envía un email a luis@x.es', 'escribe_correo'), ('escríbele a Ana un correo para quedar', 'escribe_correo'),
-                          ('manda este correo a la papelera', None), ('búscame las fotos de la playa', 'ver_fotos'), ('enséñame fotos de agosto', 'ver_fotos'), ('pon algo parecido', 'parecidas'), ('¿qué canción está sonando?', 'que_suena'),
+                          ('manda este correo a la papelera', None), ('búscame las fotos de la playa', 'ver_fotos'), ('enséñame fotos de agosto', 'ver_fotos'), ('pon algo parecido', 'parecidas'), ('¿qué canción está sonando?', 'que_suena'), ('pon un temporizador de 10 minutos', 'reloj'), ('qué es una alarma', None),
                           ('búscame el contrato del piso', 'busca_archivo'), ('busca en internet el informe PISA', None), ('búscame Queen en música', 'pon_musica'), ('dame el teléfono de Ana', 'quien'), ('¿quién es Ana?', 'quien'),
                           ('¿quién es Cervantes?', None), ('busca correos de Ana', 'buscar_todo'), ('hazme una web', None), ('explícame qué es una hipoteca', None), ('borra las fotos de ayer', None)):
             self.assertEqual(vida_ia.pick(ask), want, ask)
