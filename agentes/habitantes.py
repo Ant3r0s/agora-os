@@ -25,6 +25,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo 
 import nimbo_agente  # noqa: E402
 import nimbo_foco  # noqa: E402
 import habitantes_dibujos as dibujos  # noqa: E402
+import habitantes_musica as musica  # noqa: E402
 import habitantes_vidrio as vidrio  # noqa: E402
 import nimbo_vestuario as vestuario  # noqa: E402
 import nimbo_juegos as juegos  # noqa: E402
@@ -40,6 +41,7 @@ HERE = Path(__file__).parent
 BUBBLE = 250                                               # ancho máximo del bocadillo (la caja se ajusta al texto)
 BUBH = 108                                                 # alto de la superficie: deja sitio para 3-4 líneas
 ORDER = juegos.R / 'nimbo-orden-habitantes.json'          # lo que pide Centro: jugar
+SONG = juegos.R / 'nimbo-color' / 'musica.json'            # lo que suena en Música, contado por la isla
 CITY = juegos.R / 'nimbo-ciudad.json'                      # lo que cuenta Ágora: puertas de los edificios, repisas, entregas y si no hay cuota
 ORACLE = ('Sí, pero mañana.', 'Ni se te ocurra.', 'Los píxeles dicen que sí.', 'Pregunta otra vez cuando hayas comido.', 'Claramente sí.', 'Claramente no.', 'Depende. Casi todo depende.', 'Haz una copia antes.', 'El balón dice que sí.', 'Mis fuentes no contestan.', 'Sí, y además te va a gustar.', 'Mejor duerme y lo ves.', 'Rotundamente quizá.', 'Dale a guardar y reza.', 'El caché dice que no.', 'Pregunta al de al lado.')
 # Expresiones cortas que saltan sin venir a cuento: pura vida de fondo.
@@ -133,8 +135,16 @@ def draw(c, who, t, mood=None):
     if s == 'agarrado':
         c.rotate(math.sin(t * 9) * .16)
     if s == 'baila':
-        c.translate(math.sin(t * 6.3 + who.phase) * 3.5, 0)
-        c.rotate(math.sin(t * 6.3 + who.phase) * .13)
+        kind = mood.get('estilo')
+        way = math.sin(t * musica.TEMPO.get(kind, 6.3) + who.phase * (.15 if kind in ('rock', 'electro') else 1))
+        if kind == 'rock':                             # a cabezazos
+            c.rotate(.08 + abs(way) * .26)
+        elif kind == 'latino':                         # caderas
+            c.translate(way * 6, 0)
+            c.rotate(-way * .1)
+        else:
+            c.translate(way * 3.5, 0)
+            c.rotate(way * (.08 if kind == 'suave' else .13))
     if s == 'corre':
         c.rotate(.12)
     if s == 'mareado':
@@ -859,6 +869,7 @@ class Town:
             for ident, skin in self.skins.items():
                 if ident not in wanted and not ident.startswith('informe-') and not getattr(skin, 'beam', 0) and not getattr(skin, 'exit', 0):
                     skin.who.leaving = True
+            self.gossip()
             self.move_house()
             self.race(engine)
             self.settle_home()
@@ -1239,15 +1250,33 @@ class Town:
             pass
         code = sky.get('code', -1)
         if self.sound is not None and self.sound.poll() is not None:
-            self.music = 'Playing' in (self.sound.stdout.read() or b'').decode(errors='replace')
+            self.music, self.other = musica.heard((self.sound.stdout.read() or b'').decode(errors='replace'))
             self.sound = None
         if self.sound is None and self.counter % 3 == 0:
             try:
-                self.sound = subprocess.Popen(['playerctl', '-a', 'status'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                self.sound = subprocess.Popen(['playerctl', '-a', 'metadata', '--format', '{{status}}\t{{playerName}}\t{{title}}\t{{artist}}'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             except OSError:
                 pass
-        self.life.mood = {'musica': getattr(self, 'music', False), 'lluvia': 51 <= code <= 67 or 80 <= code <= 82 or code >= 95, 'nieve': 71 <= code <= 77 or code in (85, 86),
+        song = self.playing()
+        self.life.mood = {'musica': bool(song) or getattr(self, 'music', False), 'cancion': song, 'estilo': song.get('estilo', ''), 'lluvia': 51 <= code <= 67 or 80 <= code <= 82 or code >= 95, 'nieve': 71 <= code <= 77 or code in (85, 86),
                           'noche': now.tm_hour >= 21 or now.tm_hour < 7, 'madrugada': now.tm_hour < 6, 'foco': nimbo_foco.state()['fase'] == 'foco', 'navidad': (now.tm_mon, now.tm_mday) >= (12, 8) or (now.tm_mon, now.tm_mday) <= (1, 6), 'trabajo': working, 'apagon': bool(self.city.get('apagon')), 'huelga': bool(self.city.get('huelga'))}
+
+    def playing(self):
+        """La canción de ahora. Si es de Música, la isla lo cuenta al momento; la de otros reproductores llega por playerctl."""
+        row = juegos.read(SONG)
+        if row.get('titulo'):
+            return musica.song(row['titulo'], row.get('autor', ''), row.get('radio')) if row.get('suena') else {}
+        return getattr(self, 'other', {}) if getattr(self, 'music', False) else {}
+
+    def gossip(self):
+        """Cambia la canción, o se apaga: alguien lo comenta. Al saltar varias seguidas, solo de la última."""
+        now, before = self.life.mood.get('cancion') or {}, getattr(self, 'told_song', {})
+        if now == before:
+            self.new_song = None
+        elif getattr(self, 'new_song', None) != now:
+            self.new_song = now
+        elif self.life.song_changed([s.who for s in self.skins.values()], before, now):
+            self.told_song = now
 
     def should_hide(self):
         if self.locked or time.monotonic() < self.wake or workspace.screens_off():
@@ -1316,7 +1345,9 @@ class Town:
             elif (skin.who.scene is None and not skin.who.calm and not skin.who.message
                   and skin.who.state in ('quieto', 'sienta', 'anda', 'asoma', 'mira', 'lee')
                   and self.life.rng.random() < dt * .055):
-                if self.life.rng.random() < .62:
+                if self.life.mood.get('cancion') and self.life.rng.random() < .55:
+                    skin.who.say(musica.alone(self.life.mood['cancion'], self.life.rng), 2.4)
+                elif self.life.rng.random() < .62:
                     skin.who.say(self.life.rng.choice(EMOTES), 1.4)                 # expresión corta que salta sola
                 else:
                     skin.who.say(self.life.rng.choice(THOUGHTS), 3.2, think=True)   # pensamiento en nube

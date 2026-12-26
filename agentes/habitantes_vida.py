@@ -5,6 +5,7 @@ Una escena junta a dos o más vecinos. Mientras dura, ella decide adónde va cad
 import math
 import random
 
+import habitantes_musica as musica
 from habitantes_mundo import SIZE
 
 # Cada charla alterna: empieza el que se acerca.
@@ -935,14 +936,16 @@ class Dance(Scene):
     kind, limit = 'baile', 14
 
     def play(self, dt):
+        kind = (self.life.mood.get('cancion') or {}).get('estilo', 'normal')
+        poses, jump = musica.poses(kind), {'suave': 0, 'rock': .5, 'electro': .55, 'latino': .2}.get(kind, .25)
         for i, who in enumerate(self.cast):
-            who.pose, who.phase = 'baila', i
+            who.pose, who.phase = poses[i % len(poses)], i
             if self.beat <= 0:
-                who.flip = not who.flip
-                if self.life.rng.random() < .25 and who.on_ground:
+                who.flip = not who.flip if kind != 'suave' else who.flip
+                if self.life.rng.random() < jump and who.on_ground:
                     who.hop(0)
         if self.beat <= 0:
-            self.beat = 1.0
+            self.beat = 2 * math.pi / musica.TEMPO.get(kind, 6.3)          # dan la vuelta a compás del estilo
         if not self.life.mood.get('musica'):
             self.end()
 
@@ -1107,6 +1110,12 @@ class Life:
 
     def lines(self, cast):
         """Una charla que venga a cuento y que no hayan tenido hace poco."""
+        if self.mood.get('cancion') and self.rng.random() < .65:           # lo que está sonando
+            fresh = [c for c in musica.chats(self.mood['cancion']) if c not in self.told]
+            if fresh:
+                chat = self.rng.choice(fresh)
+                self.told = (self.told + [chat])[-10:]
+                return chat
         topics = [t for t in ('trabajo', 'musica', 'noche', 'lluvia', 'nieve', 'navidad') if self.mood.get(t)]
         pool = [c for t in topics for c in CHATS[t]] if topics and self.rng.random() < .5 else CHATS['siempre']
         fresh = [c for c in pool if c not in self.told] or list(pool)
@@ -1136,6 +1145,22 @@ class Life:
         if room > 90 and self.mood.get('navidad'):
             found.append((Gift, 1.5))
         return found
+
+    def song_changed(self, people, before, now):
+        """Empieza otra canción, o se para. Uno lo dice y, si hay sitio, todos a bailar. Devuelve si alguien lo ha dicho."""
+        if self.mood.get('foco'):
+            return True
+        able = [w for w in people if w.on_ground and not w.leaving and w.goal is None and w.pilot is None and not w.message and w.state != 'duerme' and (w.scene is None or w.scene.kind == 'baile')]
+        if not able:
+            return False
+        self.rng.choice(able).say(musica.opening(now, self.rng) if now else self.rng.choice(musica.STOP), 3.6)
+        free = self.free(people)
+        if now and free and len(self.scenes) < 2 and not any(s.kind == 'baile' for s in self.scenes):
+            spoken = [(w, w.message, w.talk) for w in free if w.message]
+            self.start(Dance(self, free))
+            for who, message, talk in spoken:          # la escena les hace callar al empezar
+                who.message, who.talk = message, talk
+        return True
 
     def special(self, free):
         """Lo raro: poco y espaciado."""

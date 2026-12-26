@@ -70,7 +70,7 @@ def _taken():
     return {int(n) for n in re.findall(r'<node name="Script(\d+)"', done.stdout or '')}
 
 
-def _start(file, label):
+def _start(file, label, load='loadScript'):
     """Carga y arranca un guion comprobando que su número no es el de otro.
 
     KWin puede dar a un guion nuevo el número de uno que sigue vivo; entonces
@@ -80,7 +80,7 @@ def _start(file, label):
     taken, fillers = _taken(), []
     try:
         for _ in range(12):
-            done = _scripting('loadScript', file, label)
+            done = _scripting(load, file, label)
             done.check_returncode()
             number = int(done.stdout.strip())
             if number < 0:
@@ -115,7 +115,7 @@ def kwin(code):
         _scripting('unloadScript', label)
 
 
-def register(name, file, wait=15):
+def register(name, file, wait=15, declarative=False):
     """Deja un guion fijo en KWin, una sola vez."""
     end = time.monotonic() + wait
     while True:
@@ -127,7 +127,7 @@ def register(name, file, wait=15):
         time.sleep(.25)
     with _turn():
         if _scripting('isScriptLoaded', name).stdout.strip() != 'true':
-            _start(str(file), name)
+            _start(str(file), name, 'loadDeclarativeScript' if declarative else 'loadScript')
 
 
 def unregister(name):
