@@ -1547,6 +1547,8 @@ class Extensiones(extra.Panel):
 
     def put(self, path):
         from archivos import ask
+        if not self.window_.shell.linked:
+            return self.fact.setText('Este perfil no admite extensiones.')
         try:
             box, card = escudo.unpack(path)
         except ValueError as error:
@@ -1655,8 +1657,12 @@ class Programa(QObject):
     def __init__(self, app):
         super().__init__()
         self.app, self.windows, self.downs, self.secret, self.lights, self.popups = app, [], [], None, {}, []
+        self.home = HOME / '.local/share/nimbo-navegador/perfil'
+        self.linked = self.link()
         self.profile = QWebEngineProfile('agora', self)
-        self.profile.setPersistentStoragePath(str(HOME / '.local/share/nimbo-navegador/perfil'))
+        if not self.linked or Path(self.profile.persistentStoragePath()).resolve() != self.home.resolve():
+            self.linked = False
+            self.profile.setPersistentStoragePath(str(self.home))
         self.profile.setCachePath(str(HOME / '.cache/nimbo-navegador'))
         self.profile.setHttpCacheMaximumSize(250 << 20)
         self.shield = Escudo(self)
@@ -1712,6 +1718,25 @@ class Programa(QObject):
         w.activateWindow()
         return w
 
+    def link(self):
+        """Cambiar la carpeta del perfil una vez creado rompe las extensiones en Qt: se entra por la de siempre, que lleva a la nuestra."""
+        spot = HOME / '.local/share/Navegador/QtWebEngine/agora'
+        try:
+            self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
+            spot.parent.mkdir(parents=True, exist_ok=True)
+            if spot.is_symlink() or not spot.exists():
+                if not spot.is_symlink() or spot.resolve() != self.home.resolve():
+                    spot.unlink(missing_ok=True)
+                    spot.symlink_to(self.home)
+            elif any(spot.iterdir()):
+                return False
+            else:
+                spot.rmdir()
+                spot.symlink_to(self.home)
+            return True
+        except OSError:
+            return False
+
     def extended(self, e):
         """El motor las carga apagadas, y encenderlas dentro de su propio aviso lo tumba: un momento después."""
         path = str(e.path())
@@ -1727,7 +1752,7 @@ class Programa(QObject):
     def load_extensions(self):
         """Si la última vez se cayó mientras las encendía, hoy arranca sin ellas."""
         rows = extra_rows()
-        if not rows:
+        if not rows or not self.linked:
             return
         if any(r.get('probando') for r in rows.values()):
             for r in rows.values():
