@@ -33,6 +33,7 @@ CHAPTERS = (
         ('Algo que viste y no sabes dónde', 'Recuerdos mira en todo lo que has tenido delante: archivos, webs, lo copiado y la terminal.', 'lamina:recuerdos'))),
     ('ventanas', 'Ventanas y pantallas', 'apps', '#4f7fd6', 'Se colocan solas, y las mueves cuando quieras.', (
         ('Mover y repartir', 'Arrastra una ventana por su cabecera y las demás se recolocan. Tira de la junta entre dos para darle más sitio a una.', ''),
+        ('Pedir, en cada ventana', '«Pedir» en la cabecera llama a Claude, a ChatGPT o a la IA de este PC, que ya ve esa ventana. «Mándale un correo a Ana», «búscame el contrato», «pon algo parecido».', ''),
         ('Minimizar', 'El botón «–» de la cabecera la manda a la barra. Pasa el ratón por su icono para verla en pequeño y toca para traerla. Cada botón dice su nombre al señalarlo.', ''),
         ('Maximizar', 'Doble clic en la cabecera o Meta + RePág. Lleva el ratón abajo del todo y sale la barra para restaurarla.', ''),
         ('Dos pantallas', 'El HDMI es otro escritorio, con sus ventanas y su paisaje. Pasa una ventana con ⇄ o con Meta + Mayús + flecha.', ''),

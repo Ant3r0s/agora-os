@@ -342,6 +342,14 @@ class Turno(agente.Turn):
         do = ia_local.Hacer(self, self.hands, allowed)
         try:
             self.board.step('Pensando en este PC…')
+            import vida_ia
+            front = re.match(re.escape(MATERIAL) + r'Programa: (\w+)', self.context)
+            if self.context.startswith(MATERIAL) and (mine := vida_ia.pick(self.text, front[1].replace('Musica', 'Música') if front else '')):
+                if mine == 'busca_archivo':
+                    policy.require('archivos', 'IA local: buscar archivo')
+                self.mine()                              # no pregunta por lo que ve: pide que se haga algo
+                do.run(mine, '')
+                return True
             if self.context.startswith(MATERIAL) or len(self.text) > 7000:        # ya trae el texto que hay que leer
                 self.mine()
                 ask, body = (self.text, self.context[len(MATERIAL):]) if self.context.startswith(MATERIAL) else (self.text[-300:], self.text)
@@ -369,7 +377,7 @@ class Turno(agente.Turn):
                 return True
             if action == 'hablar':
                 return self.chat() if self.manual else False
-            if action in ('buscar_archivo', 'leer_archivo', 'crear_nota'):
+            if action in ('buscar_archivo', 'busca_archivo', 'leer_archivo', 'crear_nota'):
                 policy.require('archivos', 'IA local: ' + action)
             self.mine()
             do.run(action, data)

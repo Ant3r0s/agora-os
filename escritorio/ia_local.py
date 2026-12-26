@@ -152,12 +152,12 @@ ACTIONS = {
     'musica': 'pausar, seguir o cambiar la canción. dato: pausa, seguir, siguiente o anterior',
     'concentracion': 'empezar un rato de concentración. dato: minutos',
     'cable': 'poner en marcha un cable ya creado. dato: su nombre',
-    'grande': 'programar, hacer una web o una aplicación, mover, ordenar, cambiar o borrar archivos, enviar correos o mensajes, comprar, instalar',
+    'grande': 'programar, hacer una web o una aplicación, mover, ordenar, cambiar o borrar archivos, enviar mensajes, comprar, instalar',
 }
 SHOTS = (('hola, ¿qué tal?', 'hablar', ''), ('abre spotify', 'abrir', 'spotify'), ('¿dónde tengo el contrato del piso?', 'buscar_archivo', 'contrato piso'), ('resume el informe de ventas', 'leer_archivo', 'informe ventas'),
          ('traduce al inglés: nos vemos mañana', 'hablar', ''), ('hazme una lista de la compra para paella y guárdala', 'crear_nota', 'lista de la compra para paella'), ('avísame en 20 minutos de sacar la pizza', 'aviso', 'sacar la pizza'),
          ('ordena mi carpeta de descargas', 'grande', ''), ('recuerda que soy alérgico al marisco', 'recordar', 'es alérgico al marisco'), ('pon el volumen al 30', 'volumen', '30'), ('¿qué tengo mañana?', 'agenda', ''),
-         ('mándale un correo a Ana', 'grande', ''), ('explícame qué es una hipoteca', 'hablar', ''), ('busca en internet el horario del Prado', 'buscar_web', 'horario del Museo del Prado'), ('hazme una web para mi tienda', 'grande', ''),
+         ('mándale un whatsapp a Ana', 'grande', ''), ('explícame qué es una hipoteca', 'hablar', ''), ('busca en internet el horario del Prado', 'buscar_web', 'horario del Museo del Prado'), ('hazme una web para mi tienda', 'grande', ''),
          ('¿qué pone en la factura de la luz?', 'leer_archivo', 'factura luz'), ('¿qué hice ayer?', 'mi_dia', 'ayer'), ('escribe un poema sobre el mar', 'hablar', ''), ('para la música', 'musica', 'pausa'))
 SCHEMA = {'type': 'object', 'properties': {'accion': {'type': 'string', 'enum': list(ACTIONS)}, 'dato': {'type': 'string', 'maxLength': 120}}, 'required': ['accion', 'dato'], 'additionalProperties': False}
 CHOOSER = 'Eliges qué acción pide la persona a su ordenador. Contesta solo con la acción y su dato.\n' + '\n'.join(f'- {k}: {v}' for k, v in ACTIONS.items())
@@ -168,8 +168,7 @@ def choose(ask, stop=lambda: False):
     low, only = pedidos.plain(' '.join(ask.split())), None
     if len(low) < 220 or low.startswith(FIRM):
         import vida_ia
-        mine = next((action for rule, action in vida_ia.RULES if re.search(rule, low)), None)
-        if mine:
+        if mine := vida_ia.pick(ask):
             return mine, ''
         only = next((action for rule, action in RULES if re.search(rule, low)), None)
     if not only and (named := re.match(r'\W*(?:pon|ponme|arranca|inicia|ejecuta|entra en|ve a|quiero ver|quiero usar)\s+(?:el |la )?(.+?)[\s.!?]*$', low)) and known(named[1]):
@@ -566,7 +565,44 @@ class Hacer:
     def pon_musica(self, _data):
         import vida_ia
         want = re.sub(r'(?i)^\W*(?:pon(?:me)?|reproduce|quiero (?:escuchar|o[ií]r))\s+(?:algo de |un poco de )?', '', self.turn.text).strip(' .!')
+        want = vida_ia.seek_of(want) or want
         self.say(vida_ia.play(re.sub(r'(?i)^(?:una |la )?canci[oó]n(?:es)?(?: de)?\s+|^m[uú]sica de\s+', '', want) or want))
+
+    def parecidas(self, _data):
+        import vida_ia
+        self.say(vida_ia.handle('parecidas'))
+
+    def que_suena(self, _data):
+        import vida_ia
+        self.say(vida_ia.handle('que'))
+
+    def quien(self, _data):
+        import vida_ia
+        self.say(vida_ia.person(vida_ia.name_of(self.turn.text)) or 'No está en Contactos ni entre con quien te escribes.')
+
+    def ver_fotos(self, _data):
+        import vida_ia
+        self.say(vida_ia.photos(vida_ia.seek_of(self.turn.text)))
+
+    def busca_archivo(self, _data):
+        import vida_ia
+        want = vida_ia.seek_of(self.turn.text)
+        rows = self.files(want, self.Any())
+        self.buscar_archivo(want)
+        if rows:
+            vida_ia.show('archivo ' + rows[0])
+            self.say('\n\nTe enseño el primero en Archivos.' if len(rows) > 1 else '\n\nTe lo enseño en Archivos.')
+
+    def escribe_correo(self, _data):
+        import vida_ia
+        ask = self.turn.text
+        who = vida_ia.recipients(vida_ia.to_of(ask))     # si no se sabe a quién, se dice antes de escribir nada
+        about_, body = vida_ia.said_of(ask)              # con sus palabras: un modelo tan pequeño se inventa cosas
+        name = who[0][0].split()[0] if who and '@' not in who[0][0] else ''
+        body = body and f'Hola{" " + name if name else ""}:\n\n{body}\n\nUn saludo.'
+        said = vida_ia.letter(', '.join(a for _n, a in who), about_, body)
+        return self.say(said.split(' Está abierto')[0] + ' Lo tienes abierto en Correo, sin enviar: ' + ('repásalo' if body else 'escríbelo') + ' y pulsa Enviar.' + (f'\n\n**{about_}**\n\n{body}' if body else '')
+                        + '\n\nPongo tus palabras tal cual. Si quieres que te lo redacten, pídeselo a Claude o a ChatGPT.' + (' Los adjuntos ponlos tú.' if re.search(r'(?i)\badjunt', ask) else ''))
 
     def hoy(self, _data):
         import vida_ia

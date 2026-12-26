@@ -2135,7 +2135,7 @@ class Ventana(QWidget):
             add('Ir a su carpeta', lambda: self.go(os.path.dirname(row.path), pick=[row.path]))
         menu.addSeparator()
         ask_ = menu.addMenu('Pedir algo con esto')
-        for text, who in (('A quien piensa ahora', ''), ('A Claude', 'claude'), ('A ChatGPT', 'gpt')):
+        for text, who in (('A quien piensa ahora', ''), ('A Claude', 'claude'), ('A ChatGPT', 'gpt'), ('A la IA de este PC', 'local')):
             ask_.addAction(text, lambda w=who: self.to_city(paths, w))
         add('A la bandeja', lambda: casa.hub_call('Bandeja', json.dumps(paths)))
         if one and not row.folder:

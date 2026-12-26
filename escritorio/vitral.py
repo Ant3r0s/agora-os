@@ -903,6 +903,17 @@ def clear_bars(root):
         bar.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
 
 
+def ask_rows(menu, screen, key):
+    """Quién te ayuda con esa ventana: se abre a su lado y ya la está viendo."""
+    def go(who):
+        screen.hub.last_key = key
+        compa = screen.open_compa(who)
+        if hasattr(compa, 'beside'):
+            compa.beside(True)
+    for who, text in (('claude', 'Claude'), ('gpt', 'ChatGPT'), ('local', 'La IA de este PC')):
+        menu.addAction(ciudad.icon(who), text, lambda w=who: go(w))
+
+
 def small_button(text, fn, tip=''):
     b = QPushButton(text)
     b.setObjectName('mini')

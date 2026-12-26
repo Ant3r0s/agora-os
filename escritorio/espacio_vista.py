@@ -432,6 +432,8 @@ class Cabeza(QWidget):
         row.addWidget(self.title, 1)
         self.join = vitral.small_button('Unir', self.join_menu, 'Poner al lado otra ventana, Claude, ChatGPT o un especialista')
         row.addWidget(self.join)
+        self.ask = vitral.small_button('Pedir', self.ask_menu, 'Pedir algo sobre esta ventana a Claude, ChatGPT o la IA de este PC')
+        row.addWidget(self.ask)
         self.other = vitral.small_button('⇄', lambda: view.send(key), 'Pasar a la otra pantalla')
         row.addWidget(self.other)
         row.addWidget(vitral.small_button('–', lambda: view.m.minimize(key), 'Minimizar: se queda en la barra de abajo'))
@@ -487,6 +489,11 @@ class Cabeza(QWidget):
     def join_menu(self):
         menu = self.view.join_menu(self.key)
         menu.exec(self.join.mapToGlobal(QPoint(0, self.join.height())))
+
+    def ask_menu(self):
+        menu = QMenu(self)
+        vitral.ask_rows(menu, self.view.screen, self.key)
+        menu.exec(self.ask.mapToGlobal(QPoint(0, self.ask.height())))
 
 
 class Workspace(QWidget):
@@ -718,6 +725,7 @@ class Workspace(QWidget):
 
     def window_menu(self, key):
         menu = QMenu(self)
+        vitral.ask_rows(menu.addMenu('Pedir a'), self.screen, key)
         menu.addAction('Minimizar', lambda: self.m.minimize(key))
         menu.addAction('Maximizar', lambda: self.m.maximize(key, True))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))

@@ -7,9 +7,9 @@ import ctypes
 import time
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEasingCurve, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation
+from PyQt6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRegion
-from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QSizePolicy, QWidget
 
 import vitral
 from vitral_iconos import app_icon
@@ -133,10 +133,17 @@ class Marco(QWidget):
         row.addWidget(self.icon)
         row.addWidget(self.title, 1)
         row.addWidget(self.clock)
+        self.ask = vitral.small_button('Pedir', act(self.ask_menu), 'Pedir algo sobre esta ventana a Claude, ChatGPT o la IA de este PC')
+        row.addWidget(self.ask)
         row.addWidget(vitral.small_button('–', act(native.minimize), 'Minimizar: se queda en la barra'))
         row.addWidget(self.back)
         row.addWidget(self.other)
         row.addWidget(vitral.small_button('✕', act(native.close), 'Cerrar la ventana'))
+
+    def ask_menu(self, key):
+        menu = QMenu(self)
+        vitral.ask_rows(menu, self.owner, key)
+        menu.exec(self.ask.mapToGlobal(self.ask.rect().topLeft() - QPoint(0, menu.sizeHint().height() + 6)))
 
     def fill(self, items, meta):
         self.bar.set_items(list(items))
