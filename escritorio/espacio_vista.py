@@ -23,7 +23,7 @@ HERE = Path(__file__).parent
 SEAM = 12                       # hueco entre dos marcos unidos: con esto el vidrio se funde
 
 
-APP_TINT = (('chrome', '#25c0c8'), ('firefox', '#ff8038'), ('claude', ciudad.CLAUDE), ('chatgpt', ciudad.GPT), ('konsole', '#7cf0b4'), ('nimbo.terminal', '#7cf0b4'), ('dolphin', '#4f9cf5'), ('nimbo.archivos', '#4f9cf5'), ('nimbo.navegador', '#9b6be0'), ('steam', '#5a8df0'), ('kate', '#29a3e0'), ('code', '#29a3e0'), ('discover', '#9b6be0'), ('systemsettings', '#cfd9da'))
+APP_TINT = (('chrome', '#25c0c8'), ('firefox', '#ff8038'), ('claude', ciudad.CLAUDE), ('chatgpt', ciudad.GPT), ('konsole', '#7cf0b4'), ('nimbo.terminal', '#7cf0b4'), ('dolphin', '#4f9cf5'), ('nimbo.archivos', '#4f9cf5'), ('nimbo.navegador', '#9b6be0'), ('nimbo.visor', '#ff8f6b'), ('nimbo.correo', '#5a8df0'), ('nimbo.editor', '#2fb8a0'), ('nimbo.monitor', '#7cc043'), ('nimbo.capturas', '#25c0c8'), ('steam', '#5a8df0'), ('kate', '#29a3e0'), ('code', '#29a3e0'), ('discover', '#9b6be0'), ('systemsettings', '#cfd9da'))
 
 
 def tint(app):

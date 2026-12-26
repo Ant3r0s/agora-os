@@ -14,7 +14,7 @@ import vitral_ciudad as ciudad
 HERE, SIDE, VERSION = Path(__file__).parent, 128, 2
 _done = {}
 # Las que ya tienen pieza propia en la vidriera de Ágora.
-OWN = (('dolphin', 'archivos'), ('nimbo.archivos', 'archivos'), ('konsole', 'terminal'), ('nimbo.terminal', 'terminal'), ('nimbo.navegador', 'navegador'), ('telegram', 'telegram'))
+OWN = (('dolphin', 'archivos'), ('nimbo.archivos', 'archivos'), ('konsole', 'terminal'), ('nimbo.terminal', 'terminal'), ('nimbo.navegador', 'navegador'), ('nimbo.visor', 'visor'), ('nimbo.correo', 'correo'), ('nimbo.editor', 'editor'), ('nimbo.monitor', 'monitor'), ('nimbo.capturas', 'capturas'), ('telegram', 'telegram'))
 
 
 def source(app):

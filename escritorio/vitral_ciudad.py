@@ -486,6 +486,12 @@ ICONS = {
     'archivos': '<path d="M5 12a4 4 0 0 1 4-4h10l5 6h15a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#2f7de0"/><path d="M5 22h38v14a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#8cc8ff"/>',
     'web': '<circle cx="24" cy="24" r="19" fill="#12a9c0"/><ellipse cx="24" cy="24" rx="9" ry="19" fill="#8fe9e4"/><path d="M5 24a19 19 0 0 0 38 0z" fill="#1c74c9" fill-opacity=".6"/>',
     'navegador': '<path d="M24 4a20 20 0 0 1 17.3 10H24a10 10 0 0 0-8.7 5L9 10.8A20 20 0 0 1 24 4z" fill="#ff8f6b"/><path d="M41.3 14A20 20 0 0 1 24 44l8.7-15a10 10 0 0 0-1-11.500z" fill="#f5b21d"/><path d="M9 10.800 15.300 19a10 10 0 0 0 8.700 15l-3.600 9.700A20 20 0 0 1 9 10.800z" fill="#1fbf83"/><path d="M24 34a10 10 0 0 0 8.700-5L24 44l-3.600-.3z" fill="#9b6be0"/><circle cx="24" cy="24" r="8" fill="#5a8df0"/>',
+    'visor': '<path d="M24 4 44 24 24 44 4 24z" fill="#ff8f6b"/><path d="M24 4 44 24H24z" fill="#f5b21d"/><path d="M4 24h20v20z" fill="#ee4f9b"/><circle cx="24" cy="24" r="9.500" fill="#8fe9e4"/><path d="M24 14.500a9.500 9.500 0 0 1 0 19z" fill="#1c74c9"/>',
+    'correo': '<rect x="4" y="10" width="40" height="29" rx="6" fill="#5a8df0"/><path d="M5 13l19 15L43 13v-1a4 4 0 0 0-3-2H8a4 4 0 0 0-3 2z" fill="#ff8f6b"/><path d="M4 36l14-13 6 5 6-5 14 13a6 6 0 0 1-5 3H9a6 6 0 0 1-5-3z" fill="#8cc8ff"/>',
+    'editor': '<rect x="7" y="4" width="28" height="40" rx="6" fill="#2fb8a0"/><path d="M12 13h18v3.500H12zM12 21h12v3.500H12zM12 29h15v3.500H12z" fill="#ffffff"/><path d="m44 12-17 21-3 9 8-4 15-20z" fill="#f5b21d"/>',
+    'monitor': '<path d="M4 28h9v15H4z" fill="#29a3e0"/><path d="M15 17h9v26h-9z" fill="#7cc043"/><path d="M26 6h9v37h-9z" fill="#ff5d4d"/><path d="M37 22h8v21h-8z" fill="#f5b21d"/>',
+    'capturas': '<path d="M5 17V9a4 4 0 0 1 4-4h8v6h-6v6zM43 17V9a4 4 0 0 0-4-4h-8v6h6v6zM5 31v8a4 4 0 0 0 4 4h8v-6h-6v-6zM43 31v8a4 4 0 0 1-4 4h-8v-6h6v-6z" fill="#25c0c8"/><circle cx="24" cy="24" r="8.500" fill="#ff8f6b"/><path d="M24 15.500a8.500 8.500 0 0 1 0 17z" fill="#f5b21d"/>',
+    'bandeja': '<path d="M4 27h40l-4 13a4 4 0 0 1-4 3H12a4 4 0 0 1-4-3z" fill="#9b6be0"/><path d="M12 6h11v18H12z" fill="#ff8f6b"/><path d="M25 11h12v13H25z" fill="#8cc8ff"/>',
     'terminal': '<rect x="4" y="7" width="40" height="34" rx="9" fill="#23414e"/><path d="M12 16 24 24 12 32z" fill="#7cf0b4"/><rect x="25" y="29" width="12" height="5" rx="2" fill="#ffd38a"/>',
     'memoria': '<circle cx="17" cy="17" r="12" fill="#9b6be0"/><circle cx="32" cy="20" r="11" fill="#ee6fae"/><circle cx="23" cy="33" r="11" fill="#5a8df0"/>',
     'encargos': '<rect x="6" y="6" width="28" height="13" rx="5" fill="#f5b21d"/><rect x="10" y="17" width="32" height="13" rx="5" fill="#ff8038"/><rect x="6" y="28" width="22" height="13" rx="5" fill="#ee4438"/>',
@@ -501,7 +507,7 @@ ICONS = {
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
 TINT = dict(agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
-            taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff')
+            taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff', visor='#ff8f6b', correo='#5a8df0', editor='#2fb8a0', monitor='#7cc043', capturas='#25c0c8', bandeja='#9b6be0')
 
 
 def svg(name):

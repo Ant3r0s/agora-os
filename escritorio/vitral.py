@@ -1256,6 +1256,9 @@ def convert(style, night=None):
     return _PROP.sub(prop, style)
 
 
+MINE = '/*vitral*/'                                      # la hoja de abajo ya trae los tonos de la hora
+
+
 class Tones(QObject):
     """Reescribe los estilos sueltos de cada pantalla al tono de la hora y lleva la luz al cursor."""
 
@@ -1272,7 +1275,7 @@ class Tones(QObject):
     @staticmethod
     def dress(obj, force=False):
         style = obj.styleSheet()
-        if not style or obj.objectName() == 'shell' or 'color' not in style and 'background' not in style and 'border' not in style:
+        if not style or obj.objectName() == 'shell' or style.startswith(MINE) or 'color' not in style and 'background' not in style and 'border' not in style:
             return
         if not force and obj.property('vitralSalida') == style:
             return
@@ -1340,7 +1343,7 @@ def sheet(night=None):
         ciudad.CACHE.mkdir(parents=True, exist_ok=True)
         tick.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
     names = ','.join(f'"{f}"' for f in ciudad.FAMILIES)
-    return ('''
+    return (MINE + '''
 QWidget{background:transparent;color:%(ink)s;font-family:NAMES;font-size:13px;}
 QWidget#shell{background:%(solid)s;}
 QCheckBox{color:%(ink)s;spacing:8px;}

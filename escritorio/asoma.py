@@ -31,7 +31,7 @@ def _layer():
     return _lib
 
 
-def float_over(widget, screen, scope):
+def float_over(widget, screen, scope, anchors=2 | 4 | 8, keyboard=0):
     """Convierte ese QWidget, todavía sin enseñar, en una superficie pegada abajo y por encima de todo."""
     lib, base = _layer(), '_ZN12LayerShellQt6Window'
     widget.setScreen(screen)
@@ -51,10 +51,16 @@ def float_over(widget, screen, scope):
     del _kept[:-24]
     tell('8setScopeERK7QString', ctypes.byref(name))
     tell('8setLayerENS0_5LayerE', 3)                                     # Overlay
-    tell('10setAnchorsE6QFlagsINS0_6AnchorEE', 2 | 4 | 8)                # abajo, izquierda y derecha
+    tell('10setAnchorsE6QFlagsINS0_6AnchorEE', anchors)                  # 1 arriba, 2 abajo, 4 izquierda, 8 derecha
     tell('16setExclusiveZoneEi', -1)
-    tell('24setKeyboardInteractivityENS0_21KeyboardInteractivityE', 0)
+    tell('24setKeyboardInteractivityENS0_21KeyboardInteractivityE', keyboard)
     tell('17setActivateOnShowEb', ctypes.c_bool(False))
+    return layer
+
+
+def margins(layer, left=0, top=0, right=0, bottom=0):
+    box = (ctypes.c_int * 4)(left, top, right, bottom)                   # un QMargins
+    _layer()._ZN12LayerShellQt6Window10setMarginsERK8QMargins(layer, ctypes.byref(box))
 
 
 def _window():
