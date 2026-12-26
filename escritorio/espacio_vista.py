@@ -62,6 +62,7 @@ class Mesa(QFrame):
         self.life.set_links(links)
         self.life.set_cables([r[:3] for r in old.cables], old.strong)
         self.life.set_ties([r[:3] for r in old.ties], old.open_ties)
+        self.life.set_bridges([(*b['key'], b['n'], *b['pieces']) for b in old.bridges])
         self.life.rate = old.rate
         self.life.dark = old.dark
         self.light()
@@ -119,6 +120,10 @@ class Mesa(QFrame):
         if ([r[:3] for r in self.life.cables], self.life.strong) != (rows, strong):
             self.life.set_cables(rows, strong)
             self.update()
+
+    def set_bridges(self, rows):
+        if self.life:
+            self.life.set_bridges(rows)
 
     def set_ties(self, rows, strong=False):
         if ([r[:3] for r in self.life.ties], self.life.open_ties) != (rows, strong):

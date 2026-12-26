@@ -7,13 +7,16 @@ import json
 import re
 import subprocess
 
-HOMES = {'org.nimbo.Editor': 'Editor', 'org.nimbo.Visor': 'Visor', 'org.nimbo.Correo': 'Correo', 'org.nimbo.Navegador': 'Navegador', 'org.nimbo.Archivos': 'Archivos', 'org.nimbo.Terminal': 'Terminal'}
+HOMES = {'org.nimbo.Editor': 'Editor', 'org.nimbo.Visor': 'Visor', 'org.nimbo.Correo': 'Correo', 'org.nimbo.Navegador': 'Navegador', 'org.nimbo.Archivos': 'Archivos', 'org.nimbo.Terminal': 'Terminal',
+         'org.nimbo.Agenda': 'Agenda', 'org.nimbo.Notas': 'Notas', 'org.nimbo.Contactos': 'Contactos', 'org.nimbo.Musica': 'Musica', 'org.nimbo.Fotos': 'Fotos'}
 DOES = {'org.nimbo.Editor': ('proponer',), 'org.nimbo.Correo': ('contestar', 'borrador'), 'org.nimbo.Navegador': ('abrir', 'rellenar', 'pulsar'), 'org.nimbo.Archivos': ('ensenar',),
-        'org.nimbo.Terminal': ('escribir',), 'org.nimbo.Visor': ()}
+        'org.nimbo.Terminal': ('escribir',), 'org.nimbo.Visor': (), 'org.nimbo.Agenda': ('cita',), 'org.nimbo.Notas': ('nota',), 'org.nimbo.Musica': ('musica',), 'org.nimbo.Fotos': ('buscar',)}
 ASKS = ('rellenar', 'pulsar', 'escribir')                # estas, además, preguntan antes cada vez
 IDEAS = {'org.nimbo.Editor': ('Mejora lo que tengo elegido', 'Explícame esto', 'Busca fallos'), 'org.nimbo.Correo': ('Contesta a este correo', 'Resúmelo en tres líneas', '¿Me piden algo con fecha?'),
          'org.nimbo.Navegador': ('Resume esta página', '¿Qué es lo importante?', '¿Es de fiar lo que dice?'), 'org.nimbo.Visor': ('Resume este documento', '¿Qué tengo que hacer con esto?'),
-         'org.nimbo.Terminal': ('¿Qué ha fallado?', 'Explícame esta salida'), 'org.nimbo.Archivos': ('¿Qué hay en esta carpeta?', 'Propón cómo ordenarla')}
+         'org.nimbo.Terminal': ('¿Qué ha fallado?', 'Explícame esta salida'), 'org.nimbo.Archivos': ('¿Qué hay en esta carpeta?', 'Propón cómo ordenarla'),
+         'org.nimbo.Agenda': ('¿Cómo tengo la semana?', 'Búscame un hueco de dos horas'), 'org.nimbo.Notas': ('Sigue esta nota', 'Saca lo que hay que hacer'), 'org.nimbo.Contactos': ('¿Qué tengo pendiente con esta persona?',),
+         'org.nimbo.Musica': ('Pon algo parecido', '¿Qué me recomiendas para concentrarme?'), 'org.nimbo.Fotos': ('Búscame las del verano',)}
 HIDDEN_APPS = ('keepass', 'bitwarden', '1password', 'kwallet', 'pinentry', 'polkit', 'authenticator', 'kdesu')
 HIDDEN = ('incógnito', 'incognito', 'navegación privada', 'private browsing', 'inprivate', 'contraseña', 'password', 'banco', 'bbva', 'santander', 'caixabank', 'ing.es', 'paypal', 'bizum')
 MOST, SMALL = 24000, 9000
@@ -102,6 +105,8 @@ def carry(app, answer, chosen=False):
         return {'op': 'proponer', 'texto': code or text, 'donde': 'seleccion' if chosen else 'todo' if code else 'cursor'}
     if app == 'org.nimbo.Correo' and text:
         return {'op': 'contestar', 'texto': code or text}
+    if app == 'org.nimbo.Notas' and text:
+        return {'op': 'nota', 'texto': code or text}
     if app == 'org.nimbo.Terminal' and code and '\n' not in code.strip():
         return {'op': 'escribir', 'texto': code.strip()}
     return None

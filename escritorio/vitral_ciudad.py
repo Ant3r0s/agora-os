@@ -592,9 +592,15 @@ ICONS = {
     'dia': '<circle cx="24" cy="24" r="10" fill="#f5b21d"/><g fill="#ffd38a">' + _ring(18, 2.6, 24) + '</g>',
     'tarde': '<circle cx="24" cy="26" r="12" fill="#ff8f6b"/><rect x="4" y="26" width="40" height="7" rx="3.5" fill="#ee4f9b"/><rect x="10" y="35" width="28" height="6" rx="3" fill="#9b6be0"/>',
     'noche': '<path d="M30 6a19 19 0 1 0 12 28A16 16 0 0 1 30 6z" fill="#8c9ff0"/><circle cx="37" cy="13" r="4" fill="#ffd38a"/>',
+    'agenda': '<circle cx="24" cy="24" r="20" fill="#5a8df0"/><path d="M24 24V4a20 20 0 0 1 17.300 10z" fill="#ff8f6b"/><path d="M24 24l17.300 10A20 20 0 0 1 24 44z" fill="#f5b21d"/><path d="M24 24 6.700 34A20 20 0 0 1 6.700 14z" fill="#8cc8ff"/><circle cx="24" cy="24" r="7" fill="#ffffff"/>',
+    'notas': '<path d="M9 5h30a4 4 0 0 1 4 4v21L30 43H9a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z" fill="#f5b21d"/><path d="M43 30H34a4 4 0 0 0-4 4v9z" fill="#ff8f6b"/><path d="M12 14h24v3.500H12zM12 22h18v3.500H12zM12 30h11v3.500H12z" fill="#ffffff"/>',
+    'contactos': '<circle cx="18" cy="16" r="9" fill="#ee6fae"/><path d="M3 41a15 15 0 0 1 30 0z" fill="#9b6be0"/><circle cx="33" cy="20" r="7" fill="#25c0c8"/><path d="M22 41a11.500 11.500 0 0 1 23 0z" fill="#8fe9e4"/>',
+    'musica': '<path d="M17 9 42 4v26a7 6 0 1 1-5-5.700V14l-15 3v18a7 6 0 1 1-5-5.700z" fill="#ee4f9b"/><path d="M17 9 42 4v8l-25 5z" fill="#ff8f6b"/><circle cx="15" cy="35" r="7" fill="#f5b21d"/><circle cx="35" cy="30" r="7" fill="#25c0c8"/>',
+    'fotos': '<path d="M24 24V6a10 10 0 0 1 0 18z" fill="#f5b21d"/><path d="M24 24h18a10 10 0 0 1-18 0z" fill="#25c0c8"/><path d="M24 24v18a10 10 0 0 1 0-18z" fill="#5a8df0"/><path d="M24 24H6a10 10 0 0 1 18 0z" fill="#ff5d73"/><circle cx="24" cy="24" r="5" fill="#ffffff"/>',
+    'hoy': '<path d="M4 34a20 20 0 0 1 40 0z" fill="#ff8f6b"/><path d="M12 34a12 12 0 0 1 24 0z" fill="#ffd38a"/><path d="M22 4h4v8h-4zM6 11l3-3 5.500 5.500-3 3zM42 11l-3-3-5.500 5.500 3 3z" fill="#f5b21d"/><rect x="3" y="37" width="42" height="5" rx="2.500" fill="#25c0c8"/>',
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
-TINT = dict(agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
+TINT = dict(agenda='#5a8df0', notas='#f5b21d', contactos='#9b6be0', musica='#ee4f9b', fotos='#25c0c8', hoy='#ff8f6b', agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
             taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff', visor='#ff8f6b', correo='#5a8df0', editor='#2fb8a0', monitor='#7cc043', capturas='#25c0c8', bandeja='#9b6be0')
 
 

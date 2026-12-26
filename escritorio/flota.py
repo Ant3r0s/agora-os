@@ -12,7 +12,7 @@ class Flota(QWidget):
     back = pyqtSignal()                                  # volver a su sitio
     gone = pyqtSignal()                                  # cerrar
 
-    def __init__(self, title, inside, parent=None, size=(420, 270)):
+    def __init__(self, title, inside, parent=None, size=(420, 270), keyboard=0):
         super().__init__(flags=Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
@@ -35,7 +35,7 @@ class Flota(QWidget):
         self.setMouseTracking(True)
         where = parent.window().screen() if parent else QApplication.primaryScreen()
         try:
-            self.layer = asoma.float_over(self, where, 'nimbo-flota', 2 | 8)
+            self.layer = asoma.float_over(self, where, 'nimbo-flota', 2 | 8, keyboard)
             self.put()
         except (OSError, AttributeError, RuntimeError):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)

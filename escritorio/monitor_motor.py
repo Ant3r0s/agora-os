@@ -14,7 +14,8 @@ BASE = {'systemd', '(sd-pam)', 'kwin_wayland', 'kwin_wayland_wrapper', 'plasmash
         'ksmserver', 'kded6', 'kaccess', 'polkit-kde-authentication-agent-1', 'org_kde_powerdevil', 'kactivitymanagerd', 'xdg-desktop-portal', 'xdg-desktop-portal-kde', 'xdg-desktop-portal-gtk', 'xdg-document-portal', 'xdg-permission-store', 'at-spi-bus-launcher', 'at-spi2-registryd',
         'gvfsd', 'dconf-service', 'xembedsniproxy', 'gmenudbusmenuproxy', 'sddm-helper', 'kglobalacceld', 'login', 'ydotoold'}
 OWN = {'archivos.py': ('Archivos', 'org.nimbo.Archivos'), 'navegador.py': ('Navegador', 'org.nimbo.Navegador'), 'terminal.py': ('Terminal', 'org.nimbo.Terminal'), 'visor.py': ('Visor', 'org.nimbo.Visor'), 'correo.py': ('Correo', 'org.nimbo.Correo'),
-       'editor.py': ('Editor', 'org.nimbo.Editor'), 'monitor.py': ('Monitor', 'org.nimbo.Monitor'), 'capturas.py': ('Capturas', 'org.nimbo.Capturas')}
+       'editor.py': ('Editor', 'org.nimbo.Editor'), 'monitor.py': ('Monitor', 'org.nimbo.Monitor'), 'capturas.py': ('Capturas', 'org.nimbo.Capturas'), 'agenda.py': ('Agenda', 'org.nimbo.Agenda'), 'notas.py': ('Notas', 'org.nimbo.Notas'),
+       'contactos.py': ('Contactos', 'org.nimbo.Contactos'), 'melodia.py': ('Música', 'org.nimbo.Musica'), 'fotos.py': ('Fotos', 'org.nimbo.Fotos'), 'hoy.py': ('Hoy', 'org.nimbo.Hoy')}
 SELF = re.compile(r'nimbo-(centro|isla|gota|habitantes|gestos|espacios|telegram|dia|marea|bandeja)|taller-')
 _seen, _names = {}, {}
 

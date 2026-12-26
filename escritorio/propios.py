@@ -16,9 +16,10 @@ LIVE = HOME / '.local/share/nimbo-centro'
 STATE = HOME / '.local/state/nimbo/propios.json'
 FILES, TERM, WEB = 'org.nimbo.Archivos', 'org.nimbo.Terminal', 'org.nimbo.Navegador'
 VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimbo.Correo', 'org.nimbo.Monitor', 'org.nimbo.Capturas'
+DATES, NOTES, PEOPLE, MUSIC, PHOTOS, TODAY = ('org.nimbo.' + x for x in ('Agenda', 'Notas', 'Contactos', 'Musica', 'Fotos', 'Hoy'))
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 UNITS = HOME / '.config/systemd/user'
-ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer')
+ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer')
 # Lo que abre cada uno. Los .docx, que se abrían con el editor de libros, se ven en el Visor. Lo de LibreOffice, GIMP, Obsidian y las webs no cambia de dueño.
 OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
          + ['video/' + x for x in 'mp4 x-matroska webm quicktime x-msvideo vnd.avi mpeg ogg x-ms-wmv x-flv 3gpp mp2t'.split()]
@@ -26,7 +27,8 @@ OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-com
          + ['application/' + x for x in 'zip x-7z-compressed vnd.rar x-rar x-tar x-compressed-tar gzip x-xz-compressed-tar x-bzip-compressed-tar x-bzip2-compressed-tar x-zstd-compressed-tar vnd.comicbook+zip'.split()]
          + ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
          EDIT: ['text/plain', 'text/x-python', 'text/x-python3', 'text/css', 'text/javascript', 'application/javascript', 'application/json', 'application/toml', 'application/yaml', 'application/x-yaml', 'application/xml', 'text/xml',
-                'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql']}
+                'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql'],
+         DATES: ['text/calendar'], PEOPLE: ['text/vcard', 'text/x-vcard']}
 
 
 def on():
@@ -91,7 +93,17 @@ def pieces():
             (EDIT, 'Editor', 'Texto y código, con todas sus versiones', 'editor.py %F', 'Utility;TextEditor;Qt;', 'MimeType=' + ';'.join(['text/markdown', *OPENS[EDIT]]) + ';\n'),
             (MAIL, 'Correo', 'Tu correo, en cristal', 'correo.py %u', 'Network;Email;Qt;', 'MimeType=x-scheme-handler/mailto;\n'),
             (WATCH, 'Monitor', 'Cada programa, un edificio que crece con lo que gasta', 'monitor.py', 'System;Monitor;Qt;', ''),
-            (SHOT, 'Capturas', 'Marcar, tapar datos y anotar', 'capturas.py', 'Graphics;Utility;Qt;', ''))},
+            (SHOT, 'Capturas', 'Marcar, tapar datos y anotar', 'capturas.py', 'Graphics;Utility;Qt;', ''),
+            (DATES, 'Agenda', 'Tus citas, dichas con palabras', 'agenda.py %F', 'Office;Calendar;Qt;', 'MimeType=text/calendar;\n'),
+            (NOTES, 'Notas', 'Apuntar, tachar y dejar a la vista', 'notas.py', 'Office;Utility;Qt;', ''),
+            (PEOPLE, 'Contactos', 'Cada persona, con sus correos, citas y notas', 'contactos.py %F', 'Office;ContactManagement;Qt;', 'MimeType=text/vcard;text/x-vcard;\n'),
+            (MUSIC, 'Música', 'YouTube, Audius, radios y tus discos en un sitio', 'melodia.py %F', 'AudioVideo;Audio;Player;Qt;', ''),
+            (PHOTOS, 'Fotos', 'Tus fotos por días, sitios y personas', 'fotos.py', 'Graphics;Photography;Qt;', ''),
+            (TODAY, 'Hoy', 'Buenos días: citas, correos y lo que quedó a medias', 'hoy.py', 'Office;Utility;Qt;', ''))},
+        UNITS / 'nimbo-agenda.service': unit.format('Ágora · avisar de las citas', f'ConditionPathExists={HOME}/.local/share/nimbo-agenda', f'Type=oneshot\nExecStart={py}/agenda_motor.py avisa\nNice=15\nMemoryMax=250M\nTimeoutStartSec=90'),
+        UNITS / 'nimbo-agenda.timer': '[Unit]\nDescription=Ágora · las citas, cada cinco minutos\n[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=5min\nAccuracySec=10s\n[Install]\nWantedBy=timers.target\n',
+        UNITS / 'nimbo-hoy.service': unit.format('Ágora · buenos días, una vez al día', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/hoy_motor.py alba\nNice=15\nMemoryMax=150M\nTimeoutStartSec=30'),
+        UNITS / 'nimbo-hoy.timer': '[Unit]\nDescription=Ágora · ver si empieza el día\n[Timer]\nOnStartupSec=75s\nOnUnitActiveSec=4min\nAccuracySec=20s\n[Install]\nWantedBy=timers.target\n',
         UNITS / 'nimbo-correo.service': unit.format('Ágora · mirar si hay correo nuevo', f'ConditionPathExists={HOME}/.config/nimbo/correo.json', f'Type=oneshot\nExecStart={py}/correo_motor.py mira\nNice=15\nMemoryMax=300M\nTimeoutStartSec=120'),
         UNITS / 'nimbo-correo.timer': '[Unit]\nDescription=Ágora · el correo, cada cinco minutos\n[Timer]\nOnStartupSec=2min\nOnUnitActiveSec=5min\nAccuracySec=30s\n[Install]\nWantedBy=timers.target\n',
         UNITS / 'nimbo-vigila.service': unit.format('Ágora · mirar las webs que vigilas', f'ConditionPathExists={HOME}/.config/nimbo/vigila.json\nConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/navegador.py --vigila\nNice=15\nMemoryMax=1200M\nCPUQuota=80%\nTimeoutStartSec=300'),
@@ -111,7 +123,8 @@ def icons():
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
-    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas')):
+    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas'),
+                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +176,7 @@ def unset(mimes):
 
 
 def take_over(before):
-    """El Visor y el Editor se quedan con lo suyo, una sola vez: lo que tú cambies después se respeta."""
+    """Cada programa se queda con lo suyo, una sola vez: lo que tú cambies después se respeta."""
     was = before.setdefault('abre', {})
     for app, mimes in OPENS.items():
         new = [m for m in mimes if m not in was]
@@ -207,7 +220,7 @@ def take():
     if not on():
         return print('No estaban puestos.')
     before = json.loads(STATE.read_text())['antes']
-    back, ours_ = {}, {VIEW + '.desktop', EDIT + '.desktop'}
+    back, ours_ = {}, {app + '.desktop' for app in OPENS}
     for mime, app in before.pop('abre', {}).items():
         if written(mime) in ours_:                       # si lo cambiaste tú, se queda como lo dejaste
             back.setdefault(app, []).append(mime)

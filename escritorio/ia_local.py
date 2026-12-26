@@ -167,6 +167,10 @@ def choose(ask, stop=lambda: False):
     """(acción, dato) para un mensaje. Lo que se reconoce por su forma no se deja a la interpretación del modelo."""
     low, only = pedidos.plain(' '.join(ask.split())), None
     if len(low) < 220 or low.startswith(FIRM):
+        import vida_ia
+        mine = next((action for rule, action in vida_ia.RULES if re.search(rule, low)), None)
+        if mine:
+            return mine, ''
         only = next((action for rule, action in RULES if re.search(rule, low)), None)
     if not only and (named := re.match(r'\W*(?:pon|ponme|arranca|inicia|ejecuta|entra en|ve a|quiero ver|quiero usar)\s+(?:el |la )?(.+?)[\s.!?]*$', low)) and known(named[1]):
         return 'abrir', named[1]
@@ -539,8 +543,34 @@ class Hacer:
         return self.say(f'Te aviso {day} a las {at:%H:%M}: {what}. Ágora tiene que estar encendida a esa hora.')
 
     def agenda(self, _data):
-        rows = [e for e in self.hands['agenda']() if str(e.get('start', '')) >= time.strftime('%Y-%m-%dT%H:%M')][:8]
-        self.say('Lo próximo en tu calendario:\n\n' + '\n'.join(f"- {e['start'][8:10]}/{e['start'][5:7]}{', ' + e['start'][11:16] if len(e['start']) > 11 else ''}: {e['title']}" for e in rows) if rows else 'No veo nada próximo en el calendario conectado a Ágora.')
+        import vida_ia
+        own = [{'start': r['de'].isoformat(timespec='minutes')[:10 if r['todo'] else 16], 'title': r['titulo']} for r in vida_ia.dates(14)]
+        far = [e for e in self.hands['agenda']() if str(e.get('start', '')) >= time.strftime('%Y-%m-%dT%H:%M')]
+        rows = sorted({(e['start'][:16], e['title']): e for e in [*far, *own]}.values(), key=lambda e: e['start'])[:10]
+        self.say('Lo próximo en tu calendario:\n\n' + '\n'.join(f"- {e['start'][8:10]}/{e['start'][5:7]}{', ' + e['start'][11:16] if len(e['start']) > 11 else ''}: {e['title']}" for e in rows) if rows else 'No tienes nada apuntado para los próximos días.')
+
+    def cita(self, _data):
+        import vida_ia
+        try:
+            _uid, title, at = vida_ia.add_date(re.sub(r'(?i)\s*\b(?:en|a) (?:la |mi |el )?(?:agenda|calendario)\b', '', self.turn.text))
+        except ValueError:
+            return self.say('¿Qué día y a qué hora? Por ejemplo: «ponme una cita con el dentista el jueves a las 10».')
+        return self.say(f'Apuntado en la Agenda: **{title}**, {at.lower()}.')
+
+    def buscar_todo(self, _data):
+        import vida_ia
+        ask = self.turn.text
+        self.step('Busca en tus cosas', 'research')
+        self.say(re.sub(r'(?m)^- \[\w+ .*?\] ', '- ', vida_ia.search(vida_ia.words_of(ask), vida_ia.kinds_of(ask))))
+
+    def pon_musica(self, _data):
+        import vida_ia
+        want = re.sub(r'(?i)^\W*(?:pon(?:me)?|reproduce|quiero (?:escuchar|o[ií]r))\s+(?:algo de |un poco de )?', '', self.turn.text).strip(' .!')
+        self.say(vida_ia.play(re.sub(r'(?i)^(?:una |la )?canci[oó]n(?:es)?(?: de)?\s+|^m[uú]sica de\s+', '', want) or want))
+
+    def hoy(self, _data):
+        import vida_ia
+        self.say(vida_ia.today())
 
     def mi_dia(self, data):
         import tiempo

@@ -214,12 +214,7 @@ class Bridge(QObject):
   '''La lámina de quien piensa, en la pantalla donde trabajas.'''
   if self.hub.locked or not self.hub.windows:return None
   route=str(self.hub.route);key={'claude':'claude','gpt':'gpt','local':'local'}.get(who) or ('claude' if route.startswith('claude') else 'local' if route=='local' else 'gpt')
-  screen=self.hub.windows[0]
-  try:                                                  # la isla sabe en qué pantalla está la ventana con la que trabajas
-   from gi.repository import Gio
-   x,y,_=Gio.bus_get_sync(Gio.BusType.SESSION).call_sync('org.nimbo.Isla','/Isla','org.nimbo.Isla','Donde',None,None,0,600,None).unpack()
-   screen=next((w for w in self.hub.windows if (w.screen().geometry().x(),w.screen().geometry().y())==(x,y)),screen)
-  except Exception:pass
+  screen=self.hub.working_screen()
   self.hub.foreground=True;self.hub.place()
   return screen.open_compa(key)
  @pyqtSlot(str,str)
@@ -297,6 +292,7 @@ class Bridge(QObject):
  def Palette(self):
   '''Barra de comandos global: trae Ágora al frente con el buscador abierto.'''
   if self.hub.locked or not self.hub.windows:return
+  if datos.command(['gdbus','call','--session','--timeout','2','--dest','org.nimbo.Isla','--object-path','/Isla','--method','org.nimbo.Isla.Buscar','']):return
   self.hub.foreground=True;self.hub.windows[0].page('palette');self.hub.place()
  @pyqtSlot(str)
  def Conversation(self,slot):
@@ -304,6 +300,45 @@ class Bridge(QObject):
   if self.hub.locked or not self.hub.windows:return
   if slot in __import__('nimbo_equipo').TEAM:self.hub.open('agents');self.hub.windows[0].enter_building(slot)
   else:self.hub.open('chat' if slot=='centro' else 'agents')
+ @pyqtSlot(str)
+ def Ir(self,what):
+  '''Desde la lupa de la isla: página, lámina, utensilio, ajuste, escritorio o pregunta. En la pantalla donde trabajas.'''
+  if self.hub.locked or not self.hub.windows:return
+  kind,_,rest=what.partition(':');screen=self.hub.working_screen()
+  if kind=='util':return self.util(rest,screen)
+  self.hub.foreground=True;self.hub.place()
+  if kind=='pagina':
+   page,_,tab=rest.partition('/')
+   if page!='workspace' and page not in screen.TITLES:return
+   if page=='legacy' and tab:screen.open_legacy_tab(tab)
+   else:
+    screen.page(page);view=screen.pages.get(page)
+    if tab and hasattr(view,'show_tab'):view.show_tab(tab)
+   if hasattr(screen,'mark_rail'):screen.mark_rail()
+  elif kind=='lamina':
+   from vitral_escritorio import SIDE
+   if rest in SIDE or rest in ('claude','gpt','local'):screen.open_compa(rest)
+  elif kind=='descubre':
+   import descubre
+   descubre.show(screen,rest)
+  elif kind=='ajuste' and re.fullmatch(r'kcm_[A-Za-z0-9_-]+',rest):screen.command_app(['kcmshell6',rest],'org.kde.kcmshell6')
+  elif kind=='espacio' and rest in '1234':screen.page('workspace');screen.pages['workspace'].change(int(rest)-1)
+  elif kind=='mesa':
+   import mesas_vista
+   mesas_vista.mount(self.hub,rest,lambda t:screen.toast('Mesas',t))
+  elif kind=='pregunta' and rest.strip():self.hub.ask_quick(screen.output_name,rest.strip()[:4000])
+ @pyqtSlot(result=str)
+ def Ventanas(self):
+  '''Para la lupa: qué hay abierto.'''
+  return '[]' if self.hub.locked else json.dumps([{'clave':k,'titulo':m.get('title',''),'app':m.get('app','')} for k,m in self.hub.native.clients.items()])
+ def util(self,name,screen):
+  if name=='gestos':screen.gestures()
+  elif name=='copiar':self.hub.copy_text()
+  elif name=='ordena':self.hub.recover_windows('recuperación manual')
+  elif name=='bloquear':datos.command(['loginctl','lock-session'])
+  elif name=='silencio':datos.command(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle'])
+  elif name=='apagar':self.hub.foreground=True;self.hub.place();screen.session_menu()
+  else:self.Utensilio(name)
  @pyqtSlot(str)
  def Routine(self,name):self.hub.routines.request(name)
  @pyqtSlot(str,bool)
@@ -514,11 +549,11 @@ class Screen(Escritorio,QWidget):
   if event.type() in (QEvent.Type.Resize,QEvent.Type.Move,QEvent.Type.Show,QEvent.Type.Hide):self.glass_sync()
   return False
  # ---- vidrio ----
- PAGE_TINT={'control':'#ffd38a','chat':'#ffd38a','agents':'#7cc4f0','apps':'#cfd9da','palette':'#cfd9da','advanced':'#f5b21d','cola':'#f5b21d','routines':'#f5b21d','calendar':'#8cc8ff','mine':'#b78af0','boveda':'#b78af0','historial':'#b78af0',
+ PAGE_TINT={'control':'#ffd38a','descubre':'#ffd38a','chat':'#ffd38a','agents':'#7cc4f0','apps':'#cfd9da','palette':'#cfd9da','advanced':'#f5b21d','cola':'#f5b21d','routines':'#f5b21d','calendar':'#8cc8ff','mine':'#b78af0','boveda':'#b78af0','historial':'#b78af0',
   'taller':'#ff8f45','escenas':'#ff8f45','extras':'#ff8f45','juegos':'#ff5d73','media':'#c4c21f','legacy':'#4f7fd6','muro':'#4f7fd6','opnotes':'#4f7fd6','redlog':'#4f7fd6','settings':'#2fd3a0','models':'#2fd3a0'}
  TITLES={'control':'Tu día','chat':'Conversación','agents':'Actividad de la ciudad','system':'Sistema','settings_catalogue':'Todos los ajustes','apps':'Aplicaciones','palette':'Buscar','advanced':'Encargos','cola':'Encargos y actividad','routines':'Rutinas','calendar':'Calendario',
   'mine':'Memoria','boveda':'Bóveda','historial':'Historial','taller':'Taller','escenas':'Escenas','extras':'Extras','juegos':'Juegos','media':'Multimedia','ambiente':'Media y energía','clima':'Clima','timeline':'Lo de hoy','perfiles':'Perfiles','legacy':'Fortaleza','muro':'Muro de vigilancia',
-  'opnotes':'Cuaderno','redlog':'Radar de red','settings':'Conexiones','models':'Motor y proveedores','overview':'Vista global','windows':'Ventanas','notifications':'Avisos','guide':'Guía','building':'Especialista'}
+  'opnotes':'Cuaderno','redlog':'Radar de red','settings':'Conexiones','models':'Motor y proveedores','overview':'Vista global','windows':'Ventanas','notifications':'Avisos','guide':'Guía','descubre':'Descubre Ágora','building':'Especialista'}
  def here(self):return next((k for k,v in self.pages.items() if v is self.stack.currentWidget()),'')
  def glass_sync(self,*_):
   if not self.sync_pending:self.sync_pending=True;QTimer.singleShot(0,self.sync_glass)
@@ -691,7 +726,7 @@ class Screen(Escritorio,QWidget):
  def make_nav(self):
   '''Lo que antes era la barra lateral. La navegación vive ahora en la barra inferior (fill_dock).'''
   self.nav={};self.edit_cards=QPushButton('Ajustar tarjetas',self);self.edit_cards.setCheckable(True);self.edit_cards.hide()
- GROUPS={'agora':('chat','palette','guide'),'dia_tuyo':('control','timeline','calendar','clima'),'ciudad':('agents','building','perfiles'),'apps':('apps','overview','windows'),'memoria':('mine','boveda','historial','opnotes'),'encargos':('advanced','cola','routines'),
+ GROUPS={'agora':('chat','palette','guide'),'dia_tuyo':('control','descubre','timeline','calendar','clima'),'ciudad':('agents','building','perfiles'),'apps':('apps','overview','windows'),'memoria':('mine','boveda','historial','opnotes'),'encargos':('advanced','cola','routines'),
   'taller':('taller','escenas','extras'),'juegos':('juegos','media'),'fortaleza':('legacy','muro','redlog'),'conexiones':('settings','models'),'sistema':('system','settings_catalogue','ambiente','notifications')}
  def next_window(self,found):
   '''Tocar una app abierta la trae; tocarla otra vez pasa a su siguiente ventana.'''
@@ -1436,6 +1471,9 @@ class Screen(Escritorio,QWidget):
      for name in ('ChatGPT','Claude','OpenRouter','Hermes','Codex'):first=__import__('re').sub(name,name,first,flags=2)
     out.append(('<h3>'+html.escape(first)+'</h3>' if caps else '<p>'+html.escape(first)+'</p>')+('<p>'+html.escape(rest).replace('\n','<br>')+'</p>' if rest else ''))
    self.models_text.setHtml(''.join(out))
+ def make_descubre(self):
+  from descubre import Descubre
+  return Descubre(self)
  def make_guide(self):
   view=QTextBrowser();view.setMarkdown((HERE/'GUIA.md').read_text());return view
  def make_settings(self):
@@ -1819,7 +1857,7 @@ class Hub:
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
- ties=[];net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
+ ties=[];bridges=[];bridges_mark=None;net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
  @property
  def note(self):
   '''Para que un hilo de trabajo pueda tocar la pantalla.'''
@@ -1847,6 +1885,15 @@ class Hub:
   for w in self.windows:
    w.glass.reload();view=w.pages.get('workspace')
    if view is not None:view.port.new_scene()
+ def working_screen(self):
+  '''La pantalla donde trabajas.'''
+  screen=self.windows[0]
+  try:                                                  # la isla sabe en qué pantalla está la ventana con la que trabajas
+   from gi.repository import Gio
+   x,y,_=Gio.bus_get_sync(Gio.BusType.SESSION).call_sync('org.nimbo.Isla','/Isla','org.nimbo.Isla','Donde',None,None,0,600,None).unpack()
+   screen=next((w for w in self.windows if (w.screen().geometry().x(),w.screen().geometry().y())==(x,y)),screen)
+  except Exception:pass
+  return screen
  def with_me(self):
   '''Atajo: enciende o apaga «Contigo» con quien piensa ahora, al lado de lo que estés haciendo.'''
   on=next((c for w in self.windows for c in w.compas if getattr(c,'follow',False)),None)
@@ -1964,6 +2011,14 @@ class Hub:
    def knit(rows):
     if isinstance(rows,list):self.ties=rows
    self.submit('lazos',lambda:nimbo_recados.ties(jobs),knit)
+  if self.counter%6==4:                              # lo que unes en tus programas son puentes en la ciudad
+   import lazos
+   mark=lazos.FILE.stat().st_mtime if lazos.FILE.exists() else 0
+   if mark!=self.bridges_mark:
+    self.bridges_mark=mark
+    def span(rows):
+     if isinstance(rows,list):self.bridges=rows
+    self.submit('puentes',lazos.puentes,span)
   if self.counter%30==7:
    import medico
    self.submit('medico',medico.turn,self.cured)

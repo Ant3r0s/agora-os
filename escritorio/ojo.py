@@ -29,6 +29,7 @@ from isla import rgb, rounded, spring  # noqa: E402
 TALLER = Path.home() / '.local/share/taller'
 PYTHON = Path.home() / '.local/share/nimbo-gestos/bin/python'
 CITY = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'nimbo-ciudad.json'
+HANDS = CITY.with_name('nimbo-manos.json')                 # los gestos propios de la ventana que tienes delante
 KWIN = ('qdbus6', 'org.kde.kglobalaccel', '/component/kwin', 'org.kde.kglobalaccel.Component.invokeShortcut')
 SINK = '@DEFAULT_AUDIO_SINK@'
 COLORS = ('#2f7de0', '#25c0c8', '#1fbf83', '#f5b21d', '#ff8f3b', '#ee4f9b', '#8a6af0')
@@ -626,12 +627,25 @@ class Ojo:
         x, y, w, _ = self.cam
         many = 46 if name in ('cuernos', 'corazon') else 9 if name in ('arriba', 'abajo') else 22
         self.shards = (self.shards + [Shard(x + w * random.random(), y + 6, random.choice(COLORS) if name != 'corazon' else random.choice(('#ee4f9b', '#ff6b81', '#ffb3c8'))) for _ in range(many)])[-90:]
-        if command:
+        rest, mine = name not in ('pellizco', 'circulo', 'uve'), self.mine(name)
+        if command or mine and rest:
             burst = self.burst
 
             def work():
                 try:
-                    done = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode
+                    if mine and rest and (said := self.tell(mine, name)):      # la ventana que tienes delante lo entiende a su manera
+                        burst['words'] = said
+                        return
+                    if not command:
+                        return
+                    if command[0] == 'playerctl':
+                        player = self.player(name)
+                        if not player:
+                            burst['words'] = 'No hay nada sonando'
+                            return
+                        done = subprocess.run(['playerctl', '-p', player, *command[1:]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode
+                    else:
+                        done = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode
                     if command[0] == 'wpctl':
                         said = subprocess.run(['wpctl', 'get-volume', SINK], capture_output=True, text=True, timeout=3, env={**os.environ, 'LC_ALL': 'C'}).stdout.split()
                         burst['value'] = float(said[1])
@@ -645,6 +659,32 @@ class Ojo:
             self.count = time.monotonic() + 3.4
         self.town(gesto=name)
         self.learned(name)
+
+    @staticmethod
+    def mine(name):
+        """El programa de Ágora que tienes delante, si hace algo suyo con ese gesto."""
+        try:
+            row = json.loads(HANDS.read_text())
+            return row if name in row['gestos'] and row['app'].startswith('org.nimbo.') and row['app'][10:].isalpha() else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    @staticmethod
+    def tell(row, name):
+        """Se lo dice y devuelve lo que ha hecho. Vacío: ya no está delante, o no contesta."""
+        got = subprocess.run(['qdbus6', row['app'], '/' + row['name'], row['app'] + '.Gesto', name], capture_output=True, text=True, timeout=4)
+        return got.stdout.strip()[:60] if got.returncode == 0 else ''
+
+    last_player = ''
+
+    def player(self, name):
+        """Quién atiende: el que suena; si no suena ninguno, el último que paraste; si no, el primero en pausa."""
+        got = subprocess.run(['playerctl', '-a', 'status', '-f', '{{playerInstance}}\t{{status}}'], capture_output=True, text=True, timeout=4).stdout.splitlines()
+        rows = dict(r.split('\t', 1) for r in got if '\t' in r)
+        live, idle = ([k for k, v in rows.items() if v == want] for want in ('Playing', 'Paused'))
+        who = self.last_player if self.last_player in live or not live and self.last_player in idle else (live or idle or list(rows) or [''])[0]
+        self.last_player = who
+        return who
 
     def learned(self, name):
         """El modo enseñar: una lección por gesto, con premio."""

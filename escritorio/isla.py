@@ -4,6 +4,8 @@
 · El chivato: mientras algo usa la cámara o el micrófono hay una luz encendida, y dice qué programa es.
 · Con el PC bloqueado no enseña nada; al volver, dice en una línea lo que ha llegado.
 
+· Siempre hay un puntito con una lupa: al pulsarlo se despliega (isla_panel.py), con lo que tiene que decir y donde buscar de todo.
+
 Va aparte de Ágora: si Ágora se cierra, los avisos siguen llegando. No escribe nada en disco.
 """
 import configparser
@@ -27,6 +29,8 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, 
 
 import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
+from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
+import isla_panel  # noqa: E402
 
 WIDE, TALL, TOP, GAP = 380, 470, 6, 8
 
@@ -50,51 +54,11 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Limpiar"/>
 <method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
 <method name="Romper"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
+<method name="Buscar"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="Donde"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
 <signal name="Pantalla"><arg type="i"/><arg type="i"/><arg type="b"/></signal>
 <signal name="Llega"><arg type="s"/></signal>
 <signal name="Cerrado"><arg type="u"/></signal></interface></node>'''
-
-
-# ---------- dibujo ----------
-def rgb(color, light=0.0):
-    r, g, b = (int(color[k:k + 2], 16) / 255 for k in (1, 3, 5))
-    return tuple(c + (1 - c) * light if light >= 0 else c * (1 + light) for c in (r, g, b))
-
-
-def rounded(c, x, y, w, h, r):
-    r = max(0, min(r, w / 2, h / 2))
-    c.new_sub_path()
-    c.arc(x + w - r, y + r, r, -math.pi / 2, 0)
-    c.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
-    c.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
-    c.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
-    c.close_path()
-
-
-def spring(t):
-    t = min(1, max(0, t))
-    return 1 + 1.9 * (t - 1) ** 3 + .9 * (t - 1) ** 2
-
-
-def leaded(c, x, y, s, color, alpha=1):
-    """El trozo de vidriera de cada aviso: cinco vidrios del color de su programa, con su plomo."""
-    c.save()
-    rounded(c, x, y, s, s, s * .3)
-    c.clip()
-    m = (x + s * .46, y + s * .56)
-    edge = [(x, y), (x + s * .62, y), (x + s, y + s * .3), (x + s, y + s), (x + s * .3, y + s), (x, y + s * .7)]
-    for k, light in enumerate((.42, .2, 0, -.18, .1, .3)):
-        c.move_to(*m)
-        c.line_to(*edge[k])
-        c.line_to(*edge[(k + 1) % 6])
-        c.close_path()
-        c.set_source_rgba(*rgb(color, light), alpha)
-        c.fill_preserve()
-        c.set_source_rgba(1, 1, 1, .8 * alpha)
-        c.set_line_width(1.1)
-        c.stroke()
-    c.restore()
 
 
 class Isla:
@@ -103,6 +67,7 @@ class Isla:
         self.camera, self.mic, self.spoke, self.ear, self.lens = [], [], -9, Oido(), Oido()
         self.dark, self.still, self.glazier = True, False, cristales.Vidriero()
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
+        self.read_at, self.panel = time.monotonic(), None
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -123,6 +88,7 @@ class Isla:
         display.connect('monitor-added', lambda *_: GLib.timeout_add(700, self.settle))
         display.connect('monitor-removed', lambda *_: GLib.timeout_add(700, self.settle))
         self.settle()
+        self.lens_of, self.panel = isla_panel.lens, isla_panel.Panel(self)
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         for xml, path, call, prop in ((SPEC, '/org/freedesktop/Notifications', self.standard, lambda *_: GLib.Variant('b', self.book.quiet())), (OURS, '/Isla', self.own, None)):
             self.bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, prop, None)
@@ -133,6 +99,16 @@ class Isla:
         GLib.timeout_add(2000, self.watch_camera)
         threading.Thread(target=self.watch_mic, daemon=True).start()
         threading.Thread(target=self.watch_focus, daemon=True).start()
+        threading.Thread(target=self.draw_icons, daemon=True).start()
+        self.wake()
+
+    @staticmethod
+    def draw_icons():
+        import isla_lupa
+        try:
+            isla_lupa.draw_icons()
+        except (OSError, subprocess.SubprocessError) as error:
+            print('Isla: sin iconos;', str(error)[:160], flush=True)
 
     @staticmethod
     def lost(_bus, name):
@@ -166,7 +142,9 @@ class Isla:
 
     def focus(self, x, y, full=False):
         """La ventana activa ha cambiado de pantalla. Se espera un momento, por si solo va de paso."""
-        self.place, self.full = (x, y), full
+        changed, self.place, self.full = full != self.full, (x, y), full
+        if changed:
+            self.wake()
         if not self.moving:
             self.moving = GLib.timeout_add(250, self.follow)
 
@@ -231,6 +209,10 @@ class Isla:
         elif method == 'Romper':
             if not self.book.locked and a[4][:1] == '#' and len(a[4]) == 7:
                 self.glazier.smash(*a[:6], lambda: self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Recoger', GLib.Variant('(s)', (a[6],)), None, 0, 4000, None, None), self.still)
+        elif method == 'Buscar':
+            self.settle()
+            self.panel.close() if self.panel.is_open() and not a[0] else self.panel.open(a[0][:300])
+            out = GLib.Variant('(s)', ('' if self.book.locked else 'ok',))
         elif method == 'Donde':
             out = self.where()
         elif method == 'Limpiar':
@@ -246,6 +228,7 @@ class Isla:
         value = hints.get('value')
         row, show = self.book.add(name, title, body, pairs[:8], min(2, max(0, int(hints.get('urgency', 1)))), asked, replaces,
                                   bool(hints.get('transient', False)), value=min(100, max(0, value)) if isinstance(value, int) else None, sender=sender)
+        row['entry'] = info.get_id() if info and info.get_id() else ''
         row['color'] = ALARM if row['urgency'] == 2 else tone_for(name)
         try:
             row['image'] = None if icon == 'nimbo' and not hints.get('image-data') else self.image(hints, icon, info)       # lo nuestro lleva su vidriera, sin más
@@ -253,8 +236,11 @@ class Isla:
             row['image'] = None
         if not row['brief']:
             self.bus.emit_signal(None, '/Isla', 'org.nimbo.Isla', 'Llega', GLib.Variant('(s)', (json.dumps(self.public(row)),)))
+        self.panel.shake()
         if show:
             self.wake()
+        else:
+            self.w.queue_draw()
         return row['id']
 
     @staticmethod
@@ -307,12 +293,13 @@ class Isla:
         if on:
             self.book.live = [r for r in self.book.live if r['urgency'] == 2]
             self.glazier.clear()
+            self.panel.close()
             self.w.hide()
         elif rows:
             row, show = self.book.add('Ágora', 'Mientras no estabas', summary(rows), [('avisos', 'Ver los avisos')], asked=9000, brief=True)
             row['color'], row['image'] = TONES['ágora'], None
             GLib.timeout_add(900, self.wake)
-        elif self.book.live or self.camera or self.mic:
+        else:
             self.wake()
 
     # ----- el chivato -----
@@ -408,8 +395,8 @@ class Isla:
                 x.setdefault('seen', now)
         moving = any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
         if not self.book.live and not self.camera and not self.mic:
-            self.w.hide()
-            self.over, self.beat = None, 0
+            self.beat = 0                                # quieta: el puntito no gasta nada
+            self.w.hide() if self.full else self.w.queue_draw()        # con algo a pantalla completa no estorba
             return False
         if moving or ms == 16 or self.over is not None:
             self.w.queue_draw()
@@ -464,6 +451,8 @@ class Isla:
         if row is None:                                  # la luz: vuelve a decir quién es
             self.spoke = time.monotonic()
             self.pace(16)
+            if ident == 0:
+                self.panel.open()
         elif key == 'x' or event.button == 2:
             self.leave(ident, 2)
         elif key:
@@ -481,7 +470,7 @@ class Isla:
             self.book.quiet_until = time.monotonic() + seconds if seconds else 0
             for r in list(self.book.live):
                 self.leave(r['id'], 2)
-        rows = [('Ver todos los avisos', self.open_list), ('Cerrar estos', lambda: [self.leave(r['id'], 2) for r in list(self.book.live)])]
+        rows = [('Buscar o ir a…', self.panel.open), ('Ver todos los avisos', self.open_list), ('Cerrar estos', lambda: [self.leave(r['id'], 2) for r in list(self.book.live)])]
         rows += [('Quitar el silencio', lambda: quiet(0))] if self.book.quiet() else [('Silencio una hora', lambda: quiet(3600))]
         for text, fn in rows:
             item = Gtk.MenuItem(label=text)
@@ -540,7 +529,7 @@ class Isla:
         for r in rows:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
-        if colors:
+        if (colors or not self.full or rows) and not self.panel.w.get_visible():
             y = self.light(c, said, colors, mid, y if rows else 3, now, bool(rows))
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
@@ -554,22 +543,29 @@ class Isla:
             open_ = 1
         if self.still:
             open_ = round(open_)
-        t = self.text(c, said, 12, True, WIDE - 70)
+        new = sum(r['last'] > self.read_at for r in self.book.history)
+        t = self.text(c, said or (f'{new} aviso{"s" * (new > 1)} sin ver' if new else 'Buscar y avisos'), 12, True, WIDE - 90)
         dots = 11 * len(colors)
-        w = 12 + dots + (t.get_pixel_size()[0] + 12) * open_
-        h = 14 + 10 * open_
+        size, extra = 11 + 5 * open_, 9 if new else 0
+        w = 14 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
+        h = 16 + 10 * open_
         x = mid - w / 2
-        self.glass(c, x, y, w, h, h / 2, colors[0])
+        self.glass(c, x, y, w, h, h / 2, colors[0] if colors else TONES['ágora'])
+        self.lens_of(c, x + 7, y + (h - size) / 2, size)
         for k, color in enumerate(colors):
-            at = x + 6 + 5.5 + 11 * k, y + h / 2
+            at = x + 7 + size + 8 + 11 * k, y + h / 2
             c.arc(*at, 5.6, 0, 6.2832)
             c.set_source_rgba(*rgb(color), .28)
             c.fill()
             c.arc(*at, 3.4, 0, 6.2832)
             c.set_source_rgb(*rgb(color, .1))
             c.fill()
+        if new:
+            c.arc(x + 7 + size + dots + 6, y + h / 2, 3, 0, 6.2832)
+            c.set_source_rgb(*rgb(TONES['ágora']))
+            c.fill()
         if open_ > .6:
-            c.move_to(x + 12 + dots, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.move_to(x + 13 + size + dots + extra, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.ink(), (open_ - .6) / .4)
             PangoCairo.show_layout(c, t)
         self.hits.append((x, y, w, h, 0, ''))

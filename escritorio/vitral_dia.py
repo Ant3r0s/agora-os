@@ -6,6 +6,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QStackedWidget, QTabBar, QVBoxLayout, QWidget
 
+import agenda_motor
+import lazos
 import vitral
 import vitral_ciudad as ciudad
 from vitral_piezas import Aro, Placa, button, column, ink, label, soft
@@ -182,7 +184,7 @@ class Dia(QWidget):
         box.addLayout(top)
 
         self.band = Banda(compact)
-        self.band.opened.connect(lambda: s.page('calendar'))
+        self.band.opened.connect(lambda: lazos.orden('agenda.py', {}))
         box.addWidget(self.band)
 
         # Lo que pasa, lo que viene y el equipo; o la respuesta, si has preguntado
@@ -192,6 +194,10 @@ class Dia(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10 if compact else 14)
 
+        from descubre import Tarjeta
+        left, pair = QVBoxLayout(), QHBoxLayout()         # las dos tarjetas y, debajo, a lo ancho de ambas, «Descubre Ágora»
+        for lay in (left, pair):
+            lay.setSpacing(10 if compact else 14)
         now = Placa('Ahora mismo', '#7cc4f0', 3)
         now.head.addWidget(vitral.small_button('Ver quién trabaja', lambda: s.page('agents'), 'La ciudad, con el trabajo al lado'))
         s.working = Working(compact)
@@ -201,13 +207,17 @@ class Dia(QWidget):
         s.latest.setMaximumHeight(52)
         now.box.addWidget(s.latest)
         now.box.addStretch()
-        row.addWidget(now, 4)
+        pair.addWidget(now, 1)
 
         coming = Placa('Lo que viene', '#ff8f6b', 11)
-        coming.head.addWidget(vitral.small_button('Calendario', lambda: s.page('calendar'), 'Abrir el calendario'))
+        coming.head.addWidget(vitral.small_button('Agenda', lambda: lazos.orden('agenda.py', {}), 'Abrir la Agenda'))
         area, self.list = column((0, 0, 4, 0), 5)
         coming.box.addWidget(area, 1)
-        row.addWidget(coming, 4)
+        pair.addWidget(coming, 1)
+        left.addLayout(pair, 1)
+        self.discover = Tarjeta(s)
+        left.addWidget(self.discover)
+        row.addLayout(left, 8)
 
         gear = Placa('Tu equipo', '#2fd3a0', 7)
         gear.head.addWidget(vitral.small_button('Sistema', lambda: s.page('system'), 'Abrir Sistema'))
@@ -283,7 +293,8 @@ class Dia(QWidget):
         """Con el estado de Ágora, una vez por segundo si se está viendo."""
         if not self.isVisible():
             return
-        events = (data.get('connections') or {}).get('calendar') or []
+        far = (data.get('connections') or {}).get('calendar') or []
+        events = sorted({(str(e.get('start', ''))[:16], e.get('title')): e for e in [*far, *agenda_motor.near()]}.values(), key=lambda e: str(e.get('start', '')))
         self.band.show_data(data.get('weather'), data.get('hourly'), events)
         import nimbo_programadas
         stamp, rows = time.strftime('%Y-%m-%dT%H:%M'), []
@@ -291,7 +302,7 @@ class Dia(QWidget):
             start = str(e.get('start', ''))
             if start >= stamp or len(start) <= 10 and start >= stamp[:10]:
                 day = '' if start[:10] == stamp[:10] else f'{int(start[8:10])}/{int(start[5:7])}  '
-                rows.append((day + (start[11:16] or 'Todo el día'), e.get('title') or 'Cita', '#ff8f6b', 'calendar'))
+                rows.append((day + (start[11:16] or 'Todo el día'), e.get('title') or 'Cita', '#ff8f6b', 'agenda'))
         for r in nimbo_programadas.rows():
             if r['activa']:
                 rows.append((nimbo_programadas.when(r).capitalize(), r['texto'], '#b78af0', 'mine'))
@@ -304,7 +315,7 @@ class Dia(QWidget):
                 old.hide()
                 old.deleteLater()
         for when, text, color, page in rows[:12]:
-            line = button(f"{when}\n{' '.join(text.split())[:90]}", lambda k=page: self.screen.page(k))
+            line = button(f"{when}\n{' '.join(text.split())[:90]}", lambda k=page: lazos.orden('agenda.py', {}) if k == 'agenda' else self.screen.page(k))
             line.setObjectName('habitatTile')
             line.setStyleSheet(f'QPushButton{{border-left:4px solid {color};padding:6px 11px;}}')
             self.list.addWidget(line)

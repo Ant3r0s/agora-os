@@ -22,9 +22,13 @@ NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
 HERE = Path(__file__).resolve().parent
 SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono', 'proyecto')                      # láminas que no son una conversación
 
+CHAPTER_NAMES = (('primeros', 'Primeros pasos'), ('lupa', 'Encontrar'), ('ventanas', 'Ventanas'), ('ia', 'Claude y ChatGPT'), ('ciudad', 'La ciudad'), ('vida', 'Agenda y correo'), ('musica', 'Música y fotos'), ('archivos', 'Archivos'),
+                 ('navegador', 'Navegador'), ('manos', 'Mano y móvil'), ('cuidar', 'Si algo va mal'), ('atajos', 'Teclas'))
+
 # Qué hay en cada estancia. Una entrada es una página, o una página y su hoja.
 ROOMS = {
     'dia_tuyo': (('', (('control', 'Hoy'), ('calendar', 'Calendario'), ('timeline', 'Lo que ha pasado'), ('clima', 'Clima por horas'))),),
+    'descubre': (('Descubre Ágora', tuple((('descubre', key), name) for key, name in CHAPTER_NAMES)),),
     'memoria': (('', ((('mine', 'notas'), 'Lo que recuerdo'), (('mine', 'tareas'), 'Lo que hago solo'), (('mine', 'mapa'), 'Mapa'), ('boveda', 'Bóveda'), ('historial', 'Historial'), ('opnotes', 'Cuaderno'))),),
     'encargos': (('', ((('advanced', 'encargos'), 'Encargar'), ('cola', 'Cola y actividad'), ('routines', 'Permisos y rutinas'), (('advanced', 'telegram'), 'Telegram'))),),
     'taller': (('Crear', ((('taller', 'duelo'), 'Duelo Claude y Codex'), (('taller', 'proyectos'), 'Proyectos'), (('taller', 'museo'), 'Museo'), (('taller', 'convertir'), 'Convertir'), ('extras', 'Extras'))),
@@ -870,6 +874,7 @@ class Escritorio:
             jobs = (data.get('conversaciones') or []) + (data.get('encargos') or [])
             view.port.set_links(vida.network(jobs, self.hub.route))
             view.port.set_ties([(r['de'], r['a'], r['encargo'] + r['recado'] + r['charla']) for r in self.hub.ties], any(c.key == 'lazos' for c in self.compas))
+            view.port.set_bridges(self.hub.bridges)
             view.port.set_asked(self.hub.plaza())
             view.port.tick(data)
         return self.show_talking()
@@ -878,7 +883,9 @@ class Escritorio:
         """Con quién ha trabajado un edificio, para su letrero."""
         from vecindad_vista import place_name, told
         rows = [r for r in self.hub.ties if ident in (r['de'], r['a'])][:4]
-        return ''.join(f"\n{place_name(r['a'] if r['de'] == ident else r['de'])}: {told(r)}" for r in rows)
+        import lazos
+        mine = [f"\n{lazos.KINDS[one][0]} y {lazos.KINDS[two][0].lower()}: {n} {'lazo' if n == 1 else 'lazos'}" for a, b, n, one, two in self.hub.bridges if ident in (a, b)][:3]
+        return ''.join(f"\n{place_name(r['a'] if r['de'] == ident else r['de'])}: {told(r)}" for r in rows) + ''.join(mine)
 
     # ---------- la orquesta ----------
     def orchestra_items(self):

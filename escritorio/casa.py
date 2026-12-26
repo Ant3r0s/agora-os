@@ -191,9 +191,24 @@ class Aviso(QFrame):
         self.move((w.width() - self.width()) // 2, w.height() - self.height() - 62)
 
 
+HANDS = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'nimbo-manos.json'
+
+
 class Ventana(QWidget):
     """Ventana de vidrio con su fondo, su aviso y sus atajos."""
     least = (460, 340)
+
+    def hands(self):
+        """Lo que hacen aquí los gestos de la cámara mientras la tienes delante: {gesto: (lo que dice, función)}."""
+        return {}
+
+    def tell_hands(self, on):
+        rows = self.hands() if on and self.isVisible() else {}
+        with contextlib.suppress(OSError, ValueError):
+            if rows:
+                write_json(HANDS, {'app': self.shell.app_id, 'name': self.shell.name, 'pid': os.getpid(), 'gestos': {k: v[0] for k, v in rows.items()}})
+            elif json.loads(HANDS.read_text()).get('pid') == os.getpid():
+                HANDS.unlink()
 
     def __init__(self, shell, title, size=(1080, 720)):
         super().__init__()
@@ -255,8 +270,10 @@ class Ventana(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
-            self.shell.last = self
+        if event.type() == QEvent.Type.ActivationChange:
+            if self.isActiveWindow():
+                self.shell.last = self
+            self.tell_hands(self.isActiveWindow())
 
     def closeEvent(self, event):
         if not self.leaving():
@@ -264,6 +281,8 @@ class Ventana(QWidget):
         if state := self.state():                        # para poder recuperarla desde los pedazos
             hub_call('Rota', self.shell.app_id, json.dumps(state))
         event.accept()
+        self.tell_hands(False)
+        self.tell_hands = lambda _on: None               # al irse aún llega algún «activada»
         return self.shell.closing(self)
 
 
@@ -352,6 +371,15 @@ def door(shell):
                 return w.do(what) if w else '!Ya no hay ninguna ventana.'
             except (ValueError, TypeError, AttributeError, KeyError) as error:
                 return '!' + (str(error) if type(error) is ValueError else 'No he entendido eso.')
+
+        @pyqtSlot(str, result=str)
+        def Gesto(self, name):
+            """Un gesto delante de la cámara, para la ventana que tienes delante. Devuelve lo que ha hecho."""
+            w = shell.last if alive(shell.last) and shell.last.isActiveWindow() else None
+            row = w.hands().get(name) if w else None
+            if not row:
+                return ''
+            return str(row[1]() or row[0])
 
         @pyqtSlot(str)
         def Montar(self, text):

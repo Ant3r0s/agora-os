@@ -968,7 +968,7 @@ class Compa(QFrame):
         app, title = (contigo.bare(row[1].get('app') or row[1].get('klass')), row[1].get('title', '')) if row else ('', '')
         ok = bool(row) and contigo.may(app, title)
         from vitral_escritorio import app_name
-        name = contigo.HOMES.get(app) or (app_name(app) if app else '')
+        name = contigo.HOMES.get(app, '').replace('Musica', 'Música') or (app_name(app) if app else '')
         what = title.removesuffix(' - ' + name).strip()
         text = 'No hay ninguna ventana delante' if not row else f'{name}: no se mira, es privada' if not ok else f'Ve {name}' + (f': {what}' if what and what != name else '')
         self.tied.setText(self.tied.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 90) + '   ✕')

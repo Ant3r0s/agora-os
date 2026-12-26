@@ -26,11 +26,13 @@ from PyQt6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLa
                              QStyle, QStyledItemDelegate, QStyleOptionButton, QVBoxLayout, QWidget)
 
 import casa  # noqa: E402
+import correo_luego as luego  # noqa: E402
 import correo_motor as motor  # noqa: E402
 import vitral  # noqa: E402
 from archivos_motor import free_name  # noqa: E402
 from archivos_piezas import behind  # noqa: E402
 from casa import alive, ask, button, fill, label, under  # noqa: E402
+from piezas_vida import Unidas, carry_rows  # noqa: E402
 from vitral_piezas import column, ink, plate, soft  # noqa: E402
 
 APP = 'org.nimbo.Correo'
@@ -198,6 +200,8 @@ class Lector(QWidget):
         self.b_images = button('Cargar imágenes', self.load_images)
         line.addWidget(self.b_images)
         box.addWidget(self.band)
+        self.ties = Unidas(window)
+        box.addWidget(self.ties)
         self.hold = QVBoxLayout()
         box.addLayout(self.hold, 1)
         self.held = QHBoxLayout()
@@ -223,7 +227,7 @@ class Lector(QWidget):
     def show_none(self, text='Elige un correo'):
         self.now = self.msg = None
         self.title.setText(text)
-        for w in (self.b_reply, self.b_all, self.b_on, self.b_keep, self.b_bin, self.b_more, self.band, self.who, self.whom, self.spot):
+        for w in (self.b_reply, self.b_all, self.b_on, self.b_keep, self.b_bin, self.b_more, self.band, self.who, self.whom, self.spot, self.ties):
             w.hide()
         if self.view:
             self.view.hide()
@@ -255,7 +259,7 @@ class Lector(QWidget):
                 b.setChecked(r is row)
                 self.chain.addWidget(b)
             self.chain.addStretch()
-        for w in (self.b_reply, self.b_all, self.b_on, self.b_keep, self.b_bin, self.b_more, self.who, self.whom):
+        for w in (self.b_reply, self.b_all, self.b_on, self.b_keep, self.b_bin, self.b_more, self.who, self.whom, self.ties):
             w.show()
         self.who.setText(f'{row["nombre"]}  <{row["de"]}>' if row['nombre'] else row['de'])
         self.whom.setText('Abriendo…')
@@ -271,6 +275,7 @@ class Lector(QWidget):
             if '\\Seen' not in row['marcas']:
                 row['marcas'] += ' \\Seen'
                 self.window_.act(account, lambda: account.flag([(row['carpeta'], row['uid'])], '\\Seen'), lambda _: self.window_.refresh())
+        self.dress_ties()
         behind(self, lambda: account.body(row['carpeta'], row['uid']), got, 'correo-leer', 2)
 
     def draw(self):
@@ -404,9 +409,16 @@ class Lector(QWidget):
         off = re.findall(r'<((?:https?|mailto):[^>]+)>', motor.head(self.msg, 'List-Unsubscribe')) if self.msg else []
         moves = [(NAMES.get(f['papel'], f['nombre']), lambda n=f['nombre'], a=self.account: w.move(n, account=a)) for f in self.account.folders() if f['nombre'] != row['carpeta'] and f['papel'] not in ('todos', 'destacados', 'enviados', 'borradores')]
         under(self.b_more, [('Quitar la estrella' if star else 'Poner una estrella', lambda: w.star(not star)), ('Dejar sin leer', w.unread), ('Mover a', moves or [('No hay más carpetas', None)]), ('Es correo no deseado', w.junk), None,
+                            ('Recordármelo', w.remind_rows(self.account, row)), ('Llevar a', carry_rows(w, self.thing(), self.text[:4000], self.dress_ties)), None,
                             ('Resumirlo en la conversación', lambda: self.to_city('Resúmeme este correo')), ('Ayúdame a contestarlo', lambda: self.to_city('Ayúdame a contestar a este correo. Escribe solo la respuesta')), None,
                             *([('Darse de baja de esta lista', lambda: self.follow(QUrl(next((x for x in off if x.startswith('http')), off[0]))))] if off else []),
                             ('Guardar el correo en un archivo', self.keep)])
+
+    def thing(self):
+        return ('correo', self.now['ident'], self.now['asunto'] or 'Correo sin asunto')
+
+    def dress_ties(self):
+        self.ties.show_of(self.thing() if self.now else None)
 
     def to_city(self, what):
         """El texto es de otra persona: va citado y tú decides si se envía."""
@@ -556,14 +568,16 @@ class Escribir(casa.Ventana):
         self.held = QHBoxLayout()
         box.addLayout(self.held)
         row = QHBoxLayout()
-        self.b_send = button('Enviar', self.send, 'Ctrl+Intro', 'primary')
+        self.b_send = button('Enviar', lambda: self.send(), 'Ctrl+Intro', 'primary')
         self.b_copy = button('Copia', self.show_copy, 'Enseña Copia y Copia oculta')
-        for w in (self.b_send, button('Adjuntar', self.attach), self.b_copy):
+        self.wait_days = 0
+        self.b_later = button('Luego ▾', self.later, 'Enviarlo a otra hora, o que te avise si no contestan')
+        for w in (self.b_send, self.b_later, button('Adjuntar', self.attach), self.b_copy):
             row.addWidget(w)
         row.addStretch()
         row.addWidget(button('Descartar', self.drop, '', 'danger'))
         box.addLayout(row)
-        self.keys([(['Ctrl+Return', 'Ctrl+Enter'], self.send), ('Ctrl+W', self.close)])
+        self.keys([(['Ctrl+Return', 'Ctrl+Enter'], lambda: self.send()), ('Ctrl+W', self.close)])
         self.show_files()
         self.start = self.words()
         self.save_soon = QTimer(self, singleShot=True, interval=1500)
@@ -642,7 +656,21 @@ class Escribir(casa.Ventana):
         self.save()
         return True
 
-    def send(self):
+    def later(self):
+        rows = [(name, lambda at=at: self.send(at.timestamp())) for name, at in luego.times()]
+        under(self.b_later, [*rows, ('Otro momento…', self.pick_time), None,
+                             ('Avisarme si no contestan', [(name, lambda d=days: self.expect(d), self.wait_days == days) for name, days in (('No', 0), ('En 2 días', 2), ('En 4 días', 4), ('En una semana', 7))])])
+
+    def expect(self, days):
+        self.wait_days = days
+        self.b_later.setText(f'Luego · aviso a los {days} días ▾' if days else 'Luego ▾')
+
+    def pick_time(self):
+        at = ask_time(self, 'Cuándo lo envío')
+        if at:
+            self.send(at)
+
+    def send(self, at=0):
         w = self.words()
         rows = [a for k in ('para', 'cc', 'cco') for _n, a in motor.people(w[k])]
         wrong = [a for a in rows if not re.fullmatch(r'[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+', a) and not a.endswith('@localhost')]
@@ -660,12 +688,31 @@ class Escribir(casa.Ventana):
             msg = motor.compose(account.conf, w['para'], w['cc'], w['cco'], w['asunto'], w['entero'], self.files, w['contesta'])
         except (OSError, ValueError) as error:
             return self.say(f'No se puede preparar: {error}')
+        if at:
+            luego.send_at(account.address, msg, w, at, self.wait_days)
+            self.forget()
+            self.shell.told_later(f'Saldrá {luego.said(at).lower()}. Si el PC está apagado, en cuanto lo enciendas.')
+            self.close()
+            return None
         self.save_soon.stop()
         self.save()                                      # el borrador se queda hasta que el servidor diga que sí
         self.sent = True
-        self.shell.post(account, msg, w)
+        self.shell.post(account, msg, {**w, 'espera': self.wait_days})
         self.close()
         return None
+
+
+def ask_time(parent, title):
+    """«el jueves a las 10», con palabras. None si se cancela."""
+    text = 'Por ejemplo: el jueves a las 10'
+    while True:
+        said, got = ask(parent, title, text, [('cuando', 'Día y hora', '', False)])
+        if said != 'si':
+            return None
+        at = luego.understand(got['cuando'])
+        if at:
+            return at
+        text = 'No lo he entendido, o ya ha pasado. Prueba con «mañana a las 9» o «el 14 de enero a las 17:30».'
 
 
 def write_drafts(rows):
@@ -801,6 +848,11 @@ class Ventana(casa.Ventana):
             b = Renglon('Sin terminar', len(drafts), self.unfinished, 'Lo que dejaste a medias en este PC', 'padding:6px 10px;', False)
             self.places.addWidget(b)
             self.b_drafts = b
+        waiting = luego.everything()
+        if waiting:
+            b = Renglon('Para luego', len(waiting), self.waiting, 'Envíos con hora, recordatorios y respuestas que esperas', 'padding:6px 10px;', False)
+            self.places.addWidget(b)
+            self.b_waiting = b
         self.places.addStretch()
 
     @staticmethod
@@ -815,7 +867,7 @@ class Ventana(casa.Ventana):
         some = self.shell.accounts
         first = [('Todos', lambda: self.go(*ALL), self.place == ALL), None, *((called(a), rows(a)) for a in some)] if len(some) > 1 else rows(some[0]) if some else []
         drafts = casa.read_json(DRAFTS, [])
-        under(self.b_rail, [*first, None, ('Escribir', lambda: self.shell.write({})), *([('Sin terminar', self.drafts_rows(drafts))] if drafts else []), ('Añadir cuenta…', self.add_account),
+        under(self.b_rail, [*first, None, ('Escribir', lambda: self.shell.write({})), *([('Sin terminar', self.drafts_rows(drafts))] if drafts else []), *([('Para luego', self.waiting_rows())] if luego.everything() else []), ('Añadir cuenta…', self.add_account),
                             *((f'Opciones de {called(a)}', [r for r in self.options(a) if r]) for a in some)])
 
     def drafts_rows(self, rows):
@@ -824,6 +876,39 @@ class Ventana(casa.Ventana):
     def unfinished(self):
         rows = casa.read_json(DRAFTS, [])
         under(self.b_drafts, self.drafts_rows(rows))
+
+    def waiting(self):
+        under(self.b_waiting, self.waiting_rows())
+
+    def waiting_rows(self):
+        def back(r):
+            got = luego.drop(r['id'])
+            self.draw_places()
+            return got
+
+        def edit(r):
+            got = back(r)
+            self.shell.write(got['palabras']) if got else self.say('Ese correo está saliendo ahora mismo.')
+        groups = {'envio': [], 'recuerda': [], 'espera': []}
+        for r in luego.everything():
+            name = f"{(r['titulo'] or 'Sin asunto')[:44]}   {luego.said(r['at'])}" + ('   · no salió' if r.get('estado') in ('parado', 'duda') else '')
+            if r['tipo'] == 'envio':
+                groups['envio'].append((name, [('Volver a escribirlo', lambda r=r: edit(r)), ('No enviarlo', lambda r=r: back(r) and self.say('No se enviará.', 'Deshacer', lambda r=r: self.shell.write(r['palabras'])))]))
+            else:
+                groups[r['tipo']].append((name, [('Abrirlo', lambda r=r: self.show_ident(r['ident']) or self.say('Ese correo aún no está bajado en este PC.')), ('Hecho' if r['tipo'] == 'recuerda' else 'Dejar de esperar', lambda r=r: back(r))]))
+        return [(title, groups[k]) for k, title in (('envio', 'Por salir'), ('recuerda', 'Recordatorios'), ('espera', 'Esperando respuesta')) if groups[k]]
+
+    def remind_rows(self, account, row):
+        def put(at):
+            luego.remind(account.address, row['ident'], row['asunto'] or row['nombre'] or row['de'], at)
+            self.draw_places()
+            self.say(f'Te lo recuerdo {luego.said(at).lower()}.')
+
+        def other():
+            at = ask_time(self, 'Cuándo te lo recuerdo')
+            if at:
+                put(at)
+        return [*((name, lambda at=at: put(at.timestamp())) for name, at in luego.times()), ('Otro momento…', other)]
 
     def go(self, account, folder):
         self.place, self.query = (account, folder), ''
@@ -1305,6 +1390,11 @@ class Programa(casa.Programa):
             if row.get('escribe') is not None:
                 self.write({k: v for k, v in row['escribe'].items() if k in ('para', 'asunto', 'texto', 'adjuntos')})
                 return
+            if row.get('borrador'):
+                first = next((r for r in casa.read_json(DRAFTS, []) if r.get('ident') == row['borrador']), None)
+                if first:
+                    self.write(first)
+                    return
             if row.get('abre'):
                 w = self.open([])
                 if self.accounts and not w.show_ident(str(row['abre'])):
@@ -1358,6 +1448,14 @@ class Programa(casa.Programa):
             motor.drop_key(account.address)
         account.file.unlink(missing_ok=True)
 
+    def told_later(self, text):
+        w = self.main()
+        if w:
+            w.draw_places()
+            w.say(text)
+        else:
+            luego.tell('Correo', text)
+
     # ----- enviar, con tiempo para arrepentirse -----
     def post(self, account, msg, words):
         key = words['ident']
@@ -1386,6 +1484,8 @@ class Programa(casa.Programa):
                 w.say(str(value) if isinstance(value, motor.Problema) else f'No se ha enviado: {value}', 'Abrirlo', lambda: self.write(words), 30)
             else:
                 write_drafts([r for r in casa.read_json(DRAFTS, []) if r.get('ident') != key])
+                if words.get('espera'):
+                    luego.wait_for(account.address, str(msg['Message-ID']), words['para'], words['asunto'], words['espera'])
                 if w:
                     w.say('Enviado' if not value else f'Enviado, menos a {", ".join(value)}')
                     w.draw_places()

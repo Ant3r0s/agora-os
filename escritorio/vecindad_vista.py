@@ -38,7 +38,7 @@ class Lazos(Lamina):
         return vida.network((state.get('conversaciones') or []) + (state.get('encargos') or []), self.hub.route)
 
     def mark(self):
-        return self.now(), self.hub.ties, self.hub.cable_rows
+        return self.now(), self.hub.ties, self.hub.cable_rows, self.hub.bridges_mark
 
     def paint(self):
         self.empty()
@@ -49,6 +49,14 @@ class Lazos(Lamina):
                 self.card(f'{place_name(a)} con {place_name(b)}', text[:180], color=ciudad.BY_ID[b if b in ciudad.BY_ID else a]['col'] if {a, b} & set(ciudad.BY_ID) else '')
         if not any(r[3] for r in live):
             self.box.addWidget(label('Nadie está trabajando con otro en este momento.'))
+        import lazos
+        self.head('Lo que has unido')
+        for r in lazos.ultimos(8):
+            one, two = (lazos.KINDS[r[k]] for k in ('ac', 'bc'))
+            v = self.card(f"{r['at1'] or one[0]} · {r['bt'] or two[0]}", f"{one[0]} y {two[0].lower()}. {ago(r['at'])}" + ('. Lo unió ' + r['quien'] if r.get('quien') else ''), color=ciudad.BY_ID[lazos.HOME[r['bc']]]['col'] if lazos.HOME[r['bc']] in ciudad.BY_ID else '#ffd38a')
+            self.foot(v, mini('Abrir ' + one[0].lower(), lambda r=r: lazos.abre(r['ac'], r['ar'])), mini('Abrir ' + two[0].lower(), lambda r=r: lazos.abre(r['bc'], r['br'])))
+        if not lazos.ultimos(1):
+            self.box.addWidget(label('Nada todavía. En la Agenda, las Notas, los Contactos, el Correo, las Fotos y la Música, «+ Unir» une lo que miras con otra cosa y levanta aquí un puente.'))
         self.head('Los últimos 60 días')
         for r in self.hub.ties[:14]:
             self.card(f"{place_name(r['de'])} y {place_name(r['a'])}", told(r) + '. ' + ago(r['at']), color=ciudad.BY_ID[r['a']]['col'])

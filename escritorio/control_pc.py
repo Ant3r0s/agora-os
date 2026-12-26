@@ -16,15 +16,7 @@ GROUPS={
  'Aspecto y ventanas':'colors icons cursortheme desktoptheme lookandfeel style fonts fontinst wallpaper animations kwindecoration kwin_effects kwinoptions kwinrules kwinscreenedges kwintabbox kwintouchscreen kwinxwayland workspace activities kwin_virtualdesktops splashscreen',
  'Mantenimiento y copias':'kup disks autostart kded smserver notifications soundtheme clock regionandlang',
 }
-ALIASES={
- 'networkmanagement':'wifi internet conexión red vpn contraseña', 'touchpad':'trackpad panel táctil portátil gestos',
- 'kscreen':'hdmi monitor resolución escala pantallas orientación', 'pulseaudio':'altavoces micrófono auriculares volumen sonido salida entrada',
- 'access':'ver leer letra visión accesibilidad', 'powerdevilprofilesconfig':'batería ahorro suspensión tapa energía',
- 'kup':'backup copia seguridad restaurar', 'autostart':'inicio arranque automático memoria ram',
- 'kded':'servicios segundo plano memoria ram', 'disks':'disco ssd almacenamiento salud espacio',
- 'screenlocker':'bloqueo contraseña privacidad', 'keys':'atajos combinaciones teclado',
- 'componentchooser':'predeterminadas navegador correo', 'updates':'actualizar actualización software paquetes',
-}
+from isla_lupa import ALIASES  # noqa: E402
 def normalize(text):return ''.join(c for c in unicodedata.normalize('NFKD',text.casefold()) if not unicodedata.combining(c))
 def matches(entry,text):return all(word in entry['search'] for word in normalize(text).split())
 

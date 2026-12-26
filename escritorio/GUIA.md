@@ -38,7 +38,7 @@
 
 ## Avisos, cámara, Bluetooth y bloqueo
 
-- **La isla.** Los avisos de todos los programas salen arriba en el centro de la pantalla donde esté la ventana que usas, y te siguen si cambias de pantalla. Pulsa uno para abrirlo, la ✕ para cerrarlo, o el botón derecho para silenciar una hora. Con el ratón encima no se van. Lo urgente pasa delante y se queda hasta que lo cierres. Va aparte de Ágora (`nimbo-isla`) y no guarda nada en disco.
+- **La isla.** Los avisos de todos los programas salen arriba en el centro de la pantalla donde esté la ventana que usas, y te siguen si cambias de pantalla. Pulsa uno para abrirlo, la ✕ para cerrarlo, o el botón derecho para silenciar una hora. Con el ratón encima no se van. Lo urgente pasa delante y se queda hasta que lo cierres. Cuando no hay avisos queda un **puntito con una lupa**: tócalo, o pulsa `Meta + K`, y se abre con los avisos guardados y una caja para escribir lo que buscas («wifi», «la factura de la luz») o lo que quieres hacer («apunta comprar pan», «dentista mañana a las 5», «pon jazz», «volumen 40»). Va aparte de Ágora (`nimbo-isla`) y no guarda nada en disco.
 - **El chivato.** Mientras algo usa la cámara hay una luz verde junto a ella; naranja si es el micrófono. Dice qué programa es; pásale el ratón para volver a leerlo. «Ágora, por si la llamas» es el oído, que espera su nombre: el sonido se mira en el PC y se borra. Se apaga en los permisos, en Micrófono.
 - **Mientras no estabas.** Bloqueado no enseña nada. Al volver dice cuántos avisos hay y de quién.
 - **Gestos con la mano** (barra de arriba, «Gestos»). Sale una mini cámara de vidrio en la franja de abajo, junto a la barra, en la pantalla donde trabajas. Para cambiarle el tamaño, arrastra su esquina de arriba a la izquierda o usa la rueda del ratón encima. Para moverla, agárrala del centro y suéltala donde quieras; cerca de su sitio, vuelve a él. Se acuerda de las dos cosas. Tócala para pasar de pequeña a tu tamaño, la ✕ para apagarla, y con el botón derecho tienes «Enseñar los gestos uno a uno».
@@ -345,6 +345,22 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **El hilo.** En la ficha de un archivo, en Archivos: de qué web, correo o conversación salió. Solo sabe lo que pase a partir de ahora por los programas de Ágora.
 - **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.
 - **Navegador.** Grupos por tema, vídeo flotante, preguntar a varias pestañas, vigilar una web (mira cada hora), webs como aplicaciones, bloqueo de anuncios y extensiones. Las listas de anuncios y las extensiones las pones tú desde el menú del Escudo. Algunas extensiones no funcionan: este motor solo admite una parte.
+
+## Agenda, Notas, Contactos, Música, Fotos y Hoy
+
+Seis programas propios que se conocen entre ellos. En **Tu día**, la tarjeta «Descubre Ágora» lo explica todo con imágenes.
+
+- **Unir cosas.** «+ Unir» o «Llevar a…» juntan una cita con una nota, una persona, un correo, una foto o una canción. Desde cualquiera llegas a las demás, y en la ciudad sale un puente de luz entre sus edificios.
+- **Agenda.** Escribe «cena con Ana el viernes a las 21» y queda puesta. Avisa media hora antes, aunque esté cerrada. Para ver tu Google Calendar, pega en «Calendarios» su dirección secreta en formato iCal: se ve, no se cambia desde aquí.
+- **Notas.** Archivos `.md` normales en `Documentos/Notas`. Casillas, fotos y notas que flotan encima de todo.
+- **Contactos.** Cada persona con sus correos, citas y notas. Admite `.vcf`.
+- **Correo.** «Luego» envía a otra hora y avisa si no contestan. En los tres puntos de un correo, «Recordármelo». Todo eso queda en «Para luego». Sale con el PC encendido; si estaba apagado, al encenderlo.
+- **Música.** YouTube, Audius, Openverse, Internet Archive, radios y tu carpeta, sin cuenta. Pulsa la carátula para ver los vidrios moverse con el sonido.
+- **Fotos.** Mira tus carpetas sin moverlas y busca por fecha, sitio, persona y texto que salga en la foto. Google ya no deja leer toda la biblioteca desde fuera: en «Traer» eliges tú fotos de Google Fotos (hace falta crear una vez tu propio permiso en Google) o abres el archivo de Google Takeout.
+- **Hoy.** La primera vez que te sientas cada día: citas, correos de gente conocida, lo que quedó a medias, fotos de otros años. Se quita con «Cada mañana».
+- **Con la cámara.** Los gestos cambian con el programa que tengas delante: pasar fotos, canciones, notas o semanas. Sin ninguno, mandan en lo que suene.
+- **Con las IA.** Claude y ChatGPT pueden mirar y apuntar en estos programas; mirar lo preguntan una vez por conversación. No envían correos ni borran. La IA del PC entiende «ponme una cita…», «busca en mis notas…», «pon música de…» y «¿qué me espera hoy?».
+- **El edificio de los habitantes.** Tócalo para hacerlo translúcido, dejar pasar los clics, moverlo, elegir su altura, destruirlo o quitarlo. Se vuelve a poner desde el menú de cualquier habitante.
 
 ## Si algo se queda atascado
 

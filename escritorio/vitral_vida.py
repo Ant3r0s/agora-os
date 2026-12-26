@@ -11,7 +11,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 
 import vitral_ciudad as ciudad
-from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, LOCAL, HH, HW, PI0, PJ0, SEA, WH, WW, iso, site
+from lazos import KINDS
+from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, LOCAL, HH, HW, PI0, PJ0, SEA, WH, WW, iso, pixmap, site
 
 BEAT = 80
 DONE = ('hecho', 'fallido')
@@ -133,6 +134,7 @@ class Life:
         self.cables, self.strong, self.pings, self.dark = [], False, [], False
         self.falls, self.net, self.wish, self.dove = [], [0.0, 0.0], [0.0, 0.0], None
         self.ties, self.focus, self.open_ties, self.rate = [], None, False, (0, 0)
+        self.bridges = []
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -184,6 +186,50 @@ class Life:
         known = {(a, b): path for a, b, _n, path in self.ties}
         self.open_ties = strong
         self.ties = [(a, b, n, known.get((a, b)) or thread(self.scene, a, b)) for a, b, n in rows if all(k == 'plaza' or k in BY_ID for k in (a, b))]
+
+    def set_bridges(self, rows):
+        """Lo que has unido: [(edificio, edificio, veces, clase, clase)]. Un puente de vidrio entre los dos."""
+        known = {b['key']: b for b in self.bridges}
+        self.bridges = [{**(known.get((a, b)) or self.span(a, b)), 'n': n, 'pieces': (one, two)} for a, b, n, one, two in rows if all(k == 'plaza' or k in BY_ID for k in (a, b))]
+
+    def span(self, one, two):
+        """El tablero, en doce vidrios que van del color de un edificio al del otro."""
+        a, b, path = place(self.scene, one), place(self.scene, two), QPainterPath()
+        path.moveTo(a)
+        path.quadTo(QPointF((a.x() + b.x()) / 2, min(a.y(), b.y()) - 26 - math.hypot(a.x() - b.x(), a.y() - b.y()) * .16), b)
+        ends = [QColor(BY_ID[k]['col'] if k in BY_ID else '#ffd38a') for k in (one, two)]
+        panes, steps = [], 12
+        for k in range(steps):
+            p, q, t = path.pointAtPercent(k / steps), path.pointAtPercent((k + 1) / steps), k / (steps - 1)
+            deep = 9 + 5 * abs(2 * t - 1)
+            c = QColor(*(round(u + (v - u) * t) for u, v in zip(ends[0].getRgb()[:3], ends[1].getRgb()[:3]))).lighter((112, 96, 124)[k % 3])
+            panes.append((QPolygonF([p, q, QPointF(q.x(), q.y() + deep), QPointF(p.x(), p.y() + deep)]), c))
+        return {'key': (one, two), 'path': path, 'panes': panes, 'ends': (a, b), 'colors': ends}
+
+    def paint_bridges(self, p, night):
+        """Se encienden con el uso. La luz va y viene por encima."""
+        for k, b in enumerate(self.bridges):
+            lit = self.open_ties or self.focus in b['key']
+            power = min(1.0, .42 + math.log2(1 + b['n']) * .13) if not lit else 1.0
+            lead = QColor(255, 255, 255, round((70 if night else 150) * power))
+            p.setPen(QPen(lead, 1))
+            for shape, color in b['panes']:
+                color.setAlpha(round(200 * power))
+                p.setBrush(color)
+                p.drawPolygon(shape)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(255, 250, 225, round(235 * power)), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawPath(b['path'])
+            p.setPen(Qt.PenStyle.NoPen)
+            for lamp in range(min(3, 1 + b['n'] // 4)):
+                t = (self.clock * .07 + k * .23 + lamp / 3) % 2
+                at = b['path'].pointAtPercent(t if t <= 1 else 2 - t)
+                self.glow(p, at.x(), at.y(), 15 if lit else 11, '#ffe9b0', round(235 * power))
+            if lit:
+                for end, kind in zip(b['ends'], b['pieces']):
+                    p.drawPixmap(QRectF(end.x() - 17, end.y() - 44, 34, 34), pixmap(KINDS[kind][1], 34, 2), QRectF(0, 0, 68, 68))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
 
     def lit(self, one, two):
         """¿Se ve fuerte? Con el ratón encima de uno de los dos, o con la lámina abierta."""
@@ -320,6 +366,7 @@ class Life:
             if m.kind != 'gente' or m.street:
                 self.paint_mover(p, m, night)
         self.paint_ties(p, night)
+        self.paint_bridges(p, night)
         self.paint_cables(p, night)
         self.paint_links(p)
         self.paint_pings(p)
