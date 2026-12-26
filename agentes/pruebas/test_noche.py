@@ -1,42 +1,27 @@
-"""El antideslumbrante: solo cuentas."""
+"""Traducir encima de la pantalla, y que lo retirado siga retirado: solo cuentas."""
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 HOME = Path.home()
 sys.path[:0] = [str(HOME / '.local/share/nimbo-centro')]
-import antideslumbra as a  # noqa: E402
 import cerca_motor  # noqa: E402,F401
 import lupa_motor as lupa  # noqa: E402
 
-TMP = Path(tempfile.mkdtemp(prefix='nimbo-noche-'))
-a.CONF, a.TRYING = TMP / 'c.json', TMP / 't.json'
+CENTRO = HOME / '.local/share/nimbo-centro'
 
 
-class Noche(unittest.TestCase):
-    def test_si_kwin_se_cae_no_se_repite(self):
-        mark = {'kwin': 10, 'at': 100, 'boot': 'x'}
-        self.assertEqual(a.verdict({}, 10, 0, 'x'), 'bien')
-        self.assertEqual(a.verdict(mark, 10, 150, 'x'), 'espera')
-        self.assertEqual(a.verdict(mark, 10, 200, 'x'), 'bien')
-        self.assertEqual(a.verdict(mark, 11, 120, 'x'), 'cayo')
-        self.assertEqual(a.verdict(mark, 11, 120, 'y'), 'bien')
+class Retirado(unittest.TestCase):
+    """27-12-2026: el filtro de KWin dejaba cada ventana congelada en su primera imagen, con el marco de KDE, y no se podía pulsar nada."""
 
-    def test_horas(self):
-        self.assertEqual([h for h in range(24) if a.night(h)], [0, 1, 2, 3, 4, 5, 6, 7, 21, 22, 23])
+    def test_sin_filtros_puestos_para_siempre_en_kwin(self):
+        for f in [*CENTRO.glob('*.py'), *CENTRO.rglob('main.js')]:
+            text = f.read_text()
+            self.assertNotIn('addFragmentShader', text, f.name)
+            self.assertNotIn('antideslumbra', text, f.name)
 
-    def test_interruptor(self):
-        self.assertTrue(a.settings()['activo'])
-        a.settings(activo=False)
-        self.assertFalse(a.settings()['activo'])
-        a.TRYING.write_text('{}')
-        a.settings(activo=True)
-        self.assertFalse(a.TRYING.exists())
-
-    def test_piezas_del_efecto(self):
-        for f in ('metadata.json', 'contents/code/main.js', 'contents/shaders/noche.frag', 'contents/shaders/noche_core.frag'):
-            self.assertTrue((a.SOURCE / f).is_file(), f)
+    def test_los_interruptores_avisan_por_un_camino_que_existe(self):
+        self.assertNotIn('hub.notice.', (CENTRO / 'centro.py').read_text())
 
 
 class Encima(unittest.TestCase):
