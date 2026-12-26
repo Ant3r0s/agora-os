@@ -812,6 +812,9 @@ class Compa(QFrame):
         self.quota.setObjectName('muted')
         self.quota.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.quota, 1)
+        self.near = small_button('Contigo', lambda: self.beside(not self.follow), 'Que vea la ventana que tienes delante, según vas cambiando, y pueda proponer cambios en ella')
+        self.near.setCheckable(True)
+        row.addWidget(self.near)
         self.lock = None
         if agent:
             self.lock = small_button('Llave', self.locks, 'Decidir qué carpetas puede ver este edificio')
@@ -823,7 +826,7 @@ class Compa(QFrame):
         self.tied.setObjectName('unida')
         self.tied.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tied.setToolTip('Ve esa ventana en cada mensaje y puede actuar en ella. Púlsalo para soltarla.')
-        self.tied.clicked.connect(lambda: self.tie(None))
+        self.tied.clicked.connect(lambda: self.beside(False) if self.follow else self.tie(None))
         self.tied.hide()
         v.addWidget(self.tied)
         from pedidos_vista import Charla, Ejemplos
@@ -854,9 +857,146 @@ class Compa(QFrame):
             screen.hub.local_warm()
             self.view.mode.hide()                        # no cambia nada: no hay permisos que elegir
         self.session.changed.connect(screen.glass_sync)
+        self.session.event.connect(self.heard)
         v.addWidget(self.view, 1)
+        self.carry = QWidget()                           # con «Contigo»: preguntas de un toque y llevar la respuesta a la ventana
+        self.carry_row = QHBoxLayout(self.carry)
+        self.carry_row.setContentsMargins(0, 0, 0, 0)
+        self.carry_row.setSpacing(4)
+        self.carry.hide()
+        v.addWidget(self.carry)
+
+    follow, seen_app, answer, seen_row = False, None, '', None
+
+    # ---------- contigo ----------
+    def beside(self, on):
+        """Ver, o dejar de ver, la ventana que tengas delante en cada momento."""
+        if on:
+            from nimbo_permisos import require
+            try:
+                require('pantalla', 'Contigo: ver la ventana de delante')
+            except Exception as error:
+                self.near.setChecked(False)
+                return self.screen.toast('No se ha encendido', str(error))
+            for w in self.screen.hub.windows:            # una sola a la vez
+                for c in w.compas:
+                    if c is not self and getattr(c, 'follow', False):
+                        c.beside(False)
+            self.partner = None
+        self.follow, self.seen_app, self.answer = on, None, ''
+        self.near.setChecked(on)
+        self.tied.setToolTip('Con cada mensaje ve la ventana que tengas delante. Púlsalo para que deje de mirar.')
+        self.tied.setVisible(on)
+        self.view.input.setPlaceholderText(f'Dile a {self.short} qué hacer con lo que tienes delante' if on else f'Escribe a {self.name}')
+        self.watch()
+        self.view.input.setFocus()
+        return self.screen.glass_sync()
+
+    def watch(self):
+        """Cada segundo: qué ventana es, y qué se le puede pedir en ella."""
+        if not self.follow:
+            return self.carry.hide()
+        import contigo
+        row = self.screen.hub.facing()
+        app, title = (contigo.bare(row[1].get('app') or row[1].get('klass')), row[1].get('title', '')) if row else ('', '')
+        ok = bool(row) and contigo.may(app, title)
+        from vitral_escritorio import app_name
+        name = contigo.HOMES.get(app) or (app_name(app) if app else '')
+        what = title.removesuffix(' - ' + name).strip()
+        text = 'No hay ninguna ventana delante' if not row else f'{name}: no se mira, es privada' if not ok else f'Ve {name}' + (f': {what}' if what and what != name else '')
+        self.tied.setText(self.tied.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 90) + '   ✕')
+        spot = (app if ok else '', bool(self.answer) and not self.session.busy)
+        if spot == self.seen_app:
+            return None
+        self.seen_app = spot
+        while self.carry_row.count():
+            w = self.carry_row.takeAt(0).widget()
+            if w:
+                w.hide()
+                w.deleteLater()
+        there = bool(spot[1] and self.seen_row and contigo.carry(self.seen_row['app'], self.answer, bool(self.seen_row.get('seleccion'))))
+        if there:
+            b = QPushButton('Llevarlo a ' + contigo.HOMES[self.seen_row['app']])
+            b.setObjectName('primary')
+            b.setToolTip('Lo ves allí antes de aceptarlo')
+            b.clicked.connect(lambda _=False: self.put())
+            self.carry_row.addWidget(b)
+        else:
+            for idea in contigo.IDEAS.get(spot[0], ())[:2 if self.screen.compact else 3]:
+                self.carry_row.addWidget(small_button(idea, lambda i=idea: self.deliver(i) and self.start()))
+        self.carry_row.addStretch()
+        self.carry.setVisible(self.carry_row.count() > 1)
+        return None
+
+    def heard(self, e):
+        if self.follow and e.get('t') == 'fin' and e.get('ok') and str(e.get('text', '')).strip():
+            self.answer = e['text']
+        elif e.get('t') == 'tu':
+            self.answer = ''
+
+    def put(self):
+        """La última respuesta, a la ventana de la que se hablaba."""
+        import contigo
+        row, who = self.seen_row, self.short
+        what = contigo.carry(row['app'], self.answer, bool(row.get('seleccion')))
+
+        def work():
+            try:
+                return contigo.do(row['app'], what, row.get('ventana', ''), who)
+            except Exception as error:
+                return '!' + str(error)
+
+        def done(said):
+            self.screen.toast(self.short, said.lstrip('!'))
+        self.answer = ''
+        self.screen.hub.submit(f'contigo-{time.monotonic()}', work, done)
+
+    def with_front(self, text, files, route, orders):
+        """Manda el mensaje con lo que hay delante ahora mismo."""
+        import contigo
+        row = self.screen.hub.facing()
+        if row is None:
+            return self.session.send(text, files, route=route, context=orders)
+        key, meta = row
+        app, title = contigo.bare(meta.get('app') or meta.get('klass')), meta.get('title', '')
+        self.seen_row = None
+
+        def work():
+            try:
+                return contigo.see(app, title)
+            except Exception as error:
+                return {'nada': str(error)[:200]}
+
+        def got(seen):
+            send = lambda context='', more=(): self.session.send(text, files + list(more), route=route, context=context)      # noqa: E731
+            if seen.get('nada'):
+                self.screen.toast(self.short, seen['nada'])
+                return send(orders)
+            if not seen.get('foto') and (seen.get('texto') or seen.get('seleccion')):
+                self.seen_row = {**seen, 'ventana': title}
+                if route == 'local':
+                    from reserva import MATERIAL
+                    return send(MATERIAL + (seen.get('seleccion') or contigo.told(seen, contigo.SMALL)))
+                return send('\n'.join(filter(None, (contigo.brief(seen), orders))))
+            if route == 'local':
+                self.screen.toast(self.short, 'La IA de este PC solo lee texto, y de esa ventana solo podría darle una foto. Prueba con Claude o ChatGPT.')
+                return send(orders)
+            self.partner = ('nativa', key)               # como al unirla: con una imagen suya
+            try:
+                context, pane = '\n'.join(filter(None, (self.around(), orders))), self.screen.pane_of(self.partner)
+            finally:
+                self.partner = None
+            if pane is None:
+                return send(context)
+            return self.screen.look([pane], lambda more: send(context, more), lambda: send(context))
+        self.screen.hub.submit(f'contigo-{time.monotonic()}', work, got)
+        return True
+
+    def leave(self):
+        self.follow = False
 
     def update_quota(self, state):
+        self.watch()
         if self.key == 'local':
             import ia_local
             return self.quota.setText('encendida' if ia_local.motor.on() else 'dormida')
@@ -898,6 +1038,8 @@ class Compa(QFrame):
                 require('pantalla', 'Unir una IA a una ventana')
             except Exception as error:
                 return self.screen.toast('No se ha unido', str(error))
+        if partner is not None and self.follow:
+            self.beside(False)
         self.partner = partner
         name = self.partner_name()
         self.tied.setText(f'Trabaja con {name}   ✕')
@@ -933,6 +1075,8 @@ class Compa(QFrame):
         if self.partner is not None and not self.partner_name():
             self.tie(None)
             self.screen.toast(self.short, 'La ventana a la que estaba unida se ha cerrado.')
+        if self.follow:
+            return self.with_front(text, files, route, orders)
         if self.partner is None:
             return self.session.send(text, files, route=route, context=orders)
         context, pane = '\n'.join(filter(None, (self.around(), orders))), self.screen.pane_of(self.partner)

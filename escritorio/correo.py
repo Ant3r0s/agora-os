@@ -330,7 +330,7 @@ class Lector(QWidget):
     def answer_to(self):
         return self.now['ident'], motor.head(self.msg, 'References')
 
-    def reply(self, everyone):
+    def reply(self, everyone, text=''):
         if not self.msg:
             return
         mine = self.account.address.lower()
@@ -341,7 +341,7 @@ class Lector(QWidget):
         copy = [(n, a) for n, a in motor.people(motor.head(self.msg, 'To') + ',' + motor.head(self.msg, 'Cc')) if a.lower() not in used] if everyone else []
         subject = self.now['asunto']
         self.window_.shell.write({'de': self.account.address, 'para': ', '.join(motor.join(*x) for x in back), 'cc': ', '.join(motor.join(*x) for x in copy), 'asunto': subject if re.match(r'(re|rv)\s*:', subject, re.I) else 'Re: ' + subject,
-                                  'texto': self.quote(), 'contesta': self.answer_to()})
+                                  'texto': (text.rstrip() + '\n\n' if text else '') + self.quote(), 'contesta': self.answer_to()})
 
     def forward(self):
         if not self.msg:
@@ -961,6 +961,24 @@ class Ventana(casa.Ventana):
 
     def state(self):
         return {'titulo': 'Correo', 'abre': []}
+
+    def on_view(self):
+        r = self.reader
+        if not r.now or not r.msg:
+            return {'nada': 'No tienes ningún correo abierto.'}
+        return {'titulo': r.now['asunto'] or '(sin asunto)', 'texto': f"De: {motor.join(r.now['nombre'], r.now['de'])}\nFecha: {time.strftime('%d/%m/%Y %H:%M', time.localtime(r.now['fecha']))}\nAsunto: {r.now['asunto']}\n\n{r.text}"}
+
+    def do(self, what):
+        text = str(what.get('texto', ''))[:100000]
+        if not text.strip():
+            return '!Falta el texto.'
+        if what.get('op') == 'contestar':
+            if not self.reader.msg:
+                return '!No hay ningún correo abierto.'
+            self.reader.reply(False, text)
+        else:
+            self.shell.write({'para': str(what.get('para', ''))[:400], 'asunto': str(what.get('asunto', ''))[:300], 'texto': text})
+        return 'Borrador abierto. Lo revisa y lo envía la persona.'
 
 
 class Bienvenida(QWidget):

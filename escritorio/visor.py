@@ -1063,6 +1063,9 @@ class Ventana(casa.Ventana):
     def state(self):
         return {'titulo': self.windowTitle(), 'abre': [self.path]} if self.path and motor.CACHE not in Path(self.path).parents else None
 
+    def on_view(self):
+        return {'titulo': self.windowTitle(), 'sitio': self.path, 'archivo': self.path} if self.path else {}
+
     def leaving(self):
         if not self.may_leave():
             return False

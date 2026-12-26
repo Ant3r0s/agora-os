@@ -265,6 +265,70 @@ class Texto(QPlainTextEdit):
         return not data.hasUrls() and super().canInsertFromMimeData(data)
 
 
+class Propuesta(QFrame):
+    """Un cambio que propone la IA. No toca nada hasta que lo aceptas."""
+
+    def __init__(self, window):
+        super().__init__()
+        self.window_, self.at = window, None
+        self.setObjectName('card')
+        self.setMinimumWidth(270)
+        box = QVBoxLayout(self)
+        self.title = label('', 'laminaTitulo', True)
+        box.addWidget(self.title)
+        self.diff = QTextBrowser()
+        box.addWidget(self.diff, 1)
+        row = QHBoxLayout()
+        row.addWidget(button('Aceptar', self.take, 'Con Ctrl+Z vuelve lo de antes', 'primary'))
+        row.addWidget(button('Descartar', self.drop))
+        row.addStretch()
+        box.addLayout(row)
+        self.hide()
+
+    def show_it(self, sheet, text, where, who):
+        at = sheet.text.textCursor()
+        if where == 'todo':
+            at.select(QTextCursor.SelectionType.Document)
+        elif where == 'cursor' and at.hasSelection():
+            at.setPosition(at.selectionEnd())
+        self.at, self.sheet, self.new = at, sheet, text
+        now = sheet.words()
+        whole = sheet.text.toPlainText()
+        after = whole[:at.selectionStart()] + text + whole[at.selectionEnd():]
+        rows = motor.differences(now, after)
+        if not rows:
+            return False
+        self.title.setText('Propuesta' + (f' de {who}' if who else ''))
+        self.diff.setHtml(painted(rows))
+        self.window_.old.hide()
+        self.window_.b_time.setChecked(False)
+        self.show()
+        return True
+
+    def take(self):
+        if alive(self.sheet) and self.at:
+            spot = self.at.selectionStart()
+            self.at.insertText(self.new)                 # una sola edición: Deshacer la quita entera
+            self.at.setPosition(spot)
+            self.sheet.text.setTextCursor(self.at)
+            self.window_.say('Hecho. Con Ctrl+Z vuelves a como estaba.')
+        self.drop()
+
+    def drop(self):
+        self.at = None
+        self.hide()
+        if self.window_.tab():
+            self.window_.tab().text.setFocus()
+
+
+def painted(rows):
+    """Las diferencias, en verde y rojo."""
+    import html
+    look, dark = {'+': ('#1d5a43', '#d3f0e2'), '-': ('#66362f', '#fbdcd5')}, vitral.dark()
+    out = [f'<div style="background:{look[s][not dark]}">{s} {html.escape(t) or "&nbsp;"}</div>' if s in look else '<div>⋯</div>' if s == '@' else f'<div>&nbsp; {html.escape(t) or "&nbsp;"}</div>' for s, t in rows]
+    return '<div style="font-family:Hack;font-size:11px;white-space:pre-wrap">' + ''.join(out) + '</div>'
+
+
 class Hoja(QWidget):
     """Un archivo abierto."""
 
@@ -441,11 +505,7 @@ class Versiones(QFrame):
         self.old = motor.version(item.data(Qt.ItemDataRole.UserRole))
         rows = motor.differences(self.old, self.window_.tab().words())
         self.b_back.setEnabled(bool(rows))
-        import html
-        look = {'+': ('#1d5a43', '#d3f0e2'), '-': ('#66362f', '#fbdcd5')}
-        dark = vitral.dark()
-        out = [f'<div style="background:{look[s][not dark]}">{s} {html.escape(t) or "&nbsp;"}</div>' if s in look else '<div>⋯</div>' if s == '@' else f'<div>&nbsp; {html.escape(t) or "&nbsp;"}</div>' for s, t in rows]
-        self.diff.setHtml('<div style="font-family:Hack;font-size:11px;white-space:pre-wrap">' + ''.join(out) + '</div>' if rows else 'Es igual que ahora.')
+        self.diff.setHtml(painted(rows) if rows else 'Es igual que ahora.')
 
     def back(self):
         self.window_.tab().put(self.old)
@@ -671,8 +731,10 @@ class Ventana(casa.Ventana):
         self.old.hide()
         self.split.addWidget(self.pile)
         self.split.addWidget(self.old)
+        self.offer = Propuesta(self)
+        self.split.addWidget(self.offer)
         self.split.setStretchFactor(0, 1)
-        self.split.setSizes([720, 340])
+        self.split.setSizes([720, 340, 340])
         box.addWidget(self.split, 1)
         foot = QHBoxLayout()
         self.at, self.kind = label('', 'muted'), label('', 'muted')
@@ -726,6 +788,8 @@ class Ventana(casa.Ventana):
         self.pile.setCurrentIndex(self.bar.currentIndex())
 
     def switched(self, k):
+        if hasattr(self, 'offer') and self.offer.at:
+            self.offer.drop()                            # la propuesta era para la otra pestaña
         if 0 <= k < self.pile.count():
             self.pile.setCurrentIndex(k)
             tab = self.tab()
@@ -1026,6 +1090,26 @@ class Ventana(casa.Ventana):
     def state(self):
         rows = [t.path for t in self.tabs() if t.path]
         return {'titulo': self.windowTitle(), 'abre': rows} if rows else None
+
+    def on_view(self):
+        t = self.tab()
+        if not t:
+            return {}
+        if t.path and motor.secret(t.path):
+            return {'nada': 'Ese archivo lleva claves: no se mira.'}
+        at = t.text.textCursor()
+        return {'titulo': t.name(), 'sitio': t.path, 'texto': t.words(), 'seleccion': at.selectedText().replace('\u2029', '\n'), 'linea': at.blockNumber() + 1}
+
+    def do(self, what):
+        t, text = self.tab(), str(what.get('texto', ''))
+        if what.get('op') != 'proponer' or not t or not text.strip():
+            return '!Falta el texto que propones.'
+        if t.path and motor.secret(t.path):
+            return '!Ese archivo lleva claves: no se toca.'
+        where = what.get('donde') if what.get('donde') in ('seleccion', 'todo', 'cursor') else 'seleccion' if t.text.textCursor().hasSelection() else 'todo'
+        if where == 'seleccion' and not t.text.textCursor().hasSelection():
+            return '!No hay nada elegido. Usa donde=todo con el texto entero, o donde=cursor para añadir.'
+        return 'Propuesta a la vista. La persona decide si la acepta.' if self.offer.show_it(t, text[:600000], where, str(what.get('quien', ''))[:30]) else '!Eso es igual que lo que ya hay.'
 
     def leaving(self):
         self.shell.keep_loose()

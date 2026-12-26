@@ -594,6 +594,30 @@ class Ventana(Gtk.ApplicationWindow):
         self.strip.show_all()
         self.set_title(names[self.current].replace('  ●', '') + ' - Terminal')
 
+    # ----- la IA que tienes al lado -----
+    def facing(self):
+        rows = self.panels()
+        return next((p for p in rows if p.vte.has_focus()), getattr(self, 'panel', None) if getattr(self, 'panel', None) in rows else rows[0])
+
+    def on_view(self):
+        """Las últimas líneas del panel en el que estás."""
+        p = self.facing()
+        last = p.vte.get_cursor_position()[1]
+        lines = [p.line(k) for k in range(max(0, last - 160), last + 1)]
+        return {'titulo': self.get_title(), 'sitio': p.cwd(), 'texto': '\n'.join(lines).strip()}
+
+    def do(self, what):
+        """Escribe la orden; pulsar Intro es cosa tuya."""
+        text, p = str(what.get('texto', '')).strip(), self.facing()
+        if what.get('op') != 'escribir' or not text:
+            return '!Falta la orden.'
+        if len(text) > 4000 or any(ord(c) < 32 or ord(c) == 127 for c in text):
+            return '!Tiene que ser una sola línea.'
+        if not p.at_prompt:
+            return '!La terminal está ocupada con otra cosa.'
+        p.put(text)
+        return 'Escrita en la terminal, sin ejecutar. La persona decide si pulsa Intro.'
+
     # ----- mesas -----
     def state(self):
         """Pestañas, divisiones y carpetas. Las órdenes no se cuentan a nadie."""
@@ -909,8 +933,26 @@ class Programa(Gtk.Application):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.dress(hour() != 'dia')
         with contextlib.suppress(GLib.Error, TypeError):     # sin bus la terminal sirve igual
-            node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{APP}"><method name="Estado"><arg type="s" direction="out"/></method></interface></node>')
-            self.get_dbus_connection().register_object('/Terminal', node.interfaces[0], lambda *a: a[-1].return_value(GLib.Variant('(s)', (json.dumps([w.state() for w in self.get_windows() if isinstance(w, Ventana)]),))), None, None)
+            one = '<arg type="s" direction="out"/>'
+            node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{APP}"><method name="Estado">{one}</method><method name="Mirar"><arg type="s" direction="in"/>{one}</method>'
+                                                f'<method name="Hacer"><arg type="s" direction="in"/>{one}</method></interface></node>')
+            self.get_dbus_connection().register_object('/Terminal', node.interfaces[0], self.called, None, None)
+
+    def called(self, _link, _who, _path, _face, method, args, back):
+        """Lo que piden Ágora y la IA que tengas al lado."""
+        try:
+            rows = [w for w in self.get_windows() if isinstance(w, Ventana)]          # GTK pone delante la última que se tocó
+            if method == 'Estado':
+                said = json.dumps([w.state() for w in rows])
+            else:
+                text = args.unpack()[0]
+                title = text if method == 'Mirar' else str(json.loads(text).get('titulo', ''))
+                w = next((w for w in rows if title and w.get_title() and w.get_title() in title), rows[0] if rows else None)
+                said = ('{}' if method == 'Mirar' else '!Ya no hay ninguna terminal.') if w is None else json.dumps(w.on_view()) if method == 'Mirar' else w.do(json.loads(text))
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError) as error:
+            print('terminal:', method, type(error).__name__, error, file=sys.stderr, flush=True)
+            said = '{}' if method == 'Mirar' else '!No he entendido eso.'
+        back.return_value(GLib.Variant('(s)', (said,)))
 
     def dress(self, dark):
         ink, soft, plate, line, solid = ('#eef6f4', 'rgba(238,246,244,.72)', 'rgba(255,255,255,.09)', 'rgba(255,255,255,.18)', '#143645') if dark else ('#10262d', 'rgba(16,38,45,.72)', 'rgba(255,255,255,.62)', 'rgba(16,60,70,.18)', '#ffffff')

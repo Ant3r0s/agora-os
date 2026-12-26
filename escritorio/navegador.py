@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/share/taller')]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
+from PyQt6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEngineNewWindowRequest, QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo,  # noqa: E402
@@ -1189,6 +1189,55 @@ class Ventana(QWidget):
         ok = proyectos.add_web(p['id'], self.tab.url, self.tab.title)
         self.ask_bar(f"Guardada en «{p['nombre']}»." if ok else 'Esta página no se puede guardar.', ())
 
+    # ---------- la IA que tienes al lado ----------
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.shell.last = self
+
+    def ask_page(self, code):
+        """Pregunta a la página y espera la respuesta, como mucho dos segundos y medio."""
+        page = self.tab.view.page() if self.tab and self.tab.view else None
+        if page is None:
+            return None
+        got, loop = [], QEventLoop()
+        page.runJavaScript(code, 1, lambda v: (got.append(v), loop.quit()))        # mundo aparte: la página no ve ni cambia esto
+        QTimer.singleShot(2500, loop.quit)
+        if not got:
+            loop.exec()
+        return got[0] if got else None
+
+    def on_view(self):
+        if self.private:
+            return {'nada': 'Es una ventana privada: no se mira.'}
+        d = self.ask_page(motor.SEE)
+        if not isinstance(d, dict):
+            return {'nada': 'La página no ha contestado.'}
+        import hilo
+        return {'titulo': self.tab.title, 'sitio': hilo.clean(self.tab.url) or self.tab.url[:80], 'texto': str(d.get('texto', ''))[:60000], 'seleccion': str(d.get('sel', ''))[:20000], 'campos': [str(c)[:80] for c in d.get('campos') or []][:60]}
+
+    def do(self, what):
+        if self.private:
+            return '!Es una ventana privada: no se toca.'
+        op = what.get('op')
+        if op == 'abrir':
+            url = str(what.get('url', ''))
+            if not re.match(r'https?://[^/\s@]+(/|$|\?|#)', url):
+                return '!Esa dirección no vale.'
+            self.shell.take([url])
+            return 'Abierta en otra pestaña.'
+        if op == 'rellenar':
+            rows = [[str(r.get('etiqueta', ''))[:120], str(r.get('valor', ''))[:5000]] for r in what.get('campos') or [] if isinstance(r, dict)][:40]
+            done = self.ask_page(motor.FILL.replace('ROWS', json.dumps(rows)))
+            if not isinstance(done, list) or not any(done):
+                return '!No encuentro esas casillas, o son de las que no se tocan (claves y tarjetas).'
+            self.ask_bar(f'La IA ha rellenado {sum(map(bool, done))} de {len(rows)}. Repásalo: no se ha enviado nada.', ())
+            return 'Rellenadas: ' + ', '.join(r[0] for r, ok in zip(rows, done) if ok) + '. Sin enviar.'
+        if op == 'pulsar':
+            said = self.ask_page(motor.PRESS.replace('WHAT', json.dumps(str(what.get('texto', ''))[:120])))
+            return 'Pulsado: ' + str(said)[:120] if said else '!No veo nada con ese texto que se pueda pulsar.'
+        return '!Aquí no se puede hacer eso.'
+
     def to_city(self, text):
         if not hub_call('Contar', f'{self.tab.title}\n{self.tab.url}\n\n{text}'[:18000], ''):
             self.ask_bar('Ágora no contesta ahora mismo.', ())
@@ -1658,6 +1707,20 @@ class Mando(QObject):
     def Web(self, ident):
         self.shell.web(ident)
 
+    @pyqtSlot(str, result=str)
+    def Mirar(self, title):
+        w = self.shell.facing(title)
+        return json.dumps(w.on_view() if w else {})
+
+    @pyqtSlot(str, result=str)
+    def Hacer(self, text):
+        try:
+            what = json.loads(text)
+            w = self.shell.facing(str(what.get('titulo', '')))
+            return w.do(what) if w else '!Ya no hay ninguna ventana.'
+        except (ValueError, TypeError, AttributeError, KeyError):
+            return '!No he entendido eso.'
+
     @pyqtSlot(result=str)
     def Estado(self):
         """Lo que hay abierto, para las mesas. De las ventanas privadas no se dice nada."""
@@ -1856,6 +1919,12 @@ class Programa(QObject):
         if w.private or w.web or not tabs:
             return None
         return {'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title, **({'group': t.group, 'fixed': True} if t.fixed else {})} for t in tabs], 'at': tabs.index(w.tab) if w.tab in tabs else 0, 'pair': len(w.shown) == 2}
+
+    def facing(self, title=''):
+        """La ventana de la que se habla: por su título o, si no, la última que se tocó."""
+        named = [w for w in self.windows if title and w.tab and w.tab.title and w.tab.title in title]
+        rows, last = named or self.windows, getattr(self, 'last', None)
+        return last if last in rows else rows[-1] if rows else None
 
     def state(self):
         return [s for w in self.windows if (s := self.told(w))]

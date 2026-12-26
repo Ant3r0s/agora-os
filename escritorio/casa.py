@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [p for p in (str(HERE), str(Path.home() / '.local/share/taller')) if p not in sys.path]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QObject, QPointF, Qt, QTimer, pyqtClassInfo, pyqtSlot  # noqa: E402
+from PyQt6.QtCore import QEvent, QObject, QPointF, Qt, QTimer, pyqtClassInfo, pyqtSlot  # noqa: E402
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget  # noqa: E402
@@ -245,6 +245,19 @@ class Ventana(QWidget):
     def state(self):
         return None
 
+    def on_view(self):
+        """Lo que se ve, para la IA que hayas encendido a tu lado."""
+        return {}
+
+    def do(self, what):
+        """Algo que propone la IA. Un texto que empieza por ! es que no se ha hecho."""
+        return '!Aquí no se puede hacer eso.'
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.shell.last = self
+
     def closeEvent(self, event):
         if not self.leaving():
             return event.ignore()
@@ -255,6 +268,7 @@ class Ventana(QWidget):
 class Programa(QObject):
     """Un proceso con todas sus ventanas. Cada programa dice cómo abre las suyas."""
     app_id = key = name = ''
+    last = None                                          # la ventana que se tocó la última
     stays = False                                        # sigue sin ventanas (el correo, que mira si llega algo)
 
     def __init__(self, app):
@@ -282,6 +296,11 @@ class Programa(QObject):
 
     def state(self):
         return [s for w in self.windows if (s := w.state())]
+
+    def facing(self, title=''):
+        """La ventana de la que se habla: por su título o, si no, la última que tocaste."""
+        named = [w for w in self.windows if title and w.windowTitle() and w.windowTitle() in title]
+        return self.last if self.last in (named or self.windows) else next(iter(named or self.windows[::-1]), None)
 
     def restore(self, rows):
         for row in rows[:8]:
@@ -317,6 +336,20 @@ def door(shell):
         @pyqtSlot(result=str)
         def Estado(self):
             return json.dumps(shell.state())
+
+        @pyqtSlot(str, result=str)
+        def Mirar(self, title):
+            w = shell.facing(title)
+            return json.dumps(w.on_view() if w else {})
+
+        @pyqtSlot(str, result=str)
+        def Hacer(self, text):
+            try:
+                what = json.loads(text)
+                w = shell.facing(str(what.get('titulo', '')))
+                return w.do(what) if w else '!Ya no hay ninguna ventana.'
+            except (ValueError, TypeError, AttributeError, KeyError) as error:
+                return '!' + (str(error) if type(error) is ValueError else 'No he entendido eso.')
 
         @pyqtSlot(str)
         def Montar(self, text):

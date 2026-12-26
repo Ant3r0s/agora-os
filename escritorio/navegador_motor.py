@@ -307,6 +307,27 @@ if(skip||e.parentElement.closest('p,li,blockquote,pre')&&root.contains(e.parentE
 return {title:document.querySelector('h1')?.innerText||document.title,rows:out}})()'''
 
 
+_LABEL = r'''const name=e=>((e.labels&&e.labels[0]&&e.labels[0].innerText)||e.getAttribute('aria-label')||e.placeholder||e.name||'').trim().replace(/\s+/g,' ').slice(0,80);
+const seen=e=>{const b=e.getBoundingClientRect();return b.width>3&&b.height>3&&getComputedStyle(e).visibility!=='hidden'};
+const closed=e=>['password','hidden','file','submit','button','image','reset'].includes(e.type)||/^cc-|password|one-time/i.test(e.autocomplete||'')||/card.?num|tarjeta|cvv|cvc|iban|contrase|passw|\bpin\b/i.test(name(e)+' '+(e.name||'')+' '+(e.id||''));
+const boxes=[...document.querySelectorAll('input,textarea,select')].filter(e=>seen(e)&&!closed(e));'''
+# Lo que se ve de la página, sin lo que hayas escrito en ella.
+SEE = r'''(() => {''' + _LABEL + r'''
+const root=document.querySelector('article')||document.querySelector('main')||document.body;let t=(root&&root.innerText||'').trim();if(t.length<400&&document.body)t=document.body.innerText.trim();
+const act=document.activeElement,mine=act&&(act.tagName==='TEXTAREA'||act.tagName==='INPUT')&&!closed(act)?act.value.slice(act.selectionStart||0,act.selectionEnd||0):'';
+return {texto:t.slice(0,60000),sel:String(getSelection())||mine,campos:boxes.map(name).filter(Boolean)}})()'''
+FILL = r'''(() => {''' + _LABEL + r'''
+const flat=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+return ROWS.map(([label,value])=>{const q=flat(label);if(!q)return false;const e=boxes.find(b=>flat(name(b))===q)||boxes.find(b=>flat(name(b)).includes(q));if(!e)return false;
+if(e.type==='checkbox'||e.type==='radio'){const on=/^(si|sí|true|1|on)$/i.test(value);if(e.checked!==on)e.click();return true}
+if(e.tagName==='SELECT'){const o=[...e.options].find(o=>flat(o.text)===flat(value)||o.value===value);if(!o)return false;e.value=o.value}
+else Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(e,value);
+e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})})()'''
+PRESS = r'''(() => {const q=WHAT.trim().toLowerCase(),say=e=>(e.innerText||e.value||e.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');if(!q)return '';
+const all=[...document.querySelectorAll('a[href],button,[role=button],input[type=submit],input[type=button],summary,[role=tab],[role=menuitem]')].filter(e=>{const b=e.getBoundingClientRect();return b.width>3&&b.height>3});
+const e=all.find(e=>say(e).toLowerCase()===q)||all.find(e=>say(e).toLowerCase().includes(q));if(!e)return '';e.scrollIntoView({block:'center'});const t=say(e).slice(0,100);setTimeout(()=>e.click(),60);return t||'eso'})()'''
+
+
 def readable(data):
     """HTML propio con solo texto: nada de la página llega como código."""
     import html

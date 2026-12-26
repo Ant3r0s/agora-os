@@ -1364,6 +1364,23 @@ class Ventana(QWidget):
     def state(self):
         return {'titulo': self.windowTitle(), 'tabs': [t['place'] for t in self.tabs if t['place']], 'at': max(0, self.bar.currentIndex())}
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.shell.last = self
+
+    def on_view(self):
+        rows, chosen = self.view.model_.rows, self.view.picked()
+        name = lambda r: r.name + ('/' if r.folder else f', {motor.size(r.size)}') + (f', {moment(r.mtime, True)}' if r.mtime else '')      # noqa: E731
+        return {'titulo': self.windowTitle(), 'sitio': self.at, 'texto': '\n'.join(name(r) for r in rows[:400]) + (f'\n… y {len(rows) - 400} más' if len(rows) > 400 else ''), 'seleccion': '\n'.join(r.path for r in chosen[:60])}
+
+    def do(self, what):
+        path = str(what.get('ruta', ''))
+        if what.get('op') != 'ensenar' or not os.path.isabs(path) or not os.path.exists(path):
+            return '!Ese archivo no existe.'
+        self.go(path if os.path.isdir(path) else os.path.dirname(path), pick=() if os.path.isdir(path) else [path])
+        return 'A la vista.'
+
     def folder(self):
         """La carpeta donde se puede guardar, o '' si lo que se ve no es una."""
         return self.at if self.kind == 'dir' else ''
@@ -2220,6 +2237,26 @@ class Mando(QObject):
     def __init__(self, shell):
         super().__init__()
         self.shell = shell
+
+    def facing(self, title):
+        rows = self.shell.windows
+        named = [w for w in rows if title and w.windowTitle() and w.windowTitle() in title]
+        last = getattr(self.shell, 'last', None)
+        return last if last in (named or rows) else next(iter(named or rows[::-1]), None)
+
+    @pyqtSlot(str, result=str)
+    def Mirar(self, title):
+        w = self.facing(title)
+        return json.dumps(w.on_view() if w else {})
+
+    @pyqtSlot(str, result=str)
+    def Hacer(self, text):
+        try:
+            what = json.loads(text)
+            w = self.facing(str(what.get('titulo', '')))
+            return w.do(what) if w else '!Ya no hay ninguna ventana.'
+        except (ValueError, TypeError, AttributeError):
+            return '!No he entendido eso.'
 
     @pyqtSlot(result=str)
     def Estado(self):

@@ -243,6 +243,13 @@ class Bridge(QObject):
   try:rows=[p for p in json.loads(paths) if isinstance(p,str)][:40]
   except (ValueError,TypeError):return
   if rows and not self.hub.locked:self.hub.tray().put(rows,self.hub.interaction_screen or '')
+ @pyqtSlot(str,result=str)
+ def Delante(self,conv):
+  '''Para la herramienta de los agentes: qué ventana hay delante, solo si esa conversación tiene «Contigo» encendido.'''
+  import nimbo_permisos
+  if self.hub.locked or not self.hub.beside(conv) or not nimbo_permisos.policy()['pantalla']:return ''
+  row=self.hub.facing()
+  return json.dumps({'app':row[1].get('app') or row[1].get('klass',''),'titulo':row[1].get('title','')}) if row else '{}'
  @pyqtSlot(str)
  def Charla(self,conv):
   '''Desde Archivos: la conversación de la que salió algo.'''
@@ -283,6 +290,7 @@ class Bridge(QObject):
   if name in ('clavar','dibujar','lupa'):self.hub.canvas(name)
   elif name=='color':self.hub.pick_color()
   elif name=='recoger':self.hub.recogida.back()
+  elif name=='contigo':self.hub.with_me()
   elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
@@ -378,7 +386,7 @@ class Bridge(QObject):
  def ObservedActivation(self,key):
   m=self.hub.native.clients.get(key)
   if not m:return
-  self.hub.interaction_screen=m['screen']
+  self.hub.interaction_screen=m['screen'];self.hub.last_key=key
   if time.monotonic()<self.hub.native.intent_until:return
   w=next((w for w in self.hub.windows if w.output_name==m['screen']),None)
   if w and w.stack.currentWidget() is self.hub.native.views.get(m['screen']) and self.hub.native.geometry.get(m['screen'],[None])[0]!=key and not w.city_mode:self.Select(key)
@@ -1839,6 +1847,12 @@ class Hub:
   for w in self.windows:
    w.glass.reload();view=w.pages.get('workspace')
    if view is not None:view.port.new_scene()
+ def with_me(self):
+  '''Atajo: enciende o apaga «Contigo» con quien piensa ahora, al lado de lo que estés haciendo.'''
+  on=next((c for w in self.windows for c in w.compas if getattr(c,'follow',False)),None)
+  if on:return on.beside(False)
+  compa=self.bridge.helper('')
+  if compa and hasattr(compa,'beside'):compa.beside(True)
  def tray(self):
   '''La bandeja del borde izquierdo. Una para todas las pantallas.'''
   if not hasattr(self,'_tray'):
@@ -1862,6 +1876,14 @@ class Hub:
    view=w.pages.get('workspace')
    if view is not None and w.here()=='workspace' and not w.city_mode and view.frames():keys.update(view.frames())
   return keys
+ last_key=None
+ def facing(self):
+  '''La ventana que tiene delante la persona: la última que tocó, si sigue a la vista. (clave, datos) o None.'''
+  seen=self.front();key=self.last_key if self.last_key in seen else next(iter(seen),None);meta=self.native.clients.get(key)
+  return (key,meta) if meta else None
+ def beside(self,conv):
+  '''La lámina con «Contigo» encendido que lleva esa conversación.'''
+  return next((c for w in self.windows for c in w.compas if getattr(c,'follow',False) and c.session.conv['id']==conv),None)
  def front_app(self):
   row=next((self.native.clients[k] for k in self.front() if k in self.native.clients),None)
   return str(row.get('title') or row.get('app') or '').rsplit(' - ',1)[-1].rsplit(' — ',1)[-1][:30] if row else ''
