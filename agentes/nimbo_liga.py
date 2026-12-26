@@ -13,7 +13,7 @@ HOUSE = ((0, 'Un solar con un cartel'), (25, 'Una tienda de campaña'), (90, 'Un
 
 
 def _fresh():
-    return {'partidos': [], 'campeones': {}, 'casa': True, 'casa_fx': .42, 'casa_fy': 1.0, 'casa_epoch': 0.0}
+    return {'partidos': [], 'campeones': {}, 'casa': True, 'casa_fx': .42, 'casa_fy': 1.0, 'casa_epoch': 0.0, 'casa_vidrio': 1.0, 'casa_pasa': False, 'casa_tope': 8}
 
 
 def state():
@@ -127,3 +127,14 @@ def house_rebuild():
     import time
     with book() as b:
         b['casa_epoch'] = time.time()
+
+
+def tune_house(**what):
+    """casa_vidrio: de .15 a 1, lo opaca que se ve. casa_pasa: el ratón la atraviesa. casa_tope: hasta qué altura crece."""
+    with book() as b:
+        if 'vidrio' in what:
+            b['casa_vidrio'] = max(.15, min(1.0, float(what['vidrio'])))
+        if 'pasa' in what:
+            b['casa_pasa'] = bool(what['pasa'])
+        if 'tope' in what:
+            b['casa_tope'] = max(1, min(8, int(what['tope'])))

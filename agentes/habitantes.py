@@ -402,13 +402,95 @@ class Thing:
         # la casita va en la capa de encima para que no se esconda tras una pestaña de Espacios
         self.w = surface(monitor, 'nimbo-habitante-cosa', self.size, self.size, top=(prop.kind == 'casa'))
         self.w.connect('draw', self.paint)
+        self.shape, self.grab, self.shards = None, None, None
         if prop.kind == 'balon':
             self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self.w.connect('button-press-event', self.kick)
+        elif prop.kind == 'casa':
+            self.w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+            self.w.connect('button-press-event', self.press)
+            self.w.connect('motion-notify-event', self.motion)
+            self.w.connect('button-release-event', self.release)
         self.place()
         self.w.show_all()
         if prop.kind != 'balon':
             self.w.input_shape_combine_region(cairo.Region())
+
+    # ----- la casa: clic o botón derecho, su menú; arrastrar, moverla -----
+    def press(self, _, event):
+        if event.button == 3:
+            self.town.house_menu(event)
+        elif event.button == 1:
+            self.grab = event.x, event.y, False
+        return True
+
+    def motion(self, _, event):
+        if self.grab:
+            x, y, moved = self.grab
+            dx, dy = event.x - x, event.y - y
+            if moved or abs(dx) + abs(dy) > 8:
+                self.grab = x, y, True
+                self.prop.x = min(max(self.g.x + self.size / 2, self.prop.x + dx), self.g.x + self.g.width - self.size / 2)
+                self.prop.y = min(max(self.g.y + self.size, self.prop.y + dy), self.g.y + self.g.height)
+                self.place()
+        return True
+
+    def release(self, _, event):
+        if self.grab and event.button == 1:
+            moved, self.grab = self.grab[2], None
+            if moved:
+                liga.move_house((self.prop.x - self.g.x) / self.g.width, (self.prop.y - self.g.y) / self.g.height)
+                self.town.lift_home()
+            else:
+                self.town.house_menu(event)
+        return True
+
+    def touchable(self):
+        """Solo el dibujo recibe clics: lo de alrededor es de la ventana de debajo."""
+        key = self.prop.level, liga_house()['casa_pasa'], bool(self.shards)
+        if key != self.shape and self.w.get_window():
+            self.shape = key
+            if key[1] or key[2]:
+                return self.w.input_shape_combine_region(cairo.Region())
+            picture = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.size, self.size)
+            draw_prop(cairo.Context(picture), self.prop, 0)
+            self.w.input_shape_combine_region(Gdk.cairo_region_create_from_surface(picture))
+        return None
+
+    def crash(self):
+        """Se viene abajo en pedazos de vidrio."""
+        picture = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.size, self.size)
+        draw_prop(cairo.Context(picture), self.prop, time.monotonic())
+        rng, side, rows = self.town.life.rng, self.size / 6, []
+        for i in range(6):
+            for j in range(6):
+                x, y = i * side, j * side
+                for tri in (((x, y), (x + side, y), (x, y + side)), ((x + side, y), (x + side, y + side), (x, y + side))):
+                    rows.append((tri, (x + side / 2 - self.size / 2) * rng.uniform(.4, 1.3), rng.uniform(-90, -10), rng.uniform(-4, 4), (5 - j) * .05 + rng.uniform(0, .12)))
+        self.shards = picture, rows, time.monotonic()
+
+    def paint_shards(self, c):
+        picture, rows, since = self.shards
+        age = time.monotonic() - since
+        for tri, vx, vy, spin, wait in rows:
+            t = max(0.0, age - wait)
+            alpha = max(0.0, 1 - t / 1.3)
+            if not alpha:
+                continue
+            x, y = sum(p[0] for p in tri) / 3, sum(p[1] for p in tri) / 3
+            fall = min(self.size - y - 4, vy * t + 420 * t * t)
+            c.save()
+            c.translate(x + vx * t, y + fall)
+            c.rotate(spin * t)
+            c.translate(-x, -y)
+            c.move_to(*tri[0])
+            c.line_to(*tri[1])
+            c.line_to(*tri[2])
+            c.close_path()
+            c.clip()
+            c.set_source_surface(picture, 0, 0)
+            c.paint_with_alpha(alpha * liga_house()['casa_vidrio'])
+            c.restore()
 
     def kick(self, _, event):
         self.prop.vx, self.prop.vy, self.prop.life = (self.size / 2 - event.x) * 34, -520, max(self.prop.life, 12)
@@ -423,11 +505,29 @@ class Thing:
 
     def paint(self, _, c):
         clear(None, c)
-        draw_prop(c, self.prop, time.monotonic())
+        if self.shards:
+            self.paint_shards(c)
+        elif self.prop.kind == 'casa' and liga_house()['casa_vidrio'] < 1:
+            c.push_group()
+            draw_prop(c, self.prop, time.monotonic())
+            c.pop_group_to_source()
+            c.paint_with_alpha(liga_house()['casa_vidrio'])
+        else:
+            draw_prop(c, self.prop, time.monotonic())
         return True
 
     def destroy(self):
         self.w.destroy()
+
+
+_house = [0.0, None]
+
+
+def liga_house():
+    """Los ajustes de la casa, leídos como mucho una vez por segundo: se piden en cada fotograma."""
+    if _house[1] is None or time.monotonic() - _house[0] > 1:
+        _house[:] = [time.monotonic(), liga.state()]
+    return _house[1]
 
 
 class Skin:
@@ -861,8 +961,10 @@ class Town:
 
     def _house_age(self):
         """La casa evoluciona con el tiempo hasta rascacielos, aguanta en pie, se erosiona y la reconstruyen."""
-        REGROW, HOLD, ERODE, TOPE = 40.0, 1200.0, 600.0, 8   # s por nivel · aguante · desgaste · nivel máximo (rascacielos)
+        REGROW, HOLD, ERODE, TOPE = 40.0, 1200.0, 600.0, liga.state()['casa_tope']   # s por nivel · aguante · desgaste · nivel máximo (rascacielos)
         home = self.life.home
+        if self.things.get(home) and self.things[home].shards:
+            return
         age = time.time() - liga.house_epoch()
         grown = min(TOPE, 1 + int(age // REGROW))
         eroded = 0.0
@@ -891,6 +993,8 @@ class Town:
     def lift_home(self):
         """La casita no tapa la barra: se levanta encima."""
         home = self.life.home
+        if self.things.get(home) and self.things[home].grab:
+            return
         for x, y, w, h, _ in self.shelves:
             if x - 60 < home.x < x + w + 60 and y < home.y and y + h > home.y - 80 and h < 120:
                 home.y = y
@@ -1293,6 +1397,8 @@ class Town:
                 del self.things[prop]
             else:
                 thing.place()
+                if prop.kind == 'casa':
+                    thing.touchable()
 
     def poke(self, skin):
         who = skin.who
@@ -1314,26 +1420,79 @@ class Town:
              ('Arriba a la izquierda', .12, .18), ('Arriba a la derecha', .85, .18), ('En el centro', .5, .55)]
 
     def menu(self, skin, event):
+        house = liga.state()
+        self.popup([('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('El edificio', self.house_rows()) if house['casa'] else ('Poner el edificio', lambda: self.put_house(True)),
+                    ('Abrir Ágora', self.poke_home), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))), ('Todos a casa', self.home)], event)
+
+    def popup(self, rows, event):
+        """(texto, acción) | (texto, [filas]) | (texto, acción, marcado) | None como raya."""
+        def fill_in(menu, rows):
+            for row in rows:
+                if row is None:
+                    item = Gtk.SeparatorMenuItem()
+                elif len(row) > 2:
+                    item = Gtk.CheckMenuItem(label=row[0])
+                    item.set_draw_as_radio(True)
+                    item.set_active(bool(row[2]))
+                else:
+                    item = Gtk.MenuItem(label=row[0])
+                if row and isinstance(row[1], list):
+                    sub = Gtk.Menu()
+                    fill_in(sub, row[1])
+                    item.set_submenu(sub)
+                elif row:
+                    item.connect('activate', lambda _i, a=row[1]: a())
+                menu.append(item)
         menu = Gtk.Menu()
-        for title, action in (('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('Quitar la casita' if liga.state()['casa'] else 'Poner la casita', lambda: (liga.show_house(not liga.state()['casa']), self.settle_home())),
-                              ('Abrir Ágora', lambda: self.poke_home()), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))),
-                              ('Todos a casa', self.home)):
-            item = Gtk.MenuItem(label=title)
-            item.connect('activate', lambda _i, a=action: a())
-            menu.append(item)
-        # submenú para colocar la casita en un sitio fijo (sin arrastrar: en Wayland se perdía)
-        if liga.state()['casa']:
-            mover = Gtk.MenuItem(label='Mover la casita a…')
-            sub = Gtk.Menu()
-            for title, fx, fy in self.SPOTS:
-                it = Gtk.MenuItem(label=title)
-                it.connect('activate', lambda _i, x=fx, y=fy: (liga.move_house(x, y), self.recenter_home()))
-                sub.append(it)
-            mover.set_submenu(sub)
-            menu.append(mover)
+        fill_in(menu, rows)
         menu.show_all()
         self.open_menu = menu
         menu.popup_at_pointer(event)
+
+    def house_menu(self, event):
+        self.popup(self.house_rows(), event)
+
+    def house_rows(self):
+        """Todo lo que se puede hacer con el edificio, desde él o desde un habitante."""
+        row = liga.state()
+
+        def tune(**what):
+            liga.tune_house(**what)
+            _house[1] = None
+            if 'tope' in what and self.life.home:
+                self.life.home.level = 0
+                self.settle_home()
+        glass = [(name, lambda v=v: tune(vidrio=v), abs(row['casa_vidrio'] - v) < .06) for name, v in (('Sólido', 1.0), ('Un poco translúcido', .7), ('Translúcido', .4), ('Casi invisible', .18))]
+        tall = [(name, lambda v=v: tune(tope=v), row['casa_tope'] == v) for name, v in (('Una cabaña', 2), ('Una casa', 3), ('Una casa con torre', 5), ('Un rascacielos', 8))]
+        return [('Translúcido', glass), ('Moverlo', [(name, lambda x=fx, y=fy: (liga.move_house(x, y), self.recenter_home())) for name, fx, fy in self.SPOTS] + [None, ('O arrástralo con el ratón', lambda: None)]), ('Que crezca hasta', tall),
+                ('El ratón lo atraviesa' if not row['casa_pasa'] else 'Que se pueda tocar', lambda: tune(**{'pasa': not row['casa_pasa']})), None, ('Destruirlo', self.wreck), ('Quitarlo', lambda: self.put_house(False))]
+
+    def put_house(self, on):
+        liga.show_house(on)
+        _house[1] = None
+        self.settle_home()
+        if not on and self.skins:
+            next(iter(self.skins.values())).who.say('Fuera el edificio. Si lo echas de menos, botón derecho en mí.', 5)
+
+    def wreck(self):
+        """Se cae a pedazos y empiezan otro desde el solar."""
+        home = self.life.home
+        thing = self.things.get(home)
+        if not thing or thing.shards:
+            return
+        thing.crash()
+        for skin in list(self.skins.values())[:3]:
+            if skin.who.area == home.area and abs(skin.who.x - home.x) < 260 and skin.who.pilot is None:
+                skin.who.throw((skin.who.x - home.x) * 2 or 80, -420)
+
+        def done():
+            liga.house_rebuild()
+            thing.shards, home.level, home.eroded = None, 0, 0.0
+            self.settle_home()
+            if self.skins:
+                next(iter(self.skins.values())).who.say(self.life.rng.choice(('¡Mi habitación!', 'Vale… empezamos de cero.', '¡BUM! ¿Otra vez a poner ladrillos?')), 4)
+            return False
+        GLib.timeout_add(1900, done)
 
     def oracle(self, skin):
         skin.who.say('Piensa la pregunta… Mmm…', 2)
