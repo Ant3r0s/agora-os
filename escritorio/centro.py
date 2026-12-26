@@ -204,6 +204,37 @@ class Bridge(QObject):
  def OpenPath(self,path):
   p=Path(path).expanduser()
   if p.is_dir() and self.hub.windows:self.hub.native.launch({'id':'org.kde.dolphin.desktop','name':p.name,'argv':['dolphin','--new-window',str(p)]},self.hub.windows[0])
+ def helper(self,who):
+  '''La lámina de quien piensa, en la pantalla donde trabajas.'''
+  if self.hub.locked or not self.hub.windows:return None
+  route=str(self.hub.route);key={'claude':'claude','gpt':'gpt','local':'local'}.get(who) or ('claude' if route.startswith('claude') else 'local' if route=='local' else 'gpt')
+  screen=self.hub.windows[0]
+  try:                                                  # la isla sabe en qué pantalla está la ventana con la que trabajas
+   from gi.repository import Gio
+   x,y,_=Gio.bus_get_sync(Gio.BusType.SESSION).call_sync('org.nimbo.Isla','/Isla','org.nimbo.Isla','Donde',None,None,0,600,None).unpack()
+   screen=next((w for w in self.hub.windows if (w.screen().geometry().x(),w.screen().geometry().y())==(x,y)),screen)
+  except Exception:pass
+  self.hub.foreground=True;self.hub.place()
+  return screen.open_compa(key)
+ @pyqtSlot(str,str)
+ def Adjuntar(self,paths,who):
+  '''Desde Archivos: estos archivos, a la conversación. No se manda nada hasta que lo pides.'''
+  try:rows=[p for p in json.loads(paths) if isinstance(p,str) and os.path.isabs(p) and os.path.exists(p)][:12]
+  except (ValueError,TypeError):return
+  compa=self.helper(who) if rows else None
+  if compa:compa.view.attach(rows);compa.view.input.setFocus()
+ @pyqtSlot(str,str)
+ def Contar(self,text,who):
+  '''Desde la gota o la terminal: el texto queda escrito y tú dices qué quieres.'''
+  compa=self.helper(who) if text.strip() else None
+  if not compa:return
+  from PyQt6.QtGui import QTextCursor
+  box=compa.view.input;old=box.toPlainText().strip();box.setPlainText((old+'\n\n' if old else '')+'\n\n«'+text.strip()[:20000]+'»')
+  cursor=box.textCursor();cursor.setPosition(len(old)+2 if old else 0);box.setTextCursor(cursor);box.setFocus()
+ @pyqtSlot(str)
+ def Terminal(self,folder):
+  p=Path(folder).expanduser()
+  if self.hub.windows and not self.hub.locked:self.hub.native.launch({'id':'org.nimbo.Terminal.desktop','name':'Terminal','argv':['/usr/bin/python',str(Path(__file__).with_name('terminal.py')),str(p if p.is_dir() else Path.home())]},self.hub.windows[0])
  @pyqtSlot(str)
  def Encargo(self,text):
   if text.strip() and len(text)<=5000 and self.hub.windows:
