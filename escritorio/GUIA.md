@@ -325,7 +325,7 @@ Todo está en el buscador (`Meta + K`) y en el clic derecho de Ciudad, en la bar
 - **Móvil en ventana.** Android con la depuración activada en el propio móvil. Se maneja con el ratón y se le sueltan archivos. Apaga la depuración cuando no lo uses.
 - **Cristales.** Una ventana cerrada se rompe y deja un pedazo doce segundos: tócalo y vuelve. `Meta + Mayús + Z` recupera la última. Vuelve lo que había abierto en Archivos, la terminal y el navegador; de los demás, el programa. Lo que no guardaste no se recupera. Se apaga en Mesas.
 - **Tu día.** Con el PC enchufado y tres minutos sin nadie, la ciudad pasea por lo que ha trabajado hoy. No sustituye al bloqueo. Se apaga desde el buscador.
-- **Navegador.** El motor de Chromium con pestañas de vidrio, escudo contra rastreadores, dos páginas juntas, modo lectura y ventanas privadas. Chrome sigue siendo el de siempre: algunas webs con vídeo protegido (Netflix) o el inicio de sesión de Google pueden no ir, y para eso está «Abrir esta página en Chrome». No guarda contraseñas ni usa extensiones.
+- **Navegador.** El motor de Chromium con pestañas de vidrio, escudo contra rastreadores, dos páginas juntas, modo lectura y ventanas privadas. Chrome sigue siendo el de siempre: algunas webs con vídeo protegido (Netflix) o el inicio de sesión de Google pueden no ir, y para eso está «Abrir esta página en Chrome». No guarda contraseñas ni usa extensiones. «Traer marcadores e historial de Chrome», en `⋯`, se puede repetir cuando quieras: no duplica. Las sesiones no se copian: entras una vez en cada web y ahí se quedan.
 
 ## Si algo se queda atascado
 

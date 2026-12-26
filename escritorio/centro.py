@@ -2114,7 +2114,7 @@ class Hub:
   '''Avisos del propio PC, sin gastar motor. Una vez al día por problema; el arreglo solo empieza si lo pides.'''
   sample=self.state.get('sample') or {};found=[]
   if sample.get('disk',0)>=90:found.append(('disco',f"Queda poco disco: {sample['free']:.0f} GB libres",'El disco está casi lleno. Mira qué ocupa más y propón qué se puede borrar sin riesgo; no borres nada todavía.'))
-  broken=[line.split()[0] for key in ('user','system') for line in (self.state.get('failed') or {}).get(key,[]) if line.split()]
+  broken=[line.split()[0] for key in ('user','system') for line in (self.state.get('failed') or {}).get(key,[]) if line.split() and not line.split()[0].startswith('drkonqi-coredump-')]   # recogen informes de fallos: si se quedan esperando uno, no hay nada roto
   if broken:found.append(('servicio-'+broken[0],'Servicio con fallo: '+', '.join(broken[:3]),'Hay servicios fallando: '+', '.join(broken[:6])+'. Averigua por qué con sus registros y propón el arreglo.'))
   for key,title,prompt in found:
    if time.time()-self.warned.get(key,0)<86400:continue

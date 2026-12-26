@@ -202,7 +202,7 @@ def set_site(name, zoom=None, shield=None):
 
 # ---------- lo que ya tenías en Chrome ----------
 def chrome_marks(root=None):
-    """Solo los marcadores: ni claves, ni cookies, ni historial."""
+    """Los del PC y los de tu cuenta, que Chrome guarda en otro archivo."""
     found = {}
 
     def walk(node):
@@ -210,12 +210,42 @@ def chrome_marks(root=None):
             found.setdefault(clean(node['url']), node.get('name', ''))
         for child in node.get('children') or []:
             walk(child)
-    for path in sorted(Path(root or HOME / '.config/google-chrome').glob('*/Bookmarks')):
+    for path in sorted(Path(root or HOME / '.config/google-chrome').glob('*/*Bookmarks')):
         with contextlib.suppress(OSError, ValueError, AttributeError):
             for node in json.loads(path.read_text())['roots'].values():
                 if isinstance(node, dict):
                     walk(node)
     return list(found.items())
+
+
+def chrome_past(root=None):
+    """El historial de todos los perfiles: [(url, título, veces, cuándo)]. Se lee de una copia que se borra: Chrome tiene el suyo cogido."""
+    import shutil
+    import tempfile
+    found = {}
+    for path in sorted(Path(root or HOME / '.config/google-chrome').glob('*/History')):
+        with tempfile.TemporaryDirectory(prefix='nimbo-') as box, contextlib.suppress(OSError, sqlite3.Error):
+            copy = Path(box) / 'h'
+            shutil.copyfile(path, copy)
+            with contextlib.closing(sqlite3.connect(copy)) as db:
+                rows = db.execute('SELECT url,title,visit_count,last_visit_time FROM urls WHERE hidden=0').fetchall()
+            for url, title, times, at in rows:
+                at, short = (at or 0) / 1e6 - 11644473600, clean(url or '')         # Chrome cuenta desde 1601
+                if not short or private(url) or at <= 0:
+                    continue
+                old = found.get(short, ('', 0, 0))
+                found[short] = (title or old[0] if at >= old[2] else old[0] or title or '', old[1] + max(1, times or 1), max(at, old[2]))
+    return [(u, *v) for u, v in found.items()]
+
+
+def bring_past(rows):
+    """Sin duplicar: traerlo dos veces deja lo mismo. Devuelve cuántas webs son nuevas."""
+    since = time.time() - KEEP_DAYS * 86400
+    rows = [(u, (t or '')[:300], host(u), at, n) for u, t, n, at in rows if at >= since]
+    with base() as db:
+        had = db.execute('SELECT COUNT(*) FROM visitas').fetchone()[0]
+        db.executemany('INSERT INTO visitas VALUES(?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET titulo=CASE WHEN titulo="" THEN excluded.titulo ELSE titulo END,at=MAX(at,excluded.at),veces=MAX(veces,excluded.veces)', rows)
+        return db.execute('SELECT COUNT(*) FROM visitas').fetchone()[0] - had
 
 
 def bring_marks(rows):

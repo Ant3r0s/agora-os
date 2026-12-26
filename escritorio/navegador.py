@@ -500,7 +500,7 @@ class Portada(QWidget):
             self.say.setText('Ventana privada. Al cerrarla no queda historial ni sesiones. Tu proveedor y las webs sí te ven.')
             return
         rows, seen = [], set()
-        for url, name in motor.marks()[:8] + motor.often(8):
+        for url, name in (saved := motor.marks())[:4] + motor.often(8) + saved[4:8]:
             if motor.host(url) not in seen:
                 seen.add(motor.host(url))
                 rows.append((name, url))
@@ -1018,6 +1018,11 @@ class Ventana(QWidget):
                          ('Más grande', lambda: self.zoom(.1)), ('Más pequeña', lambda: self.zoom(-.1)), ('Pantalla completa', lambda: self.whole(True)), None):
             menu.addAction(*row) if row else menu.addSeparator()
         if not self.private:
+            saved = motor.marks()
+            sub = menu.addMenu('Marcadores')
+            sub.setEnabled(bool(saved))
+            for url, name in saved[:60]:
+                sub.addAction((name or motor.host(url))[:52].replace('&', '&&'), lambda u=url: self.new_tab(u)).setToolTip(url)
             sub = menu.addMenu('Buscar con')
             for key, (name, _u) in motor.SEARCH.items():
                 act = sub.addAction(name, lambda k=key: motor.configure(buscador=k))
@@ -1032,7 +1037,7 @@ class Ventana(QWidget):
                 act = menu.addAction(text, lambda k=key: motor.configure(**{k: not s[k]}))
                 act.setCheckable(True)
                 act.setChecked(s[key])
-            menu.addAction('Traer los marcadores de Chrome', self.bring)
+            menu.addAction('Traer marcadores e historial de Chrome', self.bring)
             menu.addAction('Borrar rastro…', self.wipe)
         menu.addSeparator()
         menu.addAction('Abrir esta página en Chrome', self.in_chrome).setEnabled(bool(self.tab.url) and not self.private)
@@ -1044,8 +1049,8 @@ class Ventana(QWidget):
             run(['google-chrome-stable', self.tab.url])
 
     def bring(self):
-        n = motor.bring_marks(motor.chrome_marks())
-        self.ask_bar(f'He traído {n} marcadores.' if n else 'No hay marcadores nuevos en Chrome.', ())
+        n, m = motor.bring_marks(motor.chrome_marks()), motor.bring_past(motor.chrome_past())
+        self.ask_bar(f'Traído de Chrome: {n} marcadores y {m} webs del historial.' if n or m else 'No hay nada nuevo en Chrome.', ())
         self.front.fill()
 
     def wipe(self):
