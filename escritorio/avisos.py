@@ -55,13 +55,17 @@ class Book:
         return bool(self.holds) or self.clock() < self.quiet_until
 
     def add(self, app, title, body, actions=(), urgency=1, asked=-1, replaces=0, brief=False, **more):
+        times, now, key = 1, self.clock(), (app, title, body)
+        if not replaces:                                 # el mismo aviso otra vez: se cuenta, no se repite
+            same = next((r for r in self.history if r.get('key') == key and now - r['last'] < (20 if urgency == 2 else 300)), None)
+            if same:
+                replaces, times = same['id'], same['times'] + 1
         old = next((r for r in self.live if r['id'] == replaces), None) if replaces else None
         if replaces and old is None and not any(r['id'] == replaces for r in self.history):
             replaces = 0
         ident = replaces or self.next
         self.next = max(self.next, ident + 1) & 0xffffffff or 1
-        now = self.clock()
-        row = dict(id=ident, app=plain(app, 40), title=plain(title, 160), body=plain(body), actions=list(actions), urgency=urgency, brief=brief,
+        row = dict(id=ident, key=key, times=times, last=now, app=plain(app, 40), title=plain(title, 160) + (f' (×{times})' if times > 1 else ''), body=plain(body), actions=list(actions), urgency=urgency, brief=brief,
                    at=time.strftime('%H:%M'), born=old['born'] if old else now, stay=lasting(asked, urgency, len(str(body).split()) + len(str(title).split())), leaving=0, **more)
         row['until'] = now + row['stay'] if row['stay'] else 0
         if not brief:
@@ -73,6 +77,10 @@ class Book:
             return row, False
         if self.quiet() and urgency != 2:
             return row, False
+        if times > 1 and not old:                        # ya lo viste y se fue: solo queda en la lista
+            return row, False
+        if times > 1 and old['until']:                   # y repetirse no lo deja ahí para siempre
+            row['until'] = min(row['until'] or old['until'], old['born'] + 20) if now < old['born'] + 20 else now
         if old:
             self.live[self.live.index(old)] = row
         else:
