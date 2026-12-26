@@ -127,7 +127,7 @@ class Native:
    match={'screen':screen.output_name,'space':self.current.get(screen.output_name,0)}
    screen.page('workspace');self.hub.foreground=True;self.hub.place()
   else:self.pending.remove(match)
-  self.clients[key]={**data,'screen':match['screen'],'preferred':match['screen'],'space':match['space']};self.save()
+  self.clients[key]={**data,'screen':match['screen'],'preferred':match['screen'],'space':match['space'],'born':time.time()};self.save()
   self.hub.bridge.Select(key)
  def paused(self):return getattr(self.hub,'locked',False) or getattr(self.hub,'sleeping',False)
  def settle(self,seconds=3):
@@ -172,6 +172,9 @@ class Native:
    self.confirmed_closed.clear()
    for key in gone:
     m=self.clients.pop(key,None);changed=True
+    if m and key not in live:
+     try:self.hub.recogida.broke(m,self.tiles.get(m.get('screen'),{}).get(key))
+     except Exception as error:print('Ágora: cristales',type(error).__name__,str(error)[:120],flush=True)
     if m:print('Ágora: ventana ausente tras comprobaciones · '+m.get('app','')+' · espacio '+str(m.get('space',0)+1),flush=True)
    for row in rows:
     key=row['id']

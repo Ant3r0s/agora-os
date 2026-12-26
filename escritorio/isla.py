@@ -25,6 +25,7 @@ gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
+import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
 
 WIDE, TALL, TOP, GAP = 380, 470, 6, 8
@@ -48,6 +49,7 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Cerrar"><arg type="u" direction="in"/></method>
 <method name="Limpiar"/>
 <method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
+<method name="Romper"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
 <method name="Donde"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
 <signal name="Pantalla"><arg type="i"/><arg type="i"/><arg type="b"/></signal>
 <signal name="Llega"><arg type="s"/></signal>
@@ -99,7 +101,7 @@ class Isla:
     def __init__(self):
         self.book, self.hits, self.over, self.beat, self.sources = Book(), [], None, 0, []
         self.camera, self.mic, self.spoke, self.ear, self.lens = [], [], -9, Oido(), Oido()
-        self.dark, self.still = True, False
+        self.dark, self.still, self.glazier = True, False, cristales.Vidriero()
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
@@ -226,6 +228,9 @@ class Isla:
             self.leave(a[0], 2)
         elif method == 'Foco':
             self.focus(*a)
+        elif method == 'Romper':
+            if not self.book.locked and a[4][:1] == '#' and len(a[4]) == 7:
+                self.glazier.smash(*a[:6], lambda: self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Recoger', GLib.Variant('(s)', (a[6],)), None, 0, 4000, None, None), self.still)
         elif method == 'Donde':
             out = self.where()
         elif method == 'Limpiar':
@@ -301,6 +306,7 @@ class Isla:
         rows = self.book.lock(on)
         if on:
             self.book.live = [r for r in self.book.live if r['urgency'] == 2]
+            self.glazier.clear()
             self.w.hide()
         elif rows:
             row, show = self.book.add('Ágora', 'Mientras no estabas', summary(rows), [('avisos', 'Ver los avisos')], asked=9000, brief=True)

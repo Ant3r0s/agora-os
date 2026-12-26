@@ -889,6 +889,9 @@ class Ventana(Gtk.ApplicationWindow):
         if names and not self.sure:
             self.say(('Sigue en marcha ' if len(names) == 1 else 'Siguen en marcha ') + ', '.join(f'«{n}»' for n in names[:4]) + '.', ('Cerrar igualmente', lambda: (setattr(self, 'sure', True), self.close())))
             return True
+        with contextlib.suppress(GLib.Error, TypeError):     # por si te arrepientes de cerrarla
+            Gio.bus_get_sync(Gio.BusType.SESSION).call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Rota', GLib.Variant('(ss)', (APP, json.dumps(self.state()))), None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None, None)
+            Gio.bus_get_sync(Gio.BusType.SESSION).flush_sync()
         GLib.source_remove(self.clock)
         self.clear_bar()
         for p in self.panels():

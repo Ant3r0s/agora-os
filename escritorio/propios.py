@@ -78,6 +78,7 @@ def pieces():
         HOME / f'.local/share/dbus-1/services/{FILES}.service': f'[D-BUS Service]\nName={FILES}\nExec={py}/archivos.py --servicio\n',
         HOME / '.local/share/dbus-1/services/org.freedesktop.FileManager1.service': f'[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={py}/archivos.py --servicio\n',
         UNITS / 'nimbo-gota.service': unit.format('Ágora · la gota: qué hacer con un texto elegido', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service nimbo-isla.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'Type=dbus\nBusName=org.nimbo.Gota\nExecStart={py}/gota.py\nRestart=on-failure\nRestartSec=5\nEnvironment=GDK_BACKEND=wayland\nMemoryMax=900M') + '[Install]\nWantedBy=graphical-session.target\n',
+        UNITS / 'nimbo-dia.service': unit.format('Ágora · tu día en la ciudad cuando no hay nadie', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'ExecStart={py}/dia.py vigila\nRestart=on-failure\nRestartSec=20\nMemoryMax=600M\nCPUQuota=80%') + '[Install]\nWantedBy=graphical-session.target\n',
         UNITS / 'nimbo-marea.service': unit.format('Ágora · recordar cómo está cada carpeta', '', f'Type=oneshot\nExecStart=/usr/bin/python {HOME}/.local/share/taller/nimbo_marea.py\nNice=19\nIOSchedulingClass=idle\nMemoryMax=400M\nTimeoutStartSec=300'),
         UNITS / 'nimbo-marea.timer': '[Unit]\nDescription=Ágora · mirar las carpetas cada diez minutos\n[Timer]\nOnStartupSec=3min\nOnUnitActiveSec=10min\nAccuracySec=1min\n[Install]\nWantedBy=timers.target\n'}
 
@@ -108,6 +109,7 @@ def put():
                   'conf': {k: said('kreadconfig6', '--file', 'kdeglobals', '--group', 'General', '--key', k) for k, _ in CONF}}
     else:
         before = json.loads(STATE.read_text())['antes']
+        before['nuevos'] = list(dict.fromkeys(before['nuevos'] + [str(p) for p in pieces() if not p.exists()]))      # lo que se añade después también se quita
     for path, text in pieces().items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -121,7 +123,7 @@ def put():
     do('kbuildsycoca6')
     do('systemctl', '--user', 'daemon-reload')
     do('busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig')
-    do('systemctl', '--user', 'enable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer')
+    do('systemctl', '--user', 'enable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service')
     do('systemctl', '--user', 'start', '--no-block', 'nimbo-marea.service')
 
 
@@ -131,7 +133,7 @@ def take():
     if not on():
         return print('No estaban puestos.')
     before = json.loads(STATE.read_text())['antes']
-    do('systemctl', '--user', 'disable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer')
+    do('systemctl', '--user', 'disable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service')
     for path in pieces():
         if str(path) in before['nuevos']:
             path.unlink(missing_ok=True)

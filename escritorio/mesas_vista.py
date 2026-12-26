@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QPushButton
+from PyQt6.QtWidgets import QApplication, QCheckBox, QComboBox, QHBoxLayout, QPushButton
 
 import nimbo_mesas as mesas
 import nimbo_hallar as recuerdos
@@ -173,7 +173,7 @@ class Mesas(Lamina):
         self.paint()
 
     def mark(self):
-        return [(m['id'], m['at'], bool(m.get('antes'))) for m in mesas.load()], self.sure
+        return [(m['id'], m['at'], bool(m.get('antes'))) for m in mesas.load()], self.sure, [r['id'] for r in self.hub.recogida.rows], self.hub.glass_breaks
 
     def keep(self, ident=None, name=''):
         name = name or self.input.text().strip()
@@ -208,7 +208,21 @@ class Mesas(Lamina):
                 self.foot(box, go, mini('Actualizar', lambda m=m: self.keep(m['id'], m['nombre']), 'Guardar encima lo que hay abierto ahora'), mini('La de antes', lambda i=m['id']: (mesas.back(i), self.update_quota(None)), 'Volver a la versión anterior') if m.get('antes') else None,
                           mini('Quitar', lambda i=m['id']: self.ask(i)))
         self.box.addWidget(label('Un juego o un documento sin guardar no pueden volver: esos se abren de nuevo. Al montar una mesa no se cierra nada; lo que estorba pasa a otro espacio.'))
+        if self.hub.recogida.rows:
+            self.head('Cerrado hace poco')
+        for r in self.hub.recogida.rows[:8]:
+            box = self.card(r['titulo'], f"{r['nombre']}, {ago(r['at'])}", color='#5ab8f0')
+            self.foot(box, mini('Recuperar', lambda i=r['id']: (self.hub.recogida.back(i), self.update_quota(None))))
+        breaks = QCheckBox('Las ventanas se rompen en cristales al cerrarse')
+        breaks.setChecked(self.hub.glass_breaks)
+        breaks.toggled.connect(self.glass)
+        self.box.addWidget(breaks)
         self.box.addStretch()
+
+    @staticmethod
+    def glass(on):
+        from vitral_escritorio import settings
+        settings().setValue('cristales', on)
 
     def ask(self, ident):
         self.sure = ident

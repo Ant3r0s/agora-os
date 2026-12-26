@@ -1103,6 +1103,9 @@ class Ventana(QWidget):
         for a in self.waiting:
             a[3]()
         self.waiting = []
+        mine = [] if self.private else [s for w, s in zip([w for w in self.shell.windows if not w.private], self.shell.state()) if w is self]
+        if mine:
+            hub_call('Rota', APP, json.dumps(mine[0]))
         self.shell.closing(self)
         for t in self.tabs:
             t.end()

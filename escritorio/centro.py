@@ -262,6 +262,7 @@ class Bridge(QObject):
   if self.hub.locked:return
   if name in ('clavar','dibujar','lupa'):self.hub.canvas(name)
   elif name=='color':self.hub.pick_color()
+  elif name=='recoger':self.hub.recogida.back()
  @pyqtSlot()
  def Palette(self):
   '''Barra de comandos global: trae Ágora al frente con el buscador abierto.'''
@@ -343,6 +344,14 @@ class Bridge(QObject):
   except Exception:pass
  @pyqtSlot(str)
  def NativeClosed(self,key):self.hub.native.closed(key)
+ @pyqtSlot(str,str)
+ def Rota(self,app,state):
+  '''Un programa de Ágora cierra una ventana y cuenta qué tenía, por si la quieres otra vez.'''
+  try:self.hub.recogida.tell(app,state)
+  except (ValueError,TypeError):pass
+ @pyqtSlot(str)
+ def Recoger(self,ident):
+  if not self.hub.locked:self.hub.recogida.back(ident)
  @pyqtSlot(str)
  def ObservedActivation(self,key):
   m=self.hub.native.clients.get(key)
@@ -1473,6 +1482,8 @@ class Hub:
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   self.native=Native(self)
+  from recogida import Recogida
+  self.recogida=Recogida(self)
   from sistema import Notices
   self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:None)
   self.bus=QDBusConnection.sessionBus();self.bridge=Bridge(self)
@@ -1719,6 +1730,18 @@ class Hub:
  def canvas(self,what):
   '''Clavar o dibujar encima de lo que haya. Lo hace un proceso aparte que se apaga solo.'''
   subprocess.Popen(['/usr/bin/python',str(HERE/'lienzo.py'),what],stdin=subprocess.DEVNULL,start_new_session=True)
+ def day_film(self,switch=False):
+  '''El paseo por tu día. Con switch, enciende o apaga que salga solo.'''
+  import dia
+  if not switch:
+   subprocess.Popen(['/usr/bin/python',str(HERE/'dia.py'),'ahora'],stdin=subprocess.DEVNULL,start_new_session=True);return
+  on=not dia.settings()['activo'];dia.settings(activo=on)
+  self.submit('dia-servicio',lambda:subprocess.run(['systemctl','--user','restart' if on else 'stop','nimbo-dia.service'],capture_output=True,timeout=20))
+  if self.windows:self.windows[0].toast('Salvapantallas','Encendido: sale a los '+str(dia.settings()['minutos'])+' minutos sin nadie delante.' if on else 'Apagado.')
+ @property
+ def glass_breaks(self):
+  from vitral_escritorio import settings
+  return settings().value('cristales',True,type=bool)
  @property
  def colors(self):
   from vitral_escritorio import settings

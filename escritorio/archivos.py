@@ -2144,6 +2144,7 @@ class Ventana(QWidget):
             behind(self, lambda: marea.forget(self.at), lambda _: self.tide.load(self.at), 'obras', 2)
 
     def closeEvent(self, event):
+        hub_call('Rota', APP, json.dumps(self.state()))
         self.stop_search()
         self.mirada.silence()
         self.shell.gone(self)
