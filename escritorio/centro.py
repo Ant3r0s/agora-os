@@ -290,6 +290,7 @@ class Bridge(QObject):
   elif name=='zonas':
    w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None)
    if w:w.open_zones()
+  elif name=='subtitulos':self.util(name,None)
   elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
@@ -304,6 +305,10 @@ class Bridge(QObject):
   if self.hub.locked or not self.hub.windows:return
   if slot in __import__('nimbo_equipo').TEAM:self.hub.open('agents');self.hub.windows[0].enter_building(slot)
   else:self.hub.open('chat' if slot=='centro' else 'agents')
+ @pyqtSlot(str,str)
+ def Ayuda(self,ident,what):
+  '''Has tocado al habitante que te ofrecía algo: si, no o nunca.'''
+  if what in ('si','no','nunca'):self.hub.ayudantes.answer(ident,what)
  @pyqtSlot(str)
  def Ir(self,what):
   '''Desde la lupa de la isla: página, lámina, utensilio, ajuste, escritorio o pregunta. En la pantalla donde trabajas.'''
@@ -348,8 +353,13 @@ class Bridge(QObject):
   elif name=='blancos':
    import antideslumbra
    on=not antideslumbra.settings()['activo'];antideslumbra.settings(activo=on)
-   self.hub.submit('blancos',lambda:antideslumbra.sync(vitral.hour()=='noche'),lambda _:None)
+   self.hub.submit('blancos',lambda:antideslumbra.sync(antideslumbra.night()),lambda _:None)
    self.hub.notice.emit('Antideslumbrante','De noche, lo muy blanco baja solo.' if on else 'Los blancos se quedan como son.')
+  elif name=='subtitulos':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(HERE/'subtitulos.py')],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+  elif name=='ayudantes':
+   import ayudantes_motor
+   on=not ayudantes_motor.settings()['activo'];ayudantes_motor.settings(activo=on)
+   self.hub.notice.emit('Habitantes','Se acercarán a echarte una mano cuando abras un programa.' if on else 'Pasean, pero ya no ofrecen ayuda.')
   elif name=='seguir':
    import vuelta
    vuelta.back(self.hub,lambda text:screen.toast('Seguir donde lo dejaste',text))
@@ -1597,6 +1607,8 @@ class Hub:
   self.vistas=Vistas();self.native=Native(self)
   from recogida import Recogida
   self.recogida=Recogida(self)
+  from ayudantes import Ayudantes
+  self.ayudantes=Ayudantes(self)
   from sistema import Notices
   self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:None)
   self.bus=QDBusConnection.sessionBus();self.bridge=Bridge(self)
@@ -2068,6 +2080,7 @@ class Hub:
   self.neighbourhood()
   if self.counter%5==2:self.reserve_turn()
   if self.counter%2==0:self.share_city()
+  if self.counter%30==11 and self.counter>60:self.ayudantes.beat()
   import ia_local
   for r in ia_local.ringing():self.tell(r['text'],'Me pediste que te avisara.')
   if self.counter%4==1:

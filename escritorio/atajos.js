@@ -17,6 +17,7 @@ registerShortcut('NimboBandeja','Ágora · La bandeja: juntar cosas de varios pr
 registerShortcut('NimboContigo','Ágora · Contigo: la IA ve lo que tienes delante','Meta+Shift+I',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','contigo'));
 registerShortcut('NimboCaptura','Ágora · Capturar una zona','Meta+Shift+S',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
 registerShortcut('NimboLupa','Ágora · La lupa: rodea algo y se convierte en lo que es','Meta+Shift+L',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lupa'));
+registerShortcut('NimboSubtitulos','Ágora · Subtítulos de lo que suena','Meta+Shift+U',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','subtitulos'));
 registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
 registerShortcut('NimboColor','Ágora · Cuentagotas','Meta+Shift+C',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','color'));
 

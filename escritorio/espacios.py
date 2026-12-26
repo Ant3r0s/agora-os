@@ -130,6 +130,7 @@ class Native:
   grown=bool(data.get('maximized')) and not data.get('fullscreen')      # las que nacen maximizadas entran en su sitio, como todas
   self.clients[key]={**data,'screen':match['screen'],'preferred':match['screen'],'space':match['space'],'born':time.time(),'maxed':False};self.save()
   self.hub.bridge.Select(key)
+  if hasattr(self.hub,'ayudantes'):self.hub.ayudantes.opened(key)
   if grown:self.maximize(key,False)
  def paused(self):return getattr(self.hub,'locked',False) or getattr(self.hub,'sleeping',False)
  def settle(self,seconds=3):

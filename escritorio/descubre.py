@@ -53,7 +53,7 @@ CHAPTERS = (
         ('Un especialista en cada edificio', 'Al tocarlo te propone ejemplos. Elegir uno lo deja escrito para que lo cambies: no se envía solo.', 'pagina:workspace'),
         ('Tus pedidos', 'La plaza del centro. Cada columna es algo que has pedido: tócala para ver el resultado y sus archivos.', 'lamina:pedidos'),
         ('Un edificio por proyecto', 'Añade una carpeta y levanta el suyo, con sus archivos, webs y conversaciones.', 'lamina:proyecto'),
-        ('Los habitantes', 'Pasean por el escritorio. Tócalos para hablar, arrástralos, o botón derecho para mandarlos a dormir.', 'pagina:extras'),
+        ('Los habitantes', 'Pasean por el escritorio. Al abrir un programa, uno se acerca y te ofrece lo último: tócalo para decir que sí. Arrástralos, o botón derecho para más.', 'pagina:extras'),
         ('Su edificio', 'Tócalo: hacerlo translúcido, moverlo, elegir hasta dónde crece, destruirlo o quitarlo. También se arrastra.', ''),
         ('Los puentes de luz', 'Unen edificios cuando unes cosas: una nota con una cita, un correo con una persona. Cuanto más los usas, más brillan.', 'lamina:lazos'))),
     ('diario', 'Ajustes, reloj, discos, pizarra…', 'ajustes', '#5a8df0', 'Lo pequeño que se usa todos los días.', (
@@ -88,6 +88,7 @@ CHAPTERS = (
         ('Editor', 'Para textos y código. Guarda solo y con F8 vuelves a cualquier versión.', 'app:org.nimbo.Editor'),
         ('La bandeja', 'Lleva cosas al borde izquierdo, ve a otro programa y sácalas ahí. También con Meta + Mayús + B.', 'util:bandeja'),
         ('Capturas', 'Meta + Mayús + S. Con tapar, lo de debajo desaparece de verdad de la imagen.', 'util:captura'),
+        ('Subtítulos de lo que suena', 'Meta + Mayús + U: un vídeo, una llamada o una radio, escritos abajo en directo. Lo hace este equipo y no sale nada fuera.', 'util:subtitulos'),
         ('Rodear algo de la pantalla', 'Meta + Mayús + L: una tabla se hace hoja de cálculo; un cartel, una cita; un ticket, un gasto. Y un texto en otro idioma se traduce ahí mismo, encima.', 'util:lupa'),
         ('Recuperar un archivo de ayer', 'La Máquina del tiempo guarda cómo estaban tus carpetas.', 'pagina:taller/tiempo'))),
     ('navegador', 'Navegador y terminal', 'navegador', '#f5b21d', 'Internet con menos ruido, y una consola que avisa.', (
@@ -112,7 +113,7 @@ CHAPTERS = (
     (KEYS, 'Teclas', 'terminal', '#9b6be0', 'Meta es la tecla con el logotipo de Windows.', (
         ('Meta', 'Aplicaciones', 'pagina:apps'), ('Meta + K', 'La lupa: buscar y hacer', 'lupa:'), ('Meta + Espacio', 'Volver a Ágora', ''), ('Meta + L', 'Bloquear', ''), ('Meta + RePág', 'Maximizar la ventana', ''),
         ('Meta + Mayús + ← →', 'Pasar la ventana a la otra pantalla', ''), ('Meta + Z', 'Zonas: varias ventanas a la vez', 'util:zonas'), ('Meta + Mayús + S', 'Capturar una zona', 'util:captura'), ('Meta + Mayús + T', 'Copiar texto de la pantalla', 'util:copiar'), ('Meta + Mayús + L', 'Rodear algo y saber qué es', 'util:lupa'),
-        ('Meta + Mayús + V', 'Clavar un trozo de pantalla', 'util:clavar'), ('Meta + Mayús + D', 'Dibujar en la pantalla', 'util:dibujar'), ('Meta + Mayús + C', 'Coger un color', 'util:color'), ('Meta + Mayús + B', 'La bandeja', 'util:bandeja'),
+        ('Meta + Mayús + V', 'Clavar un trozo de pantalla', 'util:clavar'), ('Meta + Mayús + D', 'Dibujar en la pantalla', 'util:dibujar'), ('Meta + Mayús + C', 'Coger un color', 'util:color'), ('Meta + Mayús + B', 'La bandeja', 'util:bandeja'), ('Meta + Mayús + U', 'Subtítulos de lo que suena', 'util:subtitulos'),
         ('Meta + Mayús + G', 'Qué hacer con el texto elegido', ''), ('Meta + Mayús + I', '«Contigo»: la IA ve lo que tienes delante', 'util:contigo'), ('Meta + Mayús + Z', 'Recuperar la última ventana cerrada', 'util:recoger'),
         ('Meta + Mayús + Esc', 'Rescate: aparta Ágora y devuelve las ventanas', ''))),
 )

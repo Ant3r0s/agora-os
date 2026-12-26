@@ -424,12 +424,14 @@ class Ventana(casa.Ventana):
         box.addWidget(line('Verlo ahora', '', act('Ver', lambda: casa.run(['/usr/bin/python', casa.HERE / 'dia.py', 'ahora']))))
         box = self.card('Compañía', seed=61)
         box.addWidget(line('Habitantes', 'Los vecinos que pasean por tus ventanas', switch(motor.unit('nimbo-habitantes'), lambda on: self.act(motor.unit_set, 'nimbo-habitantes', on))))
+        import ayudantes_motor
+        box.addWidget(line('Que ayuden en tus programas', 'Al abrir Archivos, Correo, el Navegador o la Agenda, uno se acerca y te ofrece lo último. No gasta IA', switch(ayudantes_motor.settings()['activo'], lambda on: self.act(lambda: ayudantes_motor.settings(activo=on)))))
         import cine
         box = self.card('Modo cine', seed=73)
         box.addWidget(line('Apagar la otra pantalla', 'Cuando veas un vídeo a pantalla completa. Lleva el ratón a la apagada y se enciende', switch(cine.settings()['activo'], lambda on: self.act(lambda: cine.settings(activo=on)))))
         import antideslumbra
         box = self.card('De noche', seed=87)
-        box.addWidget(line('Antideslumbrante', 'Al caer la noche, lo muy blanco de las ventanas baja solo. Lo oscuro, los vídeos y las fotos no cambian', switch(antideslumbra.settings()['activo'], lambda on: self.act(lambda: (antideslumbra.settings(activo=on), antideslumbra.sync(vitral.hour() == 'noche'))))))
+        box.addWidget(line('Antideslumbrante', 'De nueve de la noche a ocho de la mañana, lo muy blanco de las ventanas baja solo. Lo oscuro, los vídeos y las fotos no cambian', switch(antideslumbra.settings()['activo'], lambda on: self.act(lambda: (antideslumbra.settings(activo=on), antideslumbra.sync(antideslumbra.night()))))))
         self.more(('Colores', 'kcm_colors'), ('Letra', 'kcm_fonts'), ('Efectos de las ventanas', 'kcm_kwin_effects'), ('Iconos', 'kcm_icons'))
 
     def hour(self, key):

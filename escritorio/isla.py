@@ -441,7 +441,7 @@ class Isla:
         def work():
             said = ''
             try:
-                said = antideslumbra.sync(hour() == 'noche')
+                said = antideslumbra.sync(antideslumbra.night())
             except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
                 print('Isla: antideslumbrante', str(error)[:120], flush=True)
 
@@ -585,6 +585,7 @@ class Isla:
         rows = [('Buscar o ir a…', self.panel.open), ('Ver todos los avisos', self.open_list), ('Cerrar estos', lambda: [self.leave(r['id'], 2) for r in list(self.book.live)])]
         rows += [('Quitar el silencio', lambda: quiet(0))] if self.book.quiet() else [('Silencio una hora', lambda: quiet(3600))]
         rows.append(('Modo cine: ' + ('no apagar la otra pantalla' if cine.settings()['activo'] else 'apagar la otra pantalla con un vídeo'), self.cine.toggle))
+        rows.append(('Subtítulos de lo que suena', lambda: subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Utensilio', 'subtitulos'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
         for text, fn in rows:
             item = Gtk.MenuItem(label=text)
             item.connect('activate', lambda _i, fn=fn: fn())

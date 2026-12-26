@@ -32,6 +32,12 @@ def settings(**changes):
     return now
 
 
+def night(hour=None):
+    """Por el reloj, no por el color del vidrio que tengas elegido."""
+    hour = time.localtime().tm_hour if hour is None else hour
+    return hour >= 21 or hour < 8
+
+
 def ask(what, *args):
     out = subprocess.run(['busctl', '--user', '--timeout=6', 'call', 'org.kde.KWin', '/Effects', 'org.kde.kwin.Effects', what, 's', NAME, *args], capture_output=True, text=True, timeout=9)
     if out.returncode:
@@ -97,4 +103,4 @@ def sync(night):
 if __name__ == '__main__':
     os.umask(0o077)
     import sys
-    print(sync(sys.argv[1:] == ['noche']))
+    print(sync(sys.argv[1:] == ['noche'] or night()))
