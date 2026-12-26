@@ -3,19 +3,22 @@
 
     navegador.py [dirección…]        abre una pestaña por dirección
     navegador.py --privada           una ventana que no recuerda nada
+    navegador.py --web=org.nimbo…    una web que es una aplicación
+    navegador.py --vigila            mira las webs que vigilas y se va
 
 El motor es QtWebEngine (Chromium con los parches de seguridad de Qt). Las pestañas que no miras se duermen.
 """
 import contextlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/share/taller')]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
+from PyQt6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEngineNewWindowRequest, QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo,  # noqa: E402
@@ -23,7 +26,10 @@ from PyQt6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEngineNewWindo
 from PyQt6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QProgressBar, QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget  # noqa: E402
 
+import navegador_escudo as escudo  # noqa: E402
+import navegador_extra as extra  # noqa: E402
 import navegador_motor as motor  # noqa: E402
+import navegador_vigila as vigila  # noqa: E402
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
 from archivos import button, hub_call, label  # noqa: E402
@@ -47,8 +53,16 @@ def spoken(url):
 
 
 # ---------- escudo ----------
+R = QWebEngineUrlRequestInfo.ResourceType
+
+
 class Escudo(QWebEngineUrlRequestInterceptor):
     caught = pyqtSignal(str)
+    kinds = {R.ResourceTypeSubFrame: 'frame', R.ResourceTypeStylesheet: 'stylesheet', R.ResourceTypeScript: 'script', R.ResourceTypeImage: 'image', R.ResourceTypeFavicon: 'image', R.ResourceTypeFontResource: 'font', R.ResourceTypeObject: 'object', R.ResourceTypeMedia: 'media',
+             R.ResourceTypeXhr: 'xhr', R.ResourceTypePing: 'ping', R.ResourceTypeWebSocket: 'websocket'}
+
+    def guards(self, url):
+        return self.on and motor.host(url) not in self.free
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -58,7 +72,10 @@ class Escudo(QWebEngineUrlRequestInterceptor):
         first = info.firstPartyUrl().host()
         if not self.on or info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeMainFrame or first.removeprefix('www.') in self.free:
             return
-        if motor.blocked(info.requestUrl().host(), first):
+        host, mine = info.requestUrl().host(), motor._top(first)
+        if mine in escudo.FREE or motor._top(info.initiator().host()) in escudo.FREE:
+            return                                       # YouTube: sus anuncios se saltan, no se cortan
+        if motor.blocked(host, first) or escudo.rules.count and info.requestUrl().scheme() in ('http', 'https', 'ws', 'wss') and escudo.rules.blocks(info.requestUrl().toString(), host, first, motor._top(host) != mine, self.kinds.get(info.resourceType(), 'other')):
             info.block(True)
             self.caught.emit(first)
 
@@ -75,8 +92,9 @@ class Pagina(QWebEnginePage):
         if error.isMainFrame():
             self.tab.window_.ask_bar(f'{spoken(error.url())} no demuestra ser quien dice. No la he abierto.', ())
 
-    def javaScriptConsoleMessage(self, *_):
-        pass
+    def javaScriptConsoleMessage(self, _level, text, _line, _source):
+        if text.startswith('agora-video-falla ') and motor._top(motor.host(self.url().toString())) in escudo.FREE:
+            self.tab.video_failed(text[18:900])
 
 
 class Hoja(QWebEngineView):
@@ -112,6 +130,9 @@ class Hoja(QWebEngineView):
             web(A.CopyImageToClipboard, 'Copiar la imagen')
             web(A.DownloadImageToDisk, 'Guardar la imagen')
             menu.addSeparator()
+        if data.mediaType() == data.MediaType.MediaTypeVideo:
+            menu.addAction('Vídeo flotante', lambda: extra.float_video(w, self.tab))
+            menu.addSeparator()
         if data.isContentEditable():
             web(A.Undo, 'Deshacer')
             web(A.Cut, 'Cortar')
@@ -138,6 +159,7 @@ class Pestana(QObject):
         super().__init__(window)
         self.window_, self.url, self.title, self.icon, self.view, self.load, self.caught = window, url, title, QIcon(), None, 100, 0
         self.color, self.last, self.read, self.bad = tint(motor.host(url)), time.monotonic(), None, ''
+        self.group, self.fixed, self.floating, self.failed = '', False, None, False
 
     def wake(self):
         """La página se crea la primera vez que la miras: las que vuelven de ayer no ocupan nada."""
@@ -162,7 +184,7 @@ class Pestana(QObject):
         page.loadStarted.connect(lambda: self.going(1))
         page.loadProgress.connect(self.going)
         page.loadFinished.connect(self.arrived)
-        page.recentlyAudibleChanged.connect(lambda _: w.rail.update())
+        page.recentlyAudibleChanged.connect(lambda _: w.told(self))
         page.newWindowRequested.connect(self.sprout)
         page.fullScreenRequested.connect(lambda r: (r.accept(), w.whole(r.toggleOn(), self)))
         page.permissionRequested.connect(self.wants)
@@ -179,6 +201,7 @@ class Pestana(QObject):
         self.load = n
         if n == 1:
             self.caught, self.bad = 0, ''
+            self.window_.shell.lights.pop(self, None)
         self.window_.told(self)
 
     def moved(self, url):
@@ -187,6 +210,7 @@ class Pestana(QObject):
             return
         if motor.host(text) != motor.host(self.url):
             self.icon = QIcon()
+            self.window_.sort_soon()
         self.url, self.color = text, tint(motor.host(text))
         self.view.setZoomFactor(motor.site(motor.host(text))[0])
         self.shut_reader()
@@ -215,16 +239,51 @@ class Pestana(QObject):
         self.load = 100
         if ok and not self.window_.private:
             motor.visit(self.url, self.title)
+        if ok and self.view and self.url.startswith(('http://', 'https://')):
+            self.clean()
         self.window_.told(self)
+
+    def clean(self):
+        """Esconde los huecos de los anuncios y, en YouTube, se los salta."""
+        page, name, guards = self.view.page(), QUrl(self.url).host(), self.window_.shell.shield.guards(self.url)
+        if motor._top(name) in escudo.FREE:
+            page.runJavaScript(escudo.TUBE.replace('SALTAR', 'true' if guards else 'false'), 1)
+        elif guards and escudo.rules.count:
+            css = escudo.rules.css(name)
+            if css:
+                page.runJavaScript(escudo.style(css, 'suyo'), 1)
+
+            def got(names):
+                found = escudo.rules.css_for(name, names) if isinstance(names, list) else []
+                if found and not sip.isdeleted(page):
+                    page.runJavaScript(escudo.style(found, 'todos'), 1)
+            for wait in (0, 2500):                       # algunos llegan tarde
+                QTimer.singleShot(wait, lambda: sip.isdeleted(page) or page.runJavaScript(escudo.NAMES, 1, got))
+
+    def video_failed(self, why):
+        """Lo apunta para poder saber por qué, y ofrece salidas."""
+        w = self.window_
+        with contextlib.suppress(OSError, ValueError):
+            path = motor.STORE / 'fallos.jsonl'
+            rows = path.read_text().splitlines()[-49:] if path.is_file() else []
+            path.write_text('\n'.join([*rows, json.dumps({'at': time.time(), 'escudo': w.shell.shield.guards(self.url), 'listas': escudo.rules.count, **json.loads(why)}, ensure_ascii=False)]) + '\n')
+        name = motor.host(self.url)
+        rows = [('Volver a cargar', lambda: self.view and self.view.reload())]
+        if w.shell.shield.guards(self.url):
+            rows.insert(0, ('Probar sin escudo', lambda: (w.shell.shield.free.add(name), w.told(self), self.view and self.view.reload())))
+        w.ask_bar('YouTube no ha podido con este vídeo.', (*rows, ('Abrir en Chrome', lambda: w.in_chrome(self))), self)
 
     def sprout(self, request):
         kind = QWebEngineNewWindowRequest.DestinationType
-        tab = self.window_.new_tab('', request.destination() != kind.InNewBackgroundTab, after=self)
+        w = self.window_.shell.main() if self.window_.web else self.window_       # lo que abre una web-aplicación va al navegador
+        tab = w.new_tab('', request.destination() != kind.InNewBackgroundTab, after=self)
         tab.url = request.requestedUrl().toString()
         tab.make()
         request.openIn(tab.view.page())
         if request.destination() != kind.InNewBackgroundTab:
-            self.window_.go(tab)
+            w.go(tab)
+        if w is not self.window_:
+            w.activateWindow()
 
     def wants(self, permission):
         what = ASKS.get(permission.permissionType())
@@ -291,6 +350,11 @@ class Pestana(QObject):
 
     def end(self):
         self.shut_reader()
+        if self.floating:
+            glass, self.floating = self.floating, None
+            glass.close()
+            glass.deleteLater()
+        self.window_.shell.lights.pop(self, None)
         if self.view:
             self.view.stop()
             self.view.setParent(None)
@@ -302,34 +366,77 @@ class Pestana(QObject):
 # ---------- la vidriera de pestañas ----------
 class Vidriera(QWidget):
     """Cada pestaña es un cristal del color de su web. Dormida, se queda mate."""
-    HIGH = 40
+    HIGH, HEAD = 40, 24
 
     def __init__(self, window):
         super().__init__()
-        self.window_, self.over, self.held, self.y0, self.top = window, -1, None, 0, 0
+        self.window_, self.over, self.held, self.y0, self.top, self.shut = window, None, None, 0, 0, set()
         self.setMouseTracking(True)
         self.setAccessibleName('Pestañas')
         self.setMinimumHeight(60)
 
-    def box(self, k):
-        return QRectF(1, k * (self.HIGH + 5) - self.top + 1, self.width() - 3, self.HIGH)
+    def lay(self):
+        """[(rectángulo, pestaña o nombre del grupo)] de arriba abajo. De un grupo plegado solo se ve lo que miras."""
+        out, y, now, w = [], 1 - self.top, '', self.width() - 3
+        for tab in self.window_.tabs:
+            if tab.group != now:
+                now = tab.group
+                if now:
+                    out.append((QRectF(1, y, w, self.HEAD), now))
+                    y += self.HEAD + 4
+            if not now or now not in self.shut or tab in self.window_.shown:
+                side = 7 if now and self.width() >= 90 else 0
+                out.append((QRectF(1 + side, y, w - side, self.HIGH), tab))
+                y += self.HIGH + 5
+        self.deep = y + self.top
+        return out
 
     def at(self, pos):
-        k = int((pos.y() + self.top) // (self.HIGH + 5))
-        return k if 0 <= k < len(self.window_.tabs) and self.box(k).contains(pos) else -1
+        return next((x for r, x in self.lay() if r.contains(pos)), None)
+
+    def fold(self, name):
+        (self.shut.discard if name in self.shut else self.shut.add)(name)
+        self.top = 0
+        self.update()
+
+    def head(self, p, r, name, font):
+        """El plomo que junta un grupo: su color, su nombre y cuántas lleva."""
+        color, narrow = QColor(tint(name)), r.width() < 90
+        p.setPen(Qt.PenStyle.NoPen)
+        color.setAlpha(210 if name == self.over else 150)
+        p.setBrush(color)
+        y = r.center().y()
+        if narrow:
+            return p.drawRoundedRect(QRectF(r.x() + 4, y - 4, r.width() - 8, 8), 4, 4)
+        turn = [(0, -4), (8, -4), (4, 4)] if name not in self.shut else [(0, -4), (7, 0), (0, 4)]
+        p.drawPolygon(QPolygonF([QPointF(r.x() + 5 + a, y + b) for a, b in turn]))
+        font.setWeight(QFont.Weight.Bold)
+        p.setFont(font)
+        p.setPen(ink())
+        many = sum(t.group == name for t in self.window_.tabs)
+        text = p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, int(r.width() - 54))
+        p.drawText(QRectF(r.x() + 20, r.y(), r.width() - 50, r.height()), Qt.AlignmentFlag.AlignVCenter, text)
+        p.drawText(QRectF(r.x(), r.y(), r.width() - 8, r.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, str(many))
+        x = r.x() + 26 + p.fontMetrics().horizontalAdvance(text)
+        p.setPen(QPen(color, 2))
+        p.drawLine(QPointF(x, y), QPointF(max(x, r.right() - 26), y))
+        return None
 
     def paintEvent(self, _):
         p, w = QPainter(self), self.window_
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         narrow, font = self.width() < 90, QFont(self.font())
         font.setPixelSize(12)
-        for k, tab in enumerate(w.tabs):
-            r = self.box(k)
+        for k, (r, tab) in enumerate(self.lay()):
             if r.bottom() < 0 or r.top() > self.height():
                 continue
+            if isinstance(tab, str):
+                p.setOpacity(1)
+                self.head(p, r, tab, font)
+                continue
             here, sleeping = tab in w.shown, tab.asleep()
-            p.setOpacity(.55 if sleeping and not here and k != self.over else 1)
-            plate(p, r, QColor(tab.color), k, 1.0 if here else .30 if sleeping else .55, here or k == self.over, 11)
+            p.setOpacity(.55 if sleeping and not here and tab is not self.over else 1)
+            plate(p, r, QColor(tab.color), k, 1.0 if here else .30 if sleeping else .55, here or tab is self.over, 11)
             if here:
                 p.setPen(QPen(QColor('#ff8f6b'), 2))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -348,11 +455,11 @@ class Vidriera(QWidget):
                 p.setPen(ink())
                 font.setWeight(QFont.Weight.DemiBold if here else QFont.Weight.Medium)
                 p.setFont(font)
-                room = r.width() - 40 - (24 if k == self.over else 8) - (18 if tab.audible() else 0)
+                room = r.width() - 40 - (24 if tab is self.over else 8) - (18 if tab.audible() else 0)
                 p.drawText(QRectF(r.x() + 37, r.y(), room, r.height()), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(tab.title or spoken(tab.url) or 'Página nueva', Qt.TextElideMode.ElideRight, int(room)))
                 if tab.audible():
-                    self.notes(p, QPointF(r.right() - (40 if k == self.over else 18), r.center().y()), tab.view.page().isAudioMuted())
-                if k == self.over:
+                    self.notes(p, QPointF(r.right() - (40 if tab is self.over else 18), r.center().y()), tab.view.page().isAudioMuted())
+                if tab is self.over:
                     p.setPen(QPen(ink(), 1.6, cap=Qt.PenCapStyle.RoundCap))
                     c = QPointF(r.right() - 16, r.center().y())
                     p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4))
@@ -366,27 +473,36 @@ class Vidriera(QWidget):
             p.drawLine(c + QPointF(k * 4 - 4, 1 if mute else -h), c + QPointF(k * 4 - 4, 1 if mute else h))
 
     def mouseMoveEvent(self, event):
-        k = self.at(event.position())
-        if self.held is not None and event.buttons() & Qt.MouseButton.LeftButton and abs(event.position().y() - self.y0) > 8 and k >= 0 and self.window_.tabs[k] is not self.held:
+        spot = self.at(event.position())
+        if self.held is not None and event.buttons() & Qt.MouseButton.LeftButton and abs(event.position().y() - self.y0) > 8 and spot is not None and spot is not self.held:
             tabs = self.window_.tabs
+            if isinstance(spot, str):                    # soltarla sobre un grupo la mete dentro
+                group, k = spot, next(k for k, t in enumerate(tabs) if t.group == spot)
+            else:
+                group, k = spot.group, tabs.index(spot)
             tabs.remove(self.held)
             tabs.insert(k, self.held)
+            if group != self.held.group:
+                self.held.group, self.held.fixed = group, True      # lo has decidido tú: no se mueve sola
+            self.window_.arrange()
             self.y0 = event.position().y()
-        if k != self.over:
-            self.over = k
-            tab = self.window_.tabs[k] if k >= 0 else None
-            self.setToolTip((tab.title or 'Página nueva') + ('\n' + spoken(tab.url) if tab.url else '') + ('\nDormida: no ocupa memoria' if tab.asleep() else '') if tab else '')
+        if spot is not self.over:
+            self.over = spot
+            self.setToolTip('' if spot is None else ('Desplegar ' if spot in self.shut else 'Plegar ') + spot if isinstance(spot, str) else (spot.title or 'Página nueva') + ('\n' + spoken(spot.url) if spot.url else '') + ('\nDormida: no ocupa memoria' if spot.asleep() else ''))
         self.update()
 
     def leaveEvent(self, _):
-        self.over = -1
+        self.over = None
         self.update()
 
     def mousePressEvent(self, event):
-        k = self.at(event.position())
-        if k < 0:
+        tab, x = self.at(event.position()), self.width() - event.position().x()
+        if tab is None:
             return
-        tab, x = self.window_.tabs[k], self.width() - event.position().x()
+        if isinstance(tab, str):
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.fold(tab)
+            return
         if event.button() == Qt.MouseButton.MiddleButton or event.button() == Qt.MouseButton.LeftButton and self.width() >= 90 and x < 28:
             self.window_.close_tab(tab)
         elif event.button() == Qt.MouseButton.LeftButton and self.width() >= 90 and tab.audible() and x < 52:
@@ -400,25 +516,37 @@ class Vidriera(QWidget):
         self.held = None
 
     def mouseDoubleClickEvent(self, event):
-        if self.at(event.position()) < 0:
+        if self.at(event.position()) is None:
             self.window_.new_tab()
 
     def wheelEvent(self, event):
-        most = max(0, len(self.window_.tabs) * (self.HIGH + 5) - self.height())
+        self.lay()
+        most = max(0, self.deep - self.height())
         self.top = min(most, max(0, self.top - event.angleDelta().y() // 2))
         self.update()
 
-    def show_tab(self, k):
-        r = self.box(k)
-        self.top += round(min(0, r.top() - 2) + max(0, r.bottom() + 4 - self.height()))
-        self.top = max(0, min(self.top, max(0, len(self.window_.tabs) * (self.HIGH + 5) - self.height())))
+    def show_tab(self, tab):
+        r = next((r for r, x in self.lay() if x is tab), None)
+        if r:
+            self.top += round(min(0, r.top() - 2) + max(0, r.bottom() + 4 - self.height()))
+            self.top = max(0, min(self.top, max(0, round(self.deep) - self.height())))
         self.update()
 
     def contextMenuEvent(self, event):
-        k = self.at(QPointF(event.pos()))
+        spot = self.at(QPointF(event.pos()))
         w, menu = self.window_, QMenu(self)
-        if k >= 0:
-            tab = w.tabs[k]
+        if isinstance(spot, str):
+            for text, fn in w.group_rows(spot):
+                menu.addAction(text, fn)
+            menu.addSeparator()
+        elif spot is not None:
+            tab = spot
+            sub = menu.addMenu('Llevar al grupo')
+            for name in w.groups():
+                sub.addAction(name, lambda n=name: w.regroup_tab(tab, n)).setEnabled(name != tab.group)
+            sub.addAction('Grupo nuevo…', lambda: w.name_group(tab))
+            if tab.group:
+                sub.addAction('Sacarla de ' + tab.group, lambda: w.regroup_tab(tab, ''))
             menu.addAction('Ver al lado de la actual', lambda: w.pair(tab)).setEnabled(tab is not w.tab)
             menu.addAction('Duplicar', lambda: w.new_tab(tab.url))
             menu.addAction('Dormir ahora', lambda: (tab.doze(), self.update())).setEnabled(tab not in w.shown and not tab.asleep())
@@ -496,6 +624,9 @@ class Portada(QWidget):
     def fill(self):
         while self.grid.count():
             self.grid.takeAt(0).widget().deleteLater()
+        if self.window_.tab and self.window_.tab.floating:
+            self.say.setText('Este vídeo está flotando. Pulsa «Volver» en su ventana para traerlo aquí.')
+            return
         if self.window_.private:
             self.say.setText('Ventana privada. Al cerrarla no queda historial ni sesiones. Tu proveedor y las webs sí te ven.')
             return
@@ -591,8 +722,9 @@ class Direccion(QLineEdit):
 
 # ---------- la ventana ----------
 class Ventana(QWidget):
-    def __init__(self, shell, private=False):
+    def __init__(self, shell, private=False, web=None):
         super().__init__()
+        self.web = web                                   # {'id', 'nombre', 'url'}: esta ventana es una aplicación
         self.shell, self.private, self.tabs, self.shown, self.tab, self.gone = shell, private, [], [], None, []
         self.profile = shell.hidden() if private else shell.profile
         self.setObjectName('archivos')
@@ -629,8 +761,9 @@ class Ventana(QWidget):
         self.b_shield = button('Escudo', self.shield_menu, 'Rastreadores y anuncios parados en esta página')
         self.b_read = button('Leer', self.read, 'Solo el texto, sin ruido (F9)', check=True)
         self.b_ask = button('Preguntar', self.ask_city, 'Lleva la página a la conversación. No se envía hasta que tú lo digas')
+        self.b_float = button('Flotar', lambda: extra.float_video(self, self.tab), 'El vídeo, en una ventana de cristal encima de todo', check=True)
         self.b_more = button('⋯', self.more, 'Más')
-        for b in (self.b_star, self.b_shield, self.b_read, self.b_ask, self.b_more):
+        for b in (self.b_float, self.b_star, self.b_shield, self.b_read, self.b_ask, self.b_more):
             row.addWidget(b)
         main.addWidget(self.top)
         self.band = QFrame()
@@ -670,6 +803,8 @@ class Ventana(QWidget):
         self.status.hide()
         self.downs = Descargas(self)
         self.waiting, self.full = [], False
+        self.sorter = QTimer(self, singleShot=True, interval=1200)
+        self.sorter.timeout.connect(self.sort)
         self.keys()
         self.show_downs = lambda: self.downs.flip()
 
@@ -701,6 +836,8 @@ class Ventana(QWidget):
     # ----- pestañas -----
     def new_tab(self, url='', go=True, title='', after=None):
         tab = Pestana(self, url, title)
+        if after in self.tabs and after.fixed:
+            tab.group, tab.fixed = after.group, True     # lo que sale de una pestaña de tu grupo sigue en él
         k = self.tabs.index(after) + 1 if after in self.tabs else len(self.tabs)
         self.tabs.insert(k, tab)
         if go:
@@ -709,8 +846,81 @@ class Ventana(QWidget):
                 self.place.setFocus()
         elif url:
             tab.wake()
+        self.sort_soon()
         self.rail.update()
         return tab
+
+    # ----- grupos -----
+    def groups(self):
+        return list(dict.fromkeys(t.group for t in self.tabs if t.group))
+
+    def sort_soon(self):
+        self.sorter.start()
+
+    def sort(self):
+        """Junta las que van de lo mismo. Las que has colocado tú no se tocan."""
+        if self.rail.held or self.web:
+            return self.sorter.start() if self.rail.held else None
+        if motor.settings()['juntar']:
+            about = {t: motor.topic(t.url) for t in self.tabs if not t.fixed}
+            many = [*about.values(), *(t.group for t in self.tabs if t.fixed)]
+            for t, name in about.items():
+                t.group = name if name and many.count(name) > 1 else ''
+        else:
+            for t in self.tabs:
+                t.group = t.group if t.fixed else ''
+        return self.arrange()
+
+    def arrange(self):
+        """Las de un grupo, seguidas, donde esté la primera."""
+        out = []
+        for t in self.tabs:
+            if t not in out:
+                out += [x for x in self.tabs if x.group == t.group] if t.group else [t]
+        self.tabs[:] = out
+        self.rail.update()
+
+    def regroup_tab(self, tab, name):
+        tab.group, tab.fixed = ' '.join(name.split())[:30], True
+        self.arrange()
+
+    def name_group(self, tab=None, old=''):
+        from PyQt6.QtWidgets import QInputDialog
+        name, ok = QInputDialog.getText(self, 'Grupo', 'Nombre:', text=old)
+        name = ' '.join(name.split())[:30]
+        if ok and name:
+            for t in [tab] if tab else [t for t in self.tabs if t.group == old]:
+                t.group, t.fixed = name, True
+            self.arrange()
+
+    def group_rows(self, name):
+        mine = [t for t in self.tabs if t.group == name]
+
+        def table():
+            try:
+                extra.save_table(name, mine)
+                self.ask_bar(f'La mesa «{name}» está guardada. La montas desde Mesas.', ())
+            except (ValueError, OSError) as error:
+                self.ask_bar(str(error), ())
+
+        def apart():
+            w = Ventana(self.shell)
+            self.shell.windows.append(w)
+            w.show()
+            for t in mine:
+                x = Pestana(w, t.url, t.title)
+                x.group, x.fixed, x.icon, x.color = name, True, t.icon, t.color
+                w.tabs.append(x)
+            w.go(w.tabs[0])
+            for t in mine:
+                self.close_tab(t)
+        rows = [('Desplegar' if name in self.rail.shut else 'Plegar', lambda: self.rail.fold(name)), ('Preguntar a todas…', lambda: extra.Varias(self, mine))]
+        if not self.private:
+            rows.append(('Guardar como mesa', table))
+        if not self.private and len(mine) < len(self.tabs):
+            rows.append(('A su propia ventana', apart))
+        return [*rows, ('Cambiar el nombre…', lambda: self.name_group(old=name)), ('Dormir todas', lambda: ([t.doze() for t in mine if t not in self.shown], self.rail.update())),
+                ('Deshacer el grupo', lambda: ([(setattr(t, 'group', ''), setattr(t, 'fixed', True)) for t in mine], self.arrange())), ('Cerrar todas', lambda: [self.close_tab(t) for t in mine])]
 
     def go(self, tab, beside=None):
         if tab not in self.tabs:
@@ -724,21 +934,21 @@ class Ventana(QWidget):
             t.wake()
         for t in self.tabs:
             for w in (t.view, t.read):
-                if w:
+                if w and not t.floating:
                     w.setVisible(t in shown and (w is t.read or not t.read))
-        self.front.setVisible(any(not t.view for t in shown))
+        self.front.setVisible(any(not t.view or t.floating for t in shown))
         if self.front.isVisible():
             self.front.fill()
         if len(shown) == 2:
             for k, t in enumerate(shown):
-                if t.view:
+                if t.view and not t.floating:
                     self.pile.insertWidget(k, t.view)
             self.pile.setSizes([1 if not self.pile.widget(k).isHidden() else 0 for k in range(self.pile.count())])
         self.end_find(False)
         self.next_ask()
         self.told(tab)
-        self.rail.show_tab(self.tabs.index(tab))
-        if tab.view and not self.place.hasFocus():
+        self.rail.show_tab(tab)
+        if tab.view and not tab.floating and not self.place.hasFocus():
             tab.view.setFocus()
 
     def pair(self, tab):
@@ -755,10 +965,11 @@ class Ventana(QWidget):
         if tab not in self.tabs:
             return
         k = self.tabs.index(tab)
-        if tab.url and not self.private:
+        if tab.url and not self.private and not self.web:
             self.gone = [*self.gone[-19:], (tab.url, tab.title)]
         self.waiting = [a for a in self.waiting if a[2] is not tab or a[3]()]
         self.tabs.remove(tab)
+        self.sort_soon()
         rest = [t for t in self.shown if t is not tab]
         self.shown = rest
         tab.end()
@@ -796,7 +1007,7 @@ class Ventana(QWidget):
         self.rail.update()
         if tab is not self.tab:
             return
-        self.setWindowTitle((tab.title or spoken(tab.url) or 'Página nueva') + (' - Navegador privado' if self.private else ' - Navegador'))
+        self.setWindowTitle(self.web['nombre'] if self.web else (tab.title or spoken(tab.url) or 'Página nueva') + (' - Navegador privado' if self.private else ' - Navegador'))
         if not self.place.hasFocus():
             self.place.rest()
         h = tab.view.history() if tab.view else None
@@ -810,6 +1021,8 @@ class Ventana(QWidget):
         self.b_star.setChecked(saved)
         self.b_star.setText('★' if saved else '☆')
         self.b_read.setChecked(bool(tab.read))
+        self.b_float.setChecked(bool(tab.floating))
+        self.b_float.setVisible(bool(tab.floating) or tab.audible() or motor.topic(tab.url) == 'Vídeo' and '/watch' in tab.url)
         self.count_shield()
         for b in (self.b_star, self.b_shield, self.b_read, self.b_ask):
             b.setEnabled(bool(tab.url))
@@ -877,6 +1090,11 @@ class Ventana(QWidget):
         self.fit()
 
     # ----- preguntas de las páginas -----
+    def quiet(self, start):
+        """Quita una pregunta que ya no viene a cuento."""
+        self.waiting = [a for a in self.waiting if not a[0].startswith(start)]
+        self.next_ask()
+
     def ask_bar(self, text, buttons, tab=None, no=lambda: None):
         row = (text, buttons, tab, no)
         self.waiting = [a for a in self.waiting if a[0] != text or a[3]()]
@@ -1010,14 +1228,36 @@ class Ventana(QWidget):
         whole = menu.addAction('Escudo en todas las webs', lambda: (setattr(shield, 'on', not shield.on), motor.configure(escudo=shield.on), self.reload()))
         whole.setCheckable(True)
         whole.setChecked(shield.on)
+        menu.addSeparator()
+        days = escudo.old()
+        menu.addAction('Poner listas de anuncios…' if days is None else f'Poner al día las listas ({escudo.rules.count:,} reglas)'.replace(',', '.'), self.lists)
+        menu.addAction('Extensiones…', lambda: Extensiones(self))
         menu.exec(self.b_shield.mapToGlobal(QPoint(0, self.b_shield.height() + 4)))
+
+    def lists(self):
+        """Se bajan porque lo pides tú: tres archivos de texto, de sus autores."""
+        def go():
+            self.ask_bar('Bajando las listas…', ())
+            self.shell.fetch_lists(lambda n: sip.isdeleted(self) or (self.quiet('Bajando'), self.ask_bar(f'Listas puestas: {escudo.rules.count:,} reglas.'.replace(',', '.') if n else 'No se han podido bajar. Prueba más tarde.', ())))
+        self.ask_bar('¿Bajo EasyList, EasyPrivacy y EasyList en español? Son unos 5 MB de texto de easylist.to y adblockplus.org. Después se ponen al día cada semana.', (('Bajarlas', go),))
 
     def more(self):
         menu, s = QMenu(self), motor.settings()
+        if self.web:
+            for text, fn in (('Ir al principio', lambda: self.to(self.web['url'])), ('Abrir en el navegador', lambda: self.shell.main().new_tab(self.tab.url)), ('Buscar en la página', self.begin_find), ('Más grande', lambda: self.zoom(.1)), ('Más pequeña', lambda: self.zoom(-.1)), ('Vídeo flotante', lambda: extra.float_video(self, self.tab)), ('Quitar esta aplicación…', self.unweb)):
+                menu.addAction(text, fn)
+            return menu.exec(self.b_more.mapToGlobal(QPoint(self.b_more.width() - menu.sizeHint().width(), self.b_more.height() + 4)))
+        web = self.tab.url.startswith(('http://', 'https://'))
         for row in (('Página nueva', self.new_tab), ('Ventana nueva', lambda: self.shell.open([])), ('Ventana privada', lambda: self.shell.open([], True)), None, ('Historial', self.history), ('Descargas', self.show_down_list), ('Buscar en la página', self.begin_find), ('Guardar en PDF', self.pdf), None,
                          ('Más grande', lambda: self.zoom(.1)), ('Más pequeña', lambda: self.zoom(-.1)), ('Pantalla completa', lambda: self.whole(True)), None):
             menu.addAction(*row) if row else menu.addSeparator()
+        menu.addAction('Vídeo flotante', lambda: extra.float_video(self, self.tab)).setEnabled(web)
+        menu.addAction('Preguntar a varias pestañas…', lambda: extra.Varias(self)).setEnabled(any(t.url for t in self.tabs))
         if not self.private:
+            menu.addAction('Vigilar webs…', lambda: extra.Vigilancias(self))
+            menu.addAction('Convertir en aplicación…', lambda: extra.Convertir(self)).setEnabled(web)
+            menu.addAction('Extensiones…', lambda: Extensiones(self))
+            menu.addSeparator()
             saved = motor.marks()
             sub = menu.addMenu('Marcadores')
             sub.setEnabled(bool(saved))
@@ -1033,8 +1273,8 @@ class Ventana(QWidget):
                 act = sub.addAction(text, lambda n=n: motor.configure(dormir=n))
                 act.setCheckable(True)
                 act.setChecked(s['dormir'] == n)
-            for key, text in (('recordar', 'Recordar por dónde paso'), ('volver', 'Al abrir, volver a lo que tenía')):
-                act = menu.addAction(text, lambda k=key: motor.configure(**{k: not s[k]}))
+            for key, text in (('juntar', 'Juntar las pestañas por temas'), ('recordar', 'Recordar por dónde paso'), ('volver', 'Al abrir, volver a lo que tenía')):
+                act = menu.addAction(text, lambda k=key: (motor.configure(**{k: not s[k]}), self.sort_soon()))
                 act.setCheckable(True)
                 act.setChecked(s[key])
             menu.addAction('Traer marcadores e historial de Chrome', self.bring)
@@ -1043,10 +1283,18 @@ class Ventana(QWidget):
         menu.addAction('Abrir esta página en Chrome', self.in_chrome).setEnabled(bool(self.tab.url) and not self.private)
         menu.exec(self.b_more.mapToGlobal(QPoint(self.b_more.width() - menu.sizeHint().width(), self.b_more.height() + 4)))
 
-    def in_chrome(self):
+    def in_chrome(self, tab=None):
         from archivos import run
-        if self.tab.url.startswith(('http://', 'https://')):
-            run(['google-chrome-stable', self.tab.url])
+        url = (tab or self.tab).url
+        if url.startswith(('http://', 'https://')):
+            run(['google-chrome-stable', url])
+
+    def unweb(self):
+        def go():
+            extra.drop_web(self.web['id'])
+            hub_call('Desanclar', self.web['id'])
+            self.close()
+        self.ask_bar(f'¿Quito {self.web["nombre"]} de las aplicaciones? Tu cuenta en la web no se toca.', (('Quitarla', go),))
 
     def bring(self):
         n, m = motor.bring_marks(motor.chrome_marks()), motor.bring_past(motor.chrome_past())
@@ -1091,6 +1339,11 @@ class Ventana(QWidget):
 
     def fit(self):
         w = self.width()
+        if self.web:
+            self.side.hide()
+            for b in (self.b_ask, self.b_read, self.b_star, self.b_shield, self.b_forth):
+                b.hide()
+            return
         self.side.setFixedWidth(206 if w >= 860 else 52)
         self.b_new.setText('+  Página nueva' if w >= 860 else '+')
         for b, need in ((self.b_ask, 760), (self.b_read, 640), (self.b_shield, 560), (self.b_forth, 500)):
@@ -1101,6 +1354,7 @@ class Ventana(QWidget):
 
     def closeEvent(self, event):
         busy = [d for d in self.shell.downs if not d.isFinished()] if len(self.shell.windows) == 1 else []
+        self.sorter.stop()
         if busy and not getattr(self, 'sure', False):
             event.ignore()
             self.ask_bar(f'Hay {len(busy)} descargas a medias.', (('Cerrar y dejarlas', lambda: (setattr(self, 'sure', True), self.close())),))
@@ -1108,7 +1362,7 @@ class Ventana(QWidget):
         for a in self.waiting:
             a[3]()
         self.waiting = []
-        mine = [] if self.private else [s for w, s in zip([w for w in self.shell.windows if not w.private], self.shell.state()) if w is self]
+        mine = [s for s in (self.shell.told(self),) if s]
         if mine:
             hub_call('Rota', APP, json.dumps(mine[0]))
         self.shell.closing(self)
@@ -1237,6 +1491,136 @@ class Historial(QFrame):
             self.forget()
 
 
+class Extensiones(extra.Panel):
+    """Las de Chrome que valen en este motor. Se meten desde un archivo tuyo."""
+
+    def __init__(self, window):
+        super().__init__(window, 'Extensiones')
+        self.manager = window.shell.profile.extensionManager()
+        self.list = QListWidget()
+        self.list.setWordWrap(True)
+        self.list.currentItemChanged.connect(lambda *_: self.tell())
+        self.col.addWidget(self.list, 1)
+        self.fact = label('Bloquear anuncios ya lo hace el escudo. Aquí van las demás: modo oscuro, saltar patrocinios, contraseñas…', 'muted', True)
+        self.col.addWidget(self.fact)
+        row = QHBoxLayout()
+        row.addWidget(button('Añadir archivo…', self.add, 'Un .crx o un .zip', 'primary'))
+        row.addWidget(button('Añadir carpeta…', lambda: self.add(True)))
+        row.addStretch()
+        self.b_show, self.b_on, self.b_drop = button('Abrir', self.popup), button('Apagar', self.flip), button('Quitar', self.drop)
+        for b in (self.b_show, self.b_on, self.b_drop):
+            row.addWidget(b)
+        self.col.addLayout(row)
+        self.fill()
+        self.open()
+
+    def fill(self):
+        self.list.clear()
+        for path, row in extra_rows().items():
+            item = QListWidgetItem(f'{row["nombre"]} {row["version"]}' + ('' if row['on'] else ', apagada') + (f'\nPuede {", ".join(row["puede"])}.' if row['puede'] else ''))
+            item.setData(Qt.ItemDataRole.UserRole, path)
+            self.list.addItem(item)
+        self.list.setCurrentRow(0)
+        self.tell()
+
+    def now(self):
+        item = self.list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def info(self):
+        return next((e for e in self.manager.extensions() if self.now() and Path(e.path()).resolve() == Path(self.now()).resolve()), None)
+
+    def tell(self):
+        path, e = self.now(), self.info()
+        for b in (self.b_on, self.b_drop):
+            b.setEnabled(bool(path))
+        self.b_show.setEnabled(bool(e and e.isEnabled() and not e.actionPopupUrl().isEmpty()))
+        if path:
+            self.b_on.setText('Apagar' if extra_rows()[path]['on'] else 'Encender')
+
+    def add(self, folder=False):
+        from PyQt6.QtWidgets import QFileDialog
+        start = str(Programa.folder())
+        path = QFileDialog.getExistingDirectory(self, 'La carpeta de la extensión', start) if folder else QFileDialog.getOpenFileName(self, 'La extensión', start, 'Extensiones (*.crx *.zip)')[0]
+        if path:
+            self.put(path)
+
+    def put(self, path):
+        from archivos import ask
+        try:
+            box, card = escudo.unpack(path)
+        except ValueError as error:
+            return self.fact.setText(str(error))
+        name, can = ext_name(box, card), escudo.wants(card)
+        if ask(self.window_, f'¿Añadir {name}?', 'Podrá ' + ', '.join(can) + '. Ponla solo si te fías de quien la hace.' if can else 'No pide permisos especiales.', (('no', 'No', 'mini'), ('si', 'Añadir', 'primary'))) != 'si':
+            escudo.drop(box)
+            return None
+        rows = extra_rows()
+        rows[str(box)] = {'nombre': name, 'version': str(card.get('version', ''))[:20], 'puede': can, 'on': True}
+        extra_write(rows)
+        self.manager.loadExtension(str(box))
+        self.fill()
+        return self.fact.setText('Añadida. Vuelve a cargar las páginas para que haga efecto.')
+
+    def flip(self):
+        path, rows, e = self.now(), extra_rows(), self.info()
+        rows[path]['on'] = not rows[path]['on']
+        extra_write(rows)
+        if e:
+            self.manager.setExtensionEnabled(e, rows[path]['on'])
+        elif rows[path]['on']:
+            self.manager.loadExtension(path)
+        self.fill()
+
+    def drop(self):
+        path, rows, e = self.now(), extra_rows(), self.info()
+        rows.pop(path, None)
+        extra_write(rows)
+        if e:
+            self.manager.unloadExtension(e)
+        escudo.drop(path)
+        self.fill()
+
+    def popup(self):
+        e = self.info()
+        if e:
+            box = QWebEngineView()
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            box.setWindowTitle(e.name())
+            box.setPage(QWebEnginePage(self.window_.profile, box))
+            box.resize(400, 560)
+            box.setUrl(e.actionPopupUrl())
+            box.show()
+            self.window_.shell.popups.append(box)
+            box.destroyed.connect(lambda: self.window_.shell.popups.clear())
+
+
+EXTS = HOME / '.config/nimbo/extensiones.json'
+
+
+def extra_rows():
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        return {k: v for k, v in json.loads(EXTS.read_text()).items() if Path(k, 'manifest.json').is_file() and escudo.EXT in Path(k).parents}
+    return {}
+
+
+def extra_write(rows):
+    from nimbo_permisos import _atomic
+    _atomic(EXTS, rows)
+
+
+def ext_name(box, card):
+    """Muchas guardan su nombre en otro archivo, por idiomas."""
+    name = str(card.get('name', 'Extensión'))
+    m = re.fullmatch(r'__MSG_(\w+)__', name)
+    if m:
+        for lang in ('es', str(card.get('default_locale', 'en')), 'en'):
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+                rows = json.loads((Path(box) / '_locales' / Path(lang).name / 'messages.json').read_text('utf-8-sig'))
+                return str(next(v for k, v in rows.items() if k.lower() == m[1].lower())['message'])[:60]
+    return name[:60]
+
+
 # ---------- el programa ----------
 @pyqtClassInfo('D-Bus Interface', APP)
 class Mando(QObject):
@@ -1252,6 +1636,10 @@ class Mando(QObject):
     def Privada(self, urls):
         self.shell.open([motor.where(u) for u in urls][:12], True)
 
+    @pyqtSlot(str)
+    def Web(self, ident):
+        self.shell.web(ident)
+
     @pyqtSlot(result=str)
     def Estado(self):
         """Lo que hay abierto, para las mesas. De las ventanas privadas no se dice nada."""
@@ -1266,7 +1654,7 @@ class Mando(QObject):
 class Programa(QObject):
     def __init__(self, app):
         super().__init__()
-        self.app, self.windows, self.downs, self.secret = app, [], [], None
+        self.app, self.windows, self.downs, self.secret, self.lights, self.popups = app, [], [], None, {}, []
         self.profile = QWebEngineProfile('agora', self)
         self.profile.setPersistentStoragePath(str(HOME / '.local/share/nimbo-navegador/perfil'))
         self.profile.setCachePath(str(HOME / '.cache/nimbo-navegador'))
@@ -1276,6 +1664,14 @@ class Programa(QObject):
             self.shield.free = {r[0] for r in db.execute('SELECT host FROM sitios WHERE escudo=0')}
         self.shield.caught.connect(self.caught)
         self.prepare(self.profile)
+        self.present = extra.present(self)
+        self.profile.setNotificationPresenter(self.present)
+        self.profile.extensionManager().loadFinished.connect(self.extended)
+        for path, row in extra_rows().items():
+            if row.get('on'):
+                self.profile.extensionManager().loadExtension(path)
+        self.vigia, self.fetching = extra.Vigia(self), False
+        escudo.load()
         self.clock = QTimer(self, interval=30000)
         self.clock.timeout.connect(self.beat)
         self.clock.start()
@@ -1318,9 +1714,71 @@ class Programa(QObject):
         w.activateWindow()
         return w
 
+    def extended(self, e):
+        """El motor las carga apagadas."""
+        row = next((r for k, r in extra_rows().items() if Path(k).resolve() == Path(e.path()).resolve()), None)
+        if row and row['on'] and e.isLoaded():
+            self.profile.extensionManager().setExtensionEnabled(e, True)
+
+    def normal(self):
+        return [w for w in self.windows if not w.private and not w.web]
+
+    def main(self):
+        """La ventana de siempre, abierta si hace falta."""
+        rows = self.normal()
+        if not rows and not (motor.settings()['volver'] and self.restore(motor.session())):
+            self.open([])
+        return self.normal()[-1]
+
+    def web(self, ident):
+        """Una web que es una aplicación: su ventana, su icono, tus mismas sesiones."""
+        w = next((w for w in self.windows if w.web and w.web['id'] == ident), None)
+        row = extra.webs().get(ident)
+        if w or not row:
+            return w.activateWindow() if w else self.main().ask_bar('Esa aplicación ya no está.', ())
+        old = self.app.desktopFileName()
+        self.app.setDesktopFileName(ident)               # Wayland lo mira al nacer la ventana
+        w = Ventana(self, web={'id': ident, **row})
+        w.setWindowTitle(row['nombre'])
+        self.windows.append(w)
+        w.show()
+        self.app.processEvents()
+        self.app.setDesktopFileName(old)
+        w.new_tab(row['url'])
+        return w.activateWindow()
+
+    def show_host(self, name):
+        for w in self.windows:
+            for t in w.tabs:
+                if motor.host(t.url) == name:
+                    w.go(t)
+                    w.showNormal() if w.isMinimized() else None
+                    return w.activateWindow()
+        return None
+
+    def fetch_lists(self, done=lambda n: None):
+        if self.fetching:
+            return
+        self.fetching = True
+        from archivos_piezas import behind
+
+        def got(n):
+            self.fetching = False
+            done(n if isinstance(n, int) else 0)
+
+        def work():
+            n = escudo.fetch()
+            escudo.load().join()
+            return n
+        behind(self, work, got, 'listas', 1)
+
     def take(self, urls):
         """Un enlace de otro programa: pestaña nueva en la ventana de siempre."""
-        w = next((w for w in reversed(self.windows) if not w.private), None)
+        if not self.normal():
+            self.main()
+            if not urls:
+                return self.normal()[-1].activateWindow()
+        w = next(iter(reversed(self.normal())), None)
         if not w or not urls:
             return self.open(urls)
         for u in urls:
@@ -1328,8 +1786,15 @@ class Programa(QObject):
             w.to(u) if blank else w.new_tab(u)
         return w.activateWindow()
 
+    @staticmethod
+    def told(w):
+        tabs = [t for t in w.tabs if t.url]
+        if w.private or w.web or not tabs:
+            return None
+        return {'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title, **({'group': t.group, 'fixed': True} if t.fixed else {})} for t in tabs], 'at': tabs.index(w.tab) if w.tab in tabs else 0, 'pair': len(w.shown) == 2}
+
     def state(self):
-        return [{'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title} for t in w.tabs if t.url], 'at': max(0, [t for t in w.tabs if t.url].index(w.tab) if w.tab and w.tab.url else 0), 'pair': len(w.shown) == 2} for w in self.windows if not w.private and any(t.url for t in w.tabs)]
+        return [s for w in self.windows if (s := self.told(w))]
 
     def restore(self, rows):
         for row in rows[:8]:
@@ -1341,9 +1806,11 @@ class Programa(QObject):
             w.show()
             for t in tabs:
                 tab = Pestana(w, t['url'], str(t.get('title', '')))
+                tab.group, tab.fixed = str(t.get('group', ''))[:30], bool(t.get('fixed'))
                 w.tabs.append(tab)                       # dormidas hasta que las toques
             at = row.get('at', 0)
             w.go(w.tabs[at if isinstance(at, int) and 0 <= at < len(w.tabs) else 0])
+            w.sort()
         return bool(self.windows)
 
     def save(self):
@@ -1359,8 +1826,13 @@ class Programa(QObject):
             for t in w.tabs:
                 if after and t not in w.shown and time.monotonic() - t.last > after and t.doze():
                     w.rail.update()
-        if self.windows:
+        if self.normal():
             self.save()
+        if vigila.due():
+            self.vigia.run()
+        if (escudo.old() or 0) > 7 and time.monotonic() - getattr(self, 'tried', -9e9) > 6 * 3600:
+            self.tried = time.monotonic()
+            self.fetch_lists()
         if vitral.hour() != self.hour:
             self.hour = vitral.hour()
             vitral.paint(self.app)
@@ -1369,7 +1841,7 @@ class Programa(QObject):
                 w.update()
 
     def closing(self, window):
-        if len(self.windows) == 1:
+        if self.normal() == [window]:
             self.save()                                  # la última: lo suyo vuelve al abrir
         self.windows.remove(window)
         window.deleteLater()
@@ -1377,7 +1849,7 @@ class Programa(QObject):
             old, self.secret = self.secret, None
             QTimer.singleShot(1500, old.deleteLater)
         if not self.windows:
-            QTimer.singleShot(400, lambda: self.windows or self.app.quit())
+            QTimer.singleShot(400, lambda: self.windows or self.vigia.row or self.app.quit())
 
     # ----- descargas -----
     @staticmethod
@@ -1415,9 +1887,17 @@ def main():
     args = [a for k, a in enumerate(sys.argv) if k and not a.startswith('--') and sys.argv[k - 1] != '--montar']
     urls = [motor.where(a) for a in args]
     private = '--privada' in sys.argv
+    web, looking = next((a[6:] for a in sys.argv if a.startswith('--web=')), ''), '--vigila' in sys.argv
+    if looking and not vigila.due():
+        return 0
     bus = QDBusConnection.sessionBus()
     mount = sys.argv[sys.argv.index('--montar') + 1] if '--montar' in sys.argv[:-1] else ''
     if bus.interface().isServiceRegistered(APP).value():
+        if looking:
+            return 0                                     # el que está abierto ya las mira
+        if web:
+            QDBusInterface(APP, '/Navegador', APP, bus).call('Web', web)
+            return 0
         if mount:
             QDBusInterface(APP, '/Navegador', APP, bus).call('Montar', mount)
             return 0
@@ -1434,7 +1914,11 @@ def main():
     app.setWindowIcon(ciudad.icon('navegador'))
     vitral.install(app)
     shell = app.shell = Programa(app)
-    if mount:
+    if looking:
+        shell.vigia.run(None, lambda: shell.windows or app.quit())
+    elif web:
+        shell.web(web)
+    elif mount:
         shell.door.Montar(mount)
         shell.windows or shell.open([])
     elif private:

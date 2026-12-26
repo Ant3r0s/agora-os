@@ -18,7 +18,7 @@ _lock = threading.Lock()
 
 
 def settings():
-    base = {'buscador': 'google', 'escudo': True, 'dormir': 20, 'recordar': True, 'volver': True}
+    base = {'buscador': 'google', 'escudo': True, 'dormir': 20, 'recordar': True, 'volver': True, 'juntar': True}
     with contextlib.suppress(OSError, ValueError, AttributeError):
         base.update({k: v for k, v in json.loads(CONF.read_text()).items() if k in base and isinstance(v, type(base[k]))})
     if base['buscador'] not in SEARCH:
@@ -88,6 +88,26 @@ def clean(url):
 def private(url):
     """Direcciones que llevan dentro una llave de un solo uso: esas no se apuntan."""
     return bool(re.search(r'(?i)[?&](code|token|access_token|id_token|refresh_token|password|passwd|sid|session|otp|key|sig|signature|SAMLResponse|state)=', url))
+
+
+# ---------- de qué va ----------
+TOPICS = {'Código': 'github.com gitlab.com codeberg.org stackoverflow.com stackexchange.com npmjs.com pypi.org python.org mozilla.org archlinux.org cachyos.org huggingface.co qt.io kernel.org docker.com localhost 127.0.0.1',
+          'Vídeo': 'youtube.com youtu.be twitch.tv netflix.com vimeo.com primevideo.com disneyplus.com rtve.es atresplayer.com max.com hbomax.com filmin.es', 'Música': 'spotify.com soundcloud.com bandcamp.com tidal.com deezer.com',
+          'Redes': 'x.com twitter.com instagram.com facebook.com reddit.com linkedin.com tiktok.com threads.net bsky.app mastodon.social pinterest.com web.whatsapp.com telegram.org discord.com', 'Correo': 'mail.google.com outlook.com outlook.live.com proton.me mail.yahoo.com',
+          'Compras': 'amazon.es amazon.com aliexpress.com ebay.es ebay.com pccomponentes.com elcorteingles.es mediamarkt.es wallapop.com milanuncios.com idealo.es zalando.es ikea.com decathlon.es leroymerlin.es carrefour.es coolmod.com backmarket.es vinted.es',
+          'Viajes': 'booking.com airbnb.es airbnb.com skyscanner.es renfe.com ryanair.com iberia.com vueling.com tripadvisor.es kayak.es trivago.es easyjet.com blablacar.es', 'Noticias': 'elpais.com elmundo.es abc.es lavanguardia.com eldiario.es 20minutos.es elconfidencial.com marca.com as.com bbc.com theguardian.com nytimes.com xataka.com genbeta.com',
+          'Trabajo': 'docs.google.com drive.google.com calendar.google.com meet.google.com notion.so notion.com figma.com slack.com trello.com asana.com atlassian.net office.com sharepoint.com zoom.us canva.com', 'IA': 'claude.ai chatgpt.com openai.com gemini.google.com perplexity.ai mistral.ai anthropic.com'}
+_TOPIC = {h: name for name, rows in TOPICS.items() for h in rows.split()}
+
+
+def topic(url):
+    """El tema de una web, o su nombre si no lo conozco. Los buscadores no son de ningún tema."""
+    name = host(url)
+    for k in range(name.count('.') + 1):
+        found = _TOPIC.get('.'.join(name.split('.')[k:]))
+        if found:
+            return found
+    return '' if any(name == host(s[1]) for s in SEARCH.values()) else _top(name) if '.' in name else name
 
 
 # ---------- memoria ----------

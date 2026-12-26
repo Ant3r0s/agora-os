@@ -195,6 +195,12 @@ class Bridge(QObject):
   return json.dumps({'enabled':any(w.pages.get('legacy') is w.stack.currentWidget() for w in self.hub.windows),'job':manager.id if manager else None,'busy':bool(manager and manager.active),'screens':{w.output_name:{'page':next((k for k,v in w.pages.items() if v is w.stack.currentWidget()),''),'tab':w.pages['legacy'].current() if hasattr(w.pages.get('legacy'),'current') else None} for w in self.hub.windows}})
 
  @pyqtSlot(str)
+ def Anclar(self,app):self._pin(app,True)
+ @pyqtSlot(str)
+ def Desanclar(self,app):self._pin(app,False)
+ def _pin(self,app,on):
+  if self.hub.windows and re.fullmatch(r'[A-Za-z0-9._+-]{3,120}',app) and self.hub.windows[0].pinned(app)!=on:self.hub.windows[0].pin(app,on)
+ @pyqtSlot(str)
  def OpenWeb(self,url):
   from urllib.parse import urlsplit
   parsed=urlsplit(url)
