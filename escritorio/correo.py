@@ -22,8 +22,8 @@ from PyQt6.QtCore import QAbstractListModel, QBuffer, QModelIndex, QPointF, QRec
 from PyQt6.QtGui import QColor, QFont, QPainter, QPolygonF  # noqa: E402
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlScheme, QWebEngineUrlSchemeHandler  # noqa: E402
 from PyQt6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
-from PyQt6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLayout, QLineEdit, QListView, QMenu, QPlainTextEdit, QSplitter, QStackedWidget,  # noqa: E402
-                             QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QHBoxLayout, QLineEdit, QListView, QMenu, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QStackedWidget,  # noqa: E402
+                             QStyle, QStyledItemDelegate, QStyleOptionButton, QVBoxLayout, QWidget)
 
 import casa  # noqa: E402
 import correo_motor as motor  # noqa: E402
@@ -123,6 +123,36 @@ ALL = (None, '')                                         # lo recibido en todas 
 def called(account):
     """Cómo llamas tú a esa cuenta."""
     return account.conf.get('alias') or account.address
+
+
+class Renglon(QPushButton):
+    """Una línea de la columna: el nombre se acorta a lo que quepa y el número se ve siempre."""
+
+    def __init__(self, name, many, fn, tip, look, check=True):
+        super().__init__()
+        self.name, self.many = name, f'   {many}' if many else ''
+        self.setObjectName('mini')
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCheckable(check)
+        self.setStyleSheet('text-align:left;' + look)
+        self.setToolTip(tip)
+        self.setAccessibleName(name + self.many)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.setText(name + self.many)
+        self.clicked.connect(lambda _=False: fn())
+
+    def minimumSizeHint(self):
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        font = self.fontMetrics()
+        room = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self).width() - font.horizontalAdvance(self.many) - 2
+        text = font.elidedText(self.name, Qt.TextElideMode.ElideRight, max(0, room)) + self.many
+        if text != self.text():
+            self.setText(text)
 
 
 def inbox_of(account):
@@ -681,6 +711,9 @@ class Ventana(casa.Ventana):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(6)
         top = QHBoxLayout()
+        self.b_rail = button('☰', self.rail_menu, 'Cuentas y carpetas')
+        self.b_rail.hide()
+        top.addWidget(self.b_rail)
         self.find = QLineEdit()
         self.find.setPlaceholderText('Buscar')
         self.find.setAccessibleName('Buscar correos')
@@ -743,8 +776,7 @@ class Ventana(casa.Ventana):
         several = len(self.shell.accounts) > 1
         if several:
             new = sum(f['sin_leer'] for a in self.shell.accounts for f in a.folders() if f['papel'] == 'entrada')
-            b = button('Todos' + (f'    {new}' if new else ''), lambda: self.go(*ALL), 'Lo recibido en todas tus cuentas', 'mini', True)
-            b.setStyleSheet('text-align:left;padding:6px 10px;')
+            b = Renglon('Todos', new, lambda: self.go(*ALL), 'Lo recibido en todas tus cuentas', 'padding:6px 10px;')
             b.setChecked(self.place == ALL)
             self.marks['', ''] = b
             self.places.addWidget(b)
@@ -752,8 +784,7 @@ class Ventana(casa.Ventana):
             rows = account.folders()
             if several:
                 shut, inbox = bool(account.conf.get('plegada')), next((f['sin_leer'] for f in rows if f['papel'] == 'entrada'), 0)
-                h = button(('▸  ' if shut else '▾  ') + called(account) + (f'   {inbox}' if shut and inbox else ''), lambda a=account: self.fold(a), account.address + ' · clic derecho, más opciones')
-                h.setStyleSheet('text-align:left;padding:8px 6px 4px;font-weight:700;')
+                h = Renglon(('▸  ' if shut else '▾  ') + called(account), inbox if shut else 0, lambda a=account: self.fold(a), account.address + ' · clic derecho, más opciones', 'padding:8px 6px 4px;font-weight:700;', False)
                 h.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
                 h.customContextMenuRequested.connect(lambda _p, a=account, h=h: under(h, self.options(a)))
                 self.places.addWidget(h)
@@ -761,24 +792,38 @@ class Ventana(casa.Ventana):
                 if shut:
                     continue
             for f in rows:
-                name = NAMES.get(f['papel']) or f['nombre'].replace('[Gmail]/', '')
-                many = f' {f["sin_leer"]}' if f['sin_leer'] and f['papel'] not in ('papelera', 'basura', 'enviados', 'todos') else ''
-                b = button(name + ('   ' + many if many else ''), lambda a=account, n=f['nombre']: self.go(a, n), f['nombre'], 'mini', True)
-                b.setStyleSheet('text-align:left;padding:6px 10px;')
+                b = Renglon(*self.told(f), lambda a=account, n=f['nombre']: self.go(a, n), f['nombre'], 'padding:6px 10px;')
                 b.setChecked(self.place == (account, f['nombre']))
                 self.marks[account.address, f['nombre']] = b
                 self.places.addWidget(b)
         drafts = casa.read_json(DRAFTS, [])
         if drafts:
-            b = button(f'Sin terminar   {len(drafts)}', self.unfinished, 'Lo que dejaste a medias en este PC')
-            b.setStyleSheet('text-align:left;padding:6px 10px;')
+            b = Renglon('Sin terminar', len(drafts), self.unfinished, 'Lo que dejaste a medias en este PC', 'padding:6px 10px;', False)
             self.places.addWidget(b)
             self.b_drafts = b
         self.places.addStretch()
 
+    @staticmethod
+    def told(f):
+        """El nombre de una carpeta y lo que tiene sin leer, si importa."""
+        return NAMES.get(f['papel']) or f['nombre'].replace('[Gmail]/', ''), f['sin_leer'] if f['papel'] not in ('papelera', 'basura', 'enviados', 'todos') else 0
+
+    def rail_menu(self):
+        """Con la ventana estrecha la columna no cabe: lo mismo, en un menú."""
+        def rows(a):
+            return [(name + (f'   {many}' if many else ''), lambda n=f['nombre']: self.go(a, n), self.place == (a, f['nombre'])) for f in a.folders() for name, many in [self.told(f)]]
+        some = self.shell.accounts
+        first = [('Todos', lambda: self.go(*ALL), self.place == ALL), None, *((called(a), rows(a)) for a in some)] if len(some) > 1 else rows(some[0]) if some else []
+        drafts = casa.read_json(DRAFTS, [])
+        under(self.b_rail, [*first, None, ('Escribir', lambda: self.shell.write({})), *([('Sin terminar', self.drafts_rows(drafts))] if drafts else []), ('Añadir cuenta…', self.add_account),
+                            *((f'Opciones de {called(a)}', [r for r in self.options(a) if r]) for a in some)])
+
+    def drafts_rows(self, rows):
+        return [((r.get('asunto') or r.get('para') or ' '.join(r.get('entero', '').split())[:40] or 'Sin nada escrito')[:60], lambda r=r: self.shell.write(r)) for r in reversed(rows[-15:])]
+
     def unfinished(self):
         rows = casa.read_json(DRAFTS, [])
-        under(self.b_drafts, [((r.get('asunto') or r.get('para') or ' '.join(r.get('entero', '').split())[:40] or 'Sin nada escrito')[:60], lambda r=r: self.shell.write(r)) for r in reversed(rows[-15:])])
+        under(self.b_drafts, self.drafts_rows(rows))
 
     def go(self, account, folder):
         self.place, self.query = (account, folder), ''
@@ -1072,7 +1117,9 @@ class Ventana(casa.Ventana):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.side.setVisible(self.width() >= 720)
+        wide = self.width() >= 720
+        self.side.setVisible(wide)
+        self.b_rail.setVisible(not wide)
 
     def dressed(self):
         super().dressed()
