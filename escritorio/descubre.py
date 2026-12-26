@@ -37,6 +37,7 @@ CHAPTERS = (
         ('Minimizar', 'El botón «–» de la cabecera la manda a la barra. Pasa el ratón por su icono para verla en pequeño y toca para traerla. Cada botón dice su nombre al señalarlo.', ''),
         ('Maximizar', 'Doble clic en la cabecera o Meta + RePág. Lleva el ratón abajo del todo y sale la barra para restaurarla.', ''),
         ('Dos pantallas', 'El HDMI es otro escritorio, con sus ventanas y su paisaje. Pasa una ventana con ⇄ o con Meta + Mayús + flecha.', ''),
+        ('Modo cine', 'Pon un vídeo a pantalla completa y la otra pantalla se apaga, vidrio a vidrio. En pausa, media luz. Lleva allí el ratón y se enciende.', 'ajustes:aspecto'),
         ('Anclar un programa', 'Botón derecho sobre él y «Anclar a la barra».', 'pagina:apps'),
         ('Zonas: varias ventanas a la vez', 'Meta + Z. Elige cuáles, también las minimizadas, y cómo se reparten: cuatro en el portátil y hasta seis en una pantalla grande.', 'util:zonas'),
         ('Una ventana cerrada sin querer', 'Al cerrarla queda un pedazo de cristal doce segundos: tócalo y vuelve. O Meta + Mayús + Z.', 'util:recoger'),

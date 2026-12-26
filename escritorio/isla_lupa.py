@@ -103,6 +103,7 @@ PLACES = (
     ('Bluetooth', 'bluetooth auriculares raton cascos emparejar', 'lamina:bluetooth', 'conexiones', '#5a8df0'),
     ('Cámara', 'camara webcam', 'lamina:camara', 'conexiones', '#1fbf83'),
     ('Gestos con la mano: encender o apagar', 'gestos camara mano webcam', 'util:gestos', 'conexiones', '#1fbf83'),
+    ('Modo cine: encender o apagar', 'cine pelicula video oscurecer otra pantalla netflix youtube', 'util:cine', 'sistema', '#9b6be0'),
     ('Todos los avisos', 'avisos notificaciones historial', 'pagina:notifications', 'sistema', '#8a97a0'),
     ('El tiempo que hace', 'clima tiempo lluvia temperatura hace mañana', 'pagina:clima', 'dia', '#f5b21d'),
     ('Capturar la pantalla', 'captura pantallazo foto pantalla recorte', 'util:captura', 'capturas', '#25c0c8'),

@@ -341,6 +341,10 @@ class Bridge(QObject):
   if name=='gestos':screen.gestures()
   elif name=='copiar':self.hub.copy_text()
   elif name=='ordena':self.hub.recover_windows('recuperación manual')
+  elif name=='cine':
+   import cine
+   on=not cine.settings()['activo'];cine.settings(activo=on)
+   self.hub.notice.emit('Modo cine','Con un vídeo a pantalla completa, la otra se apaga.' if on else 'La otra pantalla ya no se apaga con los vídeos.')
   elif name=='bloquear':datos.command(['loginctl','lock-session'])
   elif name=='silencio':datos.command(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle'])
   elif name=='apagar':self.hub.foreground=True;self.hub.place();screen.session_menu()

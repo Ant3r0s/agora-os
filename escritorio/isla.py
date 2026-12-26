@@ -4,8 +4,9 @@
 · El chivato: mientras algo usa la cámara o el micrófono hay una luz encendida, y dice qué programa es.
 · Con el PC bloqueado no enseña nada; al volver, dice en una línea lo que ha llegado.
 
-· Si no hay nada que decir se esconde tras el borde de arriba. Baja sola un momento cuando llega algo, y al llevar el ratón
-  al centro del borde; con música, o con la cámara o el micrófono en marcha, se queda. Pulsada, se despliega (isla_panel.py).
+· Si no hay nada que decir es solo un puntito de vidrio arriba, con los colores de la hora. Al pulsarlo crece: con música, sus mandos;
+  si no, la lupa (isla_panel.py). Sale sola un momento cuando llega algo, cambia la canción o se enciende la cámara o el micrófono.
+· Con algo a pantalla completa no queda ni el puntito: solo sale lo urgente, y lo demás al terminar. Y las otras pantallas, a oscuras (cine.py).
 
 Va aparte de Ágora: si Ágora se cierra, los avisos siguen llegando. No escribe nada en disco.
 """
@@ -28,13 +29,16 @@ gi.require_version('GtkLayerShell', '0.1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, PangoCairo  # noqa: E402
 
+import cine  # noqa: E402
 import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
 from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
 import isla_musica  # noqa: E402
 import isla_panel  # noqa: E402
 
-WIDE, TALL, GAP, EDGE = 380, 470, 8, 260
+WIDE, TALL, GAP = 380, 470, 8
+DOT, DOT_AT = 5.6, 12                                    # el puntito: radio y altura
+SKY = {'dia': ('#ffd56b', '#5ab8f0', '#bfe9ff', '#4f9fe6', '#ffb84a'), 'tarde': ('#ff8f6b', '#f5b21d', '#ee4f9b', '#ffb27a', '#c8508f'), 'noche': ('#9b6be0', '#4f7fd6', '#25c0c8', '#6a4fc0', '#ee4f9b')}
 
 SPEC = '''<node><interface name="org.freedesktop.Notifications">
 <method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
@@ -57,6 +61,9 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Foco"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="b" direction="in"/></method>
 <method name="Romper"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/></method>
 <method name="Buscar"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
+<method name="Llenas"><arg type="s" direction="in"/></method>
+<method name="Raton"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+<method name="ModoCine"><arg type="b" direction="out"/></method>
 <method name="Donde"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
 <signal name="Pantalla"><arg type="i"/><arg type="i"/><arg type="b"/></signal>
 <signal name="Llega"><arg type="s"/></signal>
@@ -70,7 +77,7 @@ class Isla:
         self.dark, self.still, self.glazier = True, False, cristales.Vidriero()
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.read_at, self.panel = time.monotonic(), None
-        self.out, self.turned, self.peek = False, -9, 0      # si está bajada, desde cuándo, y hasta cuándo se asoma sin motivo
+        self.out, self.turned, self.peek, self.when = False, -9, 0, 'tarde'      # si ha crecido, desde cuándo, hasta cuándo sin motivo, y la hora del vidrio
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -92,7 +99,7 @@ class Isla:
         display.connect('monitor-added', lambda *_: GLib.timeout_add(700, self.settle))
         display.connect('monitor-removed', lambda *_: GLib.timeout_add(700, self.settle))
         self.settle()
-        self.lens_of, self.panel, self.music = isla_panel.lens, isla_panel.Panel(self), isla_musica.Musica(self)
+        self.lens_of, self.panel, self.music, self.cine = isla_panel.lens, isla_panel.Panel(self), isla_musica.Musica(self), cine.Cine(self)
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         for xml, path, call, prop in ((SPEC, '/org/freedesktop/Notifications', self.standard, lambda *_: GLib.Variant('b', self.book.quiet())), (OURS, '/Isla', self.own, None)):
             self.bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, prop, None)
@@ -107,6 +114,9 @@ class Isla:
             print('Isla: sin avisos de memorias;', error.message[:120], flush=True)
         self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
+        GLib.timeout_add_seconds(60, self.watch_hour)
+        self.look = Gio.File.new_for_path(str(Path.home() / '.config/Ágora/Apariencia.conf')).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.look.connect('changed', lambda *_: self.watch_hour())
         threading.Thread(target=self.watch_mic, daemon=True).start()
         threading.Thread(target=self.watch_focus, daemon=True).start()
         threading.Thread(target=self.draw_icons, daemon=True).start()
@@ -161,6 +171,16 @@ class Isla:
         """La ventana activa ha cambiado de pantalla. Se espera un momento, por si solo va de paso."""
         changed, self.place, self.full = full != self.full, (x, y), full
         if changed:
+            rows = self.book.cinema(full)
+            if full:
+                self.peek, self.over = 0, None
+                self.music.open = False
+                for r in list(self.book.live):
+                    if r['urgency'] != 2:
+                        self.leave(r['id'], 1)
+            elif rows:
+                row, _show = self.book.add('Ágora', 'Mientras tenías la pantalla completa', summary(rows), [('avisos', 'Ver los avisos')], asked=9000, brief=True)
+                row['color'], row['image'] = TONES['ágora'], None
             self.wake()
         if not self.moving:
             self.moving = GLib.timeout_add(250, self.follow)
@@ -223,6 +243,12 @@ class Isla:
             self.leave(a[0], 2)
         elif method == 'Foco':
             self.focus(*a)
+        elif method == 'Llenas':
+            self.cine.full(a[0])
+        elif method == 'Raton':
+            self.cine.hand(*a)
+        elif method == 'ModoCine':
+            out = GLib.Variant('(b)', (self.cine.toggle(),))
         elif method == 'Romper':
             if not self.book.locked and a[4][:1] == '#' and len(a[4]) == 7:
                 self.glazier.smash(*a[:6], lambda: self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Recoger', GLib.Variant('(s)', (a[6],)), None, 0, 4000, None, None), self.still)
@@ -310,6 +336,7 @@ class Isla:
         if on:
             self.book.live = [r for r in self.book.live if r['urgency'] == 2]
             self.glazier.clear()
+            self.cine.clear()
             self.panel.close()
             self.w.hide()
         elif rows:
@@ -378,20 +405,33 @@ class Isla:
 
     # ----- moverse -----
     def presence(self):
-        """Cuánto ha bajado la cápsula: 0 escondida, 1 en su sitio."""
+        """Cuánto ha crecido la cápsula: 0 es el puntito, 1 entera."""
         now = time.monotonic()
-        want = bool(self.camera or self.mic or self.music.on() or now < self.peek or self.over and self.over[0] in (0, 'm'))
+        want = bool(now < self.peek or not self.full and (self.music.asks() or self.over and self.over[0] in (0, 'm')))
         if want != self.out:
             self.out, self.turned = want, now
+            self.pace(16)
         age = now - self.turned
         if self.still:
             return float(want)
         return max(.01, spring(age / .34)) if want else max(0.0, 1 - age / .18)
 
+    def shown(self):
+        return self.out or time.monotonic() - self.turned < .3
+
+    def tints(self):
+        return [rgb(c) for c in SKY[self.when]]
+
+    def watch_hour(self):
+        if hour() != self.when:
+            self.wake()
+        return True
+
     def wake(self):
         if self.book.locked:
             return False
-        self.dark = hour() != 'dia'
+        self.when = hour()
+        self.dark = self.when != 'dia'
         conf = configparser.ConfigParser(interpolation=None, strict=False)
         try:
             conf.read(Path.home() / '.config/kdeglobals', encoding='utf-8')
@@ -424,7 +464,7 @@ class Isla:
                 x.setdefault('seen', now)
         self.presence()
         moving = now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
-        if not self.book.live and not self.camera and not self.mic and not moving and now >= self.peek:
+        if not self.book.live and not self.out and not moving and now >= self.peek:
             self.beat = 0                                # quieta no gasta nada
             self.w.hide() if self.full else self.w.queue_draw()        # con algo a pantalla completa no estorba
             return False
@@ -465,7 +505,7 @@ class Isla:
         found = next((h for h in self.hits if h[0] <= x <= h[0] + h[2] and h[1] <= y <= h[1] + h[3]), None) if x is not None else None
         spot = found[4:6] if found else None
         if spot != self.over:
-            if spot is None:
+            if spot is None and self.over[0] in (0, 'm'):
                 self.peek = max(self.peek, time.monotonic() + .9)      # al irse el ratón, un respiro antes de esconderse
             self.over = spot
             self.pace(16)
@@ -480,6 +520,14 @@ class Isla:
         if not self.over:
             return True
         ident, key = self.over
+        if ident == 'p':                                 # el puntito crece: con música, sus mandos; si no, la lupa
+            if not self.music.on():
+                self.panel.open()
+                return True
+            self.peek = time.monotonic() + 5
+            self.music.do('abre')
+            self.pace(16)
+            return True
         if ident == 'm':
             self.music.do(key, event.x)
             return True
@@ -509,6 +557,7 @@ class Isla:
                 self.leave(r['id'], 2)
         rows = [('Buscar o ir a…', self.panel.open), ('Ver todos los avisos', self.open_list), ('Cerrar estos', lambda: [self.leave(r['id'], 2) for r in list(self.book.live)])]
         rows += [('Quitar el silencio', lambda: quiet(0))] if self.book.quiet() else [('Silencio una hora', lambda: quiet(3600))]
+        rows.append(('Modo cine: ' + ('no apagar la otra pantalla' if cine.settings()['activo'] else 'apagar la otra pantalla con un vídeo'), self.cine.toggle))
         for text, fn in rows:
             item = Gtk.MenuItem(label=text)
             item.connect('activate', lambda _i, fn=fn: fn())
@@ -574,12 +623,12 @@ class Isla:
         for r in rows:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
-        if (colors or not self.full or rows) and not self.panel.w.get_visible():
-            down, music = self.presence(), self.music.on()
-            if down:
-                self.light(c, said, colors, mid, y - (1 - down) * (y + high + 8), now, music, high)
-            if not self.full and not rows:                 # el borde de arriba: con llevar ahí el ratón, baja
-                self.hits.append((mid - EDGE / 2, 0, EDGE, 3, 0, ''))
+        if not self.panel.w.get_visible():
+            grown = self.presence()
+            if grown:
+                self.light(c, said, colors, mid, y, now, self.music.on(), high, grown)
+            elif not self.full and not rows:
+                self.dot(c, mid, colors)
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
         return True
@@ -589,7 +638,39 @@ class Isla:
         tight = bool(self.monitor) and self.monitor.get_geometry().height < 900
         return (7, 28) if tight else (10, 30)
 
-    def light(self, c, said, colors, mid, y, now, tall, h):
+    def dot(self, c, mid, colors):
+        """Lo único que queda sin nada que decir: una piedra de cinco vidrios con los colores de la hora."""
+        near = bool(self.over) and self.over[0] == 'p'
+        r, y = DOT + (1.8 if near else 0), DOT_AT
+        for wide, alpha in ((min(4, y - r - 2.4), .10), (min(2.6, y - r - 2.4), .16), (1.3, .30)):
+            c.arc(mid, y, r + wide, 0, 6.2832)
+            c.set_source_rgba(*(rgb(SKY[self.when][0]) if near else (0, .05, .09)), alpha * (1.8 if near else 1))
+            c.fill()
+        edge = [(mid + r * math.cos(k / 5 * math.tau - 1.9), y + r * math.sin(k / 5 * math.tau - 1.9)) for k in range(5)]
+        for k, tint in enumerate(self.tints()):
+            c.move_to(mid - r * .14, y + r * .1)
+            c.line_to(*edge[k])
+            c.arc(mid, y, r, k / 5 * math.tau - 1.9, (k + 1) / 5 * math.tau - 1.9)
+            c.close_path()
+            c.set_source_rgb(*tint)
+            c.fill_preserve()
+            c.set_source_rgba(1, 1, 1, .8)
+            c.set_line_width(.7)
+            c.stroke()
+        c.arc(mid, y, r, 0, 6.2832)
+        c.set_source_rgb(*(rgb(self.music.hue(), .1) if self.music.on() else (1, 1, 1)))      # con música, el canto es del color de la canción
+        c.set_line_width(1.5)
+        c.stroke()
+        marks = colors + [TONES['ágora']] * any(r['last'] > self.read_at for r in self.book.history)
+        for k, color in enumerate(marks):                # la cámara, el micrófono y lo que no has visto
+            x = mid + DOT + 9 + 8 * k
+            for wide, tint in ((3.6, (0, .05, .09)), (2.6, rgb(color, .1))):
+                c.arc(x, y, wide, 0, 6.2832)
+                c.set_source_rgba(*tint, .45 if wide > 3 else 1)
+                c.fill()
+        self.hits.append((mid - 24, 0, 48 + 8 * len(marks), 22, 'p', ''))
+
+    def light(self, c, said, colors, mid, y, now, tall, h, born=1.0):
         """La cápsula: habla unos segundos y se queda en la lupa."""
         age = now - self.spoke
         open_ = min(1, age / .3) if age < 4 else max(0, 1 - (age - 4) / .4)
@@ -607,11 +688,31 @@ class Isla:
         side = self.music.width(c) if tall and not grow else 0
         side = side if w + side <= WIDE else 0
         x, hue = mid - (w + side) / 2, colors[0] if colors else TONES['ágora']
-        if grow:
-            big = w + (isla_musica.WIDE - w) * grow, h + isla_musica.HIGH * grow
+        if born < .999 and not grow:                     # nace del puntito y vuelve a él
+            wide, high = 2 * DOT + (w + side - 2 * DOT) * born, 2 * DOT + (h - 2 * DOT) * min(1.05, born * 1.25)
+            line = DOT_AT + (y + h / 2 - DOT_AT) * min(1, born)
+            self.glass(c, mid - wide / 2, line - high / 2, wide, high, high / 2, hue if born > .5 else SKY[self.when][0], 1, self.music.hue() if side else '')
+            self.hits.append((mid - wide / 2, 0, wide, line + high / 2, 0, ''))
+            if born < .6:
+                return y + h
+            c.save()
+            rounded(c, mid - wide / 2, line - high / 2, wide, high, high / 2)
+            c.clip()
+            c.push_group()
+            inside = True
+        else:
+            inside = False
+        if inside:
+            pass
+        elif grow:
+            first = 2 * DOT + (w - 2 * DOT) * min(1, born)
+            big = first + (isla_musica.WIDE - first) * grow, h + isla_musica.HIGH * grow
             self.glass(c, mid - big[0] / 2, y, *big, min(big[1] / 2, 24), hue, 1, self.music.hue())
         else:
             self.glass(c, x, y, w + side, h, h / 2, hue, 1, self.music.hue() if side else '')
+            c.save()
+            rounded(c, x, y, w + side, h, h / 2)
+            c.clip()
         self.lens_of(c, x + lip, y + (h - size) / 2, size)
         for k, color in enumerate(colors):
             at = x + lip + size + 8 + 11 * k, y + h / 2
@@ -636,6 +737,11 @@ class Isla:
                 self.music.card(c, mid, y + h - 4)
         elif side:
             self.music.inside(c, x + w, y, side, h)
+        if inside:
+            c.pop_group_to_source()
+            c.paint_with_alpha(min(1, (born - .6) / .35))
+        if not grow or inside:
+            c.restore()
         return y + h
 
     def ink(self):

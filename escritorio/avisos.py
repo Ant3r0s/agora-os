@@ -49,7 +49,7 @@ class Book:
     def __init__(self, clock=time.monotonic):
         self.clock, self.live, self.history, self.missed = clock, [], collections.deque(maxlen=KEEP), []
         self.next, self.locked, self.quiet_until, self.holds = 1, False, 0, {}
-        self.said = {}
+        self.said, self.film, self.held = {}, False, []
 
     def quiet(self):
         return bool(self.holds) or self.clock() < self.quiet_until
@@ -76,6 +76,9 @@ class Book:
                 self.missed.append(row)
             return row, False
         if self.quiet() and urgency != 2:
+            return row, False
+        if self.film and urgency != 2:                   # con algo a pantalla completa espera a que acabes
+            self.held = [r for r in self.held if r['id'] != ident][-19:] + [row]
             return row, False
         if times > 1 and not old:                        # ya lo viste y se fue: solo queda en la lista
             row['seen'] = True
@@ -123,6 +126,22 @@ class Book:
         if found:
             self.live.remove(found)
         return found
+
+    def cinema(self, on):
+        """Con algo a pantalla completa no sale nada que no sea urgente. Al acabar devuelve lo que esperaba: uno o dos salen; más, se resumen."""
+        self.film = on
+        if on:
+            return []
+        rows, self.held, now = self.held, [], self.clock()
+        if self.locked or self.quiet():
+            return []
+        if len(rows) > 2:
+            return [r for r in rows if not r['brief']] or rows
+        for r in rows:
+            if not any(x['id'] == r['id'] for x in self.live):
+                r.update(seen=True, until=now + r['stay'] if r['stay'] else 0)
+                self.live.append(r)
+        return []
 
     def lock(self, on):
         """Al volver devuelve lo que llegó mientras tanto."""

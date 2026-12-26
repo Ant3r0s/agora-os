@@ -34,7 +34,7 @@ class Musica:
     def __init__(self, isla):
         self.isla, self.bus, self.rows, self.owners, self.who = isla, None, {}, {}, ''
         self.open, self.born, self.left, self.beat, self.told, self.title = False, 0, 0, 0, -99, ''
-        self.pics, self.hushed, self.bar, self.shades, self.wrote = {}, set(), None, {}, None
+        self.pics, self.hushed, self.bar, self.shades, self.wrote, self.pids = {}, set(), None, {}, None, {}
 
     def start(self, bus):
         self.bus = bus
@@ -58,12 +58,14 @@ class Musica:
         if name.endswith('.playerctld'):
             return
         self.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetNameOwner', GLib.Variant('(s)', (name,)), lambda got: (self.owners.__setitem__(got[0], name), self.ask(name)))
+        self.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', GLib.Variant('(s)', (name,)), lambda got: self.pids.__setitem__(name, got[0]))
 
     def moved(self, name, _old, new):
         self.owners = {k: v for k, v in self.owners.items() if v != name}
         if new:
             return self.meet(name)
         self.rows.pop(name, None)
+        self.pids.pop(name, None)
         self.hushed.discard(name)
         return self.settle()
 
@@ -84,6 +86,11 @@ class Musica:
         if status == 'Playing':
             self.hushed.discard(name)
         self.settle()
+        self.isla.cine.look()
+
+    def players(self):
+        """(proceso, estado) de todo lo que se deja mandar: lo usa el modo cine."""
+        return [(self.pids[k], r['status']) for k, r in self.rows.items() if k in self.pids]
 
     def settle(self):
         """Decide quién sale y despierta lo justo."""
@@ -157,10 +164,10 @@ class Musica:
             self.beat = 0
             self.settle()
             return False
-        if self.on():
+        if self.on() and self.isla.shown():
             self.isla.w.queue_draw()
         busy = not self.isla.still and (now - self.born < .5 or now - self.told < .4 or READ < now - self.told < READ + .5)
-        want = 16 if busy else 330 if self.on() and r['status'] == 'Playing' or self.open else 2000
+        want = 16 if busy else 330 if self.on() and self.isla.shown() and r['status'] == 'Playing' or self.open else 2000
         if want != ms:
             self.run(want)
             return False
@@ -270,6 +277,10 @@ class Musica:
     def label(self, c):
         r = self.now()
         return self.isla.text(c, r['title'] or r['artist'], 13, True, 150)
+
+    def asks(self):
+        """Motivos para que la cápsula salga: está abierta, o acaba de empezar otra canción."""
+        return self.on() and (self.open or time.monotonic() - self.told < READ + .4)
 
     def grow(self):
         """Cuánto ha crecido la cápsula: 0 recogida, 1 del todo."""
