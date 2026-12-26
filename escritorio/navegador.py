@@ -1667,9 +1667,7 @@ class Programa(QObject):
         self.present = extra.present(self)
         self.profile.setNotificationPresenter(self.present)
         self.profile.extensionManager().loadFinished.connect(self.extended)
-        for path, row in extra_rows().items():
-            if row.get('on'):
-                self.profile.extensionManager().loadExtension(path)
+        self.load_extensions()
         self.vigia, self.fetching = extra.Vigia(self), False
         escudo.load()
         self.clock = QTimer(self, interval=30000)
@@ -1715,10 +1713,35 @@ class Programa(QObject):
         return w
 
     def extended(self, e):
-        """El motor las carga apagadas."""
-        row = next((r for k, r in extra_rows().items() if Path(k).resolve() == Path(e.path()).resolve()), None)
-        if row and row['on'] and e.isLoaded():
-            self.profile.extensionManager().setExtensionEnabled(e, True)
+        """El motor las carga apagadas, y encenderlas dentro de su propio aviso lo tumba: un momento después."""
+        path = str(e.path())
+        QTimer.singleShot(150, lambda: self.light(path))
+
+    def light(self, path):
+        manager = self.profile.extensionManager()
+        row = next((r for k, r in extra_rows().items() if Path(k).resolve() == Path(path).resolve()), None)
+        for e in manager.extensions():
+            if row and row['on'] and Path(e.path()).resolve() == Path(path).resolve() and e.isLoaded() and not e.isEnabled():
+                manager.setExtensionEnabled(e, True)
+
+    def load_extensions(self):
+        """Si la última vez se cayó mientras las encendía, hoy arranca sin ellas."""
+        rows = extra_rows()
+        if not rows:
+            return
+        if any(r.get('probando') for r in rows.values()):
+            for r in rows.values():
+                r['on'] = r['on'] and not r.get('probando')
+        for r in rows.values():
+            r['probando'] = r['on']
+        extra_write(rows)
+        for path, r in rows.items():
+            if r['on']:
+                self.profile.extensionManager().loadExtension(path)
+        QTimer.singleShot(6000, self.loaded_well)
+
+    def loaded_well(self):
+        extra_write({k: {**r, 'probando': False} for k, r in extra_rows().items()})
 
     def normal(self):
         return [w for w in self.windows if not w.private and not w.web]
