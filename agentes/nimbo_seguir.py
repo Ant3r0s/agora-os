@@ -8,6 +8,7 @@ from pathlib import Path
 import nimbo_permisos as files
 
 STATE = Path.home() / '.local/state/nimbo/seguir.json'
+PHOTO = STATE.with_name('ventanas.json')               # aparte y solo tuyo: lleva carpetas y pestañas, nunca las privadas
 XBEL = Path.home() / '.local/share/recently-used.xbel'
 
 
@@ -41,6 +42,37 @@ def remember(clients, now=None, ident=None):
 
 def seen():
     files._atomic(STATE, {**read(), 'visto': True})
+
+
+def photo():
+    """Las ventanas de ahora y las de antes de apagar: {'arranque', 'at', 'foto', 'antes': {'at', 'foto'}}."""
+    try:
+        data = json.loads(PHOTO.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def keep_photo(shot, now=None, ident=None):
+    """Guarda cómo está todo. Al cambiar de arranque, lo último pasa a «antes». Vacía no borra nada: al apagar se cierran antes. Devuelve si ha escrito."""
+    ident, old = ident or boot(), photo()
+    turned = bool(old.get('arranque')) and old['arranque'] != ident
+    if turned:
+        last = {'at': old.get('at', 0), 'foto': old['foto']} if (old.get('foto') or {}).get('ventanas') else old.get('antes')
+        old = {'antes': last} if last else {}
+    shot = shot if (shot or {}).get('ventanas') else old.get('foto') or {}
+    if not turned and shot == (old.get('foto') or {}):
+        return False
+    files._atomic(PHOTO, {**old, 'arranque': ident, 'at': now or time.time(), 'foto': shot})
+    PHOTO.chmod(0o600)
+    return True
+
+
+def before():
+    """Las ventanas de la última vez que se apagó, o None: {'at', 'foto'}. Vale desde el primer segundo, antes de la primera foto nueva."""
+    old = photo()
+    row = old.get('antes') if old.get('arranque') == boot() else {'at': old.get('at', 0), 'foto': old.get('foto')} if (old.get('foto') or {}).get('ventanas') else old.get('antes')
+    return row if row and (row.get('foto') or {}).get('ventanas') else None
 
 
 def documents(count=5, path=None):

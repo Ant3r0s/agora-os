@@ -124,6 +124,30 @@ class Resto(unittest.TestCase):
         self.assertTrue(act.back({'a': ('1-1', '2-1')}, cache).endswith('a-1-1-x86_64.pkg.tar.zst'))
         self.assertEqual(act.back({'a': ('1-1', '2-1'), 'b': ('1-1', '2-1')}, cache), '')
 
+    def test_ventanas_de_ayer(self):
+        a, b = {'ventanas': [{'app': 'kate', 'pantalla': 'eDP-1', 'espacio': 0}]}, {'ventanas': [{'app': 'gimp', 'pantalla': 'eDP-1', 'espacio': 1}]}
+        real = seguir.boot
+        try:
+            seguir.boot = lambda: 'uno'
+            self.assertIsNone(seguir.before())
+            self.assertTrue(seguir.keep_photo(a))
+            self.assertFalse(seguir.keep_photo(a))                  # igual: ni se toca el disco
+            self.assertFalse(seguir.keep_photo({'ventanas': []}))   # al apagar se cierran antes
+            self.assertIsNone(seguir.before())                      # en el mismo arranque no hay «ayer»
+            seguir.boot = lambda: 'dos'
+            self.assertEqual(seguir.before()['foto'], a)            # vale antes de la primera foto nueva
+            self.assertTrue(seguir.keep_photo(b))
+            self.assertEqual(seguir.before()['foto'], a)
+            seguir.boot = lambda: 'tres'
+            self.assertEqual(seguir.before()['foto'], b)
+            seguir.keep_photo({})
+            self.assertEqual(seguir.before()['foto'], b)
+            seguir.boot = lambda: 'cuatro'                          # un arranque sin abrir nada no borra lo que había
+            self.assertEqual(seguir.before()['foto'], b)
+            self.assertEqual(seguir.PHOTO.stat().st_mode & 0o777, 0o600)
+        finally:
+            seguir.boot = real
+
     def test_seguir(self):
         seguir.remember([{'app': 'google-chrome'}, {'app': 'kate'}, {'app': 'kate'}], ident='uno')
         seguir.remember([], ident='uno')                            # al apagar se cierran antes

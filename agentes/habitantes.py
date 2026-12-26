@@ -35,7 +35,7 @@ import nimbo_routing  # noqa: E402
 import workspace  # noqa: E402
 from globo import clear, move_to, surface  # noqa: E402
 from habitantes_mundo import FOOT, SCALE, SIZE, Dweller, cast, ledges, walls  # noqa: E402
-from habitantes_vida import ALONE, Fans, Life, News, Prop, Race, Versus  # noqa: E402
+from habitantes_vida import ALONE, Errand, Fans, Life, News, Prop, Race, Versus  # noqa: E402
 
 HERE = Path(__file__).parent
 BUBBLE = 250                                               # ancho máximo del bocadillo (la caja se ajusta al texto)
@@ -579,9 +579,12 @@ class Skin:
         self.w.connect('key-release-event', lambda _w, e: self.town.key(self, e, False))
         self.b = surface(monitor, 'nimbo-habitante-dice', BUBBLE, BUBH)
         self.b.connect('draw', self.paint_bubble)
+        self.b.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.b.connect('button-press-event', self.press_bubble)
+        self.reach = None
         self.layout = self.b.create_pango_layout('')
         self.layout.set_width((BUBBLE - 28) * Pango.SCALE)
-        self.layout.set_height(-3)
+        self.layout.set_height(-5)
         self.layout.set_ellipsize(Pango.EllipsizeMode.END)
         self.layout.set_wrap(Pango.WrapMode.WORD_CHAR)
         self.layout.set_font_description(Pango.FontDescription('Noto Sans 9'))
@@ -602,6 +605,7 @@ class Skin:
                 w.show_all()
         self.w.input_shape_combine_region(cairo.Region(cairo.RectangleInt(14, 10, SIZE - 28, SIZE - 10)))
         self.b.input_shape_combine_region(cairo.Region())
+        self.reach = None
         self.place()
 
     def place(self):
@@ -612,7 +616,7 @@ class Skin:
             move_to(self.w, *at)
         if self.who.message:
             x = min(max(4, self.who.x - self.g.x - BUBBLE / 2), self.g.width - BUBBLE - 4)
-            y = self.who.y - self.g.y - SIZE - BUBH + 40
+            y = self.who.y - self.g.y - SIZE - BUBH + (24 if getattr(self.who.scene, 'asking', False) else 40)      # al preguntar, que no le tape la cara
             self.under = y < 0
             move_to(self.b, x, y if y >= 0 else self.who.y - self.g.y + FOOT)
             self.tip = self.who.x - self.g.x - x
@@ -623,7 +627,34 @@ class Skin:
                 if not self.b.get_visible():             # una sola vez: crear una superficie por frase ahogaba a KWin
                     self.b.show_all()
                     self.b.input_shape_combine_region(cairo.Region())
+                    self.reach = None
             self.b.queue_draw()
+        self.reachable()
+
+    def bubble_box(self):
+        """La caja del bocadillo dentro de su superficie."""
+        tw, th = self.layout.get_pixel_size()
+        bw, bh = max(30, min(BUBBLE - 6, tw + 26)), th + 14
+        return min(max(3, self.tip - bw / 2), BUBBLE - 3 - bw), 8 if self.under else BUBH - 12 - bh, bw, bh
+
+    def reachable(self):
+        """El bocadillo solo recibe clics cuando pregunta algo; si no, el ratón lo atraviesa."""
+        want = tuple(map(round, self.bubble_box())) if self.shown and getattr(self.who.scene, 'asking', False) else None
+        if want != self.reach:
+            self.reach = want
+            high = GtkLayerShell.Layer.OVERLAY if want else GtkLayerShell.Layer.TOP      # las ventanas en su sitio van por encima de lo normal: al preguntar, él más
+            if GtkLayerShell.get_layer(self.b) != high:
+                for w in (self.b, self.w):
+                    GtkLayerShell.set_layer(w, high)
+            self.b.input_shape_combine_region(cairo.Region(cairo.RectangleInt(*want)) if want else cairo.Region())
+
+    def press_bubble(self, _, event):
+        if getattr(self.who.scene, 'asking', False):
+            if event.button == 3:
+                self.town.menu(self, event)
+            elif event.button == 1:
+                self.town.reply(self, 'si')
+        return True
 
     def paint(self, _, c):
         clear(None, c)
@@ -640,11 +671,7 @@ class Skin:
         clear(None, c)
         if not self.shown:
             return True
-        tw, th = self.layout.get_pixel_size()
-        bw = max(30, min(BUBBLE - 6, tw + 26))             # la caja se ciñe al texto
-        bh = th + 14
-        bx = min(max(3, self.tip - bw / 2), BUBBLE - 3 - bw)
-        y = 8 if self.under else BUBH - 12 - bh
+        bx, y, bw, bh = self.bubble_box()                  # la caja se ciñe al texto
         think = getattr(self.who, 'think', False)
         box(c, bx, y, bw, bh, 14 if think else 9)
         fill(c, (.05, .15, .21, .9), rgb(self.who.color, 1, 1.1), 1.6)
@@ -720,7 +747,7 @@ class Town:
         self.life.on_event = self.happened
         self.last, self.counter, self.rate = time.monotonic(), 0, 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-        info = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.nimbo.Habitantes"><method name="Ventanas"><arg type="s" direction="in"/></method><method name="Ojo"><arg type="s" direction="in"/></method></interface></node>')
+        info = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.nimbo.Habitantes"><method name="Ventanas"><arg type="s" direction="in"/></method><method name="Ojo"><arg type="s" direction="in"/></method><method name="Ayuda"><arg type="s" direction="in"/><arg type="s" direction="out"/></method></interface></node>')
         self.owner = None
         self.bus.register_object('/Habitantes', info.interfaces[0], self.windows, None, None)
         self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RequestName', GLib.Variant('(su)', ('org.nimbo.Habitantes', 4)), None, 0, 1500)
@@ -746,6 +773,9 @@ class Town:
         subprocess.Popen(['sh', '-c', '"$0" --quitar nimbo-habitantes; exec "$0" nimbo-habitantes "$1"', tool, str(HERE / 'habitantes.js')])
 
     def windows(self, _conn, sender, _path, _iface, method, args, call):
+        if method == 'Ayuda':
+            call.return_value(GLib.Variant('(s)', (self.errand(args.unpack()[0]),)))
+            return
         if method == 'Ojo':
             self.watched(args.unpack()[0])
         elif sender == self.owner:
@@ -937,7 +967,7 @@ class Town:
     def off_the_bar(self, who, places):
         """Delante de la barra estorban: se suben encima, salvo en carrera o si los llevas tú."""
         who.low_floor = False
-        if not who.on_ground or who.support[3] != -1 or who.pilot is not None or who.leaving or (who.scene and who.scene.kind == 'carrera'):
+        if not who.on_ground or who.support[3] != -1 or who.pilot is not None or who.leaving or (who.scene and who.scene.kind in ('carrera', 'ayuda')):
             return
         top = max((p for p in places if p[3] >= 0 and p[0] < who.x < p[1] and who.y - p[2] < 130 and any(p[2] == b[1] for b in self.shelves)), key=lambda p: p[2], default=None)
         if top:
@@ -1462,8 +1492,44 @@ class Town:
                 if prop.kind == 'casa':
                     thing.touchable()
 
+    # ----- ayudar en tus programas -----
+    def errand(self, text):
+        """El Centro pide que alguien vaya a ofrecerte algo. Devuelve 'ok' si alguien puede ir."""
+        try:
+            row = json.loads(text)
+            order = {'id': str(row['id'])[:40], 'texto': str(row['texto'])[:220], 'sitio': [float(v) for v in row['sitio'][:2]], 'segundos': min(60, max(5, float(row.get('segundos', 25)))), 'casa': str(row.get('casa', ''))}
+            x, y = order['sitio']
+        except (ValueError, KeyError, TypeError):
+            return 'no'
+        if self.should_hide() or self.life.mood.get('foco') or any(s.kind == 'ayuda' for s in self.life.scenes):
+            return 'no'
+        there = next((m for m in self.monitors() if (r := self.rect(m))[0] <= x < r[0] + r[2] and r[1] <= y <= r[1] + r[3]), None)
+        if there is None or self.rect(there) in self.taken:
+            return 'no'
+        able = [s for s in self.skins.values() if s is not self.driver and s.who.goal is None and not s.who.leaving and not s.who.trek and not getattr(s, 'exit', 0) and not getattr(s, 'beam', 0) and s.who.state not in ('agarrado', 'vuela')]
+        if not able:
+            return 'no'
+        area = self.rect(there)
+        skin = min(able, key=lambda s: ((s.who.home != order['casa']) if order['casa'] else 0, s.who.area != area, abs(s.who.x - x) + abs(s.who.y - y)))
+        if skin.who.area != area:                          # viene de la otra pantalla y cae desde arriba
+            self.relocate(skin, there)
+        if skin.who.scene:
+            skin.who.scene.end()
+        self.life.start(Errand(self.life, skin.who, lambda a: ledges(self.solid(a), a), order))
+        return 'ok'
+
+    def reply(self, skin, what):
+        """Has contestado al que preguntaba."""
+        scene = skin.who.scene
+        order = scene.order
+        scene.end()
+        skin.who.say({'si': '¡Marchando!', 'no': 'Vale, ahora no.', 'nunca': 'Entendido, de esto no digo nada más.'}[what], 2.4)
+        subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Ayuda', order['id'], what], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
     def poke(self, skin):
         who = skin.who
+        if getattr(who.scene, 'asking', False):
+            return self.reply(skin, 'si')
         if skin is self.driver:                        # tocarlo también lo suelta
             self.park()
             return
@@ -1482,9 +1548,15 @@ class Town:
              ('Arriba a la izquierda', .12, .18), ('Arriba a la derecha', .85, .18), ('En el centro', .5, .55)]
 
     def menu(self, skin, event):
+        if getattr(skin.who.scene, 'asking', False):
+            return self.popup([('Sí, por favor', lambda: self.answer_late(skin, 'si')), ('Ahora no', lambda: self.answer_late(skin, 'no')), ('No me ofrezcas esto más', lambda: self.answer_late(skin, 'nunca'))], event)
         house = liga.state()
         self.popup([('Jugar con él', lambda: self.drive(skin)), ('Pregúntale al oráculo', lambda: self.oracle(skin)), ('El edificio', self.house_rows()) if house['casa'] else ('Poner el edificio', lambda: self.put_house(True)),
                     ('Abrir Ágora', self.poke_home), ('Mandarlo al móvil', lambda: self.send_off(skin)), ('Que duerma un rato', lambda: (setattr(skin.who, 'state', 'duerme'), setattr(skin.who, 'left', 600))), ('Todos a casa', self.home)], event)
+
+    def answer_late(self, skin, what):
+        if getattr(skin.who.scene, 'asking', False):   # el menú pudo quedarse abierto más que la pregunta
+            self.reply(skin, what)
 
     def popup(self, rows, event):
         """(texto, acción) | (texto, [filas]) | (texto, acción, marcado) | None como raya."""

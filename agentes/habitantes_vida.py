@@ -672,6 +672,51 @@ class Home(Scene):
         super().end()
 
 
+class Errand(Scene):
+    """Un recado para ti: va a la ventana o al icono de lo que se habla, lo dice y espera. Tocarlo es decir que sí."""
+    kind, limit = 'ayuda', 70
+
+    def __init__(self, life, who, places, order):
+        super().__init__(life, [who])
+        self.places, self.order, self.tries = places, order, 0
+
+    def spot(self):
+        """El borde más cercano a donde tiene que ir, sin taparlo con otra ventana."""
+        x, y = self.order['sitio']
+        good = [p for p in self.places(self.cast[0].area) if p[1] - p[0] > 60]
+        if not good:
+            return None
+        place = min(good, key=lambda p: max(p[0] + 30 - x, x - p[1] + 30, 0) + abs(p[2] - y) * 1.3)
+        return min(max(x, place[0] + 30), place[1] - 30), place
+
+    def play(self, dt):
+        who = self.cast[0]
+        if self.turn == 0:
+            if not who.on_ground:
+                return
+            found = self.spot()
+            if not found:
+                return self.end()
+            x, place = found
+            if abs(who.y - place[2]) > 5 or not place[0] <= who.x <= place[1] or abs(who.x - x) > 260:
+                self.tries += 1
+                if self.tries > 3:
+                    return self.end()
+                who.fly(x, place)
+            elif abs(who.x - x) > 8:
+                who.target, who.speed = x, 2.2
+            else:
+                self.turn, self.beat, who.target, who.pose = 1, self.order['segundos'], None, 'saluda2'
+                who.say(self.order['texto'], self.beat)
+        elif self.beat <= 0:
+            self.end()
+            who.say(self.life.rng.choice(('Nada, luego será.', 'Bueno, aquí ando.', 'Vale, sigo con lo mío.')), 2)
+
+    @property
+    def asking(self):
+        return self.turn == 1 and not self.over
+
+
 class Ghost(Scene):
     """De madrugada, uno se pone una sábana."""
     kind, limit = 'fantasma', 24
