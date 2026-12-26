@@ -511,7 +511,12 @@ class Thing:
         if at != self.at:
             self.at = at
             move_to(self.w, *at)
-        self.w.queue_draw()
+        now = time.monotonic()
+        if self.shards or now - self.drawn > (.2 if self.prop.kind == 'casa' else .05) or self.prop.level != self.tall:      # la casa casi no cambia: con cinco veces por segundo sobra
+            self.drawn, self.tall = now, self.prop.level
+            self.w.queue_draw()
+
+    drawn, tall = 0.0, None
 
     def paint(self, _, c):
         clear(None, c)
@@ -540,6 +545,24 @@ def liga_house():
     return _house[1]
 
 
+LIVELY = ('saluda', 'baila', 'rie', 'teclea', 'choca', 'mareado', 'agarrado')
+STRIDE, STEPS, _strides = {'anda': 9, 'corre': 15}, 14, {}
+
+
+def stride(who, k, pace, mood, scale):
+    """Un paso ya dibujado. Andar es siempre lo mismo: se dibuja una vez y se repite, y así puede ir mucho más suave."""
+    key = who.kind, who.color, who.skin, who.home, who.state, who.flip, who.size, k, scale, *(bool(mood.get(m)) for m in ('apagon', 'navidad', 'lluvia', 'huelga'))
+    if key not in _strides:
+        if len(_strides) > 220:                          # unos 4 MB como mucho
+            for old in list(_strides)[:60]:
+                del _strides[old]
+        picture = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE * scale, SIZE * scale)
+        picture.set_device_scale(scale, scale)
+        draw(cairo.Context(picture), who, 6 * math.tau / pace + k / STEPS * math.tau / pace, mood)
+        _strides[key] = picture
+    return _strides[key]
+
+
 class Skin:
     """La superficie de un habitante y su bocadillo."""
 
@@ -562,6 +585,7 @@ class Skin:
         self.layout.set_ellipsize(Pango.EllipsizeMode.END)
         self.layout.set_wrap(Pango.WrapMode.WORD_CHAR)
         self.layout.set_font_description(Pango.FontDescription('Noto Sans 9'))
+        self.drawn = 0.0
         self.at, self.shown, self.grab, self.trail, self.under, self.tip = None, '', None, [], False, BUBBLE / 2
         self.place()
         self.w.show_all()
@@ -603,7 +627,13 @@ class Skin:
 
     def paint(self, _, c):
         clear(None, c)
-        draw(c, self.who, time.monotonic() - self.t0, self.town.life.mood)
+        t, who = time.monotonic() - self.t0, self.who
+        pace = STRIDE.get(who.state)
+        if pace and not (who.out or who.hit or who.trick or who.holding or who.sheet or who.pilot is not None or who.sink > .01 or who.hidden):
+            c.set_source_surface(stride(who, int(t * pace / math.tau * STEPS) % STEPS, pace, self.town.life.mood, self.w.get_scale_factor()), 0, 0)
+            c.paint()
+        else:
+            draw(c, who, t, self.town.life.mood)
         return True
 
     def paint_bubble(self, _, c):
@@ -1406,9 +1436,10 @@ class Town:
                 continue
             skin.place()
             busy |= skin.who.moving
-            if skin.who.moving or self.counter % 2 == 0 or skin.who.state == 'saluda':
+            if now - skin.drawn > (.055 if skin.who.moving or skin.who.state in LIVELY else .24):      # se mueve en cada paso; el dibujo cambia unas dieciocho veces por segundo
+                skin.drawn = now
                 skin.w.queue_draw()
-        wanted = 33 if self.driver else 40 if busy else 160
+        wanted = 25 if self.driver or busy else 130
         if wanted != ms:
             self.pace(wanted)
             return False
