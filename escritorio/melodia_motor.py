@@ -218,6 +218,45 @@ def _youtube(words, most):
     return [_yt_song(e) for e in _ytdlp(f'ytsearch{most}:{words}').get('entries') or [] if re.fullmatch(r'[\w-]{11}', str(e.get('id'))) and not (e.get('live_status') == 'is_upcoming')]
 
 
+TOP = 'https://www.youtube.com/playlist?list=PL4fGSI1pDJn6sMPCoD7PdSlEgyUylgxuT'      # «Top 100 Songs Spain», la lista que publica YouTube
+
+
+_ready = {}
+
+
+def prepare(song):
+    """Averigua antes de tiempo de dónde sale el sonido de YouTube: así la siguiente empieza al momento."""
+    if song['fuente'] != 'youtube' or ready(song):
+        return
+    done = subprocess.run(['yt-dlp', '--ignore-config', '--no-warnings', '--no-playlist', '-f', 'bestaudio/best', '--print', '%(available_at|0)s %(urls)s', '--', song['url']], capture_output=True, text=True, timeout=40)
+    start, _, url = done.stdout.strip().partition(' ')
+    if done.returncode == 0 and '\n' not in url and re.match(r'https://[\w.-]+\.googlevideo\.com/', url):
+        end = re.search(r'[?&/]expire[=/](\d+)', url)
+        start = float(start) if start.replace('.', '', 1).isdigit() else 0            # YouTube no la abre hasta unos segundos después
+        _ready[song['id']] = url, max(start, time.time()) + 1.5, min(time.time() + 7200, int(end[1]) - 900 if end else 0)
+        for k in list(_ready)[:-20]:
+            _ready.pop(k, None)
+
+
+def forget(song):
+    _ready.pop(song.get('id'), None)
+
+
+def ready(song):
+    url, since, until = _ready.get(song.get('id'), ('', 0, 0))
+    return url if song['fuente'] == 'youtube' and since < time.time() < until else ''
+
+
+def popular(most=100):
+    """Lo más escuchado en YouTube, para no empezar con una lista vacía."""
+    try:
+        rows = _ytdlp(TOP).get('entries') or []
+    except (ValueError, subprocess.SubprocessError):
+        rows = []
+    songs = [_yt_song(e) for e in rows if re.fullmatch(r'[\w-]{11}', str(e.get('id'))) and e.get('duration')]
+    return songs[:most] or _youtube(f'canciones de éxito {time.strftime("%Y")}', 24)
+
+
 def _audius(words, most):
     out = []
     for t in _json(f'https://api.audius.co/v1/tracks/{"search?query=" + _q(words) + "&" if words else "trending?"}app_name=vitral').get('data') or []:

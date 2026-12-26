@@ -152,7 +152,7 @@ class Ficha:
 
     def call(self, _bus, _who, _path, _face, method, args, reply):
         d, a = self.disco, args.unpack()
-        fn = {'Next': d.next, 'Previous': d.back, 'PlayPause': d.toggle, 'Play': lambda: d.toggle(True), 'Pause': lambda: d.toggle(False), 'Stop': lambda: d.toggle(False), 'Raise': lambda: d.open([]), 'Quit': d.leave,
+        fn = {'Next': d.next, 'Previous': d.back, 'PlayPause': d.toggle, 'Play': lambda: d.toggle(True), 'Pause': lambda: d.toggle(False), 'Stop': d.halt, 'Raise': lambda: d.open([]), 'Quit': d.leave,
               'Seek': lambda: d.sound.seek(d.sound.at + a[0] / 1e6), 'SetPosition': lambda: d.sound.seek(a[1] / 1e6), 'OpenUri': lambda: d.open([a[0]])}[method]
         reply.return_value(None)
         QTimer.singleShot(0, fn)

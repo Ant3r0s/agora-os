@@ -60,7 +60,7 @@ CHAPTERS = (
         ('«Llevar a…»', 'En todos ellos: convierte un correo en cita, una nota en correo o una foto en nota, y quedan unidos.', ''),
         ('Buenos días', 'La primera vez que enciendes el PC cada día: qué tienes hoy, qué quedó a medias y qué correos esperan.', 'app:org.nimbo.Hoy'))),
     ('musica', 'Música y fotos', 'musica', '#ee4f9b', 'Tuyas, y sin cuentas ni anuncios.', (
-        ('Música de todas partes', 'YouTube, Audius, radios de todo el mundo, música libre, Internet Archive y tus archivos. Busca arriba y elige la fuente.', 'app:org.nimbo.Musica'),
+        ('Música de todas partes', 'YouTube, Audius, radios de todo el mundo, música libre y tus archivos. Al cerrarla sigue sonando y la mandas desde la isla, junto a la lupa.', 'app:org.nimbo.Musica'),
         ('Sigue sonando', 'Puedes cerrar la ventana. Se maneja con las teclas del teclado, con la mano o escribiendo «pausa» en la lupa.', ''),
         ('Letras y parecidas', 'La letra va al compás. «Parecidas» monta una lista a partir de la que suena.', 'app:org.nimbo.Musica'),
         ('Fotos', 'Por días, sitios, personas y álbumes. También busca por lo que pone dentro de la foto.', 'app:org.nimbo.Fotos'),
@@ -79,7 +79,7 @@ CHAPTERS = (
         ('Una web como programa', 'Desde el menú, y sale con su icono en la barra.', ''),
         ('Terminal', 'Antes de borrar o mover algo guarda cómo estaba, y te ofrece devolverlo. «Explicar con IA» aclara un error.', 'app:org.nimbo.Terminal'))),
     ('manos', 'Con la mano y con el móvil', 'conexiones', '#1fbf83', 'Sin tocar el teclado.', (
-        ('Encender los gestos', '«Gestos», arriba. Sale una cámara pequeña que puedes mover y agrandar. La imagen se mira aquí y se tira.', 'util:gestos'),
+        ('Encender los gestos', 'Toca la hora, arriba a la derecha, y pulsa «Gestos». Sale una cámara pequeña que puedes mover y agrandar. La imagen se mira aquí y se tira.', 'util:gestos'),
         ('Los gestos', '✋ pausa · ✊ silencio · 👍 👎 volumen · ☝ a un lado cambia de canción · mano abierta a un lado cambia de escritorio.', ''),
         ('Cambian con el programa', 'En Fotos pasan de foto, en Agenda de día y en Música de canción. Es según lo que tengas delante.', ''),
         ('Mover ventanas en el aire', 'Ratón encima, junta pulgar e índice, mueve la mano y suelta.', ''),

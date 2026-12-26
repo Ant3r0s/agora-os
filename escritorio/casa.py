@@ -9,8 +9,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [p for p in (str(HERE), str(Path.home() / '.local/share/taller')) if p not in sys.path]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QEvent, QObject, QPointF, Qt, QTimer, pyqtClassInfo, pyqtSlot  # noqa: E402
-from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
+from PyQt6.QtCore import QEvent, QMetaType, QObject, QPointF, Qt, QTimer, pyqtClassInfo, pyqtSlot  # noqa: E402
+from PyQt6.QtDBus import QDBusArgument, QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget  # noqa: E402
 
@@ -388,6 +388,13 @@ def door(shell):
     return Puerta(shell)
 
 
+def texts(rows):
+    """Una lista de textos para D-Bus. Vacía a secas viajaría sin tipo y al otro lado no la reconocerían."""
+    box = QDBusArgument()
+    box.add([str(r) for r in rows], QMetaType.Type.QStringList.value)
+    return box
+
+
 def start(kind, web=False):
     """El arranque de todos: si ya hay uno en marcha, se lo pide a él."""
     argv, what, order, mount, k = sys.argv[1:], [], '', '', 0
@@ -403,7 +410,7 @@ def start(kind, web=False):
     bus = QDBusConnection.sessionBus()
     if bus.interface().isServiceRegistered(kind.app_id).value():
         far = QDBusInterface(kind.app_id, '/' + kind.name, kind.app_id, bus)
-        far.call('Montar', mount) if mount else far.call('Orden', order) if order else far.call('Abrir', what)
+        far.call('Montar', mount) if mount else far.call('Orden', order) if order else far.call('Abrir', texts(what))
         return 0
     os.umask(0o077)
     if web:

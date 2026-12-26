@@ -633,7 +633,7 @@ class Ojo:
 
             def work():
                 try:
-                    if mine and rest and (said := self.tell(mine, name)):      # la ventana que tienes delante lo entiende a su manera
+                    if mine and rest and (said := self.ask_program(mine, name)):      # la ventana que tienes delante lo entiende a su manera
                         burst['words'] = said
                         return
                     if not command:
@@ -670,7 +670,7 @@ class Ojo:
             return None
 
     @staticmethod
-    def tell(row, name):
+    def ask_program(row, name):
         """Se lo dice y devuelve lo que ha hecho. Vacío: ya no está delante, o no contesta."""
         got = subprocess.run(['qdbus6', row['app'], '/' + row['name'], row['app'] + '.Gesto', name], capture_output=True, text=True, timeout=4)
         return got.stdout.strip()[:60] if got.returncode == 0 else ''

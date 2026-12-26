@@ -337,7 +337,17 @@ class Ventana(casa.Ventana):
         places = ('mio', *motor.ONLINE) if self.place == 'todo' else (self.place,)
         if self.place == 'youtube' and not words:
             self.put([])
-            self.fact.setText('Escribe qué quieres escuchar. Suena sin anuncios y sin cuenta.')
+            self.fact.setText('Buscando lo más escuchado…')
+
+            def topped(v):
+                if turn != self.turn:
+                    return
+                if isinstance(v, Exception) or not v:
+                    self.fact.setText('YouTube no contesta ahora. Escribe arriba para buscar.')
+                    return
+                self.show_album('Lo más escuchado en YouTube', v)
+                self.fact.setText('Toca una y suenan desde ahí, o busca arriba. Sin anuncios y sin cuenta.')
+            behind(self, motor.popular, topped, 'musica', 4)
             return
         self.put([])
         self.fact.setText('Buscando…')
@@ -427,10 +437,17 @@ class Ventana(casa.Ventana):
     def long(self):
         return self.shell.sound.long or (self.shell.song or {}).get('dura') or 0
 
+    waits = False
+
+    def by(self):
+        s = self.shell.song
+        return ' · '.join(x for x in (s['autor'], self.shell.live or s.get('album'), motor.SOURCES[s['fuente']][0], s.get('licencia', '')) if x) if s else 'Todo lo de aquí es libre o sin cuenta'
+
     def song_changed(self):
         s = self.shell.song
         self.name.setText(s['titulo'] if s else 'Elige algo que escuchar')
-        self.who.setText(' · '.join(x for x in (s['autor'], self.shell.live or s.get('album'), motor.SOURCES[s['fuente']][0], s.get('licencia', '')) if x) if s else 'Todo lo de aquí es libre o sin cuenta')
+        self.who.setText(self.by())
+        self.waits = False
         self.setWindowTitle(f"{s['titulo']} — Música" if s else 'Música')
         self.rosa.put(self.shell.art)
         self.queue.put([self.row(x, k) for k, x in enumerate(self.shell.queue)])
@@ -445,6 +462,10 @@ class Ventana(casa.Ventana):
 
     def moved(self):
         d, long = self.shell, self.long()
+        waits = bool(d.song and d.sound.busy and not d.sound.at)
+        if waits != self.waits:                          # YouTube tarda unos segundos en dar el sonido: que se vea que va
+            self.waits = waits
+            self.who.setText('Preparando el sonido…' if waits else self.by())
         self.b_play.setText('▶' if d.sound.paused or not d.song else '⏸')
         live = bool(d.song and d.song.get('vivo'))
         self.t_now.setText('Cargando…' if d.sound.busy and d.song else motor.clock(d.sound.at))
@@ -632,7 +653,9 @@ class Programa(casa.Programa):
 
     def load(self, at=0):
         self.song, self.live, self.art, self.turn = self.queue[self.k], '', '', self.turn + 1
-        self.sound.play(self.song['url'], at)
+        self.quick = motor.ready(self.song)
+        self.sound.play(self.quick or self.song['url'], at)
+        self.ahead = False
         self.stop_at = 0
         motor.played(self.song)
         self.dress()
@@ -668,6 +691,11 @@ class Programa(casa.Programa):
             self.ficha.tell()
         if self.sound.at > 5:
             self.fails = 0
+            if not self.ahead:
+                self.ahead = True
+                if self.loop != 'una' and not self.mix and self.k + 1 < len(self.queue):
+                    following = self.queue[self.k + 1]
+                    behind(self, lambda: motor.prepare(following), lambda _: None, 'musica', 4)
 
     def titled(self, text):
         """Las radios dicen qué canción ponen."""
@@ -687,6 +715,15 @@ class Programa(casa.Programa):
         if not on and not self.windows:
             QTimer.singleShot(300000, lambda: self.windows or self.stays or self.leave())
         return 'Sigue' if on else 'Pausa'
+
+    quick, ahead = '', False
+
+    def halt(self):
+        """Parar del todo: sin ventana, además se va."""
+        self.toggle(False)
+        if not self.windows:
+            self.leave()
+        return 'Parada'
 
     def next(self, by_hand=True):
         if not self.queue:
@@ -792,6 +829,10 @@ class Programa(casa.Programa):
             self.last_one = False
             self.sound.paused = True
             return self.moved()
+        if not well and self.quick:                      # la dirección preparada ya no vale: por el camino largo
+            motor.forget(self.song)
+            self.quick = ''
+            return self.sound.play(self.song['url'], self.sound.at)
         if not well:
             self.fails += 1
             name = self.song['titulo'] if self.song else ''
@@ -831,7 +872,7 @@ class Programa(casa.Programa):
         playing = self.stays
         super().closing(window)
         if playing and not self.windows:                 # sin ventana, sigue sonando
-            casa.run(['notify-send', '-a', 'Música', '-i', 'org.nimbo.Musica', '-h', 'string:desktop-entry:org.nimbo.Musica', 'La música sigue', 'Se para con un gesto, con las teclas del teclado o abriendo Música.'])
+            casa.run(['notify-send', '-a', 'Música', '-i', 'org.nimbo.Musica', '-h', 'string:desktop-entry:org.nimbo.Musica', 'La música sigue', 'La tienes arriba, en la isla: tócala para pausar, pasar de canción o pararla del todo.'])
 
     def leave(self):
         self.keep()
@@ -876,7 +917,7 @@ class Programa(casa.Programa):
 
     def ordered(self, row):
         """Lo que piden la IA, el móvil o el buscador."""
-        fn = {'pausa': lambda: self.toggle(False), 'sigue': lambda: self.toggle(True), 'alterna': self.toggle, 'siguiente': self.next, 'anterior': self.back, 'gusta': self.like, 'parecidas': self.more, 'para': lambda: self.toggle(False)}.get(row.get('accion'))
+        fn = {'pausa': lambda: self.toggle(False), 'sigue': lambda: self.toggle(True), 'alterna': self.toggle, 'siguiente': self.next, 'anterior': self.back, 'gusta': self.like, 'parecidas': self.more, 'para': self.halt}.get(row.get('accion'))
         if fn:
             return str(fn() or 'No hay nada puesto.')
         words = str(row.get('pon') or '')[:200].strip()

@@ -30,6 +30,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango, 
 import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
 from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
+import isla_musica  # noqa: E402
 import isla_panel  # noqa: E402
 
 WIDE, TALL, TOP, GAP = 380, 470, 6, 8
@@ -88,7 +89,7 @@ class Isla:
         display.connect('monitor-added', lambda *_: GLib.timeout_add(700, self.settle))
         display.connect('monitor-removed', lambda *_: GLib.timeout_add(700, self.settle))
         self.settle()
-        self.lens_of, self.panel = isla_panel.lens, isla_panel.Panel(self)
+        self.lens_of, self.panel, self.music = isla_panel.lens, isla_panel.Panel(self), isla_musica.Musica(self)
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         for xml, path, call, prop in ((SPEC, '/org/freedesktop/Notifications', self.standard, lambda *_: GLib.Variant('b', self.book.quiet())), (OURS, '/Isla', self.own, None)):
             self.bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, prop, None)
@@ -96,6 +97,7 @@ class Isla:
             Gio.bus_own_name_on_connection(self.bus, name, Gio.BusNameOwnerFlags.NONE, None, self.lost)
         self.bus.signal_subscribe(None, 'org.freedesktop.ScreenSaver', 'ActiveChanged', '/ScreenSaver', None, 0, lambda *a: self.lock(a[5].unpack()[0]))
         self.bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', None, 0, self.gone)
+        self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
         threading.Thread(target=self.watch_mic, daemon=True).start()
         threading.Thread(target=self.watch_focus, daemon=True).start()
@@ -447,6 +449,9 @@ class Isla:
         if not self.over:
             return True
         ident, key = self.over
+        if ident == 'm':
+            self.music.do(key, event.x)
+            return True
         row = next((r for r in self.book.live if r['id'] == ident), None)
         if row is None:                                  # la luz: vuelve a decir quién es
             self.spoke = time.monotonic()
@@ -530,12 +535,19 @@ class Isla:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
         if (colors or not self.full or rows) and not self.panel.w.get_visible():
-            y = self.light(c, said, colors, mid, y if rows else 3, now, bool(rows))
+            top, music = y if rows else 3, self.music.on()
+            side = self.music.width(c) + 6 if music and not self.music.open else 0
+            foot = self.light(c, said, colors, mid - side / 2, top, now, music)
+            x, _y, w, h = self.hits[-1][:4]
+            if side and w + side <= WIDE:
+                self.music.pill(c, x + w + 6, top, h)
+            elif music and self.music.open:
+                self.music.card(c, mid, foot + 6)
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
         return True
 
-    def light(self, c, said, colors, mid, y, now, under):
+    def light(self, c, said, colors, mid, y, now, tall):
         """La luz: habla unos segundos y se queda en un punto."""
         age = now - self.spoke
         open_ = min(1, age / .3) if age < 4 else max(0, 1 - (age - 4) / .4)
@@ -546,9 +558,9 @@ class Isla:
         new = sum(r['last'] > self.read_at for r in self.book.history)
         t = self.text(c, said or (f'{new} aviso{"s" * (new > 1)} sin ver' if new else 'Buscar y avisos'), 12, True, WIDE - 90)
         dots = 11 * len(colors)
-        size, extra = 11 + 5 * open_, 9 if new else 0
+        size, extra = 11 + 5 * max(open_, tall), 9 if new else 0
         w = 14 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
-        h = 16 + 10 * open_
+        h = 16 + 10 * max(open_, tall)
         x = mid - w / 2
         self.glass(c, x, y, w, h, h / 2, colors[0] if colors else TONES['ágora'])
         self.lens_of(c, x + 7, y + (h - size) / 2, size)

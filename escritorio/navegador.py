@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/share/taller')]
 from PyQt6 import sip  # noqa: E402
-from PyQt6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, QUrlQuery, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
-from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
+from PyQt6.QtCore import QEvent, QEventLoop, QMetaType, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, QUrlQuery, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
+from PyQt6.QtDBus import QDBusArgument, QDBusConnection, QDBusInterface  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPolygonF  # noqa: E402
 from PyQt6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEngineNewWindowRequest, QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineSettings, QWebEngineUrlRequestInfo,  # noqa: E402
                                    QWebEngineUrlRequestInterceptor)
@@ -2058,7 +2058,9 @@ def main():
         if mount:
             QDBusInterface(APP, '/Navegador', APP, bus).call('Montar', mount)
             return 0
-        QDBusInterface(APP, '/Navegador', APP, bus).call('Privada' if private else 'Abrir', urls)
+        many = QDBusArgument()
+        many.add(urls, QMetaType.Type.QStringList.value)     # vacía a secas no lleva tipo y no la reconocen
+        QDBusInterface(APP, '/Navegador', APP, bus).call('Privada' if private else 'Abrir', many)
         return 0
     os.umask(0o077)
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)

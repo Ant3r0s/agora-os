@@ -12,6 +12,7 @@ from PyQt6.QtDBus import QDBusConnection
 import tema,datos,nucleo,nimbo_routing
 import habitat
 import vitral,vitral_ciudad
+from vitral_recogida import Recogida
 import inline_dialogs
 import terminales_estancia
 R=Path(os.environ['XDG_RUNTIME_DIR'])
@@ -627,7 +628,7 @@ class Screen(Escritorio,QWidget):
   painter=QPainter(self);painter.fillRect(event.rect(),QColor(vitral_ciudad.HOURS[vitral.hour()]['m']));painter.end()
  def systembar(self):
   bar=QFrame();bar.setObjectName('systembar');self.root.addWidget(bar);bar.setFixedHeight(36 if self.compact else 40);bar.setSizePolicy(QSizePolicy.Policy.Maximum,QSizePolicy.Policy.Fixed);self.system_strip=bar
-  r=QHBoxLayout(bar);r.setContentsMargins(10,3,10,3);r.setSpacing(1)
+  whole=QHBoxLayout(bar);whole.setContentsMargins(10,3,10,3);whole.setSpacing(1);inner=QWidget();whole.addWidget(inner);r=QHBoxLayout(inner);r.setContentsMargins(0,0,0,0);r.setSpacing(1)
   self.tray_items=[];self.traysignature=None
   self.piensa=Piensa(self);r.addWidget(self.piensa);r.addSpacing(6)
   self.sysnet=btn('Red',lambda:self.command_app(['kcmshell6','kcm_networkmanagement'],'org.kde.kcmshell6'));r.addWidget(self.sysnet)
@@ -639,7 +640,7 @@ class Screen(Escritorio,QWidget):
   self.notibutton=btn('Avisos',lambda:self.page('notifications'));r.addWidget(self.notibutton)
   self.hourbtn=btn('',self.pick_hour);self.hourbtn.setIcon(vitral_ciudad.icon(vitral.hour()));self.hourbtn.setToolTip('Hora del vidrio');self.hourbtn.setAccessibleName('Hora del vidrio');r.addWidget(self.hourbtn)
   r.addWidget(btn('⏻',self.session_menu))
-  self.systemclock=btn('',lambda:self.page('calendar'));self.systemclock.setMinimumWidth(74);r.addWidget(self.systemclock)
+  self.systemclock=btn('',self.clock_press);self.systemclock.setMinimumWidth(74);self.systemclock.setToolTip('Red, sonido, gestos, avisos y apagar');whole.addWidget(self.systemclock);self.strip_fold=Recogida(bar,inner)
  def command_app(self,args,app):
   self.hub.native.launch({'id':app+'.desktop','name':app,'argv':args,'any_new':True},self);self.hub.log_action('app','Abrió '+app)
  def session_menu(self):
@@ -718,11 +719,21 @@ class Screen(Escritorio,QWidget):
   self.seal=PlazaMark();row.addWidget(self.seal)
   self.brandname=lbl('Ágora','marca');row.addWidget(self.brandname)
   self.homebtn=vitral.small_button('✕  Volver al escritorio',lambda:self.page('workspace'),'Cerrar esta página (Esc)');row.addWidget(self.homebtn);self.homebtn.hide()
-  self.slot=QHBoxLayout();self.slot.setContentsMargins(8,0,0,0);row.addLayout(self.slot)
+  self.slotbox=QWidget();self.slot=QHBoxLayout(self.slotbox);self.slot.setContentsMargins(8,0,0,0);row.addWidget(self.slotbox)
+  self.pill_fold=Recogida(self.pill,self.slotbox);self.pill.mousePressEvent=self.pill_press;self.pill.setCursor(Qt.CursorShape.PointingHandCursor);self.pill.setAccessibleName('Ágora: abre Tu día y los escritorios')
   self.header.addWidget(self.pill)
   self.clock=lbl('');self.clock.hide()
   self.header.addStretch()
   self.brandname.setToolTip('Portátil' if self.role=='satellite' else 'Pantalla principal' if self.hub.dual else 'Esta pantalla')
+ def pill_press(self,event):
+  '''El sello solo extiende o recoge; el nombre, además, abre Tu día.'''
+  if event.button()!=Qt.MouseButton.LeftButton:return
+  if event.position().x()<=self.seal.geometry().right()+3:return self.pill_fold.toggle()
+  back=self.here()=='control';self.page('workspace' if back else 'control');self.pill_fold.toggle(True)
+ def clock_press(self):
+  '''Recogida, la hora extiende la barra. Extendida, abre el calendario.'''
+  if self.strip_fold.open:self.page('calendar');self.strip_fold.toggle(False)
+  else:self.strip_fold.toggle(True)
  def make_nav(self):
   '''Lo que antes era la barra lateral. La navegación vive ahora en la barra inferior (fill_dock).'''
   self.nav={};self.edit_cards=QPushButton('Ajustar tarjetas',self);self.edit_cards.setCheckable(True);self.edit_cards.hide()
