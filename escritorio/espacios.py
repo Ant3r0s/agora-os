@@ -71,8 +71,9 @@ class Native:
  def view(self,screen):
   view=Workspace(screen,self);self.views[screen.output_name]=view;return view
  def launch(self,app,screen):
-  import terminales_estancia
+  import terminales_estancia,propios
   if terminales_estancia.intercept(self.hub,screen,app):return
+  app=propios.ours(app)                                  # Dolphin y Konsole, por los de Ágora
   from centro_util import app_info
   info=app_info(app['id'])
   if info is None and not app.get('argv'):

@@ -10,7 +10,7 @@ from pathlib import Path
 
 SHOWN, KEEP, STAY = 3, 100, 5.5
 TONES = {'ágora': '#ff8f6b', 'nimbo': '#ff8f6b', 'claude': '#ff8a63', 'chatgpt': '#2fd3a0', 'telegram': '#29a3e0', 'google chrome': '#f5b21d', 'firefox': '#ff8038',
-         'spotify': '#1fbf83', 'discord': '#5a8df0', 'obsidian': '#9b6be0', 'dolphin': '#4f9cf5'}
+         'spotify': '#1fbf83', 'discord': '#5a8df0', 'obsidian': '#9b6be0', 'dolphin': '#4f9cf5', 'archivos': '#4f9cf5', 'terminal': '#7cf0b4'}
 WHEEL = ('#4f7fd6', '#f08a24', '#7cc043', '#ee4f9b', '#29a3e0', '#d6457c', '#12b5c9', '#17b39b', '#c79a5b', '#9b6be0', '#f5b21d', '#8c79d8')
 CAMERA, MIC, ALARM = '#1fbf83', '#ff9f2e', '#ee4438'
 
@@ -55,9 +55,9 @@ class Book:
         return bool(self.holds) or self.clock() < self.quiet_until
 
     def add(self, app, title, body, actions=(), urgency=1, asked=-1, replaces=0, brief=False, **more):
-        times, now, key = 1, self.clock(), (app, title, body)
+        times, now, key = 1, self.clock(), (app, title, body, urgency)
         if not replaces:                                 # el mismo aviso otra vez: se cuenta, no se repite
-            same = next((r for r in self.history if r.get('key') == key and now - r['last'] < (20 if urgency == 2 else 300)), None)
+            same = next((r for r in self.history if r.get('key') == key and r.get('seen') and now - r['last'] < (20 if urgency == 2 else 300)), None)
             if same:
                 replaces, times = same['id'], same['times'] + 1
         old = next((r for r in self.live if r['id'] == replaces), None) if replaces else None
@@ -78,9 +78,11 @@ class Book:
         if self.quiet() and urgency != 2:
             return row, False
         if times > 1 and not old:                        # ya lo viste y se fue: solo queda en la lista
+            row['seen'] = True
             return row, False
         if times > 1 and old['until']:                   # y repetirse no lo deja ahí para siempre
             row['until'] = min(row['until'] or old['until'], old['born'] + 20) if now < old['born'] + 20 else now
+        row['seen'] = True                               # lo que llegó en silencio no cuenta como visto
         if old:
             self.live[self.live.index(old)] = row
         else:

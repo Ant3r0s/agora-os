@@ -13,11 +13,7 @@ def room(screen):
  if key=='building':return 'edificio:'+str(getattr(pane,'key','especialista'))
  if key=='chat' and getattr(screen,'chat_view',None):return 'conversacion:'+str(screen.chat_view.s.conv['id'])
  return key
-FACES=['MesloLGM Nerd Font Mono','Hack','Adwaita Mono','DejaVu Sans Mono','monospace']
-NIGHT={'black':'#5b7480','red':'#ff7d7a','green':'#7cf0b4','brown':'#ffd38a','blue':'#7cc4f0','magenta':'#e79bf0','cyan':'#8fe9e4','white':'#f6f4ee',
- 'brightblack':'#8ba3ad','brightred':'#ffa09b','brightgreen':'#a8f7cf','brightbrown':'#ffe4b0','brightblue':'#a9dcff','brightmagenta':'#f3c0f8','brightcyan':'#bdf5f1','brightwhite':'#ffffff'}
-DAY={'black':'#3d565c','red':'#b3261e','green':'#0f7a5c','brown':'#8a5a00','blue':'#1c5fa8','magenta':'#8a3aa0','cyan':'#0b7285','white':'#10262d',
- 'brightblack':'#5f7a7c','brightred':'#c9403a','brightgreen':'#14906d','brightbrown':'#a36b00','brightblue':'#2a74c4','brightmagenta':'#a24cb8','brightcyan':'#11879c','brightwhite':'#000000'}
+from terminal_colores import FACES,NIGHT,DAY
 def face(size=13):
  font=QFont();font.setFamilies(FACES);font.setStyleHint(QFont.StyleHint.Monospace);font.setPixelSize(size);return font
 class ScreenBuffer(pyte.HistoryScreen):
@@ -195,6 +191,8 @@ def sync(screen):manager(screen.hub).sync(screen)
 def intercept(hub,screen,app):
  args=app.get('argv') or [];binary=Path(args[0]).name if args else '';appid=app.get('id','').lower()
  if binary not in ('konsole','xterm','xfce4-terminal') and appid not in ('org.kde.konsole.desktop','konsole.desktop','xterm.desktop'):return False
+ import propios
+ if propios.on() and not room(screen).startswith('legacy:'):return False   # abre la ventana de la terminal vitral; la de aquí abajo se pide aparte
  command=args[args.index('-e')+1:] if '-e' in args else None
  if args and binary not in ('konsole','xterm','xfce4-terminal'):command=args
  manager(hub).new(screen,command,app.get('name') or 'Terminal');return True

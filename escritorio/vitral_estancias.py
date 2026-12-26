@@ -154,7 +154,7 @@ class Sistema(QWidget):
             ('Archivos', 'Tu carpeta personal', '#4f9cf5', lambda: screen.command_app(['dolphin', '--new-window', str(Path.home())], 'org.kde.dolphin'), 'archivos'),
             ('Memoria y trabajos de IA', 'Qué hay en marcha y cómo pararlo', '#b78af0', screen.ram_menu, 'memoria'),
             ('Qué puede hacer Ágora', 'Permisos y rutinas', '#f5b21d', lambda: screen.page('routines'), 'encargos'),
-            ('Terminal', 'Aquí abajo, sin salir', '#7cf0b4', lambda: screen.command_app(['konsole'], 'org.kde.konsole'), 'terminal')], 3, compact)
+            ('Terminal', 'Aquí abajo, sin salir', '#7cf0b4', lambda: __import__('terminales_estancia').manager(screen.hub).new(screen), 'terminal')], 3, compact)
         box.addLayout(grid)
         box.addStretch()
         self.beat = QTimer(self)

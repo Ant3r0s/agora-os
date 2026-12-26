@@ -45,7 +45,8 @@ def settings(group='Barra'):
 
 def pins():
     rows = settings().value('anclados', PINS)
-    return [r for r in ([rows] if isinstance(rows, str) else rows or []) if r]
+    import propios
+    return propios.pins(r for r in ([rows] if isinstance(rows, str) else rows or []) if r)
 
 
 _names = {}
@@ -364,10 +365,10 @@ class Escritorio:
         return any(same_app(r, app.removesuffix('.desktop')) for r in pins())
 
     def open_pin(self, app, new=False):
-        if app == 'org.kde.dolphin':
-            return self.command_app(['dolphin', '--new-window', str(Path.home())], 'org.kde.dolphin')
-        if app == 'org.kde.konsole':
-            return self.command_app(['konsole'], 'org.kde.konsole')
+        if app in ('org.kde.dolphin', 'org.nimbo.Archivos'):
+            return self.command_app(['dolphin', '--new-window', str(Path.home())], app)
+        if app in ('org.kde.konsole', 'org.nimbo.Terminal'):
+            return self.command_app(['konsole'], app)
         row = {'id': app + '.desktop', 'name': app_name(app)}
         if new:
             row['argv'] = ['gtk-launch', app + '.desktop']

@@ -215,12 +215,17 @@ Nada de esto gasta tokens.
 - **Dibujar en la pantalla.** `Meta + Mayús + D`. Lápiz, flecha, marco y foco, con seis vidrios. «Se borra solo» deja el trazo tres segundos. `Esc` sale, `Ctrl + Z` deshace.
 - **Cuentagotas.** `Meta + Mayús + C`, tocas un punto y el color se copia. En Taller, Cuentagotas: tonos, colores que casan y si se lee texto encima.
 - **Tu internet.** Es el hilo que cuelga en la ciudad, con su etiqueta. Tócalo: noventa segundos de tráfico y qué programas tienen conexiones abiertas.
+- **Archivos.** El explorador propio; abre las carpetas en lugar de Dolphin, que sigue instalado. Pestañas, buscador también por dentro de los textos, espacio para la mirada rápida, `Ctrl + Z` para deshacer y soltar archivos en un edificio.
+- **Volver una carpeta a otro día.** En Archivos, la franja del tiempo de abajo: ves cómo estaba y traes lo que quieras. Recuerda desde que se instaló, mirando cada diez minutos; no sustituye a una copia de seguridad.
+- **Terminal.** Ventana propia en lugar de Konsole: reiniciar Ágora no la cierra. Cada orden lleva su pieza al lado (verde bien, coral con fallo); si algo falla puedes pedir que te lo expliquen. «Dilo con tus palabras» escribe la orden, pero la lanzas tú con Intro.
+- **La gota.** Selecciona texto en cualquier programa y sale una gota: traducir, resumir, corregir, leer o mandarlo a un edificio. O `Meta + Mayús + G`. Botón derecho sobre ella: que no salga sola, que no salga en ese programa o quién contesta. No sale en terminales, llaveros ni con texto que parezca una clave.
+- **Volver a Dolphin y Konsole.** `python ~/.local/share/nimbo-centro/propios.py --quitar`; con `--poner`, otra vez los de Ágora.
 - **Copiar texto de la pantalla.** `Meta + Mayús + T`, marca el trozo y va al portapapeles. Necesita `tesseract`.
 - **Seguir (Taller).** Al encender el PC, una tarjeta con lo que tenías abierto. Solo apunta qué aplicación era, no títulos.
 - **Gastos (Taller y móvil).** Foto del ticket desde Enviar. Se guarda en `Documents/Taller/Gastos/gastos.csv`.
 - **Vigía de webs (Taller).** Mientras Centro esté abierto. Hay tiendas que no se dejan mirar.
 - **Descargas (Taller).** Mueve y se puede deshacer la última vez. Los repetidos van a su carpeta; no se borran.
-- **Actualizar (Taller).** Necesita `pacman-contrib`. Con snapper configurado hace una instantánea antes. La contraseña se escribe en Konsole.
+- **Actualizar (Taller).** Necesita `pacman-contrib`. Con snapper configurado hace una instantánea antes. La contraseña se escribe en la terminal.
 - **Bichos en la ciudad.** Servicios caídos, poca RAM o disco lleno. Tocarlos deja escrito el arreglo en Conversación, sin enviarlo.
 - **Juegos.** Gran Premio, álbum de pesca, Radio Nimbo (apagada de fábrica) y tu año. Récords en `~/.local/state/nimbo/juegos.json`.
 - **Mis juegos.** Los juegos instalados y los `.exe` que añadas; «Poner pestaña» los deja arriba y se abren de un clic. Los `.exe` corren con Wine (`sudo pacman -S --needed wine bubblewrap`) en una burbuja: ven su carpeta y sus partidas (`~/.local/share/nimbo-juegos/<id>`), no tu carpeta personal ni internet, salvo que se lo des en «⋯». Quitar uno de la lista no borra ni el juego ni sus partidas. Lista en `~/.config/nimbo/juegos.json`. Si no arranca, el detalle queda en `~/.local/state/nimbo/juego-error.log`.

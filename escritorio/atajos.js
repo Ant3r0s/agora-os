@@ -14,6 +14,8 @@ registerShortcut('NimboClavar','Ágora · Clavar un trozo de pantalla','Meta+Shi
 registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
 registerShortcut('NimboColor','Ágora · Cuentagotas','Meta+Shift+C',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','color'));
 
+registerShortcut('NimboGota','Ágora · La gota: qué hacer con el texto elegido','Meta+Shift+G',()=>callDBus('org.nimbo.Gota','/Gota','org.nimbo.Gota','Mostrar'));
+
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));
 
 /* Rescate: funciona aunque Centro no responda, porque lo ejecuta KWin y habla con systemd.
