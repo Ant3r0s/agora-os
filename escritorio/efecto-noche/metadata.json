@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Appearance",
+        "Description": "De noche, lo muy blanco de las ventanas baja solo. Lo oscuro no cambia.",
+        "EnabledByDefault": false,
+        "Id": "agora_antideslumbrante",
+        "License": "GPL",
+        "Name": "Antideslumbrante de Ágora"
+    },
+    "X-KDE-Ordering": 90,
+    "X-Plasma-API": "javascript"
+}

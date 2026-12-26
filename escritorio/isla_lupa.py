@@ -60,6 +60,7 @@ PLACES = (
     ('Vista global de los escritorios', 'espacios escritorios ventanas vista abiertas', 'pagina:overview', 'apps', '#4f7fd6'),
     ('Recuperar la última ventana cerrada', 'recuperar cristales cerrada ventana deshacer abrir otra vez', 'util:recoger', 'apps', '#4f7fd6'),
     ('Zonas: poner varias ventanas a la vez', 'zonas repartir ventanas cuatro tres restaurar minimizadas mosaico esquinas columnas dividir pantalla', 'util:zonas', 'apps', '#4f7fd6'),
+    ('Seguir donde lo dejé la última vez', 'seguir ayer sesion restaurar abrir ventanas de antes donde lo deje continuar', 'util:seguir', 'apps', '#4f7fd6'),
     ('Ordenar las ventanas', 'juntar traer ventanas ordenar perdidas fuera', 'util:ordena', 'apps', '#4f7fd6'),
     ('El móvil en una ventana', 'movil telefono android pantalla kdeconnect mando', 'lamina:telefono', 'conexiones', '#2fd3a0'),
     ('Mandar al móvil y recibir', 'paloma movil enviar qr archivo telefono compartir', 'lamina:paloma', 'conexiones', '#2fd3a0'),
@@ -106,6 +107,8 @@ PLACES = (
     ('Modo cine: encender o apagar', 'cine pelicula video oscurecer otra pantalla netflix youtube', 'util:cine', 'sistema', '#9b6be0'),
     ('Todos los avisos', 'avisos notificaciones historial', 'pagina:notifications', 'sistema', '#8a97a0'),
     ('El tiempo que hace', 'clima tiempo lluvia temperatura hace mañana', 'pagina:clima', 'dia', '#f5b21d'),
+    ('Antideslumbrante de noche: encender o apagar', 'blanco brillo deslumbra noche ojos bajar luz ventana', 'util:blancos', 'sistema', '#9b6be0'),
+    ('Traducir algo de la pantalla', 'traducir idioma ingles encima rodear pantalla lupa', 'util:lupa', 'capturas', '#25c0c8'),
     ('Capturar la pantalla', 'captura pantallazo foto pantalla recorte', 'util:captura', 'capturas', '#25c0c8'),
     ('Rodear algo y preguntar qué es', 'rodear que es pantalla reconocer buscar lupa circulo', 'util:lupa', 'capturas', '#25c0c8'),
     ('Clavar un trozo de pantalla', 'clavar fijar encima trozo pantalla', 'util:clavar', 'capturas', '#25c0c8'),
@@ -123,7 +126,7 @@ OWN = {'Agenda': 'calendario citas eventos cumpleaños quedar reunion', 'Notas':
        'Correo': 'mail email gmail mensajes bandeja', 'Navegador': 'internet web chrome youtube marcadores', 'Archivos': 'carpetas documentos dolphin descargas ficheros', 'Terminal': 'consola konsole comandos', 'Editor': 'codigo texto programar', 'Visor': 'pdf imagen video ver abrir',
        'Monitor': 'procesos rendimiento memoria tareas cerrar programa lento', 'Capturas': 'pantallazo grabar pantalla recorte', 'Hoy': 'buenos dias resumen mañana', 'Calculadora': 'cuentas sumar porcentaje convertir unidades',
        'Reloj': 'alarma temporizador cronometro despertador cuenta atras hora mundo', 'Llaves': 'contraseñas claves codigos dos pasos gestor', 'Ajustes': 'configuracion opciones preferencias', 'Discos': 'usb pendrive memoria expulsar sacar formatear espacio restaurar volver atras punto restauracion snapshot', 'Tiempo': 'clima lluvia temperatura prevision llovera calor frio paraguas',
-       'Pizarra': 'dibujar paint esquema garabato pintar diagrama', 'Emojis': 'emoticonos simbolos caritas flechas caracteres especiales'}
+       'Pizarra': 'dibujar paint esquema garabato pintar diagrama', 'Compartir cerca': 'localsend airdrop pasar enviar mandar archivos movil android iphone wifi ordenador', 'Emojis': 'emoticonos simbolos caritas flechas caracteres especiales'}
 KIND_NAMES = {'persona': 'Persona', 'cita': 'Cita', 'nota': 'Nota', 'correo': 'Correo', 'foto': 'Foto', 'cancion': 'Música', 'archivo': 'Archivo', 'web': 'Web', 'charla': 'Conversación'}
 KIND_LOOK = {'persona': ('contactos', '#ee4f9b'), 'cita': ('agenda', '#ee4438'), 'nota': ('notas', '#f5b21d'), 'correo': ('correo', '#4f9cf5'), 'foto': ('fotos', '#1fbf83'), 'cancion': ('musica', '#9b6be0'), 'archivo': ('archivos', '#4f9cf5'),
              'web': ('navegador', '#25c0c8'), 'charla': ('claude', '#ff8f6b')}

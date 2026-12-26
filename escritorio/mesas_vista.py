@@ -150,6 +150,10 @@ def mount(hub, ident, tell):
     mesa = next((m for m in mesas.load() if m['id'] == ident), None)
     if mesa is None:
         return tell('Esa mesa ya no está.')
+    return mount_row(hub, mesa, tell)
+
+
+def mount_row(hub, mesa, tell):
     if getattr(hub, 'mounting', None):
         return tell('Espera un momento: todavía estoy montando la anterior.')
 
@@ -194,7 +198,11 @@ class Mesas(Lamina):
 
     def paint(self):
         self.empty()
-        rows = mesas.load()
+        import vuelta
+        rows, last = mesas.load(), vuelta.told()
+        if last:
+            box = self.card('Lo de la última vez', last, 'Lo que tenías abierto ' + ago(vuelta.seguir.before()['at']), color='#25c0c8')
+            self.foot(box, mini('Ponerlo como estaba', lambda: vuelta.back(self.hub, self.toast)))
         if not rows:
             self.box.addWidget(label('Todavía no hay ninguna. Coloca las cosas como te gusten, ponle un nombre y guárdala.'))
         for m in rows:
@@ -217,6 +225,10 @@ class Mesas(Lamina):
         breaks.setChecked(self.hub.glass_breaks)
         breaks.toggled.connect(self.glass)
         self.box.addWidget(breaks)
+        again = QCheckBox('Al encender, ofrecer seguir donde lo dejé')
+        again.setChecked(vuelta.offered())
+        again.toggled.connect(vuelta.offer)
+        self.box.addWidget(again)
         self.box.addStretch()
 
     @staticmethod

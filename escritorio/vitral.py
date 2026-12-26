@@ -709,8 +709,14 @@ class Muelle(QWidget):
         if self.moving:                                  # con un icono en la mano no se cambia nada debajo
             self.later = items
             return
+        name = lambda k: self.items[k][0] if 0 <= k < len(self.items) and self.items[k] else None
+        aimed, held = name(self.index), name(self.pressed)
         keep = {i[0]: s for i, s in zip(self.items, self.sizes) if i}
         self.items, self.sizes = items, [keep.get(i[0], self.base) if i else 0 for i in items]
+        place = {i[0]: k for k, i in enumerate(items) if i}      # al cerrarse una ventana los sitios corren: se sigue al icono, no al número
+        self.index, self.pressed = place.get(aimed, -1), place.get(held, -1)
+        if aimed is not None and self.index < 0:
+            self.pointed.emit(-1)                        # se ha ido el que señalabas: fuera su vista previa
         self.setAccessibleDescription(', '.join(i[1] for i in items if i))
         self.place()
 

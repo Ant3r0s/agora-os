@@ -1,12 +1,13 @@
 """La lupa viva: rodeas algo con el ratón y Ágora te dice qué es y qué puede hacer con ello. No sale nada de este PC sin tu clic."""
 import math
+import statistics
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 
 import cairo
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GtkLayerShell
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GtkLayerShell, Pango, PangoCairo
 
 import lupa_motor as motor
 from lienzo import GLASS, INK, LEAD, NIGHT, R, Sheet, rounded, words
@@ -57,6 +58,7 @@ class Lupa(Sheet):
         x, y, w, h = (int(v * self.k) for v in (g.x - left, g.y - top, g.width, g.height))
         self.shot = image.new_subpixbuf(x, y, min(w, image.get_width() - x), min(h, image.get_height() - y))
         self.folder, self.path, self.box, self.found, self.busy, self.over, self.buttons, self.said, self.turn = folder, [], None, None, False, '', [], '', 0
+        self.rows, self.over_it, self.worker = [], None, None
         self.w.connect('realize', lambda w: w.get_window().set_cursor(Gdk.Cursor.new_from_name(display, 'crosshair')))
         self.w.show_all()
 
@@ -70,6 +72,7 @@ class Lupa(Sheet):
             self.do(hit[0])
         elif not self.inside(event.x, event.y):
             self.path, self.box, self.found, self.said, self.busy, self.turn = [(event.x, event.y)], None, None, '', False, self.turn + 1
+            self.hush()
             self.w.queue_draw()
         return True
 
@@ -109,6 +112,7 @@ class Lupa(Sheet):
 
     def away(self):
         self.turn += 1
+        self.hush()
         self.app.lupa = None
         self.close()
         self.folder.cleanup()
@@ -127,32 +131,138 @@ class Lupa(Sheet):
         piece.scale_simple(int(piece.get_width() * big), int(piece.get_height() * big), GdkPixbuf.InterpType.BILINEAR).savev(str(path), 'png', [], [])
 
         def work():
+            rows = []
             try:
-                found = motor.kinds(motor.words(path), motor.codes(path))
+                rows = motor.words(path)
+                found = motor.kinds(rows, motor.codes(path))
             except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
                 found = [('nada', str(error))]
             path.unlink(missing_ok=True)
-            GLib.idle_add(got, found)
+            GLib.idle_add(got, found, rows)
 
-        def got(found):
+        def got(found, rows):
             if turn == self.turn:
+                self.rows, self.big = rows, big * self.k
                 self.found, self.busy = found or [('nada', 'Ahí no encuentro texto ni códigos.')], False
                 self.w.queue_draw()
             return False
         threading.Thread(target=work, daemon=True).start()
 
+    # ----- traducir encima -----
+    def hush(self):
+        """Deja de traducir y quita lo puesto."""
+        if self.worker and self.worker.poll() is None:
+            self.worker.terminate()
+        self.worker = self.over_it = None
+
+    def tint(self, x, y, w, h):
+        """(fondo, tinta) de ese trozo, mirando el borde: ahí casi nunca hay letra."""
+        bits, step, many = self.shot.get_pixels(), self.shot.get_rowstride(), self.shot.get_n_channels()
+        W, H = self.shot.get_width(), self.shot.get_height()
+        x, y, w, h = (int(v * self.k) for v in (x, y, w, h))
+        spots = [(x + w * k // 12, j) for k in range(13) for j in (y, y + h)] + [(i, y + h * k // 6) for k in range(7) for i in (x, x + w)]
+        found = [bits[j * step + i * many:j * step + i * many + 3] for i, j in spots if 0 <= i < W and 0 <= j < H and j * step + i * many + 3 <= len(bits)]
+        back = tuple(statistics.median(c[n] for c in found) / 255 for n in range(3)) if found else (1, 1, 1)
+        return back, (.06, .1, .13) if back[0] * .3 + back[1] * .59 + back[2] * .11 > .5 else (.96, .97, .97)
+
+    def translate(self, who):
+        bx, by = max(0, self.box[0]), max(0, self.box[1])
+        rows = []
+        for t, x, y, w, h, high, lines in motor.blocks(self.rows):
+            r = (bx + x / self.big - 4, by + y / self.big - 3, w / self.big + 8, h / self.big + 6)
+            rows.append({'text': t, 'box': r, 'high': high / self.big, 'lines': lines, 'ink': self.tint(*r), 'new': ''})
+        if not rows:
+            self.said = 'No veo frases que traducir.'
+            return self.w.queue_draw()
+        self.hush()
+        lang, turn = 'en' if motor.spanish(' '.join(r['text'] for r in rows)) else 'es', self.turn
+        layer = self.over_it = {'rows': rows, 'show': True, 'done': False, 'lang': lang}
+        self.said = ''
+        said = '\n'.join(f"{k + 1}| {r['text']}" for k, r in enumerate(rows))
+        try:
+            job = self.worker = subprocess.Popen(['/usr/bin/python', str(Path(__file__).with_name('gota_motor.py')), 'encima-' + lang, who], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        except OSError:
+            self.over_it, self.said = None, 'No he podido empezar a traducir.'
+            return self.w.queue_draw()
+
+        def put(got, end=False, fail=''):
+            if self.over_it is layer and turn == self.turn:
+                for n, t in motor.numbered(got).items():
+                    if 0 < n <= len(rows):
+                        rows[n - 1]['new'] = t
+                layer['done'] = layer['done'] or end
+                if end and not any(r['new'] for r in rows):
+                    self.over_it, self.said = None, (fail or 'No ha salido la traducción.')[:110]
+                self.w.queue_draw()
+            return False
+
+        def work():
+            got = ''
+            try:
+                job.stdin.write(said)
+                job.stdin.close()
+                for line in job.stdout:
+                    got += line
+                    GLib.idle_add(put, got)
+                fail = job.stderr.read()[:200] if job.wait(20) else ''
+            except (OSError, ValueError, subprocess.SubprocessError):
+                job.kill()
+                fail = 'Se ha cortado.'
+            GLib.idle_add(put, got, True, fail)
+        threading.Thread(target=work, daemon=True).start()
+        return self.w.queue_draw()
+
+    def cover(self, c):
+        """La traducción, cada trozo en su sitio y con el color de su fondo."""
+        for k, r in enumerate(self.over_it['rows']):
+            x, y, w, h = r['box']
+            if not r['new']:                             # todavía por traducir: solo su contorno
+                rounded(c, x, y, w, h, 5)
+                c.set_source_rgba(*GLASS[k % len(GLASS)], .8)
+                c.set_line_width(1.5)
+                c.stroke()
+                continue
+            layout, size = PangoCairo.create_layout(c), max(9.0, r['high'] * (.80 if r['lines'] > 1 else .86))
+            layout.set_text(r['new'], -1)
+            layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            while True:                                  # se encoge hasta caber; un renglón suelto puede alargarse un poco
+                font = Pango.FontDescription('Inter, Noto Sans')
+                font.set_absolute_size(size * Pango.SCALE)
+                layout.set_font_description(font)
+                layout.set_width(int((w * (1.25 if r['lines'] == 1 else 1) - 6) * Pango.SCALE))
+                tw, th = layout.get_pixel_size()
+                if th <= h + 3 or size <= 9:
+                    break
+                size -= .5
+            back, ink = r['ink']
+            rounded(c, x, y, max(w, tw + 8), max(h, th + 2), 5)
+            c.set_source_rgb(*back)
+            c.fill_preserve()
+            c.set_source_rgba(*GLASS[k % len(GLASS)], .55)
+            c.set_line_width(1)
+            c.stroke()
+            c.set_source_rgb(*ink)
+            c.move_to(x + 4, y + (max(h, th) - th) / 2)
+            PangoCairo.show_layout(c, layout)
+
     # ----- hacer -----
     def offers(self):
         """[(clave, letrero)] según lo que sea."""
+        if self.over_it:
+            if not any(r['new'] for r in self.over_it['rows']):
+                return [('dejar', 'Dejarlo')]
+            return [('trcopia', 'Copiar la traducción'), ('trver', 'Ver el original' if self.over_it['show'] else 'Ver la traducción')]
         kind, data = self.found[0]
-        out = []
+        out = [('sobre', 'Traducir aquí encima'), ('nube', 'Traducir encima con Claude')] if kind in ('texto', 'error', 'web') and motor.blocks(self.rows) else []
         for k, (what, d) in enumerate(self.found):
             out += {'tabla': [(f'tabla{k}', 'Abrir como hoja de cálculo')], 'cita': [(f'google{k}', 'Ponerla en Google Calendar'), (f'cita{k}', 'Guardarla como archivo de cita')], 'error': [(f'error{k}', 'Que me lo expliquen')],
                     'ticket': [(f'ticket{k}', f"Apuntar {d['importe']:.2f} € en Gastos".replace('.', ',')) if what == 'ticket' else None], 'codigo': [(f'web{k}', 'Abrir el enlace del código') if str(d).startswith(('http://', 'https://')) else (f'copia{k}', 'Copiar el código')],
                     'web': [(f'web{k}', 'Abrir el enlace')], 'texto': [(f'copia{k}', 'Copiar el texto')] + ([(f'error{k}', 'Preguntar por ello')] if kind != 'error' else [])}.get(what, [])
-        return out[:5] + [('clavar', 'Clavarlo encima de todo')]
+        return out[:6] + [('clavar', 'Clavarlo encima de todo')]
 
     def about(self):
+        if self.over_it:
+            return ['Al español' if self.over_it['lang'] == 'es' else 'Al inglés', *([] if self.over_it['done'] else ['Sigue saliendo…'])]
         kind, d = self.found[0]
         if kind == 'tabla':
             return [f'{len(d)} filas y {len(d[0])} columnas', *(', '.join(c for c in row if c) for row in d[:3])]
@@ -165,10 +275,22 @@ class Lupa(Sheet):
     def do(self, key):
         kind = key.rstrip('0123456789')
         data = self.found[int(key[len(kind):])][1] if key != kind else None
+        if kind in ('sobre', 'nube'):
+            return self.translate('local' if kind == 'sobre' else 'claude')
+        if kind in ('dejar', 'trver'):
+            if kind == 'dejar':
+                self.hush()
+            else:
+                self.over_it['show'] = not self.over_it['show']
+            return self.w.queue_draw()
         try:
             if kind == 'cerrar':
                 return self.away()
-            if kind == 'tabla':
+            if kind == 'trcopia':
+                import nimbo_texto
+                nimbo_texto.clip('\n\n'.join(r['new'] or r['text'] for r in self.over_it['rows']))
+                self.app.tell('Copiado', 'La traducción, en el portapapeles.')
+            elif kind == 'tabla':
                 subprocess.Popen(['xdg-open', str(motor.save_table(data))], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             elif kind == 'cita':
                 self.app.tell('Cita guardada', str(motor.save_event(data)).replace(str(Path.home()), 'Carpeta personal'))
@@ -225,6 +347,8 @@ class Lupa(Sheet):
                 c.set_source(paint) if paint else c.set_source_rgba(*LEAD, .75)
                 c.stroke()
         self.buttons = []
+        if self.over_it and self.over_it['show']:
+            self.cover(c)
         if not self.box:
             text = 'Rodea lo que quieras: una tabla, un cartel, un error, un ticket. Esc para salir.'
             wide = min(W - 40, 640)
@@ -262,7 +386,7 @@ class Lupa(Sheet):
         c.save()
         c.rectangle(px + 12, py, wide - 24, high)
         c.clip()
-        words(c, 'Leyendo' if self.busy else NAMES.get(self.found[0][0], 'No veo nada claro'), px + 20, py + 30, 14, middle=False)
+        words(c, 'Leyendo' if self.busy else ('Traducido' if self.over_it['done'] else 'Traduciendo') if self.over_it else NAMES.get(self.found[0][0], 'No veo nada claro'), px + 20, py + 30, 14, middle=False)
         at = py + 58
         for line in lines:
             words(c, line if len(line) < 44 else line[:42] + '…', px + 20, at, 10.5, (.86, .9, .9), False, False)

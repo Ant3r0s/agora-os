@@ -142,45 +142,6 @@ class Resume(Base):
             self.screen.toast('Seguir', 'No hay aplicaciones apuntadas todavía.')
 
 
-class Welcome(QFrame):
-    """Tarjeta de bienvenida al encender. Se quita sola al minuto."""
-
-    def __init__(self, screen):
-        super().__init__(screen)
-        from PyQt6.QtCore import QTimer
-        self.setObjectName('hola')
-        self.setStyleSheet('QFrame#hola{background:#fbfdff;border:1px solid #6fa8cf;border-radius:18px;}')
-        self.setFixedWidth(380)
-        box = QVBoxLayout(self)
-        box.setContentsMargins(18, 14, 18, 14)
-        head = QLabel('Seguimos donde lo dejaste')
-        head.setStyleSheet('font-size:16px;font-weight:bold;color:#23455f;')
-        box.addWidget(head)
-        rows = resume_rows(seguir.card())
-        picked = [r for r in rows if r[0] == 'Aplicación'][:3] + [r for r in rows if r[0] == 'Conversación'][:2] + [r for r in rows if r[0] == 'Archivo'][:1]
-        for kind, name, what in picked:
-            b = button(f'{kind} · {name[:38]}', lambda w=what: (self.hide(), resume(screen, w)))
-            b.setStyleSheet('text-align:left;')
-            box.addWidget(b)
-        line = QHBoxLayout()
-        line.addWidget(button('Ahora no', self.hide))
-        line.addStretch()
-
-        def more():
-            self.hide()
-            screen.page('taller')
-            screen.pages['taller'].show_tab('seguir')
-        line.addWidget(button('Ver todo', more, primary=True))
-        box.addLayout(line)
-        self.adjustSize()
-        self.move(screen.width() - self.width() - 24, screen.height() - self.height() - 70)
-        if picked:
-            self.show()
-            self.raise_()
-        screen.stack.currentChanged.connect(lambda _: self.hide())
-        QTimer.singleShot(60000, self.hide)
-
-
 # ----- gastos -----
 class Expenses(Base):
     def __init__(self, page):

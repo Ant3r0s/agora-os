@@ -345,6 +345,14 @@ class Bridge(QObject):
    import cine
    on=not cine.settings()['activo'];cine.settings(activo=on)
    self.hub.notice.emit('Modo cine','Con un vídeo a pantalla completa, la otra se apaga.' if on else 'La otra pantalla ya no se apaga con los vídeos.')
+  elif name=='blancos':
+   import antideslumbra
+   on=not antideslumbra.settings()['activo'];antideslumbra.settings(activo=on)
+   self.hub.submit('blancos',lambda:antideslumbra.sync(vitral.hour()=='noche'),lambda _:None)
+   self.hub.notice.emit('Antideslumbrante','De noche, lo muy blanco baja solo.' if on else 'Los blancos se quedan como son.')
+  elif name=='seguir':
+   import vuelta
+   vuelta.back(self.hub,lambda text:screen.toast('Seguir donde lo dejaste',text))
   elif name=='bloquear':datos.command(['loginctl','lock-session'])
   elif name=='silencio':datos.command(['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle'])
   elif name=='apagar':self.hub.foreground=True;self.hub.place();screen.session_menu()
@@ -1785,6 +1793,11 @@ class Hub:
   if self.counter%600==90:
    import nimbo_mapa
    self.submit('mapa-fondo',nimbo_mapa.update,lambda _:None)
+  if self.counter%30==14:
+   if not hasattr(self,'_fotografo'):
+    from vuelta import Fotografo
+    self._fotografo=Fotografo(self)
+   self._fotografo.beat()
   if self.counter%60==20:
    import nimbo_seguir
    nimbo_seguir.remember(list(self.native.clients.values()))
@@ -1902,10 +1915,10 @@ class Hub:
   self.submit('copiar-texto',work,done)
  def welcome(self):
   '''Al encender el PC: qué tenías entre manos. Una vez por arranque.'''
-  import nimbo_seguir
-  if self.windows and not self.locked and nimbo_seguir.card()['nuevo']:
-   from utilidades_vista import Welcome
-   self._welcome=Welcome(self.windows[0]);nimbo_seguir.seen()
+  import nimbo_seguir,vuelta
+  nimbo_seguir.remember(list(self.native.clients.values()))      # ya en este arranque: lo guardado pasa a ser lo de la última vez
+  if self.windows and not self.locked and vuelta.offered() and nimbo_seguir.card()['nuevo']:
+   self._welcome=vuelta.Vuelta(self.windows[0]);nimbo_seguir.seen()
  def wake_extras(self):
   '''El mando del móvil vive dentro de Centro; si estaba encendido, vuelve con él.'''
   import nimbo_extras,nimbo_radio

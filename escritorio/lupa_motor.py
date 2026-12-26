@@ -46,6 +46,54 @@ def text(rows):
     return '\n'.join(' '.join(v) for v in lines.values())
 
 
+def blocks(rows):
+    """Los párrafos tal como están en la pantalla: [(texto, x, y, ancho, alto, alto de la letra, renglones)]. Las columnas no se mezclan."""
+    lines = {}
+    for w in rows:
+        lines.setdefault(w[5], []).append(w)
+    bits = []
+    for line in lines.values():
+        line.sort(key=lambda w: w[1])
+        high = sorted(w[4] for w in line)[len(line) // 2]
+        run = [line[0]]
+        for w in line[1:]:
+            if w[1] - run[-1][1] - run[-1][3] > high * 1.9:
+                bits.append(run)
+                run = []
+            run.append(w)
+        bits.append(run)
+    spans = []
+    for run in bits:
+        x, y = min(w[1] for w in run), min(w[2] for w in run)
+        spans.append([' '.join(w[0] for w in run), x, y, max(w[1] + w[3] for w in run) - x, max(w[2] + w[4] for w in run) - y])
+    out = []
+    for t, x, y, w, h in sorted(spans, key=lambda s: s[2]):
+        for b in reversed(out):
+            last = b[5]
+            if 0 <= y - (b[2] + b[4]) + last * .15 < last * .95 and .7 < h / last < 1.42 and abs(x - b[1]) < last * 1.6 and min(b[3], w) and not b[0].endswith((':', '.')) | (w > b[3] * 1.5 and b[6] == 1):
+                right = max(b[1] + b[3], x + w)
+                b[0], b[1] = b[0] + ' ' + t, min(b[1], x)
+                b[3], b[4], b[6] = right - b[1], y + h - b[2], b[6] + 1
+                break
+        else:
+            out.append([t, x, y, w, h, h, 1])
+    return [tuple(b) for b in out if sum(c.isalpha() for c in b[0]) > 1][:60]
+
+
+SPANISH = set('el la los las de del que y en un una por con para se no es su al lo como más pero este esta si ya o sin sobre tu mi te'.split())
+
+
+def spanish(t):
+    """¿Está en español? Por sus palabras más corrientes."""
+    words_ = re.findall(r'[a-záéíóúüñ]+', t.casefold())
+    return bool(words_) and (sum(w in SPANISH for w in words_) / len(words_) > .17 or bool(re.search('[ñ¿¡]', t)))
+
+
+def numbered(text):
+    """{n: texto} de lo que va contestando quien traduce."""
+    return {int(m[1]): m[2].strip() for m in re.finditer(r'^\s*(\d{1,2})\s*[|]\s*(.+)$', text, re.M)}
+
+
 def table(rows):
     """Las celdas, si de verdad hay columnas; si no, []."""
     if len(rows) < 6:

@@ -61,6 +61,7 @@ CHAPTERS = (
         ('Reloj', 'Alarmas, temporizador, cronómetro y la hora en otras ciudades. En la lupa escribe «temporizador 10 minutos» o «alarma a las 7» y ya está.', 'app:org.nimbo.Reloj'),
         ('Calculadora', 'Escribe la cuenta como la dirías, con porcentajes y unidades. Lo que llevas hecho queda al lado.', 'app:org.nimbo.Calculadora'),
         ('Llaves', 'Tus contraseñas, cifradas con tu sesión, y los códigos de dos pasos. Se cierra sola y lo copiado se borra a los 30 segundos.', 'app:org.nimbo.Llaves'),
+        ('Compartir cerca', 'Pasa archivos a un móvil u ordenador de tu wifi, sin nube ni cuentas. En el otro lado vale LocalSend, que es gratis. Solo te ven mientras está abierta.', 'app:org.nimbo.Cerca'),
         ('Discos', 'Enchufa una memoria y arriba sale «Abrir» y «Sacar». También enseña a qué puntos puede volver el equipo si algo se rompe.', 'app:org.nimbo.Discos'),
         ('El Tiempo', 'Si vas a necesitar paraguas y cómo viene la semana. El cielo del vitral es el que hay fuera.', 'app:org.nimbo.Tiempo'),
         ('Pizarra', 'Dibuja sin límites de papel. Deja quieto el lápiz al acabar un círculo y se hace redondo.', 'app:org.nimbo.Pizarra'),
@@ -87,7 +88,7 @@ CHAPTERS = (
         ('Editor', 'Para textos y código. Guarda solo y con F8 vuelves a cualquier versión.', 'app:org.nimbo.Editor'),
         ('La bandeja', 'Lleva cosas al borde izquierdo, ve a otro programa y sácalas ahí. También con Meta + Mayús + B.', 'util:bandeja'),
         ('Capturas', 'Meta + Mayús + S. Con tapar, lo de debajo desaparece de verdad de la imagen.', 'util:captura'),
-        ('Rodear algo de la pantalla', 'Meta + Mayús + L: una tabla se hace hoja de cálculo; un cartel, una cita; un ticket, un gasto.', 'util:lupa'),
+        ('Rodear algo de la pantalla', 'Meta + Mayús + L: una tabla se hace hoja de cálculo; un cartel, una cita; un ticket, un gasto. Y un texto en otro idioma se traduce ahí mismo, encima.', 'util:lupa'),
         ('Recuperar un archivo de ayer', 'La Máquina del tiempo guarda cómo estaban tus carpetas.', 'pagina:taller/tiempo'))),
     ('navegador', 'Navegador y terminal', 'navegador', '#f5b21d', 'Internet con menos ruido, y una consola que avisa.', (
         ('Navegar', 'Pestañas por grupos, dos páginas juntas, modo lectura y ventanas privadas. El escudo corta anuncios y rastreadores.', 'app:org.nimbo.Navegador'),

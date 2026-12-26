@@ -18,7 +18,7 @@ FILES, TERM, WEB = 'org.nimbo.Archivos', 'org.nimbo.Terminal', 'org.nimbo.Navega
 VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimbo.Correo', 'org.nimbo.Monitor', 'org.nimbo.Capturas'
 DATES, NOTES, PEOPLE, MUSIC, PHOTOS, TODAY = ('org.nimbo.' + x for x in ('Agenda', 'Notas', 'Contactos', 'Musica', 'Fotos', 'Hoy'))
 TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'Calculadora', 'Reloj', 'Llaves', 'Elegir', 'Bienvenida'))
-DISKS, SKY, BOARD, FACES = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis'))
+DISKS, SKY, BOARD, FACES, NEAR = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis', 'Cerca'))
 PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 UNITS = HOME / '.config/systemd/user'
@@ -121,6 +121,7 @@ def pieces():
             (DISKS, 'Discos', 'Memorias, espacio y volver atrás', 'discos.py', 'System;Utility;Qt;', 'Keywords=usb;pendrive;memoria;expulsar;formatear;espacio;\n'),
             (SKY, 'El Tiempo', 'Qué hace, qué hará y si te vas a mojar', 'cielo.py', 'Utility;Qt;', 'Keywords=clima;lluvia;temperatura;\n'),
             (BOARD, 'Pizarra', 'Dibujar y pensar sin límites de papel', 'pizarra.py', 'Graphics;Qt;', 'Keywords=dibujar;paint;esquema;\n'),
+            (NEAR, 'Compartir cerca', 'Pasa archivos a otro móvil u ordenador de tu red, sin nube', 'cerca.py %F', 'Network;Utility;Qt;', 'Keywords=localsend;airdrop;enviar;movil;wifi;pasar;\n'),
             (FACES, 'Emojis', 'Emojis y símbolos, buscándolos por su nombre', 'emojis.py', 'Utility;Qt;', 'Keywords=emoticonos;simbolos;caracteres;\n'),
             (PICK, 'Abrir y guardar', 'La ventana de elegir archivos', 'elegir.py', 'Qt;', 'NoDisplay=true\n'),
             (HELLO, 'Bienvenida', 'El paseo de cuando estrenas Ágora', 'bienvenida.py', 'Qt;', 'NoDisplay=true\n'))},
@@ -155,7 +156,7 @@ def icons():
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
     for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas'),
-                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (PICK, 'archivos'), (HELLO, 'agora')):
+                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (NEAR, 'cerca'), (PICK, 'archivos'), (HELLO, 'agora')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)
