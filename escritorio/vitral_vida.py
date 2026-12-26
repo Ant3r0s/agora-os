@@ -330,13 +330,14 @@ class Life:
         bob = math.sin(self.clock * .9 + m.seed) * (7 if m.kind == 'globo' else 2)
         return QPointF(m.x, m.y + bob), {'velero': 78, 'barco': 95, 'bandada': 74, 'globo': 84}[m.kind] * m.size
 
-    def areas(self):
-        """Los rectángulos del mundo que hay que repintar."""
-        rows = [QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r) for p, r in filter(None, map(self.spot, self.movers))]
-        rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows]
+    def areas(self, movers=True):
+        """Los rectángulos del mundo que hay que repintar. Sin movers: a los que van y vienen los pinta la gráfica."""
+        rows = [QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r) for p, r in filter(None, map(self.spot, self.movers))] if movers else []
+        rows += [QRectF(p.x() - 7, p.y() - 7, 14, 14) for p, _c, _s in self.windows] if movers else []
         rows += [QRectF(x - 20, y - 92, 40, 100) for k, x, y in self.posts() if k < len(self.asked) and self.asked[k][1]]
         rows += [QRectF(at.x() - 95, at.y() - 95, 190, 190) for who, _c, _t, _w in self.pings for at in (place(self.scene, who),)] + [w.boundingRect().adjusted(-30, -30, 30, 30) for *_x, w in self.pings if w]
-        rows.append(self.THREAD)
+        if movers or max(*self.net, *self.wish) > .004:           # sin tráfico, el hilo cuelga quieto
+            rows.append(self.THREAD)
         for ident, _t in self.falls:
             at = place(self.scene, ident)
             rows.append(QRectF(at.x() - 70, 0, 140, at.y() + 40))
@@ -349,20 +350,32 @@ class Life:
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
 
     # ---------- dibujo, en coordenadas del mundo ----------
-    def paint(self, p, night=True):
+    def draw_still(self, p, m, night, frame):
+        """Una figura sola y quieta, para el atlas de vitral_calle."""
+        clock, seed, self.clock = self.clock, m.seed, 0.0
+        m.seed = frame / 10 * math.tau if m.kind == 'bandada' else 0.0
+        if m.kind == 'faro' and frame:
+            self.glow(p, 0, 0, 26, '#fff2c4', 230)
+        elif m.kind == 'faro':
+            self.beam(p, 400, night)
+        else:
+            getattr(self, 'draw_' + m.kind)(p, m, night)
+        self.clock, m.seed = clock, seed
+
+    def paint(self, p, night=True, movers=True):
         p.setPen(Qt.PenStyle.NoPen)
-        for at, color, seed in self.windows:
+        for at, color, seed in self.windows if movers else ():
             glow = math.sin(self.clock * .7 + seed * 5) - .35
             if glow > 0 and not self.dark:
                 c = QColor('#fff4cf')
                 c.setAlphaF(min(.95, glow * 1.3))
                 p.setBrush(c)
                 p.drawRect(QRectF(at.x() - 3.2, at.y() - 5, 6.4, 10))
-        for m in self.movers:                               # los de la plaza van detrás de sus columnas
+        for m in self.movers if movers else ():             # los de la plaza van detrás de sus columnas
             if m.kind == 'gente' and not m.street:
                 self.paint_mover(p, m, night)
         self.paint_plaza(p, night)
-        for m in self.movers:
+        for m in self.movers if movers else ():
             if m.kind != 'gente' or m.street:
                 self.paint_mover(p, m, night)
         self.paint_ties(p, night)
@@ -595,13 +608,16 @@ class Life:
             u = math.cos(turn + k)
             if abs(u) < .08:
                 continue
-            reach = 400 * u
-            beam = QLinearGradient(0, 0, reach, 0)
-            beam.setColorAt(0, QColor(255, 244, 200, 120 if night else 60))
-            beam.setColorAt(1, QColor(255, 244, 200, 0))
-            p.setBrush(QBrush(beam))
-            p.drawPolygon(QPolygonF([QPointF(0, 0), QPointF(reach, -52), QPointF(reach, 34)]))
+            self.beam(p, 400 * u, night)
         self.glow(p, 0, 0, 26, '#fff2c4', 230)
+
+    @staticmethod
+    def beam(p, reach, night):
+        beam = QLinearGradient(0, 0, reach, 0)
+        beam.setColorAt(0, QColor(255, 244, 200, 120 if night else 60))
+        beam.setColorAt(1, QColor(255, 244, 200, 0))
+        p.setBrush(QBrush(beam))
+        p.drawPolygon(QPolygonF([QPointF(0, 0), QPointF(reach, -52), QPointF(reach, 34)]))
 
     def paint_cables(self, p, night):
         for one, _two, on, path in self.cables:

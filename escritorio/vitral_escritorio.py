@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPen
+from PyQt6.QtGui import QColor, QCursor, QIcon, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget
 
 import datos
@@ -226,15 +226,38 @@ class Costura(QWidget):
         self.update()
 
     def paintEvent(self, _event):
+        """Una raya pulida en el vidrio, que se pierde en las puntas. Al tocarla se enciende."""
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor('#ff8f6b' if self.hot or self.start is not None else '#ffffff')
-        color.setAlpha(255 if self.hot else 120)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(color)
-        w, h = self.width(), self.height()
-        long = 64 if self.hot else 40
-        p.drawRoundedRect(QRectF((w - 4) / 2, (h - long) / 2, 4, long) if self.way == 'h' else QRectF((w - long) / 2, (h - 4) / 2, long, 4), 2, 2)
+        w, h, across, busy = self.width(), self.height(), self.way == 'h', self.hot or self.start is not None
+        for at, color, alpha in ((0, '#ff8f6b' if busy else '#ffffff', 255 if busy else 120 if vitral.dark() else 210), (1, '#05202c', 70 if vitral.dark() else 46)):
+            line, tone = QLinearGradient(0, 0, *((0, h) if across else (w, 0))), QColor(color)
+            for spot, k in ((0, 0), (.06, 1), (.94, 1), (1, 0)):
+                tone.setAlpha(round(alpha * k))
+                line.setColorAt(spot, tone)
+            wide = 2 if busy and not at else 1
+            p.fillRect(QRectF(w // 2 + at * wide, 0, wide, h) if across else QRectF(0, h // 2 + at * wide, w, wide), line)
+
+
+def fuse(rows, gap):
+    """Las láminas que se tocan son una sola: [(nombre, rectángulo, color, actividad)] sin juntas por dentro.
+
+    Dos se funden si comparten un lado entero; así, cualquier reparto de ventanas acaba en un rectángulo liso."""
+    rows = [(name, QRect(rect), color, act) for name, rect, color, act, *_ in rows]
+    done = False
+    while not done:
+        done = True
+        for i, (name, a, color, act) in enumerate(rows):
+            for k, (_n, b, other, more) in enumerate(rows):
+                beside = abs(a.y() - b.y()) < 3 and abs(a.height() - b.height()) < 5 and 0 <= b.x() - a.x() - a.width() <= gap + 3
+                below = abs(a.x() - b.x()) < 3 and abs(a.width() - b.width()) < 5 and 0 <= b.y() - a.y() - a.height() <= gap + 3
+                if i != k and (beside or below):
+                    rows[i] = name, a.united(b), other if more > act else color, max(act, more)
+                    del rows[k]
+                    done = False
+                    break
+            if not done:
+                break
+    return rows
 
 
 class _Quiet:
@@ -749,13 +772,11 @@ class Escritorio:
                 box.setBottom(dock.y() - GAP)
             row.append(('pagina', box, color, .15, ('pagina', key, self.title_of(key))))
         dock = getattr(self, 'terminal_dock', None)
-        if dock is not None and dock.isVisible():
-            names.add('terminal')
-            g.pane('terminal', dock.geometry(), ciudad.TINT['terminal'], .45, 22, 0, 60)
+        flat = [('terminal', dock.geometry(), ciudad.TINT['terminal'], .45)] if dock is not None and dock.isVisible() else []
         for c in self.compas:
             if c.isVisible():
                 row.append(('c:' + c.key, local(c), c.color, 1 if c.session.busy else .2, ('ia', c.key, c)))
-        for name, rect, color, act, _what in row:
+        for name, rect, color, act in fuse(row + flat, GAP):
             names.add(name)
             g.pane(name, rect, color, act, 24, 0, 60)
         self.sync_drops(row, names)
@@ -793,7 +814,7 @@ class Escritorio:
                 edge.show()
                 edge.pulled.connect(lambda delta, k=key: next((self.pull_compa(x, delta) for x in self.compas if x.key == k), None))
             box = local(c)
-            edge.setGeometry(box.x() - GAP, box.y() + 40, GAP, max(40, box.height() - 110))
+            edge.setGeometry(box.x() - GAP, box.y() + 2, GAP, max(40, box.height() - 4))
             edge.raise_()
 
     def sync_drops(self, row, names):
@@ -805,7 +826,7 @@ class Escritorio:
             by, off = {r[4][1]: r for r in natives}, view.port.mapTo(self, QPoint(0, 0))
             for way, line, a, b in view.pairs():
                 at = line.translated(off)
-                ways.append((by[a], by[b], 'Que Claude compare las dos', QPoint(at.center().x(), at.bottom() - 8) if way == 'h' else QPoint(at.x() + at.width() * 3 // 4, at.center().y()), False))
+                ways.append((by[a], by[b], 'Que Claude compare las dos', QPoint(at.center().x(), at.y() + 14) if way == 'h' else QPoint(at.x() + at.width() * 3 // 4, at.center().y()), False))
         if chats:
             if natives:
                 now = view.current_id() if view is not None else None
@@ -813,9 +834,9 @@ class Escritorio:
                 chat = b[4][2]
                 tied = chat.partner is not None
                 text = f"{chat.short} trabaja con {chat.partner_name()}" if tied else f"Que {chat.short} trabaje aquí"
-                ways.append((a, b, text, QPoint(b[1].x() - GAP // 2, b[1].bottom() - 8), tied))
+                ways.append((a, b, text, QPoint(b[1].x() - GAP // 2, b[1].y() + 16), tied))
             for a, b in zip(chats, chats[1:]):
-                ways.append((a, b, 'Preguntar a los dos', QPoint(b[1].x() - GAP // 2, b[1].bottom() - 8), False))
+                ways.append((a, b, 'Preguntar a los dos', QPoint(b[1].x() - GAP // 2, b[1].y() + 16), False))
         for left, right, text, at, tied in ways:
             wanted[left[0] + '+' + right[0]] = (text, left, right, at, tied)
         for key in [k for k in self.gotas if k not in wanted]:
@@ -834,10 +855,7 @@ class Escritorio:
             drop.can_drag = False
             drop.setToolTip('Púlsala para soltarla: dejará de ver y tocar esa ventana.' if tied else 'Púlsala para dar permiso: verá esa ventana en cada mensaje y podrá actuar en ella.' if right[4][0] == 'ia' and left[4][0] != 'ia' else 'Púlsala para dar permiso solo esta vez.')
             drop.clicked.connect(lambda _=False, a=left, b=right: self.conduct(a, b))
-            wide, high = drop.fontMetrics().horizontalAdvance(text) + 38, 26 if self.compact else 30
-            drop.setGeometry(max(8, min(at.x() - wide // 2, self.width() - wide - 8)), min(at.y() - high // 2 + 8, self.dock.y() + self.dock.over - high - 4), wide, high)
-            names.add(key)
-            self.glass.pane(key, drop.geometry(), right[2], 1 if tied else .7, high // 2, 0, 34, birth=QPoint(at.x(), at.y() - 20))
+            drop.settle(at, right[2], tied, 26 if self.compact else 30, self.width())
 
     def conduct(self, left, right):
         """Pulsada la gota: la luz cruza y se hace lo que decía."""

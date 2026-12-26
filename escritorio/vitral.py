@@ -18,12 +18,13 @@ from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSetti
 from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
 from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+import vitral_calle
 import vitral_ciudad as ciudad
 from vitral_tono import backdrop, spots
 from vitral_ciudad import AG, BY_ID, CX, CY, HOURS, WH, WW, font, iso, rgb
 
 HERE = Path(__file__).parent
-N, NL = 20, 24
+N, NL, HOLES = 20, 24, 300
 AUTO = 'auto'
 
 
@@ -50,7 +51,9 @@ def dark():
 
 
 VS = '''#version 410 core
-void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}'''
+uniform int modo;uniform vec4 H[%d];uniform vec2 res;
+void main(){if(modo==1){vec4 b=H[gl_InstanceID];vec2 q=mix(b.xy,b.zw,vec2(gl_VertexID%%2,gl_VertexID/2))/res;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0,1);return;}
+ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}''' % HOLES
 # R: centro y medio tamaño · C: color y actividad · Q: radio, grupo (0 ventanas, 1 barras) y opacidad.
 FS = '''#version 410 core
 out vec4 o;
@@ -154,6 +157,7 @@ class Walker:
 
 class Core:
     """Estado del vidrio, común a la versión con gráfica y a la de reserva."""
+    lively = False                                          # si la gráfica pinta también a los que van y vienen (vitral_calle)
 
     def setup(self):
         self.scene = 'ciudad'
@@ -494,8 +498,9 @@ if QOpenGLWidget:
             form.setSwapInterval(1)
             self.setFormat(form)
             self.setup()
-            self.program = self.texture = self.vao = self.gl = None
-            self.broken = False
+            self.setUpdateBehavior(QOpenGLWidget.UpdateBehavior.PartialUpdate)      # lo que no cambia se queda como estaba
+            self.program = self.texture = self.vao = self.gl = self.walk = self.figures = self.mask = self.calle = None
+            self.broken, self.whole, self.shown = False, True, False
 
         def initializeGL(self):
             context = self.context()
@@ -509,7 +514,11 @@ if QOpenGLWidget:
                 kinds = QOpenGLShader.ShaderTypeBit
                 if not (self.program.addShaderFromSourceCode(kinds.Vertex, VS) and self.program.addShaderFromSourceCode(kinds.Fragment, FS) and self.program.link()):
                     raise RuntimeError(self.program.log())
-                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC', 'T', 'F', 'MU', 'MC', 'MG')}
+                self.at = {k: self.program.uniformLocation(k) for k in ('bg', 'res', 'mundo', 'raton', 'cam', 'vid', 'mz', 'osc', 'dpr', 'n', 'nl', 'R', 'C', 'Q', 'L', 'LC', 'P', 'PC', 'T', 'F', 'MU', 'MC', 'MG', 'modo', 'H')}
+                self.walk = QOpenGLShaderProgram()
+                if not (self.walk.addShaderFromSourceCode(kinds.Vertex, vitral_calle.VS) and self.walk.addShaderFromSourceCode(kinds.Fragment, vitral_calle.FS) and self.walk.link()):
+                    raise RuntimeError(self.walk.log())
+                self.to = {k: self.walk.uniformLocation(k) for k in ('figuras', 'tapa', 'res', 'mundo', 'atlas', 'cam', 'n', 'R', 'Q', 'A', 'B', 'U')}
                 self.vao = QOpenGLVertexArrayObject()
                 self.vao.create()
                 self.load()
@@ -525,7 +534,7 @@ if QOpenGLWidget:
             self.texture.setWrapMode(QOpenGLTexture.WrapMode.MirroredRepeat)
 
         def reload(self):
-            self.hour = hour()
+            self.hour, self.calle = hour(), None
             if self.program and not self.broken:
                 self.makeCurrent()
                 self.load()
@@ -535,14 +544,72 @@ if QOpenGLWidget:
         def release(self):
             if self.texture or self.program:
                 self.makeCurrent()
-                if self.texture:
-                    self.texture.destroy()
-                if self.vao:
-                    self.vao.destroy()
-                self.texture = self.vao = self.program = None
+                for made in (self.texture, self.figures, self.mask, self.vao):
+                    if made:
+                        made.destroy()
+                self.texture = self.figures = self.mask = self.vao = self.program = self.walk = None
                 self.doneCurrent()
 
+        # ----- los que van y vienen -----
+        @property
+        def lively(self):
+            return bool(self.walk) and not self.broken
+
+        def update(self, *area):
+            self.whole = True
+            super().update(*area)
+
+        def street(self, life):
+            """Un paso de la vida: se repinta solo por donde ha pasado alguien."""
+            if self.calle is None or self.calle.life is not life:
+                self.calle = vitral_calle.Calle(life, dark())
+                self.whole = True
+            self.calle.place()
+            self.whole = self.whole or not self.shown
+            self.shown = True
+            QOpenGLWidget.update(self)
+
+        def empty_street(self):
+            if self.shown:
+                self.shown = False
+                self.update()
+
+        def paint_street(self, rows, pad):
+            gl, u, p, c = self.gl, self.to, self.walk, self.calle
+            tex = QOpenGLTexture.Filter
+            if self.mask is None:
+                self.mask = QOpenGLTexture(vitral_calle.cover(), QOpenGLTexture.MipMapGeneration.DontGenerateMipMaps)
+                self.mask.setMinMagFilters(tex.Nearest, tex.Nearest)
+            if c.dirty:
+                if self.figures:
+                    self.figures.destroy()
+                self.figures = QOpenGLTexture(c.atlas.image, QOpenGLTexture.MipMapGeneration.GenerateMipMaps)
+                self.figures.setMinMagFilters(tex.LinearMipMapLinear, tex.Linear)
+                c.dirty = False
+            p.bind()
+            self.figures.bind(0)
+            self.mask.bind(1)
+            p.setUniformValue(u['figuras'], 0)
+            p.setUniformValue(u['tapa'], 1)
+            p.setUniformValue(u['res'], QVector2D(self.width(), self.height()))
+            p.setUniformValue(u['mundo'], QVector2D(WW, WH))
+            p.setUniformValue(u['atlas'], QVector2D(c.atlas.w, c.atlas.h))
+            p.setUniformValue(u['cam'], QVector3D(*self.cam))
+            p.setUniformValue(u['n'], len(rows))
+            p.setUniformValueArray(u['R'], [QVector4D(*r.now) for r in rows] or pad)
+            p.setUniformValueArray(u['Q'], [QVector4D(min(r.radius, r.now[3], r.now[2]), 0, 0, 0) for r in rows] or pad)
+            for key, row in (('A', c.a), ('B', c.b), ('U', c.u)):
+                gl.glUniform4fv(u[key], c.n, row)
+            gl.glEnable(0x0BE2)
+            gl.glBlendFunc(1, 0x0303)
+            gl.glDrawArraysInstanced(5, 0, 4, c.n)
+            gl.glDisable(0x0BE2)
+            self.mask.release(1)
+            self.figures.release(0)
+            p.release()
+
         def resizeGL(self, _w, _h):
+            self.whole = True
             self.aim()
             self.cam = list(self.cam_goal)
 
@@ -550,6 +617,12 @@ if QOpenGLWidget:
             if self.broken or not self.program:
                 return
             self.frames += 1
+            walkers = self.calle if self.shown and self.scene == (self.calle.life.scene if self.calle else '') else None
+            holes = None
+            if not self.whole and walkers:
+                holes = vitral_calle.quads(walkers.seen + walkers.boxes, self.cam, (self.width(), self.height()))
+                holes = holes if len(holes) <= HOLES * 4 else None
+            self.whole = False
             t, u, p = HOURS[self.hour], self.at, self.program
             rows = list(self.panes.values())[-N:]
             pad = [QVector4D()]
@@ -588,10 +661,18 @@ if QOpenGLWidget:
                 p.setUniformValue(u['PC'], QVector4D())
             self.gl.glDisable(0x0B71)
             self.gl.glDisable(0x0BE2)
-            self.gl.glDrawArrays(4, 0, 3)
+            p.setUniformValue(u['modo'], int(holes is not None))
+            if holes is None:
+                self.gl.glDrawArrays(4, 0, 3)
+            elif holes:
+                self.gl.glUniform4fv(u['H'], len(holes) // 4, holes)
+                self.gl.glDrawArraysInstanced(5, 0, 4, len(holes) // 4)
             self.texture.release()
-            self.vao.release()
             p.release()
+            if walkers and walkers.n:
+                self.paint_street(rows, pad)
+                walkers.seen = walkers.boxes
+            self.vao.release()
 
 
 # ---------- la barra viva ----------
@@ -1242,14 +1323,76 @@ class Compa(QFrame):
 
 
 class Gota(QPushButton):
-    """Cuelga de la unión de dos láminas. Pulsarla es dar el permiso; arrastrarla, repartir el sitio."""
+    """Cuelga de la unión de dos láminas. Pulsarla es dar el permiso; arrastrarla, repartir el sitio.
+
+    Al nacer dice qué hace; luego se queda en un punto sobre la raya y vuelve a decirlo al acercarse."""
     dragged = pyqtSignal(int)
 
     def __init__(self, screen):
         super().__init__(screen)
         self.setObjectName('gota')
         self.start, self.moved, self.can_drag = None, False, True
+        self.spot, self.color, self.tied, self.high, self.room, self.open = None, QColor('#cfe3e6'), False, 26, 0, True
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nap = QTimer(self)
+        self.nap.setSingleShot(True)
+        self.nap.timeout.connect(lambda: self.unfold(False))
+        self.nap.start(5000)
+
+    def settle(self, at, color, tied, high, room):
+        self.spot, self.color, self.tied, self.high, self.room = QPoint(at), QColor(color), tied, high, room
+        self.unfold(self.open)
+
+    def unfold(self, on):
+        if not on and (self.underMouse() or self.hasFocus()):
+            return self.nap.start(1500)
+        self.open = on
+        if self.spot is None:
+            return None
+        wide, high = (self.fontMetrics().horizontalAdvance(self.text()) + 30, self.high) if on else (18, 18)
+        self.setGeometry(max(8, min(self.spot.x() - wide // 2, self.room - wide - 8)), self.spot.y() - high // 2, wide, high)
+        self.raise_()
+        self.update()
+        return None
+
+    def enterEvent(self, event):
+        self.nap.stop()
+        self.unfold(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.nap.start(500)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.unfold(True)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.nap.start(500)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        night, h = dark(), self.height()
+        if not self.open:                                   # el punto: la mitad de cada lado, y lleno si ya trabajan juntos
+            p.setPen(QPen(QColor(255, 255, 255, 220), 1.4))
+            fill = QColor(self.color)
+            fill.setAlpha(255 if self.tied else 150)
+            p.setBrush(fill)
+            p.drawEllipse(QRectF(4, 4, h - 8, h - 8))
+            return
+        p.setPen(QPen(self.color, 1.4))
+        p.setBrush(QColor(9, 36, 50, 242) if night else QColor(250, 253, 252, 246))
+        p.drawRoundedRect(QRectF(1, 1, self.width() - 2, h - 2), h / 2 - 1, h / 2 - 1)
+        if self.tied or self.isDown():
+            wash = QColor(self.color)
+            wash.setAlpha(70)
+            p.setBrush(wash)
+            p.drawRoundedRect(QRectF(1, 1, self.width() - 2, h - 2), h / 2 - 1, h / 2 - 1)
+        p.setPen(QColor('#f6f4ee' if night else '#10262d'))
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
 
     def mousePressEvent(self, event):
         self.start, self.moved = event.globalPosition().x(), False
@@ -1574,6 +1717,15 @@ class Tones(QObject):
         obj.setProperty('vitralSalida', out)
         if out != style:
             obj.setStyleSheet(out)
+
+
+def breathe():
+    """Devuelve al sistema la memoria que ya no se usa: Python y Qt se la guardan por si acaso, y aquí era un tercio."""
+    import ctypes
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 def unwatched(widget):

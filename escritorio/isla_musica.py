@@ -279,11 +279,11 @@ class Musica:
         return max(.01, spring(age / .36)) if self.open else max(0, 1 - age / .16)
 
     def width(self, c):
-        return 66 + (self.label(c).get_pixel_size()[0] + 9) * self.said()
+        return 63 + (self.label(c).get_pixel_size()[0] + 9) * self.said()
 
     def inside(self, c, x, y, w, h):
         """Su mitad de la cápsula, tras una junta de plomo."""
-        r, size = self.now(), 24
+        r, size = self.now(), 20
         seam = cairo.LinearGradient(0, y + 5, 0, y + h - 5)
         for at, alpha in ((0, 0), (.5, .3), (1, 0)):
             seam.add_color_stop_rgba(at, *self.isla.ink(), alpha)
@@ -291,13 +291,13 @@ class Musica:
         c.rectangle(x - .5, y + 5, 1, h - 10)
         c.fill()
         self.cover(c, x + 9, y + (h - size) / 2, size, r)
-        self.bars(c, x + 40, y + h / 2 - 8, 16, r['status'] == 'Playing')
+        self.bars(c, x + 38, y + h / 2 - 7, 14, r['status'] == 'Playing')
         if self.said() > .6:
             t = self.label(c)
-            c.move_to(x + 61, y + h / 2 - t.get_pixel_size()[1] / 2)
+            c.move_to(x + 59, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.isla.ink(), (self.said() - .6) / .4)
             PangoCairo.show_layout(c, t)
-        self.isla.hits.append((x, y, w, h, 'm', 'abre'))
+        self.isla.hits.append((x, 0, w, y + h, 'm', 'abre'))
 
     def card(self, c, mid, y):
         """Los mandos, dentro de la cápsula ya crecida."""

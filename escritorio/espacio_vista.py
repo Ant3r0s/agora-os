@@ -51,6 +51,7 @@ class Mesa(QFrame):
         self.life = vida.Life(self.screen.glass.scene)
         self.wire, self.era, self.rush = None, None, 1.0        # cable que se está tirando · hora a la que se ha vuelto · prisa
         self.beat = QTimer(self)
+        self.beat.setTimerType(Qt.TimerType.PreciseTimer)
         self.beat.setInterval(vida.BEAT)
         self.beat.timeout.connect(self.live)
 
@@ -80,15 +81,22 @@ class Mesa(QFrame):
                 self.last = time.monotonic()
                 self.beat.start()
         else:
-            self.beat.stop()
+            self.rest()
+
+    def rest(self):
+        """Se para. Con una ventana delante no queda nadie a la vista; si solo es por ahorro, se quedan donde estaban."""
+        self.beat.stop()
+        if self.screen.glass.lively and not (self.free() and self.isVisible()):
+            self.screen.glass.empty_street()
 
     def live(self):
         if not self.awake():
-            return self.beat.stop()
+            return self.rest()
         glass = self.screen.glass
         if glass.cam is None:
             return None
-        calm = vida.BEAT * (3 if vitral.unwatched(self) else 1)              # en la otra pantalla, más despacio
+        far = vitral.unwatched(self)                                        # en la otra pantalla, más despacio
+        calm = (50 if far else 33) if glass.lively else vida.BEAT * (3 if far else 1)
         if self.beat.interval() != calm:
             self.beat.setInterval(calm)
         before = self.moving()
@@ -97,12 +105,14 @@ class Mesa(QFrame):
         self.last = now
         for box in before + self.moving():
             self.update(box)
+        if glass.lively:
+            glass.street(self.life)
         return None
 
     def moving(self):
         glass, off = self.screen.glass, self.mapTo(self.screen, QPoint(0, 0))
         rows = []
-        for box in self.life.areas():
+        for box in self.life.areas(not glass.lively):
             a = glass.to_screen(box.topLeft()) - QPointF(off)
             rows.append(QRectF(a.x(), a.y(), box.width() * glass.cam[2], box.height() * glass.cam[2]).toAlignedRect().adjusted(-2, -2, 2, 2))
         return rows
@@ -200,7 +210,7 @@ class Mesa(QFrame):
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        self.beat.stop()
+        self.rest()
 
     # ---------- el ratón ----------
     def spot(self, pos):
@@ -295,7 +305,7 @@ class Mesa(QFrame):
         p.save()
         p.translate(glass.to_screen(QPointF(0, 0)) - off)
         p.scale(glass.cam[2], glass.cam[2])
-        self.life.paint(p, night)
+        self.life.paint(p, night, not glass.lively)
         if self.wire is not None and self.press:
             self.paint_wire(p, glass)
         p.restore()

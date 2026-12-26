@@ -4,7 +4,8 @@
 · El chivato: mientras algo usa la cámara o el micrófono hay una luz encendida, y dice qué programa es.
 · Con el PC bloqueado no enseña nada; al volver, dice en una línea lo que ha llegado.
 
-· Siempre hay un puntito con una lupa: al pulsarlo se despliega (isla_panel.py), con lo que tiene que decir y donde buscar de todo.
+· Si no hay nada que decir se esconde tras el borde de arriba. Baja sola un momento cuando llega algo, y al llevar el ratón
+  al centro del borde; con música, o con la cámara o el micrófono en marcha, se queda. Pulsada, se despliega (isla_panel.py).
 
 Va aparte de Ágora: si Ágora se cierra, los avisos siguen llegando. No escribe nada en disco.
 """
@@ -33,7 +34,7 @@ from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
 import isla_musica  # noqa: E402
 import isla_panel  # noqa: E402
 
-WIDE, TALL, TOP, GAP = 380, 470, 6, 8
+WIDE, TALL, GAP, EDGE = 380, 470, 8, 260
 
 SPEC = '''<node><interface name="org.freedesktop.Notifications">
 <method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
@@ -69,6 +70,7 @@ class Isla:
         self.dark, self.still, self.glazier = True, False, cristales.Vidriero()
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.read_at, self.panel = time.monotonic(), None
+        self.out, self.turned, self.peek = False, -9, 0      # si está bajada, desde cuándo, y hasta cuándo se asoma sin motivo
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -80,10 +82,11 @@ class Isla:
         GtkLayerShell.set_anchor(self.w, GtkLayerShell.Edge.TOP, True)
         GtkLayerShell.set_exclusive_zone(self.w, -1)
         GtkLayerShell.set_keyboard_mode(self.w, GtkLayerShell.KeyboardMode.NONE)
-        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.w.add_events(Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         self.w.connect('draw', self.paint)
         self.w.connect('button-release-event', self.click)
         self.w.connect('motion-notify-event', lambda _w, e: self.hover(e.x, e.y))
+        self.w.connect('enter-notify-event', lambda _w, e: self.hover(e.x, e.y))      # contra el borde ya no hay más movimiento que contar
         self.w.connect('leave-notify-event', lambda _w, e: self.hover(None, None))
         display = Gdk.Display.get_default()
         display.connect('monitor-added', lambda *_: GLib.timeout_add(700, self.settle))
@@ -348,6 +351,7 @@ class Isla:
             self.camera, self.mic = camera, mic
             if said:
                 self.spoke = time.monotonic()
+                self.peek = self.spoke + 4.5
             self.wake()
 
     def telltale(self):
@@ -361,6 +365,17 @@ class Isla:
         return said, colors
 
     # ----- moverse -----
+    def presence(self):
+        """Cuánto ha bajado la cápsula: 0 escondida, 1 en su sitio."""
+        now = time.monotonic()
+        want = bool(self.camera or self.mic or self.music.on() or now < self.peek or self.over and self.over[0] in (0, 'm'))
+        if want != self.out:
+            self.out, self.turned = want, now
+        age = now - self.turned
+        if self.still:
+            return float(want)
+        return max(.01, spring(age / .34)) if want else max(0.0, 1 - age / .18)
+
     def wake(self):
         if self.book.locked:
             return False
@@ -395,9 +410,10 @@ class Isla:
             self.book.drop(r['id'])
             for x in self.book.visible():
                 x.setdefault('seen', now)
-        moving = any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
-        if not self.book.live and not self.camera and not self.mic:
-            self.beat = 0                                # quieta: el puntito no gasta nada
+        self.presence()
+        moving = now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
+        if not self.book.live and not self.camera and not self.mic and not moving and now >= self.peek:
+            self.beat = 0                                # quieta no gasta nada
             self.w.hide() if self.full else self.w.queue_draw()        # con algo a pantalla completa no estorba
             return False
         if moving or ms == 16 or self.over is not None:
@@ -437,7 +453,10 @@ class Isla:
         found = next((h for h in self.hits if h[0] <= x <= h[0] + h[2] and h[1] <= y <= h[1] + h[3]), None) if x is not None else None
         spot = found[4:6] if found else None
         if spot != self.over:
+            if spot is None:
+                self.peek = max(self.peek, time.monotonic() + .9)      # al irse el ratón, un respiro antes de esconderse
             self.over = spot
+            self.pace(16)
             cursor = 'pointer' if spot else 'default'
             self.w.get_window().set_cursor(Gdk.Cursor.new_from_name(self.w.get_display(), cursor))
             self.w.queue_draw()
@@ -455,6 +474,7 @@ class Isla:
         row = next((r for r in self.book.live if r['id'] == ident), None)
         if row is None:                                  # la luz: vuelve a decir quién es
             self.spoke = time.monotonic()
+            self.peek = self.spoke + 4.5
             self.pace(16)
             if ident == 0:
                 self.panel.open()
@@ -535,26 +555,30 @@ class Isla:
         c.paint()
         c.set_operator(cairo.OPERATOR_OVER)
         wide = self.w.get_allocated_width()
-        now, mid, y, self.hits = time.monotonic(), wide / 2, TOP, []
+        now, mid, self.hits = time.monotonic(), wide / 2, []
+        line, high = self.level()
+        y = line
         rows = self.book.visible()
         for r in rows:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
         if (colors or not self.full or rows) and not self.panel.w.get_visible():
-            line, high = self.level()
-            top, music = y if rows else line, self.music.on()
-            self.light(c, said, colors, mid, top, now, music, high)
+            down, music = self.presence(), self.music.on()
+            if down:
+                self.light(c, said, colors, mid, y - (1 - down) * (y + high + 8), now, music, high)
+            if not self.full and not rows:                 # el borde de arriba: con llevar ahí el ratón, baja
+                self.hits.append((mid - EDGE / 2, 0, EDGE, 3, 0, ''))
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)
         return True
 
     def level(self):
-        """Dónde y cómo de altas son las cápsulas de Ágora y de la hora, para ir a su misma línea (centro.py, fit y heading)."""
+        """Arriba, en la misma línea que las cápsulas de Ágora y de la hora (centro.py, fit y heading); por abajo, más fina."""
         tight = bool(self.monitor) and self.monitor.get_geometry().height < 900
-        return (7, 36) if tight else (10, 40)
+        return (7, 28) if tight else (10, 30)
 
     def light(self, c, said, colors, mid, y, now, tall, h):
-        """La luz: habla unos segundos y se queda en un punto."""
+        """La cápsula: habla unos segundos y se queda en la lupa."""
         age = now - self.spoke
         open_ = min(1, age / .3) if age < 4 else max(0, 1 - (age - 4) / .4)
         if self.over and self.over[0] == 0:
@@ -564,7 +588,7 @@ class Isla:
         new = sum(r['last'] > self.read_at for r in self.book.history)
         t = self.text(c, said or (f'{new} aviso{"s" * (new > 1)} sin ver' if new else 'Buscar y avisos'), 13, True, WIDE - 100)
         dots = 11 * len(colors)
-        size, extra, lip = 20, 9 if new else 0, (h - 20) / 2
+        size, extra, lip = 18, 9 if new else 0, (h - 18) / 2 + 1
         w = lip * 2 + size + dots + extra + (t.get_pixel_size()[0] + 10) * open_
         # una sola cápsula: la lupa y las luces a la izquierda, lo que suena a la derecha; al tocarlo crece ella misma
         grow = self.music.grow() if tall else 0
@@ -593,7 +617,7 @@ class Isla:
             c.move_to(x + lip + 6 + size + dots + extra, y + h / 2 - t.get_pixel_size()[1] / 2)
             c.set_source_rgba(*self.ink(), (open_ - .6) / .4)
             PangoCairo.show_layout(c, t)
-        self.hits.append((x, y, w, h, 0, ''))
+        self.hits.append((x, 0, w, y + h, 0, ''))         # hasta el borde: si no, al asomarse se escaparía del ratón
         if grow:
             self.hits.append((mid - big[0] / 2, y, *big, 'm', 'cierra'))
             if grow > .7:

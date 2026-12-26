@@ -1695,6 +1695,7 @@ class Hub:
      if key=='place':QTimer.singleShot(300,self.place)
  def tick(self):
   self.counter+=1;self.poll()
+  if self.counter in (15,60) or self.counter%180==0:vitral.breathe()
   if self.counter%60==0 and self.windows and vitral.hour()!=self.windows[0].glass.hour:self.retone()
   if self.counter%2==0 and self.native.due():self.native.refresh()
   self.state['sample']=datos.local()
