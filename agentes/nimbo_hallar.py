@@ -15,7 +15,7 @@ from nimbo_portapapeles import fold, secret
 
 HOME = Path.home()
 CONF = HOME / '.config/nimbo/hallar.json'
-KINDS = {'archivos': ('Archivos', '#4f9cf5'), 'charlas': ('Conversaciones', '#ff8f6b'), 'webs': ('Webs', '#9b6be0'), 'copiado': ('Copiado', '#1fbf83'), 'ordenes': ('Terminal', '#25c0c8')}
+KINDS = {'archivos': ('Archivos', '#4f9cf5'), 'charlas': ('Conversaciones', '#ff8f6b'), 'webs': ('Webs', '#9b6be0'), 'copiado': ('Copiado', '#1fbf83'), 'ordenes': ('Terminal', '#25c0c8'), 'pantalla': ('Visto en pantalla', '#ee4f9b')}
 
 
 def settings():
@@ -91,6 +91,12 @@ def clips(wanted, most=40):
     return [_row('copiado', around(t, wanted, 90), 'Lo copiaste', at, ('copiar', t)) for t, at in rows if has(t, wanted)][:most]
 
 
+def seen(wanted, most=30):
+    """La memoria visual de Extras, si la tienes encendida."""
+    import nimbo_recuerdos as vista
+    return [_row('pantalla', r['titulo'] or r['app'], ' '.join(r['trozo'].replace('«', '').replace('»', '').split())[:200], r['at'], ('copiar', r['trozo'].replace('«', '').replace('»', ''))) for r in vista.search(' '.join(wanted), most)]
+
+
 def _zsh(raw):
     """zsh guarda algunos bytes cambiados: 0x83 y el siguiente con un bit girado."""
     out, k = bytearray(), 0
@@ -127,7 +133,7 @@ def search(text, on=None):
     if not wanted:
         return []
     out = []
-    for kind, fn in (('charlas', talks), ('webs', webs), ('copiado', clips), ('ordenes', orders)):
+    for kind, fn in (('charlas', talks), ('webs', webs), ('copiado', clips), ('ordenes', orders), ('pantalla', seen)):
         if on.get(kind):
             with contextlib.suppress(OSError, sqlite3.Error, ValueError, KeyError):
                 out += fn(wanted)
