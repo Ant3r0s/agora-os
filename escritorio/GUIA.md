@@ -327,6 +327,21 @@ Todo está en el buscador (`Meta + K`) y en el clic derecho de Ciudad, en la bar
 - **Tu día.** Con el PC enchufado y tres minutos sin nadie, la ciudad pasea por lo que ha trabajado hoy. No sustituye al bloqueo. Se apaga desde el buscador.
 - **Navegador.** El motor de Chromium con pestañas de vidrio, escudo contra rastreadores, dos páginas juntas, modo lectura y ventanas privadas. Chrome sigue siendo el de siempre: algunas webs con vídeo protegido (Netflix) o el inicio de sesión de Google pueden no ir, y para eso está «Abrir esta página en Chrome». No guarda contraseñas ni usa extensiones. «Traer marcadores e historial de Chrome», en `⋯`, se puede repetir cuando quieras: no duplica. Las sesiones no se copian: entras una vez en cada web y ahí se quedan.
 
+## Visor, Editor, Correo, Monitor y Capturas
+
+Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/nimbo-centro/propios.py --quitar` devuelve todo a como estaba.
+
+- **Contigo.** El botón «Contigo» de cualquier conversación (Claude, ChatGPT, la IA de este PC o un especialista), o `Meta + Mayús + I`. Mientras esté encendido, con cada mensaje ve la ventana que tengas delante, y arriba pone cuál. «Llevarlo a…» pone la respuesta en esa ventana: en el Editor como propuesta que aceptas o descartas, en el Correo como borrador, en la Terminal escrita sin ejecutar. Claude y ChatGPT pueden además rellenar casillas o pulsar en una web, y preguntan cada vez. No mira ventanas privadas, bancos, gestores de claves ni archivos con claves. A Claude y ChatGPT les llega por internet lo que ven; la IA de este PC no saca nada, pero solo lee texto.
+- **Visor.** Fotos (recortar, girar, tapar, copiar el texto), PDF (subrayar, firmar, unir), vídeo, música, Word, Excel y comprimidos. Para editar un documento, LibreOffice.
+- **Editor.** Pestañas, guardado solo y todas las versiones de cada archivo (`F8`).
+- **Correo.** Viene puesto en la barra. Escribes tú la clave, que se guarda en la cartera de KDE; Gmail pide una «contraseña de aplicación». Mira cada cinco minutos. Las imágenes de fuera no se cargan hasta que lo pidas y un envío se puede deshacer unos segundos.
+- **Monitor.** Cada programa es un edificio, más alto cuanta más memoria gasta. Tócalo para cerrarlo.
+- **Capturas.** `Meta + Mayús + S` y eliges la zona. Tapar cubre de verdad: lo de debajo no va en la imagen.
+- **La bandeja.** `Meta + Mayús + B` o el borde izquierdo de la pantalla. Suelta archivos, textos y fotos y sácalos juntos en otro sitio.
+- **El hilo.** En la ficha de un archivo, en Archivos: de qué web, correo o conversación salió. Solo sabe lo que pase a partir de ahora por los programas de Ágora.
+- **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.
+- **Navegador.** Grupos por tema, vídeo flotante, preguntar a varias pestañas, vigilar una web (mira cada hora), webs como aplicaciones, bloqueo de anuncios y extensiones. Las listas de anuncios y las extensiones las pones tú desde el menú del Escudo. Algunas extensiones no funcionan: este motor solo admite una parte.
+
 ## Si algo se queda atascado
 
 Con todo quieto, Centro solo pregunta a KWin cada 15 s, y nada con las pantallas apagadas; `espacios.js` avisa de los cambios. Los habitantes se retiran si se apagan todas las pantallas. Sin cámara, los gestos se apagan solos.

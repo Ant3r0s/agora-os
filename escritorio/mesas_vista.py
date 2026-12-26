@@ -16,7 +16,7 @@ from orquesta_vista import mini
 from pedidos_vista import ago, label
 
 HERE = Path(__file__).resolve().parent
-SPOTS = {'org.nimbo.Archivos': '/Archivos', 'org.nimbo.Terminal': '/Terminal', 'org.nimbo.Navegador': '/Navegador'}
+SPOTS = {'org.nimbo.Archivos': '/Archivos', 'org.nimbo.Terminal': '/Terminal', 'org.nimbo.Navegador': '/Navegador', 'org.nimbo.Visor': '/Visor', 'org.nimbo.Editor': '/Editor', 'org.nimbo.Correo': '/Correo'}
 
 
 def app_label(app):

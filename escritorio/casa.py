@@ -261,6 +261,8 @@ class Ventana(QWidget):
     def closeEvent(self, event):
         if not self.leaving():
             return event.ignore()
+        if state := self.state():                        # para poder recuperarla desde los pedazos
+            hub_call('Rota', self.shell.app_id, json.dumps(state))
         event.accept()
         return self.shell.closing(self)
 

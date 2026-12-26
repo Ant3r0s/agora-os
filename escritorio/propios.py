@@ -1,7 +1,8 @@
 #!/usr/bin/python
-"""Los programas propios de Ágora en lugar de Dolphin y Konsole, que siguen instalados.
+"""Los programas propios de Ágora en lugar de los de siempre, que siguen instalados.
 
-    propios.py --poner      Archivos abre las carpetas, la terminal es la de Ágora, y arrancan la gota y la memoria de carpetas
+    propios.py --poner      Archivos abre las carpetas, el Visor fotos, PDF, vídeos y comprimidos, el Editor los textos; la terminal es la de Ágora,
+                            y arrancan la gota, la memoria de carpetas, el correo y la vigilancia de webs
     propios.py --quitar     todo como estaba antes, sin borrar nada tuyo
     propios.py --estado
 """
@@ -14,8 +15,18 @@ HERE, HOME = Path(__file__).resolve().parent, Path.home()
 LIVE = HOME / '.local/share/nimbo-centro'
 STATE = HOME / '.local/state/nimbo/propios.json'
 FILES, TERM, WEB = 'org.nimbo.Archivos', 'org.nimbo.Terminal', 'org.nimbo.Navegador'
+VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimbo.Correo', 'org.nimbo.Monitor', 'org.nimbo.Capturas'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 UNITS = HOME / '.config/systemd/user'
+ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer')
+# Lo que abre cada uno. Los .docx, que se abrían con el editor de libros, se ven en el Visor. Lo de LibreOffice, GIMP, Obsidian y las webs no cambia de dueño.
+OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
+         + ['video/' + x for x in 'mp4 x-matroska webm quicktime x-msvideo vnd.avi mpeg ogg x-ms-wmv x-flv 3gpp mp2t'.split()]
+         + ['audio/' + x for x in 'mpeg ogg x-vorbis+ogg x-opus+ogg flac x-wav vnd.wave mp4 aac x-ms-wma x-aiff x-matroska'.split()]
+         + ['application/' + x for x in 'zip x-7z-compressed vnd.rar x-rar x-tar x-compressed-tar gzip x-xz-compressed-tar x-bzip-compressed-tar x-bzip2-compressed-tar x-zstd-compressed-tar vnd.comicbook+zip'.split()]
+         + ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+         EDIT: ['text/plain', 'text/x-python', 'text/x-python3', 'text/css', 'text/javascript', 'application/javascript', 'application/json', 'application/toml', 'application/yaml', 'application/x-yaml', 'application/xml', 'text/xml',
+                'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql']}
 
 
 def on():
@@ -75,6 +86,16 @@ def pieces():
         HOME / f'.local/share/applications/{FILES}.desktop': entry.format('Archivos', 'Tus carpetas, y cómo estaban otros días', f'{py}/archivos.py %U', FILES, 'System;FileTools;FileManager;Qt;', FILES, 'MimeType=inode/directory;\n'),
         HOME / f'.local/share/applications/{TERM}.desktop': entry.format('Terminal', 'La terminal de Ágora', f'{py}/terminal.py', TERM, 'System;TerminalEmulator;GTK;', TERM, 'X-TerminalArgExec=-e\nX-TerminalArgDir=\n'),
         HOME / f'.local/share/applications/{WEB}.desktop': entry.format('Navegador', 'Chromium por dentro, vidrio por fuera', f'{py}/navegador.py %U', WEB, 'Network;WebBrowser;Qt;', WEB, 'MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;\nActions=privada;\n\n[Desktop Action privada]\nName=Ventana privada\nExec=' + py + '/navegador.py --privada\n'),
+        **{HOME / f'.local/share/applications/{app}.desktop': entry.format(name, what, f'{py}/{script}', app, kinds, app, more) for app, name, what, script, kinds, more in (
+            (VIEW, 'Visor', 'Fotos, PDF, vídeo, música, documentos y comprimidos', 'visor.py %F', 'Graphics;Viewer;AudioVideo;Qt;', 'MimeType=' + ';'.join([*OPENS[VIEW], *('application/' + x for x in ('msword', 'vnd.ms-excel', 'vnd.openxmlformats-officedocument.spreadsheetml.sheet'))]) + ';\n'),
+            (EDIT, 'Editor', 'Texto y código, con todas sus versiones', 'editor.py %F', 'Utility;TextEditor;Qt;', 'MimeType=' + ';'.join(['text/markdown', *OPENS[EDIT]]) + ';\n'),
+            (MAIL, 'Correo', 'Tu correo, en cristal', 'correo.py %u', 'Network;Email;Qt;', 'MimeType=x-scheme-handler/mailto;\n'),
+            (WATCH, 'Monitor', 'Cada programa, un edificio que crece con lo que gasta', 'monitor.py', 'System;Monitor;Qt;', ''),
+            (SHOT, 'Capturas', 'Marcar, tapar datos y anotar', 'capturas.py', 'Graphics;Utility;Qt;', ''))},
+        UNITS / 'nimbo-correo.service': unit.format('Ágora · mirar si hay correo nuevo', f'ConditionPathExists={HOME}/.config/nimbo/correo.json', f'Type=oneshot\nExecStart={py}/correo_motor.py mira\nNice=15\nMemoryMax=300M\nTimeoutStartSec=120'),
+        UNITS / 'nimbo-correo.timer': '[Unit]\nDescription=Ágora · el correo, cada cinco minutos\n[Timer]\nOnStartupSec=2min\nOnUnitActiveSec=5min\nAccuracySec=30s\n[Install]\nWantedBy=timers.target\n',
+        UNITS / 'nimbo-vigila.service': unit.format('Ágora · mirar las webs que vigilas', f'ConditionPathExists={HOME}/.config/nimbo/vigila.json\nConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/navegador.py --vigila\nNice=15\nMemoryMax=1200M\nCPUQuota=80%\nTimeoutStartSec=300'),
+        UNITS / 'nimbo-vigila.timer': '[Unit]\nDescription=Ágora · las webs que vigilas, cada hora\n[Timer]\nOnStartupSec=10min\nOnUnitActiveSec=1h\nAccuracySec=5min\n[Install]\nWantedBy=timers.target\n',
         HOME / f'.local/share/dbus-1/services/{FILES}.service': f'[D-BUS Service]\nName={FILES}\nExec={py}/archivos.py --servicio\n',
         HOME / '.local/share/dbus-1/services/org.freedesktop.FileManager1.service': f'[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={py}/archivos.py --servicio\n',
         UNITS / 'nimbo-gota.service': unit.format('Ágora · la gota: qué hacer con un texto elegido', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service nimbo-isla.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'Type=dbus\nBusName=org.nimbo.Gota\nExecStart={py}/gota.py\nRestart=on-failure\nRestartSec=5\nEnvironment=GDK_BACKEND=wayland\nMemoryMax=900M') + '[Install]\nWantedBy=graphical-session.target\n',
@@ -90,7 +111,7 @@ def icons():
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
-    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador')):
+    for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)
@@ -101,20 +122,54 @@ def icons():
 CONF = (('TerminalApplication', f'/usr/bin/python {LIVE}/terminal.py'), ('TerminalService', TERM + '.desktop'))
 
 
-def folders():
-    """Quién abre las carpetas. xdg-mime da por roto un lanzador con «Exec = …» y contesta otro: se lee lo que está escrito."""
+def _lists():
+    """Lo que está escrito sobre con qué se abre cada cosa. xdg-mime da por roto un lanzador con «Exec = …» y contesta otro."""
     import configparser
     for name in ('kde-mimeapps.list', 'mimeapps.list'):
         conf = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
         conf.optionxform = str
         try:
             conf.read(HOME / '.config' / name, encoding='utf-8')
-            for app in conf.get('Default Applications', 'inode/directory', fallback='').split(';'):
-                if app.strip():
-                    return app.strip()
+            yield conf
         except configparser.Error:
             pass
-    return said('xdg-mime', 'query', 'default', 'inode/directory')
+
+
+def written(mime):
+    """Con qué se abre, si alguien lo eligió. Vacío: lo decide el sistema."""
+    for conf in _lists():
+        for app in conf.get('Default Applications', mime, fallback='').split(';'):
+            if app.strip():
+                return app.strip()
+    return ''
+
+
+def folders():
+    return written('inode/directory') or said('xdg-mime', 'query', 'default', 'inode/directory')
+
+
+def unset(mimes):
+    """Quita nuestras líneas y deja que vuelva a decidir el sistema."""
+    path, part, out = HOME / '.config/mimeapps.list', '', []
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding='utf-8').splitlines():
+        part = line.strip() if line.startswith('[') else part
+        if part != '[Default Applications]' or line.split('=')[0].strip() not in mimes:
+            out.append(line)
+    new = path.with_suffix('.nimbo')
+    new.write_text('\n'.join(out) + '\n', encoding='utf-8')
+    new.replace(path.resolve())
+
+
+def take_over(before):
+    """El Visor y el Editor se quedan con lo suyo, una sola vez: lo que tú cambies después se respeta."""
+    was = before.setdefault('abre', {})
+    for app, mimes in OPENS.items():
+        new = [m for m in mimes if m not in was]
+        was.update({m: written(m) for m in new})
+        if new:
+            yield app + '.desktop', new
 
 
 def put():
@@ -130,16 +185,19 @@ def put():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     icons()
+    turns = list(take_over(before))                      # antes de tocar nada queda escrito cómo estaba
     _atomic(STATE, {'puestos': True, 'antes': before})
     do('update-desktop-database', str(HOME / '.local/share/applications'))
     do('xdg-mime', 'default', FILES + '.desktop', 'inode/directory')
+    for app, mimes in turns:
+        do('xdg-mime', 'default', app, *mimes)
     for key, value in CONF:
         do('kwriteconfig6', '--file', 'kdeglobals', '--group', 'General', '--key', key, value)
     (HOME / '.config/xdg-terminals.list').write_text(TERM + '.desktop\n')
     do('kbuildsycoca6')
     do('systemctl', '--user', 'daemon-reload')
     do('busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReloadConfig')
-    do('systemctl', '--user', 'enable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service')
+    do('systemctl', '--user', 'enable', '--now', *ENABLED)
     do('systemctl', '--user', 'start', '--no-block', 'nimbo-marea.service')
 
 
@@ -149,7 +207,14 @@ def take():
     if not on():
         return print('No estaban puestos.')
     before = json.loads(STATE.read_text())['antes']
-    do('systemctl', '--user', 'disable', '--now', 'nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service')
+    back, ours_ = {}, {VIEW + '.desktop', EDIT + '.desktop'}
+    for mime, app in before.pop('abre', {}).items():
+        if written(mime) in ours_:                       # si lo cambiaste tú, se queda como lo dejaste
+            back.setdefault(app, []).append(mime)
+    unset(set(back.pop('', [])))
+    for app, mimes in back.items():
+        do('xdg-mime', 'default', app, *mimes)
+    do('systemctl', '--user', 'disable', '--now', *ENABLED)
     for path in pieces():
         if str(path) in before['nuevos']:
             path.unlink(missing_ok=True)

@@ -47,7 +47,12 @@ def settings(group='Barra'):
 def pins():
     rows = settings().value('anclados', PINS)
     import propios
-    return propios.pins(r for r in ([rows] if isinstance(rows, str) else rows or []) if r)
+    rows = [r for r in ([rows] if isinstance(rows, str) else rows or []) if r]
+    if propios.on() and not settings().value('correo_puesto', False, type=bool):       # el correo viene puesto; si lo quitas, no vuelve
+        rows += [propios.MAIL] if propios.MAIL not in rows else []
+        settings().setValue('correo_puesto', True)
+        settings().setValue('anclados', rows)
+    return propios.pins(rows)
 
 
 _names = {}
