@@ -38,6 +38,7 @@ CHAPTERS = (
         ('Maximizar', 'Doble clic en la cabecera o Meta + RePág. Lleva el ratón abajo del todo y sale la barra para restaurarla.', ''),
         ('Dos pantallas', 'El HDMI es otro escritorio, con sus ventanas y su paisaje. Pasa una ventana con ⇄ o con Meta + Mayús + flecha.', ''),
         ('Anclar un programa', 'Botón derecho sobre él y «Anclar a la barra».', 'pagina:apps'),
+        ('Zonas: varias ventanas a la vez', 'Meta + Z. Elige cuáles, también las minimizadas, y cómo se reparten: cuatro en el portátil y hasta seis en una pantalla grande.', 'util:zonas'),
         ('Una ventana cerrada sin querer', 'Al cerrarla queda un pedazo de cristal doce segundos: tócalo y vuelve. O Meta + Mayús + Z.', 'util:recoger'),
         ('Mesas', 'Guarda todo lo que tienes abierto con un nombre y móntalo otro día igual que estaba.', 'lamina:mesas'))),
     ('ia', 'Claude, ChatGPT y la IA de aquí', 'claude', '#ff8a63', 'Tres cabezas distintas y las usas igual.', (
@@ -54,11 +55,15 @@ CHAPTERS = (
         ('Los habitantes', 'Pasean por el escritorio. Tócalos para hablar, arrástralos, o botón derecho para mandarlos a dormir.', 'pagina:extras'),
         ('Su edificio', 'Tócalo: hacerlo translúcido, moverlo, elegir hasta dónde crece, destruirlo o quitarlo. También se arrastra.', ''),
         ('Los puentes de luz', 'Unen edificios cuando unes cosas: una nota con una cita, un correo con una persona. Cuanto más los usas, más brillan.', 'lamina:lazos'))),
-    ('diario', 'Ajustes, reloj, cuentas y llaves', 'ajustes', '#5a8df0', 'Lo pequeño que se usa todos los días.', (
+    ('diario', 'Ajustes, reloj, discos, pizarra…', 'ajustes', '#5a8df0', 'Lo pequeño que se usa todos los días.', (
         ('Ajustes', 'Wifi, sonido, pantallas, bloqueo, letra grande… todo en una sola ventana y con buscador.', 'app:org.nimbo.Ajustes'),
         ('Reloj', 'Alarmas, temporizador, cronómetro y la hora en otras ciudades. En la lupa escribe «temporizador 10 minutos» o «alarma a las 7» y ya está.', 'app:org.nimbo.Reloj'),
         ('Calculadora', 'Escribe la cuenta como la dirías, con porcentajes y unidades. Lo que llevas hecho queda al lado.', 'app:org.nimbo.Calculadora'),
         ('Llaves', 'Tus contraseñas, cifradas con tu sesión, y los códigos de dos pasos. Se cierra sola y lo copiado se borra a los 30 segundos.', 'app:org.nimbo.Llaves'),
+        ('Discos', 'Enchufa una memoria y arriba sale «Abrir» y «Sacar». También enseña a qué puntos puede volver el equipo si algo se rompe.', 'app:org.nimbo.Discos'),
+        ('El Tiempo', 'Si vas a necesitar paraguas y cómo viene la semana. El cielo del vitral es el que hay fuera.', 'app:org.nimbo.Tiempo'),
+        ('Pizarra', 'Dibuja sin límites de papel. Deja quieto el lápiz al acabar un círculo y se hace redondo.', 'app:org.nimbo.Pizarra'),
+        ('Emojis y símbolos', 'Escribe «risa», «flecha» o «España», tócalo y queda copiado.', 'app:org.nimbo.Emojis'),
         ('Abrir y guardar', 'Cuando un programa te pide un archivo, sale la ventana de Ágora, con miniaturas y lo último que has tocado.', ''),
         ('El paseo de bienvenida', 'Ver otra vez el paso a paso del primer día.', 'app:org.nimbo.Bienvenida'))),
     ('vida', 'Agenda, notas, gente y correo', 'agenda', '#ee4438', 'Cuatro programas que se conocen entre ellos.', (
@@ -104,7 +109,7 @@ CHAPTERS = (
         ('Poner todo al día', 'Actualizaciones, con aviso antes de reiniciar.', 'pagina:taller/actualizar'))),
     (KEYS, 'Teclas', 'terminal', '#9b6be0', 'Meta es la tecla con el logotipo de Windows.', (
         ('Meta', 'Aplicaciones', 'pagina:apps'), ('Meta + K', 'La lupa: buscar y hacer', 'lupa:'), ('Meta + Espacio', 'Volver a Ágora', ''), ('Meta + L', 'Bloquear', ''), ('Meta + RePág', 'Maximizar la ventana', ''),
-        ('Meta + Mayús + ← →', 'Pasar la ventana a la otra pantalla', ''), ('Meta + Mayús + S', 'Capturar una zona', 'util:captura'), ('Meta + Mayús + T', 'Copiar texto de la pantalla', 'util:copiar'), ('Meta + Mayús + L', 'Rodear algo y saber qué es', 'util:lupa'),
+        ('Meta + Mayús + ← →', 'Pasar la ventana a la otra pantalla', ''), ('Meta + Z', 'Zonas: varias ventanas a la vez', 'util:zonas'), ('Meta + Mayús + S', 'Capturar una zona', 'util:captura'), ('Meta + Mayús + T', 'Copiar texto de la pantalla', 'util:copiar'), ('Meta + Mayús + L', 'Rodear algo y saber qué es', 'util:lupa'),
         ('Meta + Mayús + V', 'Clavar un trozo de pantalla', 'util:clavar'), ('Meta + Mayús + D', 'Dibujar en la pantalla', 'util:dibujar'), ('Meta + Mayús + C', 'Coger un color', 'util:color'), ('Meta + Mayús + B', 'La bandeja', 'util:bandeja'),
         ('Meta + Mayús + G', 'Qué hacer con el texto elegido', ''), ('Meta + Mayús + I', '«Contigo»: la IA ve lo que tienes delante', 'util:contigo'), ('Meta + Mayús + Z', 'Recuperar la última ventana cerrada', 'util:recoger'),
         ('Meta + Mayús + Esc', 'Rescate: aparta Ágora y devuelve las ventanas', ''))),

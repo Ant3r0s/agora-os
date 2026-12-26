@@ -16,7 +16,7 @@ BASE = {'systemd', '(sd-pam)', 'kwin_wayland', 'kwin_wayland_wrapper', 'plasmash
 OWN = {'archivos.py': ('Archivos', 'org.nimbo.Archivos'), 'navegador.py': ('Navegador', 'org.nimbo.Navegador'), 'terminal.py': ('Terminal', 'org.nimbo.Terminal'), 'visor.py': ('Visor', 'org.nimbo.Visor'), 'correo.py': ('Correo', 'org.nimbo.Correo'),
        'editor.py': ('Editor', 'org.nimbo.Editor'), 'monitor.py': ('Monitor', 'org.nimbo.Monitor'), 'capturas.py': ('Capturas', 'org.nimbo.Capturas'), 'agenda.py': ('Agenda', 'org.nimbo.Agenda'), 'notas.py': ('Notas', 'org.nimbo.Notas'),
        'contactos.py': ('Contactos', 'org.nimbo.Contactos'), 'melodia.py': ('Música', 'org.nimbo.Musica'), 'fotos.py': ('Fotos', 'org.nimbo.Fotos'), 'hoy.py': ('Hoy', 'org.nimbo.Hoy'),
-       'ajustes.py': ('Ajustes', 'org.nimbo.Ajustes'), 'calculadora.py': ('Calculadora', 'org.nimbo.Calculadora'), 'reloj.py': ('Reloj', 'org.nimbo.Reloj'), 'llaves.py': ('Llaves', 'org.nimbo.Llaves'), 'elegir.py': ('Abrir y guardar', 'org.nimbo.Elegir'), 'bienvenida.py': ('Bienvenida', 'org.nimbo.Bienvenida')}
+       'ajustes.py': ('Ajustes', 'org.nimbo.Ajustes'), 'calculadora.py': ('Calculadora', 'org.nimbo.Calculadora'), 'reloj.py': ('Reloj', 'org.nimbo.Reloj'), 'llaves.py': ('Llaves', 'org.nimbo.Llaves'), 'discos.py': ('Discos', 'org.nimbo.Discos'), 'cielo.py': ('El Tiempo', 'org.nimbo.Tiempo'), 'pizarra.py': ('Pizarra', 'org.nimbo.Pizarra'), 'emojis.py': ('Emojis', 'org.nimbo.Emojis'), 'elegir.py': ('Abrir y guardar', 'org.nimbo.Elegir'), 'bienvenida.py': ('Bienvenida', 'org.nimbo.Bienvenida')}
 SELF = re.compile(r'nimbo-(centro|isla|gota|habitantes|gestos|espacios|telegram|dia|marea|bandeja)|taller-')
 _seen, _names = {}, {}
 

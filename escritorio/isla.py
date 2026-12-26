@@ -100,12 +100,24 @@ class Isla:
             Gio.bus_own_name_on_connection(self.bus, name, Gio.BusNameOwnerFlags.NONE, None, self.lost)
         self.bus.signal_subscribe(None, 'org.freedesktop.ScreenSaver', 'ActiveChanged', '/ScreenSaver', None, 0, lambda *a: self.lock(a[5].unpack()[0]))
         self.bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', None, 0, self.gone)
+        try:                                             # enchufar una memoria: discos_motor.py mira si es de quitar y poner, y avisa
+            self.wires = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            self.wires.signal_subscribe('org.freedesktop.UDisks2', 'org.freedesktop.DBus.ObjectManager', 'InterfacesAdded', '/org/freedesktop/UDisks2', None, 0, lambda *a: self.plugged(a[5].unpack()))
+        except GLib.Error as error:
+            print('Isla: sin avisos de memorias;', error.message[:120], flush=True)
         self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
         threading.Thread(target=self.watch_mic, daemon=True).start()
         threading.Thread(target=self.watch_focus, daemon=True).start()
         threading.Thread(target=self.draw_icons, daemon=True).start()
         self.wake()
+
+    @staticmethod
+    def plugged(said):
+        path, faces = said
+        name = path.rpartition('/')[2]
+        if '/block_devices/' in path and 'org.freedesktop.UDisks2.Filesystem' in faces and name.isalnum():
+            subprocess.Popen(['systemd-run', '--user', '--quiet', '--collect', '-p', 'MemoryMax=200M', '-p', 'RuntimeMaxSec=180', '/usr/bin/python', str(Path(__file__).with_name('discos_motor.py')), 'aviso', '/dev/' + name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     @staticmethod
     def draw_icons():

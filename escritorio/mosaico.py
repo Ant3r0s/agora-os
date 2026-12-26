@@ -128,7 +128,7 @@ def suit(tree, rect, sizes, gap):
     free = max(1, rect[2 + k] - gap)
     a, b = least(tree['a'], sizes, gap)[k], least(tree['b'], sizes, gap)[k]
     part = min(1 - b / free, max(a / free, tree['s'])) if a + b <= free else a / (a + b)
-    now = {**tree, 's': part}
+    now = {**tree, 's': min(1 - LEAST, max(LEAST, part))}      # apretado, pero nadie desaparece
     one, two, _ = _cut(now, rect, gap)
     return {**now, 'a': suit(tree['a'], one, sizes, gap), 'b': suit(tree['b'], two, sizes, gap)}
 
