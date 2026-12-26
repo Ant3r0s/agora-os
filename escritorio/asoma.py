@@ -106,15 +106,6 @@ class _Vidrio:
             self.frame.update()
 
 
-class Suelta(vitral.Muelle):
-    """La misma barra, con sus mismos iconos, fuera del escritorio."""
-
-    def fire(self, k):
-        if 0 <= k < len(self.items) and self.items[k] and self.items[k][0] == 'estancias':
-            return self.menu(k)
-        return super().fire(k)
-
-
 class Marco(QWidget):
     """Lo que sube: la barra y, encima, la ventana que tienes maximizada."""
 
@@ -122,8 +113,8 @@ class Marco(QWidget):
         super().__init__(parent)
         self.compact, self.owner = screen.compact, screen
         self.glass = _Vidrio(self)
-        self.bar = Suelta(self)
-        self.bar.reordered.connect(screen.save_pins)
+        self.bar = vitral.Muelle(self)
+        self.bar.reordered.connect(screen.order_dock)
         self.head = QFrame(self)
         self.head.setObjectName('asomaVentana')
         row = QHBoxLayout(self.head)

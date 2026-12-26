@@ -335,6 +335,7 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Visor.** Fotos (recortar, girar, tapar, copiar el texto), PDF (subrayar, firmar, unir), vídeo, música, Word, Excel y comprimidos. Para editar un documento, LibreOffice.
 - **Editor.** Pestañas, guardado solo y todas las versiones de cada archivo (`F8`).
 - **Correo.** Viene puesto en la barra. Escribes tú la clave, que se guarda en la cartera de KDE; Gmail pide una «contraseña de aplicación». Mira cada cinco minutos. Las imágenes de fuera no se cargan hasta que lo pidas y un envío se puede deshacer unos segundos.
+- **Ordenar la barra.** Arrastra cualquier icono a otro sitio, también al otro lado de una línea. El orden vale para todas las pantallas. Con clic derecho: mover a un lado u «Ordenar la barra como al principio».
 - **Monitor.** Cada programa es un edificio, más alto cuanta más memoria gasta. Tócalo para cerrarlo.
 - **Capturas.** `Meta + Mayús + S` y eliges la zona. Tapar cubre de verdad: lo de debajo no va en la imagen.
 - **La bandeja.** `Meta + Mayús + B` o el borde izquierdo de la pantalla. Suelta archivos, textos y fotos y sácalos juntos en otro sitio.

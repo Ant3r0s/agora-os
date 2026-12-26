@@ -55,6 +55,50 @@ def pins():
     return propios.pins(rows)
 
 
+# ---------- el orden de la barra ----------
+def place_key(key):
+    """Un programa conserva su sitio aunque lo ancles o lo sueltes."""
+    return 'app:' + key.split(':', 1)[1].lower() if key.startswith(('ancla:', 'app:')) else key
+
+
+def order():
+    rows = settings().value('orden', [])
+    return [rows] if isinstance(rows, str) and rows else [str(r) for r in rows or []]
+
+
+def whole(default, saved):
+    """Lo guardado, con lo que falte en su sitio de siempre. Los programas nuevos, detrás de los demás."""
+    out = list(dict.fromkeys(saved))
+    for k, key in enumerate(default):
+        if key in out:
+            continue
+        if key.startswith('app:') and 'raya:2' in out:
+            out.insert(out.index('raya:2'), key)
+        else:
+            out.insert(out.index(default[k - 1]) + 1 if k else 0, key)
+    return out
+
+
+def arranged(rows, saved):
+    """Las piezas de la barra en el orden elegido, sin líneas sueltas."""
+    if saved:
+        names = [place_key(r[0] if r else r.key) for r in rows]
+        full = {key: n for n, key in enumerate(whole(names, saved))}
+        rows = [r for _n, r in sorted(zip(names, rows), key=lambda x: full[x[0]])]
+    out = []
+    for r in rows:
+        if r or out and out[-1]:
+            out.append(r)
+    return out if not out or out[-1] else out[:-1]
+
+
+def relocated(default, saved, key, left, right):
+    """El orden entero tras mover una sola pieza junto a sus nuevas vecinas."""
+    full = [k for k in whole(default, saved) if k != key]
+    at = full.index(left) + 1 if left in full else full.index(right) if right in full else len(full)
+    return full[:at] + [key] + full[at:]
+
+
 _names = {}
 
 
@@ -361,8 +405,22 @@ class Escritorio:
         self.save_pins(rows)
         self.toast('Barra', f"{app_name(app)} {'se queda' if on else 'ya no está'} en la barra.")
 
+    def order_dock(self, move):
+        """Un icono ha cambiado de sitio en una pantalla: queda así en todas. Vacío: como venía."""
+        if move:
+            saved = relocated(self.dock_default, order(), *(place_key(k) for k in move))
+            using = {*self.dock_default, *(k for w in self.hub.windows for k in getattr(w, 'dock_default', ()))}
+            spare = [k for k in saved if k.startswith('app:') and k not in using][:-30]          # programas de hace mucho
+            settings().setValue('orden', [k for k in saved if k not in spare])
+        else:
+            settings().remove('orden')
+        self.redo_docks()
+
     def save_pins(self, rows):
         settings().setValue('anclados', rows)
+        self.redo_docks()
+
+    def redo_docks(self):
         for window in self.hub.windows:
             window.dock_mark = ''
             window.fill_dock()
@@ -415,7 +473,7 @@ class Escritorio:
             item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
                  lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
                           ('Habitantes: que salgan o vuelvan', self.toggle_habitantes), ('Vestir a los habitantes', lambda: self.page('juegos'))], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
-            None,
+            vitral.Raya('raya:1'),
             item('apps', 'Aplicaciones', self.go('apps'), [page('Todas', 'apps'), page('Vista global', 'overview'), page('Ventanas abiertas', 'windows')])]
         rows += self.app_items()
         rooms = [
@@ -429,13 +487,15 @@ class Escritorio:
             item('conexiones', 'Conexiones', self.go('settings'), [page('Conexiones y cuentas', 'settings'), page('Motor y proveedores', 'models')]),
             item('sistema', 'Sistema', self.go('system'), [page('Sistema', 'system'), page('Todos los ajustes', 'settings_catalogue'), page('Media y energía', 'ambiente'), page('Avisos', 'notifications'), ('Diagnóstico con Vigía', lambda: self.enter_building('system')),
                                                            ('Liberar memoria', self.ram_menu), ('Modo concentración (30 min)', self.focus_mode), ('Más…', self.habitat_menu)])]
-        rows.append(None)
+        rows.append(vitral.Raya('raya:2'))
         if self.role == 'satellite':                     # la segunda pantalla es para tener cosas delante: barra corta
             here = next((r for r in rooms if r[6]), None)
-            rows.append(('estancias', 'Estancias', 'taller', tint['taller'], lambda: self.dock.menu(len(self.dock.items) - 1), [(r[1], r[4]) for r in rooms], 'aqui' if here else ''))
+            rows.append(('estancias', 'Estancias', 'taller', tint['taller'], None, [(r[1], r[4]) for r in rooms], 'aqui' if here else ''))
         else:
             rows += rooms
-        mark = repr([r and (r[0], r[1], r[6]) for r in rows]) + repr([(k, m['title']) for k, m in self.hub.native.clients.items()])
+        self.dock_default = [place_key(r[0] if r else r.key) for r in rows]
+        rows = arranged(rows, order())
+        mark = repr([r[0:2] + r[6:7] if r else r.key for r in rows]) + repr([(k, m['title']) for k, m in self.hub.native.clients.items()])
         if mark != getattr(self, 'dock_mark', ''):
             self.dock_mark = mark
             self.dock.set_items(rows)

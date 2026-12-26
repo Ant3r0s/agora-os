@@ -536,14 +536,24 @@ if QOpenGLWidget:
 
 
 # ---------- la barra viva ----------
-class Muelle(QWidget):
-    """Barra inferior. El icono crece y se levanta, el vidrio se abomba debajo y su nombre aparece al pie."""
+class Raya:
+    """La línea que separa dos grupos de la barra. Vale como «nada», pero se sabe cuál es."""
 
-    reordered = pyqtSignal(list)
+    def __init__(self, key):
+        self.key = key
+
+    def __bool__(self):
+        return False
+
+
+class Muelle(QWidget):
+    """Barra inferior. El icono crece y se levanta, el vidrio se abomba debajo y su nombre aparece al pie. Arrastrando se cambia de sitio."""
+
+    reordered = pyqtSignal(list)                         # [el que se ha movido, el de su izquierda, el de su derecha]
 
     def __init__(self, screen):
         super().__init__(screen)
-        self.grip, self.moving = None, False
+        self.grip, self.moving, self.later, self.drift, self.was = None, False, None, {}, ()
         self.screen, self.items, self.sizes, self.x_mouse, self.index, self.focus, self.pressed = screen, [], [], None, -1, -1, -1
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -554,15 +564,18 @@ class Muelle(QWidget):
         self.beat.timeout.connect(self.step)
 
     def set_items(self, items):
-        """items: (clave, título, QIcon, color, acción, menú|None, estado) y None como separador."""
+        """items: (clave, título, QIcon, color, acción, menú|None, estado) y Raya como separador."""
+        if self.moving:                                  # con un icono en la mano no se cambia nada debajo
+            self.later = items
+            return
         keep = {i[0]: s for i, s in zip(self.items, self.sizes) if i}
         self.items, self.sizes = items, [keep.get(i[0], self.base) if i else 0 for i in items]
         self.setAccessibleDescription(', '.join(i[1] for i in items if i))
         self.place()
 
     def gaps(self):
-        count = max(1, sum(i is not None for i in self.items))
-        room = self.screen.width() - 60 - 16 * sum(i is None for i in self.items)
+        count = max(1, sum(bool(i) for i in self.items))
+        room = self.screen.width() - 60 - 16 * sum(not i for i in self.items)
         return min(self.base, room / count * .82), min(10 if not self.screen.compact else 8, room / count * .18)
 
     def spots(self):
@@ -570,7 +583,7 @@ class Muelle(QWidget):
         base, gap = self.gaps()
         x, rows = 14.0, []
         for k, item in enumerate(self.items):
-            if item is None:
+            if not item:
                 x += 14
                 continue
             side = max(8, self.sizes[k] * base / self.base)
@@ -617,8 +630,9 @@ class Muelle(QWidget):
             if abs(gap) > .25:
                 self.sizes[k] += gap * .3
                 moving = True
+        self.drift = {k: d * .74 for k, d in self.drift.items() if abs(d) > .6}
         self.place()
-        if not moving:
+        if not moving and not self.drift:
             self.beat.stop()
 
     def at(self, pos):
@@ -646,33 +660,68 @@ class Muelle(QWidget):
         self.point(self.at(pos) if inside else -1, pos.x() if inside else None)
 
     def leaveEvent(self, _event):
+        if self.moving:                                  # se puede salir un momento con el icono en la mano
+            return
         self.pressed = -1
         self.point(-1, None)
 
     def carry(self, x):
-        """Arrastrar un icono anclado lo cambia de sitio."""
-        key = self.items[self.pressed][0]
-        if not key.startswith('ancla:'):
-            return False
+        """Llevar un icono a otro sitio, también al otro lado de una línea."""
         if self.grip is None:
             self.grip = x
         if not self.moving and abs(x - self.grip) < 14:
             return False
-        self.moving = True
-        self.setCursor(Qt.CursorShape.ClosedHandCursor)
-        over = next((k for k, at, side in self.spots()[0] if abs(self.left + at - x) < side / 2 and self.items[k][0].startswith('ancla:')), None)
-        if over is not None and over != self.pressed:
-            self.items[self.pressed], self.items[over] = self.items[over], self.items[self.pressed]
-            self.pressed = self.index = over
+        if not self.moving:
+            self.moving, self.was = True, tuple(self.names())
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        for _ in range(len(self.items)):
+            k, spots = self.pressed, {k: (self.left + at, side) for k, at, side in self.spots()[0]}
+            at, side = spots[k]
+            step = 1 if x > at else -1
+            other = k + step
+            if not 0 <= other < len(self.items):
+                break
+            edge = spots[other][0] if self.items[other] else at + step * (side / 2 + 12)
+            if (x - edge) * step <= 0:
+                break
+            self.swap(k, other)
+            self.pressed = self.index = other
         self.point(self.pressed, x)
         return True
+
+    def swap(self, a, b):
+        """Se cruzan, y el que se aparta resbala hasta su sitio."""
+        before = {self.items[k][0]: at for k, at, _s in self.spots()[0]}
+        for rows in (self.items, self.sizes):
+            rows[a], rows[b] = rows[b], rows[a]
+        for k, at, _s in self.spots()[0]:
+            key = self.items[k][0]
+            if k != b and abs(before[key] - at) > 1 and not self.screen.glass.saving:
+                self.drift[key] = self.drift.get(key, 0) + before[key] - at
+
+    def names(self):
+        return [i[0] if i else i.key for i in self.items]
+
+    def tell(self, k):
+        names = self.names()
+        self.reordered.emit([names[k], names[k - 1] if k else '', names[k + 1] if k + 1 < len(names) else ''])
+
+    def nudge(self, k, step):
+        """Un paso a un lado, sin arrastrar."""
+        if 0 <= k + step < len(self.items):
+            self.swap(k, k + step)
+            self.index = k + step
+            if not self.beat.isActive():
+                self.beat.start()
+            self.tell(k + step)
 
     def mousePressEvent(self, event):
         self.pressed = self.at(event.position())
         self.grip, self.moving = event.position().x(), False
         self.update()
         if event.button() == Qt.MouseButton.RightButton and self.pressed >= 0:
-            self.menu(self.pressed)
+            k, self.pressed = self.pressed, -1
+            self.menu(k)
 
     def mouseReleaseEvent(self, event):
         k, self.pressed = self.pressed, -1
@@ -680,18 +729,29 @@ class Muelle(QWidget):
         if self.moving:
             self.moving, self.grip = False, None
             self.unsetCursor()
-            self.reordered.emit([i[0][6:] for i in self.items if i and i[0].startswith('ancla:')])
+            later, self.later = self.later, None
+            if tuple(self.names()) != self.was:
+                self.tell(k)
+            elif later is not None:
+                self.set_items(later)
+            pos = event.position()
+            self.point(self.at(pos), pos.x()) if self.rect().contains(pos.toPoint()) else self.point(-1, None)
             return
         if event.button() == Qt.MouseButton.LeftButton and k >= 0 and k == self.at(event.position()):
             self.fire(k)
 
     def fire(self, k):
         if 0 <= k < len(self.items) and self.items[k]:
+            if self.items[k][4] is None:                 # las estancias juntas: solo tienen menú
+                return self.menu(k)
             self.items[k][4]()
+        return None
 
     def menu(self, k):
         entries = self.items[k][5]
         entries = entries() if callable(entries) else entries
+        entries = [*(entries or []), None, *([('Mover a la izquierda', lambda: self.nudge(k, -1))] if k else []), *([('Mover a la derecha', lambda: self.nudge(k, 1))] if k + 1 < len(self.items) else []),
+                   ('Ordenar la barra como al principio', lambda: self.reordered.emit([]))]
         if entries:
             menu = QMenu(self)
             for row in entries:
@@ -704,6 +764,8 @@ class Muelle(QWidget):
 
     def keyPressEvent(self, event):
         real = [k for k, i in enumerate(self.items) if i]
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right) and self.index in real:
+            return self.nudge(self.index, 1 if event.key() == Qt.Key.Key_Right else -1)
         here = real.index(self.index) if self.index in real else -1
         if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right) and real:
             here = (here + (1 if event.key() == Qt.Key.Key_Right else -1)) % len(real)
@@ -715,6 +777,7 @@ class Muelle(QWidget):
             self.menu(self.index)
         else:
             super().keyPressEvent(event)
+        return None
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
@@ -728,21 +791,25 @@ class Muelle(QWidget):
         scale = self.gaps()[0] / self.base
         rows, x = self.spots()[0], 14.0
         for k, item in enumerate(self.items):
-            if item is None:
+            if not item:
                 before = [r for r in rows if r[0] < k]
                 if before:
                     at = self.left + before[-1][1] + before[-1][2] / 2 + 12
                     ink.setAlpha(60)
                     p.setPen(QPen(ink, 1.4))
                     p.drawLine(QPointF(at, floor - self.high * .74), QPointF(at, floor - self.high * .26))
+        if self.moving:                                  # el que llevas en la mano, encima de los demás y pegado al ratón
+            rows = [r for r in rows if r[0] != self.pressed] + [r for r in rows if r[0] == self.pressed]
         for k, x, side in rows:
             key, title, icon, color, _fn, _menu, state = self.items[k]
+            held = self.moving and k == self.pressed
+            x = min(max(self.x_mouse - self.left, side / 2), self.spots()[1] - side / 2) if held and self.x_mouse is not None else x + self.drift.get(key, 0)
             grown = max(0.0, (side / scale - self.base) / (self.base * .46)) if self.base else 0
             lift = (14 if self.screen.compact else 17) * max(0, grown * 2 - 1)
             foot = floor - (self.high - self.base * scale) / 2 - lift + (2 if k == self.pressed else 0)
             box = QRectF(self.left + x - side / 2, foot - side, side, side)
             pix = icon.pixmap(QSize(96, 96)) if isinstance(icon, QIcon) else ciudad.pixmap(icon, 96)
-            p.setOpacity(.5 if k == self.pressed else 1)
+            p.setOpacity(1 if held else .5 if k == self.pressed else 1)
             p.drawPixmap(box, pix, QRectF(pix.rect()))
             p.setOpacity(1)
             if state:

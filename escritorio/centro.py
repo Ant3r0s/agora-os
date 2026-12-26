@@ -455,7 +455,7 @@ class Screen(Escritorio,QWidget):
   self.city_mode=False;self.compas=[];self.gotas={};self.edges={};self.sync_pending=False
   self.glass=vitral.make(self);self.glass.scene=self.scene();self.glass.setGeometry(self.rect());self.glass.lower()
   if hasattr(self.glass,'failed'):self.glass.failed.connect(self.glass_failed)
-  self.dock=vitral.Muelle(self);self.dock.reordered.connect(self.save_pins)
+  self.dock=vitral.Muelle(self);self.dock.reordered.connect(self.order_dock)
   self.root=QVBoxLayout(self);self.root.setSpacing(12)
   if self.compact:self._compact_css=TIGHT_CSS
   self.apply_theme()
