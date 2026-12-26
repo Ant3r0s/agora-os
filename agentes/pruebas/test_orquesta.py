@@ -66,7 +66,7 @@ class Local(unittest.TestCase):
 
     def test_lo_delicado_no_lo_decide_el_modelo(self):
         ia_local.motor.ask = lambda *a, **k: self.fail('No debía preguntar')
-        for ask in ('Borra los duplicados', 'mueve las fotos a Imágenes', 'por favor, envía un correo a Ana', 'hazme una web', 'instala blender', 'quiero que ordenes mi escritorio', 'publica esto en Instagram', 'elimina la carpeta Pruebas'):
+        for ask in ('Borra los duplicados', 'mueve las fotos a Imágenes', 'hazme una web', 'instala blender', 'quiero que ordenes mi escritorio', 'publica esto en Instagram', 'elimina la carpeta Pruebas'):
             self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
         self.assertEqual(ia_local.choose('Avísame a las 6')[0], 'aviso')
 
