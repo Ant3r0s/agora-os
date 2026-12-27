@@ -25,16 +25,18 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QFrame, Q
 
 import archivos_motor as motor  # noqa: E402
 import archivos_piezas as piezas  # noqa: E402
+import carpetas_color  # noqa: E402
 import casa  # noqa: E402
 import hilo  # noqa: E402
 import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
 import vitral_tono  # noqa: E402
-from archivos_piezas import PATH, ROW, behind, kind_of, moment, short  # noqa: E402
+from archivos_piezas import PATH, ROW, behind, how, kind_of, moment, short  # noqa: E402
 from vitral_piezas import column, ink, plate, soft  # noqa: E402
 
 HOME, APP = Path.home(), 'org.nimbo.Archivos'
 STRANGE = ('sftp', 'smb', 'mtp', 'ftp', 'fish', 'nfs', 'afc', 'dav', 'davs', 'webdav', 'gdrive', 'kdeconnect', 'bluetooth', 'recoll')
+SIDES = {'pequeno': 56, 'normal': 88, 'grande': 144}      # los tres tamaños con nombre; con Ctrl y la rueda hay más
 minis = origen = None
 
 
@@ -262,22 +264,6 @@ class Sitio(QPushButton):
             self.window_.carry(paths, self.path, action == Qt.DropAction.MoveAction)
 
 
-def how(event, folder):
-    """Al soltar: dentro del mismo disco se mueve; a otro, se copia. Ctrl copia y Mayús mueve."""
-    keys = event.modifiers()
-    paths, _ = piezas.opened(event.mimeData())
-    action = Qt.DropAction.CopyAction
-    if keys & Qt.KeyboardModifier.ShiftModifier:
-        action = Qt.DropAction.MoveAction
-    elif not keys & Qt.KeyboardModifier.ControlModifier and folder.startswith('/'):
-        with contextlib.suppress(OSError):
-            if paths and all(os.lstat(p).st_dev == os.stat(folder).st_dev for p in paths[:20]):
-                action = Qt.DropAction.MoveAction
-    event.setDropAction(action)
-    event.accept()
-    return action
-
-
 class Migas(QFrame):
     """El camino. Cada tramo se pulsa y admite que le suelten cosas; en el hueco se escribe la ruta."""
 
@@ -417,6 +403,7 @@ class Vista(QListView):
         self.setSpacing(0)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)             # setMovement(Static) lo apaga: sin esto no se podía soltar nada de fuera
         self.setDropIndicatorShown(False)
         self.setSelectionRectVisible(True)
         self.verticalScrollBar().setSingleStep(36)
@@ -1291,7 +1278,7 @@ class Ventana(QWidget):
         if mine:
             self.places.addWidget(label('Tuyos', 'eyebrow'))
             for path in mine:
-                spot(Path(path).name or path, path, '#ee4f9b', menu=lambda m, p=path: m.addAction('Quitar de aquí', lambda: self.favourite(p, False)))
+                spot(Path(path).name or path, path, carpetas_color.color_of(path) or '#ee4f9b', menu=lambda m, p=path: m.addAction('Quitar de aquí', lambda: self.favourite(p, False)))
         if self.disks:
             self.places.addWidget(label('Discos', 'eyebrow'))
             for d in self.disks:
@@ -1488,6 +1475,22 @@ class Ventana(QWidget):
         while len(rows) > 200:
             rows.pop(next(k for k in rows if k != '*'))
         cuts().setValue('formas', json.dumps(rows))
+
+    def size_to(self, key):
+        """Pequeños, normales o grandes, de una vez."""
+        self.set_way(lado=SIDES[key])
+        self.shape(True)
+
+    def recolor(self, paths, color):
+        failed = carpetas_color.paint(paths, color)
+        if failed:
+            self.aviso.say('No ha sido posible: ' + '; '.join(failed[:3]) + '.')
+        for w in self.shell.windows:
+            for row in w.view.model_.rows:               # también lo encontrado al buscar, que no se vuelve a leer
+                if row.path in paths and not row.old:
+                    row.color = carpetas_color.color_of(row.path)
+            w.view.viewport().update()
+            w.fill_places()
 
     def shape(self, tiles):
         self.set_way(vidrios=tiles)
@@ -2084,6 +2087,12 @@ class Ventana(QWidget):
             self.aviso.say(motor.plain(error))
 
     # ----- menús -----
+    def pop(self, menu, at):
+        """Sin salirse por abajo: en Wayland la ventana no sabe a qué altura de la pantalla está."""
+        low = self.mapToGlobal(self.rect().bottomLeft()).y() - menu.sizeHint().height()
+        at.setY(max(self.mapToGlobal(self.rect().topLeft()).y(), min(at.y(), low)))
+        menu.exec(at)
+
     def menu(self, at):
         rows, menu = self.view.picked(), QMenu(self)
         add = menu.addAction
@@ -2091,7 +2100,7 @@ class Ventana(QWidget):
             if rows:
                 add('Mirar', self.look)
                 add('Traer a hoy', self.bring)
-                menu.exec(at)
+                self.pop(menu, at)
             return
         if self.kind == 'trash':
             if rows:
@@ -2101,7 +2110,7 @@ class Ventana(QWidget):
                 add('Borrar para siempre…', self.destroy)
             else:
                 add('Vaciar la papelera…', self.empty_bin)
-            menu.exec(at)
+            self.pop(menu, at)
             return
         if not rows:
             if self.folder():
@@ -2116,7 +2125,7 @@ class Ventana(QWidget):
                 add('Pedir algo sobre esta carpeta', lambda: self.to_city([self.at]))
                 menu.addSeparator()
             self.common(menu)
-            menu.exec(at)
+            self.pop(menu, at)
             return
         row, one, paths = rows[0], len(rows) == 1, [r.path for r in rows]
         add('Abrir', self.open_picked)
@@ -2130,6 +2139,9 @@ class Ventana(QWidget):
                 with_.addAction(a.get_name(), lambda a=a: self.start_app(a, paths))
             if not apps:
                 with_.addAction('Elegir programa…', lambda: self.open_with(row.path))
+        folders = [r.path for r in rows if r.folder]
+        if folders:
+            carpetas_color.menu(menu, folders, lambda c: self.recolor(folders, c))
         add('Mirar sin abrir', self.look)
         if self.kind != 'dir':
             add('Ir a su carpeta', lambda: self.go(os.path.dirname(row.path), pick=[row.path]))
@@ -2157,9 +2169,14 @@ class Ventana(QWidget):
             add('Poner entre los tuyos', lambda: self.favourite(row.path))
         menu.addSeparator()
         add('A la papelera', self.discard)
-        menu.exec(at)
+        self.pop(menu, at)
 
     def common(self, menu):
+        sizes = menu.addMenu('Tamaño')
+        for key, text in carpetas_color.SIZES:
+            a = sizes.addAction(text, lambda k=key: self.size_to(k))
+            a.setCheckable(True)
+            a.setChecked(self.view.pen.tiles and self.view.pen.side == SIDES[key])
         sort, way = menu.addMenu('Ordenar por'), self.way()
         for key, text in (('nombre', 'Nombre'), ('fecha', 'Lo último primero'), ('tamano', 'Lo más grande primero'), ('tipo', 'Tipo')):
             a = sort.addAction(text, lambda k=key: self.sort_by(k))

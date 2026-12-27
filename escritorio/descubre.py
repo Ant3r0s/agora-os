@@ -24,6 +24,7 @@ CHAPTERS = (
         ('La tecla Windows', 'Abre todas las aplicaciones. Otra vez, y se cierran.', 'pagina:apps'),
         ('El puntito de arriba', 'Es la lupa. Tócalo, o pulsa Meta + K, y escribe lo que buscas o lo que quieres hacer.', 'lupa:'),
         ('Volver atrás', 'La tecla Esc cierra lo que hayas abierto encima y te devuelve al escritorio.', ''),
+        ('Carpetas en el escritorio', 'Botón derecho en el fondo, «Crear». Arrástralas donde quieras, también a la otra pantalla. Con el botón derecho en una: su color. El tamaño, en «Iconos del escritorio».', ''),
         ('Claro, oscuro y fondo', 'Con el botón derecho en el escritorio: día, tarde, noche o automático, y la vidriera de cada pantalla.', ''))),
     ('lupa', 'Encontrar cualquier cosa', 'capturas', '#25c0c8', 'Escribe en la lupa como se lo dirías a alguien.', (
         ('Ir a un sitio', '«wifi», «gastos», «cambiar el fondo»… Con Intro vas al primero de la lista.', 'lupa:wifi'),

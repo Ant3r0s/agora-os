@@ -81,6 +81,7 @@ PLACES = (
     ('Vigía de webs', 'vigia precio web avisar cambio tienda oferta seguir', 'pagina:taller/vigia', 'taller', '#ff8f45'),
     ('Actualizar el sistema', 'actualizar actualizaciones paquetes sistema', 'pagina:taller/actualizar', 'sistema', '#8a97a0'),
     ('Extras', 'extras sofa habitantes gestos bloqueo opciones activar', 'pagina:extras', 'taller', '#ff8f45'),
+    ('Carpetas: color y tamaño', 'carpeta carpetas color colores tamaño pequeño grande iconos escritorio', 'app:org.nimbo.Archivos', 'archivos', '#4f9cf5'),
     ('Habitantes del escritorio', 'habitantes muñecos edificio casa vecinos escritorio quitar poner', 'pagina:extras', 'ciudad', '#ee4f9b'),
     ('Escenas', 'escenas ambiente luces modo', 'pagina:escenas', 'taller', '#ff8f45'),
     ('Juegos', 'juegos jugar partida', 'pagina:juegos', 'juegos', '#ff5d73'),

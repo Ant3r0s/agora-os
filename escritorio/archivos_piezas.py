@@ -17,6 +17,7 @@ from PyQt6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QP
 from PyQt6.QtWidgets import QLineEdit, QStyle, QStyledItemDelegate
 
 import archivos_motor as motor
+import carpetas_color
 import vitral
 import vitral_ciudad as ciudad
 from vitral_piezas import ink, soft
@@ -41,7 +42,7 @@ KIND = {ext: row[:3] for row in KINDS for ext in row[3].split()}
 
 def kind_of(row):
     if row.folder:
-        return 'carpeta', '#4f9cf5', 'Carpeta'
+        return 'carpeta', row.color or carpetas_color.USUAL, 'Carpeta'
     ext = os.path.splitext(row.name)[1][1:].lower()
     return KIND.get(ext, ('otro', '#8fa7b3', ext.upper() if 0 < len(ext) < 6 else 'Archivo'))
 
@@ -62,10 +63,11 @@ def moment(at, long=False):
 
 class Fila:
     """Una cosa de la carpeta."""
-    __slots__ = ('path', 'name', 'folder', 'link', 'size', 'mtime', 'note', 'old', 'state', 'real')
+    __slots__ = ('path', 'name', 'folder', 'link', 'size', 'mtime', 'note', 'old', 'state', 'real', 'color')
 
     def __init__(self, path, name, folder=False, link=False, size=0, mtime=0.0, note='', old=None, state='', real=None):
         self.path, self.name, self.folder, self.link, self.size, self.mtime, self.note, self.old, self.state = path, name, folder, link, size, mtime, note, old, state
+        self.color = ''                                  # solo las carpetas: el que le hayas puesto
         self.real = real or path                         # de dónde se lee: en el pasado, la copia guardada
 
     @classmethod
@@ -75,7 +77,10 @@ class Fila:
         if link:
             with contextlib.suppress(OSError):
                 info = os.stat(path)
-        return cls(str(path), name or os.path.basename(path), stat.S_ISDIR(info.st_mode), link, info.st_size, info.st_mtime, note)
+        row = cls(str(path), name or os.path.basename(path), stat.S_ISDIR(info.st_mode), link, info.st_size, info.st_mtime, note)
+        if row.folder:
+            row.color = carpetas_color.color_of(path)
+        return row
 
 
 def read_folder(path, hidden=False):
@@ -239,7 +244,7 @@ def picture(row, side, ratio):
     """El dibujo de una cosa sin miniatura, guardado por tipo y tamaño."""
     kind, color, _label = kind_of(row)
     ext = '' if row.folder else os.path.splitext(row.name)[1][1:].upper()[:4]
-    key = (kind, ext, side, ratio)
+    key = (kind, color, ext, side, ratio)
     if key not in _drawn:
         if len(_drawn) > 300:
             _drawn.clear()
@@ -249,7 +254,7 @@ def picture(row, side, ratio):
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         box = QRectF(side * .06, side * .04, side * .88, side * .92)
-        paint_folder(p, box) if row.folder else paint_sheet(p, box, color, ext)
+        paint_folder(p, box, color) if row.folder else paint_sheet(p, box, color, ext)
         p.end()
         _drawn[key] = pm
     return _drawn[key]
@@ -410,9 +415,27 @@ def parcel(paths, cut=False):
 
 def opened(data):
     """(rutas, ¿cortado?) de lo que hay en el portapapeles o se suelta."""
-    paths = [u.toLocalFile() for u in data.urls() if u.isLocalFile()]
-    cut = bytes(data.data('application/x-kde-cutselection')) == b'1' or bytes(data.data('x-special/gnome-copied-files')).startswith(b'cut')
+    paths, gnome = [u.toLocalFile() for u in data.urls() if u.isLocalFile()], bytes(data.data('x-special/gnome-copied-files'))
+    if not paths and gnome:                              # Qt pide las rutas al portal; si no contesta, vienen también aquí
+        paths = [u.toLocalFile() for u in map(QUrl, gnome.decode('utf-8', 'replace').splitlines()[1:]) if u.isLocalFile()]
+    cut = bytes(data.data('application/x-kde-cutselection')) == b'1' or gnome.startswith(b'cut')
     return paths, cut
+
+
+def how(event, folder):
+    """Al soltar: dentro del mismo disco se mueve; a otro, se copia. Ctrl copia y Mayús mueve."""
+    keys = event.modifiers()
+    paths, _ = opened(event.mimeData())
+    action = Qt.DropAction.CopyAction
+    if keys & Qt.KeyboardModifier.ShiftModifier:
+        action = Qt.DropAction.MoveAction
+    elif not keys & Qt.KeyboardModifier.ControlModifier and folder.startswith('/'):
+        with contextlib.suppress(OSError):
+            if paths and all(os.lstat(p).st_dev == os.stat(folder).st_dev for p in paths[:20]):
+                action = Qt.DropAction.MoveAction
+    event.setDropAction(action)
+    event.accept()
+    return action
 
 
 SORTS = {'nombre': lambda r: motor.natural(r.name), 'fecha': lambda r: -r.mtime, 'tamano': lambda r: -r.size, 'tipo': lambda r: (kind_of(r)[2], motor.natural(r.name))}
@@ -727,7 +750,7 @@ def own_places():
     for key, other, color in (('DESKTOP', 'Escritorio', '#5a8df0'), ('DOWNLOAD', 'Descargas', '#1fbf83'), ('DOCUMENTS', 'Documentos', '#4f9cf5'), ('PICTURES', 'Imágenes', '#ee4f9b'), ('VIDEOS', 'Vídeos', '#9b6be0'), ('MUSIC', 'Música', '#f5b21d')):
         path = nimbo_marea._xdg(key, other)
         if path.is_dir():
-            rows.append((other, str(path), color))
+            rows.append((other, str(path), carpetas_color.color_of(path) or color))
     return rows
 
 

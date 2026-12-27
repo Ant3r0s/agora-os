@@ -17,6 +17,7 @@ import vitral
 from vistas import Nombres
 import vitral_ciudad as ciudad
 import vitral_vida as vida
+from escritorio_iconos import Rejilla
 from vitral_escritorio import Costura
 from vitral_iconos import app_icon
 
@@ -54,6 +55,7 @@ class Mesa(QFrame):
         self.beat.setTimerType(Qt.TimerType.PreciseTimer)
         self.beat.setInterval(vida.BEAT)
         self.beat.timeout.connect(self.live)
+        self.icons = Rejilla(self)                              # tus carpetas y archivos
 
     # ---------- la vida ----------
     def free(self):
@@ -80,6 +82,7 @@ class Mesa(QFrame):
         return self.isVisible() and self.town() and not self.screen.glass.saving and not self.screen.hub.locked
 
     def nudge(self):
+        self.icons.sync()
         if self.awake():
             if not self.beat.isActive():
                 self.last = time.monotonic()
@@ -197,6 +200,8 @@ class Mesa(QFrame):
     def mouseMoveEvent(self, event):
         glass, at = self.screen.glass, self.spot(event.position().toPoint())
         glass.light_to(at)
+        if self.icons.pull(event.position().toPoint()):
+            return None
         agent = glass.agent_at(at) if self.free() else None
         if self.press not in (None, ciudad.PLAZA) and event.buttons() & Qt.MouseButton.LeftButton and self.era is None:
             if self.wire is None and (at - self.press_at).manhattanLength() > 26 and agent is not self.press:
@@ -224,10 +229,32 @@ class Mesa(QFrame):
     def mousePressEvent(self, event):
         self.press_at = self.spot(event.position().toPoint())
         self.press = self.screen.glass.agent_at(self.press_at) if self.free() else None
+        self.icons.press(event)
+
+    def keyPressEvent(self, event):
+        if not self.icons.keys(event):
+            super().keyPressEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.icons.lay()
+
+    def dragEnterEvent(self, event):
+        self.icons.drag_move(event)
+
+    def dragMoveEvent(self, event):
+        self.icons.drag_move(event)
+
+    def dragLeaveEvent(self, _event):
+        self.icons.glow(None)
+
+    def dropEvent(self, event):
+        self.icons.drop(event)
 
     def mouseReleaseEvent(self, event):
         agent, self.press = self.press, None
         wire, self.wire = self.wire, None
+        self.icons.release()
         if not self.free():
             return
         here = self.screen.glass.agent_at(self.spot(event.position().toPoint()))
@@ -264,6 +291,10 @@ class Mesa(QFrame):
     # ---------- dibujo ----------
     def paintEvent(self, event):
         if not self.town():
+            if self.icons.band is not None:
+                p = QPainter(self)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                self.icons.paint(p)
             return
         glass = self.screen.glass
         if glass.cam is None:

@@ -640,7 +640,8 @@ class Screen(Escritorio,QWidget):
   if view:self.hub.native.fit(view);view.port.update()
   self.glass_sync();self.fill_dock()
  def desk_menu(self,pos):
-  menu=QMenu(self)
+  menu=QMenu(self);view=self.pages.get('workspace')
+  if view:view.port.icons.desk(menu)
   for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Tus pedidos',lambda:self.open_compa('pedidos')),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Cerrar la ciudad' if self.city_mode else 'Abrir la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
   more=menu.addMenu('La ciudad, por dentro')
   for row in self.orchestra_items():more.addAction(*row) if row else more.addSeparator()
