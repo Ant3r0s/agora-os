@@ -711,6 +711,7 @@ class Muelle(QWidget):
         self.beat = QTimer(self)
         self.beat.setInterval(16)
         self.beat.timeout.connect(self.step)
+        self.hoppers = set()                             # las que botan ahora
         self.hops, self.hop_at = {}, 0.0                 # {clave: altura} de las minimizadas, mientras dan su botecito
         self.call, self.hop = QTimer(self), QTimer(self)
         self.call.setInterval(self.EVERY)
@@ -724,11 +725,27 @@ class Muelle(QWidget):
     def low(self):
         return [i[0] for i in self.items if i and i[6] == 'baja']
 
+    @staticmethod
+    def waits(key):
+        """Una web como aplicación (WhatsApp) no recuerda que está: solo bota cuando le llega algo."""
+        return key.split(':', 1)[-1].startswith('org.nimbo.web-')
+
+    def restless(self):
+        return [key for key in self.low() if not self.waits(key)]
+
+    def ring(self, app):
+        """Le ha llegado un aviso. Si está minimizada, su icono bota; si la estás viendo, no hace falta."""
+        mine = {key for key in self.low() if key.split(':', 1)[-1] == app}
+        hub = getattr(getattr(self.screen, 'owner', self.screen), 'hub', None)
+        if mine and self.isVisible() and not self.moving and not getattr(hub, 'locked', False) and not self.hop.isActive():
+            self.hoppers, self.hop_at = mine, time.monotonic()
+            self.hop.start()
+
     def remind(self):
         """De vez en cuando, un bote muy suave para acordarte de que sigue ahí. Con ahorro, el equipo bloqueado o la mano en la barra, nada."""
         hub = getattr(getattr(self.screen, 'owner', self.screen), 'hub', None)
         if self.isVisible() and self.index < 0 and not self.moving and not self.screen.glass.saving and not getattr(hub, 'locked', False) and not self.hop.isActive():
-            self.hop_at = time.monotonic()
+            self.hoppers, self.hop_at = set(self.restless()), time.monotonic()
             self.hop.start()
 
     def bounce(self):
@@ -738,10 +755,10 @@ class Muelle(QWidget):
             self.hops = {}
         else:                                            # dos botes: uno de cinco puntos y otro que casi no se ve
             up = math.sin(math.pi * t / .6) if t < .6 else .3 * math.sin(math.pi * (t - .6) / .4)
-            self.hops = {key: 5 * up for key in self.low()}
-        low, spots = set(self.low()), self.spots()[0]
+            self.hops = {key: 5 * up for key in self.hoppers}
+        low, spots = self.hoppers, self.spots()[0]
         for k, x, side in spots:
-            if self.items[k][0] in low:
+            if self.items[k] and self.items[k][0] in low:
                 self.update(QRect(round(self.left + x - side / 2) - 2, self.over - 8, round(side) + 4, self.high + 8))
 
     def set_items(self, items):
@@ -758,7 +775,7 @@ class Muelle(QWidget):
         if aimed is not None and self.index < 0:
             self.pointed.emit(-1)                        # se ha ido el que señalabas: fuera su vista previa
         self.setAccessibleDescription(', '.join(i[1] for i in items if i))
-        if not self.low():
+        if not self.restless():
             self.call.stop()
         elif not self.call.isActive():
             self.call.start()

@@ -454,6 +454,8 @@ def present(shell):
         import html
         live.append(note)
         note.show()
+        if web:
+            hub_call('Llega', web[0])
 
         def ended(*_):
             with contextlib.suppress(RuntimeError, ValueError):

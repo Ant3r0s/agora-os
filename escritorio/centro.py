@@ -449,6 +449,18 @@ class Bridge(QObject):
   '''Un programa de Ágora cierra una ventana y cuenta qué tenía, por si la quieres otra vez.'''
   try:self.hub.recogida.tell(app,state)
   except (ValueError,TypeError):pass
+ @pyqtSlot(str,str)
+ def Enfrente(self,app,title):
+  '''Un programa de Ágora pide traer su propia ventana (has tocado su aviso). Él no sabe si está minimizada.'''
+  if self.hub.locked or not app.startswith('org.nimbo.'):return
+  mine=[(k,m) for k,m in self.hub.native.clients.items() if m.get('app')==app]
+  key=next((k for k,m in mine if m.get('title')==title),mine[0][0] if mine else '')
+  if key:self.Select(key)
+ @pyqtSlot(str)
+ def Llega(self,app):
+  '''A una web como aplicación le ha llegado un aviso: su icono bota si está minimizada. Aquí no viaja lo que dice.'''
+  if re.fullmatch(r'org\.nimbo\.web-[a-z0-9-]{1,120}',app):
+   for w in self.hub.windows:w.dock.ring(app)
  @pyqtSlot(str)
  def Recoger(self,ident):
   if not self.hub.locked:self.hub.recogida.back(ident)

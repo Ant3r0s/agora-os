@@ -251,9 +251,22 @@ class Pestana(QObject):
 
     def named(self, title):
         self.title = title
+        if self.window_.web:
+            self.tally()
         if not self.window_.private:
             motor.titled(self.url, title)
         self.window_.told(self)
+
+    def tally(self):
+        """«(3) WhatsApp»: si sube la cuenta es que ha llegado algo, aunque no le hayas dejado mandar avisos."""
+        found = re.match(r'\((\d{1,4})\+?\)', self.title or '')
+        many, before = int(found[1]) if found else 0, getattr(self, 'many', 0)
+        if many > before:
+            hub_call('Llega', self.window_.web['id'])
+        if many:
+            self.many = many
+        elif before:                                     # hay webs que alternan el título: a cero solo si se queda así
+            QTimer.singleShot(4000, lambda: setattr(self, 'many', 0) if not re.match(r'\(\d', self.title or '') else None)
 
     def drawn(self, icon):
         self.icon = icon
@@ -2149,25 +2162,30 @@ class Programa(QObject):
         w = next((w for w in self.windows if w.web and w.web['id'] == ident), None)
         row = extra.webs().get(ident)
         if w or not row:
-            return w.activateWindow() if w else self.main().ask_bar('Esa aplicación ya no está.', ())
+            return self.front(w) if w else self.main().ask_bar('Esa aplicación ya no está.', ())
         old = self.app.desktopFileName()
         self.app.setDesktopFileName(ident)               # Wayland lo mira al nacer la ventana
         w = Ventana(self, web={'id': ident, **row})
         w.setWindowTitle(row['nombre'])
         self.windows.append(w)
+        w.new_tab(row['url'])                            # antes de enseñarla: con la primera página Qt rehace la ventana, y nacería otra vez con el nombre del Navegador
         w.show()
         self.app.processEvents()
         self.app.setDesktopFileName(old)
-        w.new_tab(row['url'])
         return w.activateWindow()
+
+    @staticmethod
+    def front(w):
+        """Delante, también si está minimizada: en Wayland una ventana no sabe que lo está, pero Ágora sí."""
+        w.activateWindow()
+        hub_call('Enfrente', w.web['id'] if w.web else APP, w.windowTitle())
 
     def show_host(self, name):
         for w in self.windows:
             for t in w.tabs:
                 if motor.host(t.url) == name:
                     w.go(t)
-                    w.showNormal() if w.isMinimized() else None
-                    return w.activateWindow()
+                    return self.front(w)
         return None
 
     def fetch_lists(self, done=lambda n: None):
