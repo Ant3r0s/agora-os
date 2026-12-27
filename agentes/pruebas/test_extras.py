@@ -85,21 +85,50 @@ class KWinFalso:
 
 
 class Kwin(unittest.TestCase):
+    def setUp(self):
+        import os
+        import tempfile
+        from unittest import mock
+        hold = tempfile.TemporaryDirectory()
+        self.addCleanup(hold.cleanup)
+        self.dir = Path(hold.name)
+        for name in 'abc':
+            (self.dir / f'{name}.js').write_text(name)
+        env = mock.patch.dict(os.environ, XDG_RUNTIME_DIR=hold.name)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_un_guion_que_cambia_se_recarga_una_vez(self):
+        from unittest import mock
+
+        import workspace
+        fake, file = KWinFalso(), self.dir / 'a.js'
+        loads = []
+        def run(argv, **k):
+            loads.extend(argv[4:] if argv[3].endswith('.loadScript') else [])
+            return fake(argv, **k)
+        with mock.patch.object(workspace.subprocess, 'run', run):
+            for text in ('a', 'a', 'nuevo', 'nuevo'):
+                file.write_text(text)
+                workspace.register('uno', file)
+        self.assertEqual(loads.count('uno'), 2)
+        self.assertEqual([s[1] for s in fake.scripts], ['uno'])
+
     def test_un_numero_repetido_no_deja_a_centro_sin_manos(self):
         import workspace
         fake, real = KWinFalso(), workspace.subprocess.run
         workspace.subprocess.run = fake
         try:
-            workspace.register('uno', 'a.js')
+            workspace.register('uno', self.dir / 'a.js')
             fake('q w e x.loadScript f otro'.split())            # un guion ajeno, a medias
-            workspace.register('nimbo-habitantes', 'b.js')
+            workspace.register('nimbo-habitantes', self.dir / 'b.js')
             fake('q w e x.unloadScript otro'.split())            # al irse deja el hueco
             self.assertEqual(len(fake.scripts), fake.scripts[-1][0])      # el siguiente chocaría
             before = len(fake.ran)
             for _ in range(3):
                 workspace.kwin('x')
             self.assertEqual(len(fake.ran), before + 3)
-            workspace.register('dos', 'c.js')
+            workspace.register('dos', self.dir / 'c.js')
             self.assertIn('dos', fake.ran)
             self.assertEqual({s[1] for s in fake.scripts}, {'uno', 'nimbo-habitantes', 'dos'})   # sin rellenos olvidados
             workspace.unregister('nimbo-habitantes')
