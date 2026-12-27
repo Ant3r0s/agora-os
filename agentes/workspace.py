@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small, fixed KWin actions used by the desktop picker and Ágora scenes."""
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -116,7 +117,7 @@ def kwin(code):
 
 
 def register(name, file, wait=15, declarative=False):
-    """Deja un guion fijo en KWin, una sola vez."""
+    """Deja un guion fijo en KWin, una sola vez; si su archivo ha cambiado, lo cambia."""
     end = time.monotonic() + wait
     while True:
         done = _scripting('isScriptLoaded', name)
@@ -126,8 +127,15 @@ def register(name, file, wait=15, declarative=False):
             raise RuntimeError('KWin no publicó su interfaz de scripts a tiempo.')
         time.sleep(.25)
     with _turn():
-        if _scripting('isScriptLoaded', name).stdout.strip() != 'true':
+        mark, now = Path(os.environ.get('XDG_RUNTIME_DIR') or '/tmp') / f'nimbo-guion-{name}', hashlib.sha256(Path(file).read_bytes()).hexdigest()
+        loaded = _scripting('isScriptLoaded', name).stdout.strip() == 'true'
+        if loaded and (not mark.is_file() or mark.read_text() != now):
+            _scripting('unloadScript', name)             # el archivo ha cambiado: KWin seguiría con el viejo hasta cerrar la sesión
+            loaded = False
+        if not loaded:
+            mark.unlink(missing_ok=True)
             _start(str(file), name, 'loadDeclarativeScript' if declarative else 'loadScript')
+            mark.write_text(now)
 
 
 def unregister(name):
