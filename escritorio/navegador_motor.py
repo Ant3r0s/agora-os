@@ -18,11 +18,13 @@ _lock = threading.Lock()
 
 
 def settings():
-    base = {'buscador': 'google', 'escudo': True, 'dormir': 20, 'recordar': True, 'volver': True, 'juntar': True}
+    base = {'buscador': 'google', 'escudo': True, 'dormir': 20, 'recordar': True, 'volver': True, 'juntar': True, 'por': 'tema', 'estrecha': False}
     with contextlib.suppress(OSError, ValueError, AttributeError):
         base.update({k: v for k, v in json.loads(CONF.read_text()).items() if k in base and isinstance(v, type(base[k]))})
     if base['buscador'] not in SEARCH:
         base['buscador'] = 'google'
+    if base['por'] not in ('tema', 'web'):
+        base['por'] = 'tema'
     return base
 
 

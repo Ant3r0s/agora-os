@@ -34,7 +34,7 @@ import vitral  # noqa: E402
 import vitral_ciudad as ciudad  # noqa: E402
 import vitral_tono  # noqa: E402
 from archivos import button, hub_call, label  # noqa: E402
-from vitral_piezas import ink, plate  # noqa: E402
+from vitral_piezas import ink, plate, readable  # noqa: E402
 
 HOME, APP = Path.home(), 'org.nimbo.Navegador'
 TINTS = ('#5a8df0', '#1fbf83', '#ff8f6b', '#9b6be0', '#f5b21d', '#25c0c8', '#ee4f9b')
@@ -45,6 +45,26 @@ ASKS = {P.MediaAudioCapture: 'usar tu micrófono', P.MediaVideoCapture: 'usar tu
 
 def tint(name):
     return TINTS[sum(map(ord, name)) % len(TINTS)] if name else '#5a8df0'
+
+
+def vitral_colors():
+    from carpetas_color import PALETTE, USUAL
+    return [(name.split(',')[0], c or USUAL) for name, c in PALETTE]
+
+
+def vitral_dot(color):
+    """Una pieza de vidrio de ese color, para los menús."""
+    from PyQt6.QtGui import QPixmap
+    pm = QPixmap(32, 32)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(6, 26, 36, 170), 1.6))
+    for cut, light in ((((16, 3), (29, 16), (16, 16)), 130), (((29, 16), (16, 29), (16, 16)), 100), (((16, 29), (3, 16), (16, 16)), 86), (((3, 16), (16, 3), (16, 16)), 114)):
+        p.setBrush(QColor(color).lighter(light))
+        p.drawPolygon(QPolygonF([QPointF(*c) for c in cut]))
+    p.end()
+    return QIcon(pm)
 
 
 def spoken(url):
@@ -409,6 +429,7 @@ class Vidriera(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window_, self.over, self.held, self.y0, self.top, self.shut = window, None, None, 0, 0, set()
+        self.marks, self.moving, self.drop, self.edit = set(), False, None, None       # elegidas · arrastrando · dónde caería · nombre a medias
         self.setMouseTracking(True)
         self.setAccessibleName('Pestañas')
         self.setMinimumHeight(60)
@@ -439,13 +460,20 @@ class Vidriera(QWidget):
 
     def head(self, p, r, name, font):
         """El plomo que junta un grupo: su color, su nombre y cuántas lleva."""
-        color, narrow = QColor(tint(name)), r.width() < 90
+        color, narrow = QColor(self.window_.hue(name)), r.width() < 90
         p.setPen(Qt.PenStyle.NoPen)
         color.setAlpha(210 if name == self.over else 150)
         p.setBrush(color)
         y = r.center().y()
         if narrow:
-            return p.drawRoundedRect(QRectF(r.x() + 4, y - 4, r.width() - 8, 8), 4, 4)
+            p.drawRoundedRect(QRectF(r.x() + 2, y - 9, r.width() - 4, 18), 7, 7)        # estrecha: sus primeras letras
+            font.setWeight(QFont.Weight.Bold)
+            small = QFont(font)
+            small.setPixelSize(10)
+            p.setFont(small)
+            p.setPen(readable(self.window_.hue(name)))
+            text = name if len(name) < 6 else name[:4] + '.'
+            return p.drawText(r, Qt.AlignmentFlag.AlignCenter, text if name not in self.shut else str(sum(t.group == name for t in self.window_.tabs)) + ' ›')
         turn = [(0, -4), (8, -4), (4, 4)] if name not in self.shut else [(0, -4), (7, 0), (0, 4)]
         p.drawPolygon(QPolygonF([QPointF(r.x() + 5 + a, y + b) for a, b in turn]))
         font.setWeight(QFont.Weight.Bold)
@@ -465,6 +493,7 @@ class Vidriera(QWidget):
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         narrow, font = self.width() < 90, QFont(self.font())
         font.setPixelSize(12)
+        carried = self.load() if self.moving else ()
         for k, (r, tab) in enumerate(self.lay()):
             if r.bottom() < 0 or r.top() > self.height():
                 continue
@@ -473,8 +502,15 @@ class Vidriera(QWidget):
                 self.head(p, r, tab, font)
                 continue
             here, sleeping = tab in w.shown, tab.asleep()
-            p.setOpacity(.55 if sleeping and not here and tab is not self.over else 1)
+            p.setOpacity(.4 if self.moving and tab in carried else .55 if sleeping and not here and tab is not self.over else 1)
             plate(p, r, QColor(tab.color), k, 1.0 if here else .30 if sleeping else .55, here or tab is self.over, 11)
+            if tab.group:                                # el hilo de plomo que las une a su grupo
+                p.setPen(QPen(QColor(w.hue(tab.group)), 2.4, cap=Qt.PenCapStyle.RoundCap))
+                p.drawLine(QPointF(2.5, r.top() + 3), QPointF(2.5, r.bottom() - 3))
+            if tab in self.marks:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(255, 143, 107, 90))
+                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 11, 11)
             if here:
                 p.setPen(QPen(QColor('#ff8f6b'), 2))
                 p.setBrush(Qt.BrushStyle.NoBrush)
@@ -502,6 +538,8 @@ class Vidriera(QWidget):
                     c = QPointF(r.right() - 16, r.center().y())
                     p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4))
                     p.drawLine(c + QPointF(-4, 4), c + QPointF(4, -4))
+        if self.drop:
+            self.paint_aim(p)
         p.end()
 
     @staticmethod
@@ -510,54 +548,156 @@ class Vidriera(QWidget):
         for k, h in enumerate((3, 6, 4)):
             p.drawLine(c + QPointF(k * 4 - 4, 1 if mute else -h), c + QPointF(k * 4 - 4, 1 if mute else h))
 
+    # ----- arrastrar: entre dos se coloca, encima de una se juntan -----
+    def load(self):
+        """Lo que llevas en la mano: una pestaña, todas las elegidas o un grupo entero."""
+        w = self.window_
+        if isinstance(self.held, str):
+            return [t for t in w.tabs if t.group == self.held]
+        return [t for t in w.tabs if t in self.marks] if self.held in self.marks else [self.held]
+
+    def aim(self, y):
+        """(cómo, sobre quién) quedaría si lo sueltas a esa altura."""
+        mine, whole, rows, tabs = self.load(), isinstance(self.held, str), self.lay(), self.window_.tabs
+        for r, x in rows:
+            if not r.top() - 3 <= y <= r.bottom() + 3:
+                continue
+            f, name = (y - r.top()) / r.height(), x if isinstance(x, str) else x.group
+            if x in mine or whole and name == self.held:
+                return None
+            if whole and name:                           # un grupo no entra en otro: va delante o detrás
+                many = [t for t in tabs if t.group == name]
+                return ('antes', many[0]) if isinstance(x, str) or many.index(x) < len(many) / 2 else ('tras', many[-1])
+            if isinstance(x, str):
+                return ('sobre' if f < .3 else 'grupo', x)
+            return ('con' if .3 < f < .7 and not whole else 'antes' if f < .5 else 'tras', x)
+        return ('fin', None) if rows and y > rows[-1][0].bottom() else None
+
+    def paint_aim(self, p):
+        how, x = self.drop
+        p.setOpacity(1)
+        p.setPen(QPen(QColor('#ff8f6b'), 2.6, cap=Qt.PenCapStyle.RoundCap))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        rows = self.lay()
+        r = next((r for r, y in rows if y is x or y == x), None) if x is not None else rows[-1][0]
+        if r is None:                                    # dentro de un grupo plegado: se marca su cabecera
+            r, how = next(((r, 'grupo') for r, y in rows if y == x.group), (None, ''))
+        if r is None:
+            return
+        if how in ('con', 'grupo'):
+            p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 11, 11)
+        else:
+            y = max(2, r.top() - 3 if how in ('antes', 'sobre') else r.bottom() + 2.5)
+            p.drawLine(QPointF(r.left() + 6 if how != 'sobre' and how != 'fin' else 7, y), QPointF(r.right() - 6, y))
+
     def mouseMoveEvent(self, event):
-        spot = self.at(event.position())
-        if self.held is not None and event.buttons() & Qt.MouseButton.LeftButton and abs(event.position().y() - self.y0) > 8 and spot is not None and spot is not self.held:
-            tabs = self.window_.tabs
-            if isinstance(spot, str):                    # soltarla sobre un grupo la mete dentro
-                group, k = spot, next(k for k, t in enumerate(tabs) if t.group == spot)
-            else:
-                group, k = spot.group, tabs.index(spot)
-            tabs.remove(self.held)
-            tabs.insert(k, self.held)
-            if group != self.held.group:
-                self.held.group, self.held.fixed = group, True      # lo has decidido tú: no se mueve sola
-            self.window_.arrange()
-            self.y0 = event.position().y()
+        at = event.position()
+        if self.held is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            if not self.moving and abs(at.y() - self.y0) > 8:
+                self.moving = True
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            if self.moving:
+                if at.y() < 22 or at.y() > self.height() - 22:
+                    self.top = min(max(0, round(self.deep) - self.height()), max(0, self.top + (-9 if at.y() < 22 else 9)))
+                self.drop, self.over = self.aim(at.y()), None
+                self.setToolTip('')
+                return self.update()
+        spot = self.at(at)
         if spot is not self.over:
             self.over = spot
-            self.setToolTip('' if spot is None else ('Desplegar ' if spot in self.shut else 'Plegar ') + spot if isinstance(spot, str) else (spot.title or 'Página nueva') + ('\n' + spoken(spot.url) if spot.url else '') + ('\nDormida: no ocupa memoria' if spot.asleep() else ''))
-        self.update()
+            self.setToolTip('' if spot is None else spot + ('\nClic: desplegar' if spot in self.shut else '\nClic: plegar') + ' · Doble clic: cambiar el nombre\nArrástralo para mover el grupo entero' if isinstance(spot, str) else (spot.title or 'Página nueva') + ('\n' + spoken(spot.url) if spot.url else '') + ('\nDormida: no ocupa memoria' if spot.asleep() else ''))
+        return self.update()
 
     def leaveEvent(self, _):
         self.over = None
         self.update()
 
     def mousePressEvent(self, event):
-        tab, x = self.at(event.position()), self.width() - event.position().x()
+        tab, x, left = self.at(event.position()), self.width() - event.position().x(), event.button() == Qt.MouseButton.LeftButton
+        keys = event.modifiers()
         if tab is None:
-            return
+            self.marks = set()
+            return self.update()
         if isinstance(tab, str):
-            if event.button() == Qt.MouseButton.LeftButton:
-                self.fold(tab)
-            return
-        if event.button() == Qt.MouseButton.MiddleButton or event.button() == Qt.MouseButton.LeftButton and self.width() >= 90 and x < 28:
-            self.window_.close_tab(tab)
-        elif event.button() == Qt.MouseButton.LeftButton and self.width() >= 90 and tab.audible() and x < 52:
+            if left:
+                self.held, self.y0 = tab, event.position().y()
+            return None
+        w = self.window_
+        if left and keys & Qt.KeyboardModifier.ControlModifier:             # elegir varias
+            self.marks = self.marks or ({w.tab} if w.tab and w.tab is not tab else set())
+            self.marks ^= {tab}
+        elif left and keys & Qt.KeyboardModifier.ShiftModifier and w.tab:
+            a, b = sorted((w.tabs.index(w.tab), w.tabs.index(tab)))
+            self.marks = set(w.tabs[a:b + 1])
+        elif event.button() == Qt.MouseButton.MiddleButton or left and self.width() >= 90 and x < 28:
+            w.close_tab(tab)
+        elif left and self.width() >= 90 and tab.audible() and x < 52:
             tab.view.page().setAudioMuted(not tab.view.page().isAudioMuted())
-        elif event.button() == Qt.MouseButton.LeftButton:
+        elif left:
             self.held, self.y0 = tab, event.position().y()
-            self.window_.go(tab)
-        self.update()
+            if tab not in self.marks:
+                self.marks = set()
+                w.go(tab)
+        return self.update()
 
     def mouseReleaseEvent(self, _):
-        self.held = None
+        held, moved, drop, mine = self.held, self.moving, self.drop, self.load() if self.held is not None else []
+        self.held, self.moving, self.drop = None, False, None
+        self.unsetCursor()
+        if held is None:
+            return
+        if moved:
+            if drop:
+                self.window_.put_tabs(mine, *drop, whole=isinstance(held, str))
+                self.marks = set()
+        elif isinstance(held, str):
+            self.fold(held)
+        elif held in self.marks:                         # un clic sin más en una elegida: ir a ella
+            self.marks = set()
+            self.window_.go(held)
+        self.update()
 
     def mouseDoubleClickEvent(self, event):
-        if self.at(event.position()) is None:
+        spot = self.at(event.position())
+        if spot is None:
             self.window_.new_tab()
+        elif isinstance(spot, str):
+            self.held = None
+            self.shut.discard(spot)                      # el primer clic lo había plegado
+            self.rename(spot)
+
+    def rename(self, name):
+        """El nombre, escrito ahí mismo. Con la columna estrecha no cabe: se pregunta."""
+        self.stop_edit()
+        r = next((r for r, x in self.lay() if x == name), None)
+        if r is None or self.width() < 90:
+            return self.window_.name_group(name)
+        e = self.edit = QLineEdit(name, self)
+        e.setAccessibleName('Nombre del grupo')
+        e.setMaxLength(30)
+        e.setStyleSheet(f'QLineEdit{{background:{"#143645" if vitral.dark() else "#ffffff"};border:1.5px solid #ff8f6b;border-radius:7px;padding:0 6px;font-size:12px;}}')
+        e.setGeometry(r.toRect().adjusted(16, -1, -2, 1))
+        e.show()
+        e.setFocus()
+        e.selectAll()
+
+        def done():
+            if e is self.edit:
+                text = e.text()
+                self.stop_edit()
+                self.window_.call_group(name, text)
+        e.editingFinished.connect(done)
+        return None
+
+    def stop_edit(self):
+        e, self.edit = self.edit, None
+        if e is not None:
+            e.hide()
+            e.deleteLater()
 
     def wheelEvent(self, event):
+        if self.edit is not None:
+            self.edit.clearFocus()                       # lo escrito se queda; la casilla no baila con la lista
         self.lay()
         most = max(0, self.deep - self.height())
         self.top = min(most, max(0, self.top - event.angleDelta().y() // 2))
@@ -576,15 +716,20 @@ class Vidriera(QWidget):
         if isinstance(spot, str):
             for text, fn in w.group_rows(spot):
                 menu.addAction(text, fn)
+            sub = menu.addMenu('Color')
+            for name, c in vitral_colors():
+                sub.addAction(vitral_dot(c), name + ('  ✓' if c == w.hue(spot) else ''), lambda c=c: (w.colors.__setitem__(spot, c), self.update()))
+            menu.addSeparator()
+        elif spot is not None and spot in self.marks and len(self.marks) > 1:
+            many = [t for t in w.tabs if t in self.marks]
+            w.group_menu(menu.addMenu(f'Agrupar estas {len(many)}'), many)
+            menu.addAction('Preguntar a todas…', lambda: extra.Varias(w, many))
+            menu.addAction('Dormir', lambda: ([t.doze() for t in many if t not in w.shown], self.update()))
+            menu.addAction(f'Cerrar estas {len(many)}', lambda: [w.close_tab(t) for t in many])
             menu.addSeparator()
         elif spot is not None:
             tab = spot
-            sub = menu.addMenu('Llevar al grupo')
-            for name in w.groups():
-                sub.addAction(name, lambda n=name: w.regroup_tab(tab, n)).setEnabled(name != tab.group)
-            sub.addAction('Grupo nuevo…', lambda: w.name_group(tab))
-            if tab.group:
-                sub.addAction('Sacarla de ' + tab.group, lambda: w.regroup_tab(tab, ''))
+            w.group_menu(menu.addMenu('Llevar al grupo'), [tab])
             menu.addAction('Ver al lado de la actual', lambda: w.pair(tab)).setEnabled(tab is not w.tab)
             menu.addAction('Duplicar', lambda: w.new_tab(tab.url))
             menu.addAction('Dormir ahora', lambda: (tab.doze(), self.update())).setEnabled(tab not in w.shown and not tab.asleep())
@@ -592,6 +737,9 @@ class Vidriera(QWidget):
             menu.addAction('Cerrar las demás', lambda: [w.close_tab(t) for t in list(w.tabs) if t is not tab])
         menu.addAction('Página nueva', w.new_tab)
         menu.addAction('Recuperar la última cerrada', w.reopen).setEnabled(bool(w.gone))
+        menu.addSeparator()
+        w.how_menu(menu.addMenu('Agrupar las pestañas'))
+        menu.addAction('Extender las pestañas' if self.width() < 90 else 'Contraer las pestañas', w.flip_side)
         menu.exec(event.globalPos())
 
 
@@ -777,6 +925,9 @@ class Ventana(QWidget):
         rail = QVBoxLayout(self.side)
         rail.setContentsMargins(0, 0, 0, 0)
         rail.setSpacing(8)
+        self.b_side = button('☰', self.flip_side, 'Contraer o extender las pestañas (Ctrl+B)')
+        self.b_side.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        rail.addWidget(self.b_side)
         self.rail = Vidriera(self)
         rail.addWidget(self.rail, 1)
         self.b_new = button('+  Página nueva', self.new_tab, 'Página nueva (Ctrl+T)')
@@ -841,6 +992,7 @@ class Ventana(QWidget):
         self.status.hide()
         self.downs = Descargas(self)
         self.waiting, self.full = [], False
+        self.colors, self.slim, self.roomy = {}, None, None     # color de cada grupo · pestañas estrechas, si lo has dicho en esta ventana
         self.sorter = QTimer(self, singleShot=True, interval=1200)
         self.sorter.timeout.connect(self.sort)
         self.keys()
@@ -848,7 +1000,7 @@ class Ventana(QWidget):
 
     # ----- teclado -----
     def keys(self):
-        for keys, fn in ((('Ctrl+T',), self.new_tab), (('Ctrl+W', 'Ctrl+F4'), lambda: self.close_tab(self.tab)), (('Ctrl+Shift+T',), self.reopen), (('Ctrl+L', 'Alt+D', 'F6'), self.place.setFocus), (('Alt+Left', 'Back'), self.back), (('Alt+Right', 'Forward'), self.forth),
+        for keys, fn in ((('Ctrl+T',), self.new_tab), (('Ctrl+W', 'Ctrl+F4'), lambda: self.close_tab(self.tab)), (('Ctrl+Shift+T',), self.reopen), (('Ctrl+B',), self.flip_side), (('Ctrl+L', 'Alt+D', 'F6'), self.place.setFocus), (('Alt+Left', 'Back'), self.back), (('Alt+Right', 'Forward'), self.forth),
                          (('F5', 'Ctrl+R'), self.reload), (('Ctrl+F5', 'Ctrl+Shift+R'), lambda: self.reload(True)), (('Ctrl+F', 'F3'), self.begin_find), (('Ctrl+D',), self.star), (('F9',), self.read), (('Ctrl+H',), self.history), (('Ctrl+J',), self.show_down_list), (('Ctrl+P',), self.pdf),
                          (('Ctrl+N',), lambda: self.shell.open([])), (('Ctrl+Shift+N', 'Ctrl+Shift+P'), lambda: self.shell.open([], True)), (('Ctrl++', 'Ctrl+='), lambda: self.zoom(.1)), (('Ctrl+-',), lambda: self.zoom(-.1)), (('Ctrl+0',), lambda: self.zoom(0)), (('F12', 'Ctrl+Shift+I'), self.inside),
                          (('Ctrl+Tab', 'Ctrl+PgDown'), lambda: self.step(1)), (('Ctrl+Shift+Tab', 'Ctrl+PgUp'), lambda: self.step(-1)), (('F11',), lambda: self.whole(not self.full)), (('Escape',), self.escape), (('Ctrl+Q',), self.close),
@@ -897,10 +1049,12 @@ class Ventana(QWidget):
 
     def sort(self):
         """Junta las que van de lo mismo. Las que has colocado tú no se tocan."""
-        if self.rail.held or self.web:
-            return self.sorter.start() if self.rail.held else None
-        if motor.settings()['juntar']:
-            about = {t: motor.topic(t.url) for t in self.tabs if not t.fixed}
+        if self.rail.held is not None or self.rail.edit is not None or self.web:
+            return None if self.web else self.sorter.start()
+        s = motor.settings()
+        if s['juntar']:
+            what = motor.host if s['por'] == 'web' else motor.topic
+            about = {t: what(t.url)[:30] for t in self.tabs if not t.fixed}
             many = [*about.values(), *(t.group for t in self.tabs if t.fixed)]
             for t, name in about.items():
                 t.group = name if name and many.count(name) > 1 else ''
@@ -918,18 +1072,97 @@ class Ventana(QWidget):
         self.tabs[:] = out
         self.rail.update()
 
-    def regroup_tab(self, tab, name):
-        tab.group, tab.fixed = ' '.join(name.split())[:30], True
+    def regroup(self, tabs, name):
+        for t in tabs:
+            t.group, t.fixed = name, True
+        self.rail.marks = set()
         self.arrange()
 
-    def name_group(self, tab=None, old=''):
+    def hue(self, name):
+        return self.colors.get(name) or tint(name)
+
+    def name_group(self, old):
         from PyQt6.QtWidgets import QInputDialog
         name, ok = QInputDialog.getText(self, 'Grupo', 'Nombre:', text=old)
+        if ok:
+            self.call_group(old, name)
+
+    def call_group(self, old, name):
+        """Otro nombre: conserva su color y si estaba plegado. Con el de otro grupo, se juntan."""
         name = ' '.join(name.split())[:30]
-        if ok and name:
-            for t in [tab] if tab else [t for t in self.tabs if t.group == old]:
+        if not name:
+            return
+        new = name not in self.groups()
+        for t in self.tabs:
+            if t.group == old:
                 t.group, t.fixed = name, True
-            self.arrange()
+        if new and name != old:
+            self.colors[name] = self.hue(old)
+            if old in self.rail.shut:
+                self.rail.shut.add(name)
+        self.rail.shut.discard(old) if name != old else None
+        self.arrange()
+
+    def new_group(self, tabs):
+        """Un grupo con esas, y el nombre listo para escribir encima."""
+        about, taken, k = {motor.topic(t.url) for t in tabs}, self.groups(), 2
+        base = name = about.pop() if len(about) == 1 and '' not in about else 'Grupo'
+        while name in taken:
+            name, k = f'{base} {k}', k + 1
+        used = [self.hue(g) for g in taken]
+        self.colors[name] = next((c for c in TINTS if c not in used), tint(name))
+        for t in tabs:
+            t.group, t.fixed = name, True
+        self.rail.marks = set()
+        self.arrange()
+        self.rail.rename(name)
+
+    def put_tabs(self, tabs, how, x=None, whole=False):
+        """Soltar unas pestañas: 'con' otra (se juntan), en un 'grupo', 'sobre' él, 'antes' o 'tras' una, o al 'fin'."""
+        rest = [t for t in self.tabs if t not in tabs]
+        if how == 'fin':
+            group, k = '', len(rest)
+        elif how in ('grupo', 'sobre'):
+            k = next((k for k, t in enumerate(rest) if t.group == x), None)
+            if k is None:
+                return
+            group = x if how == 'grupo' else ''
+        else:
+            group, k = x.group, rest.index(x) + (how != 'antes')
+        self.tabs[:] = rest[:k] + tabs + rest[k:]
+        if how == 'con' and not x.group:
+            return self.new_group([x, *tabs])
+        for t in tabs:
+            if not whole and t.group != group:
+                t.group, t.fixed = group, True           # lo has decidido tú: no se mueve sola
+        self.arrange()
+
+    def group_menu(self, menu, tabs):
+        for name in self.groups():
+            menu.addAction(vitral_dot(self.hue(name)), name, lambda n=name: self.regroup(tabs, n)).setEnabled(any(t.group != name for t in tabs))
+        menu.addAction('Grupo nuevo…', lambda: self.new_group(tabs))
+        if any(t.group for t in tabs):
+            menu.addAction('Sacarla de su grupo' if len(tabs) == 1 else 'Sacarlas de su grupo', lambda: self.regroup(tabs, ''))
+
+    def how_menu(self, menu):
+        """Quién hace los grupos: Ágora por temas, por web, o solo tú. Los que has hecho tú se quedan siempre."""
+        s = motor.settings()
+        now = s['por'] if s['juntar'] else 'yo'
+        for key, text in (('tema', 'Por temas'), ('web', 'Por web'), ('yo', 'Solo los que haga yo')):
+            act = menu.addAction(text, lambda k=key: (motor.configure(juntar=k != 'yo', **({} if k == 'yo' else {'por': k})), [w.sort() for w in self.shell.windows]))
+            act.setCheckable(True)
+            act.setChecked(now == key)
+
+    def flip_side(self):
+        if self.web:
+            return
+        self.slim = self.rail.width() >= 90
+        if self.width() >= 860:                          # en una ventana pequeña vale solo para ella; en una grande, se recuerda
+            motor.configure(estrecha=self.slim)
+        self.fit()
+        self.rail.stop_edit()
+        self.rail.top = 0
+        self.rail.update()
 
     def group_rows(self, name):
         mine = [t for t in self.tabs if t.group == name]
@@ -948,6 +1181,7 @@ class Ventana(QWidget):
             for t in mine:
                 x = Pestana(w, t.url, t.title)
                 x.group, x.fixed, x.icon, x.color = name, True, t.icon, t.color
+                w.colors[name] = self.hue(name)
                 w.tabs.append(x)
             w.go(w.tabs[0])
             for t in mine:
@@ -957,7 +1191,7 @@ class Ventana(QWidget):
             rows.append(('Guardar como mesa', table))
         if not self.private and len(mine) < len(self.tabs):
             rows.append(('A su propia ventana', apart))
-        return [*rows, ('Cambiar el nombre…', lambda: self.name_group(old=name)), ('Dormir todas', lambda: ([t.doze() for t in mine if t not in self.shown], self.rail.update())),
+        return [*rows, ('Cambiar el nombre', lambda: self.rail.rename(name)), ('Dormir todas', lambda: ([t.doze() for t in mine if t not in self.shown], self.rail.update())),
                 ('Deshacer el grupo', lambda: ([(setattr(t, 'group', ''), setattr(t, 'fixed', True)) for t in mine], self.arrange())), ('Cerrar todas', lambda: [self.close_tab(t) for t in mine])]
 
     def go(self, tab, beside=None):
@@ -1007,6 +1241,9 @@ class Ventana(QWidget):
             self.gone = [*self.gone[-19:], (tab.url, tab.title)]
         self.waiting = [a for a in self.waiting if a[2] is not tab or a[3]()]
         self.tabs.remove(tab)
+        self.rail.marks.discard(tab)
+        if self.rail.held is tab:
+            self.rail.held, self.rail.moving, self.rail.drop = None, False, None
         self.sort_soon()
         rest = [t for t in self.shown if t is not tab]
         self.shown = rest
@@ -1376,7 +1613,8 @@ class Ventana(QWidget):
                 act = sub.addAction(text, lambda n=n: motor.configure(dormir=n))
                 act.setCheckable(True)
                 act.setChecked(s['dormir'] == n)
-            for key, text in (('juntar', 'Juntar las pestañas por temas'), ('recordar', 'Recordar por dónde paso'), ('volver', 'Al abrir, volver a lo que tenía')):
+            self.how_menu(menu.addMenu('Agrupar las pestañas'))
+            for key, text in (('recordar', 'Recordar por dónde paso'), ('volver', 'Al abrir, volver a lo que tenía')):
                 act = menu.addAction(text, lambda k=key: (motor.configure(**{k: not s[k]}), self.sort_soon()))
                 act.setCheckable(True)
                 act.setChecked(s[key])
@@ -1452,8 +1690,12 @@ class Ventana(QWidget):
             for b in (self.b_ask, self.b_read, self.b_star, self.b_shield, self.b_forth):
                 b.hide()
             return
-        self.side.setFixedWidth(206 if w >= 860 else 52)
-        self.b_new.setText('+  Página nueva' if w >= 860 else '+')
+        if self.roomy != (w >= 860):                     # al pasar de grande a pequeña, o al revés, vuelve a mandar el tamaño
+            self.roomy, self.slim = w >= 860, None
+        slim = self.slim if self.slim is not None else w < 860 or motor.settings()['estrecha']
+        self.side.setFixedWidth(52 if slim else 206)
+        self.b_new.setText('+' if slim else '+  Página nueva')
+        self.b_side.setText('☰' if slim else '☰  Pestañas')
         for b, need in ((self.b_ask, 760), (self.b_read, 640), (self.b_shield, 560), (self.b_forth, 500)):
             b.setVisible(w >= need)
         self.place.list.hide()
@@ -1963,7 +2205,8 @@ class Programa(QObject):
         tabs = [t for t in w.tabs if t.url]
         if w.private or w.web or not tabs:
             return None
-        return {'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title, **({'group': t.group, 'fixed': True} if t.fixed else {})} for t in tabs], 'at': tabs.index(w.tab) if w.tab in tabs else 0, 'pair': len(w.shown) == 2}
+        return {'titulo': w.windowTitle(), 'tabs': [{'url': t.url, 'title': t.title, **({'group': t.group, 'fixed': True} if t.fixed else {})} for t in tabs], 'at': tabs.index(w.tab) if w.tab in tabs else 0, 'pair': len(w.shown) == 2,
+                'grupos': {g: [w.hue(g), g in w.rail.shut] for g in w.groups()}}
 
     def facing(self, title=''):
         """La ventana de la que se habla: por su título o, si no, la última que se tocó."""
@@ -1986,6 +2229,10 @@ class Programa(QObject):
                 tab = Pestana(w, t['url'], str(t.get('title', '')))
                 tab.group, tab.fixed = str(t.get('group', ''))[:30], bool(t.get('fixed'))
                 w.tabs.append(tab)                       # dormidas hasta que las toques
+            for g, look in (row.get('grupos') if isinstance(row.get('grupos'), dict) else {}).items():
+                if isinstance(look, list) and len(look) == 2 and re.fullmatch('#[0-9a-f]{6}', str(look[0])):
+                    w.colors[g] = look[0]
+                    w.rail.shut |= {g} if look[1] is True else set()
             at = row.get('at', 0)
             w.go(w.tabs[at if isinstance(at, int) and 0 <= at < len(w.tabs) else 0])
             w.sort()

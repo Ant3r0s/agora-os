@@ -355,6 +355,7 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **El hilo.** En la ficha de un archivo, en Archivos: de qué web, correo o conversación salió. Solo sabe lo que pase a partir de ahora por los programas de Ágora.
 - **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.
 - **Navegador.** Grupos por tema, vídeo flotante, preguntar a varias pestañas, vigilar una web (mira cada hora), webs como aplicaciones, bloqueo de anuncios y extensiones. Las listas de anuncios y las extensiones las pones tú desde el menú del Escudo. Algunas extensiones no funcionan: este motor solo admite una parte.
+- **Pestañas del Navegador.** `☰` (o `Ctrl + B`) las contrae a iconos y las extiende. Suelta una encima de otra para hacer un grupo y escribe su nombre; entre dos, solo la coloca. Arrastra el nombre para mover el grupo entero, un clic lo pliega y doble clic le cambia el nombre. `Ctrl + clic` elige varias. El color, en su botón derecho. En ⋯, «Agrupar las pestañas»: por temas, por web o solo los que hagas tú.
 
 ## Ajustes, Reloj, Calculadora y Llaves
 
