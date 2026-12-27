@@ -526,7 +526,7 @@ class Bridge(QObject):
  @pyqtSlot(str,str)
  def NativeTitle(self,key,title):self.hub.native.retitle(key,title)
  @pyqtSlot(result=str)
- def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':self.hub.notices.alive})
+ def State(self):return json.dumps({'foreground':self.hub.foreground,'locked':self.hub.locked,'visible':{w.output_name:w.isVisible() for w in self.hub.windows},'screens':len(self.hub.windows),'raton':self.hub.vigia.here,'despejadas':[w.output_name for w in self.hub.windows if w.cleared],'jobs':list(self.hub.jobs),'native':list(self.hub.native.clients),'notifications':len(self.hub.notices.history),'notification_server':self.hub.notices.alive})
 TIGHT_CSS=vitral.TIGHT
 
 from vitral_escritorio import Escritorio,Piensa
