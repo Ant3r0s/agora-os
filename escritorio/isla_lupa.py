@@ -81,7 +81,7 @@ PLACES = (
     ('Copiado: historial del portapapeles', 'portapapeles copiado pegar copiar historial', 'pagina:taller/copiado', 'taller', '#ff8f45'),
     ('Máquina del tiempo', 'tiempo copia anterior version recuperar archivo borrado restaurar', 'pagina:taller/tiempo', 'taller', '#ff8f45'),
     ('Vigía de webs', 'vigia precio web avisar cambio tienda oferta seguir', 'pagina:taller/vigia', 'taller', '#ff8f45'),
-    ('Actualizar el sistema', 'actualizar actualizaciones paquetes sistema', 'pagina:taller/actualizar', 'sistema', '#8a97a0'),
+    ('Actualizar el sistema', 'actualizar actualizaciones paquetes sistema', 'pagina:control', 'sistema', '#8a97a0'),
     ('Extras', 'extras sofa habitantes gestos bloqueo opciones activar', 'pagina:extras', 'taller', '#ff8f45'),
     ('Carpetas: color y tamaño', 'carpeta carpetas color colores tamaño pequeño grande iconos escritorio', 'app:org.nimbo.Archivos', 'archivos', '#4f9cf5'),
     ('Habitantes del escritorio', 'habitantes muñecos edificio casa vecinos escritorio quitar poner', 'pagina:extras', 'ciudad', '#ee4f9b'),

@@ -22,7 +22,7 @@ def look():
         return
     got = subprocess.run(['notify-send', '-a', 'Ágora', '-i', 'nimbo-centro', '-A', 'ver=Ver qué cambia', '--', 'Hay novedades para tu equipo', words(rows)], capture_output=True, text=True, timeout=1500, check=False)
     if got.stdout.strip() == 'ver':
-        subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.nimbo.Centro', '--object-path', '/Centro', '--method', 'org.nimbo.Centro.Ir', 'pagina:taller/actualizar'], capture_output=True, timeout=10, check=False)
+        subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.nimbo.Centro', '--object-path', '/Centro', '--method', 'org.nimbo.Centro.Ir', 'pagina:control'], capture_output=True, timeout=10, check=False)
 
 
 if __name__ == '__main__':

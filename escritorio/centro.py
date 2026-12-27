@@ -1548,6 +1548,7 @@ class Screen(Escritorio,QWidget):
   self.accounts=Conexiones(self);self.accounts.tell(self.hub.state);return self.accounts
  def power(self,action):
   title='reiniciar' if action=='reboot' else 'apagar'
+  if getattr(self.hub,'obra',None) and self.hub.obra.busy:return self.toast('El sistema se está actualizando','Espera a que acabe: '+title+' a medias puede dejarlo sin arrancar.')
   if QMessageBox.question(self,'Confirmar',f'¿Quieres {title} el ordenador?',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)==QMessageBox.StandardButton.Yes:
    subprocess.Popen(['systemctl',action])
  def connect_account(self,p):

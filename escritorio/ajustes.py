@@ -505,7 +505,7 @@ class Ventana(casa.Ventana):
         if not starts:
             box.addWidget(label('Nada, aparte de Ágora.', 'muted'))
         box = self.card('Al día', seed=55)
-        box.addWidget(line('Actualizar el sistema', 'Qué cambia, un punto de vuelta y comprobar que todo arranca', act('Ver novedades', lambda: casa.hub_call('Ir', 'pagina:taller/actualizar'))))
+        box.addWidget(line('Actualizar el sistema', 'Qué cambia, un punto de vuelta y comprobar que todo arranca', act('Ver novedades', lambda: casa.hub_call('Ir', 'pagina:control'))))
         self.more(('Todos los tipos de archivo', 'kcm_filetypes'), ('Permisos de las aplicaciones', 'kcm_app-permissions'))
 
     # ---------- imprimir ----------

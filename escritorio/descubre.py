@@ -110,7 +110,7 @@ CHAPTERS = (
         ('No veo mis ventanas', 'Meta + Mayús + Esc aparta Ágora y las devuelve todas. Otra vez, y Ágora vuelve. No cierra nada.', ''),
         ('Se llena el disco', 'Qué ocupa sitio, de mayor a menor.', 'pagina:taller/pesos'),
         ('Seguridad', 'La Fortaleza vigila el PC y la red. La luz de arriba te dice si algo usa la cámara o el micrófono.', 'pagina:legacy/panel'),
-        ('Poner todo al día', 'Actualizaciones, con aviso antes de reiniciar.', 'pagina:taller/actualizar'))),
+        ('Poner todo al día', 'En Tu día: qué hay nuevo, su consola y reiniciar cuando quieras.', 'pagina:control'))),
     (KEYS, 'Teclas', 'terminal', '#9b6be0', 'Meta es la tecla con el logotipo de Windows.', (
         ('Meta', 'Aplicaciones', 'pagina:apps'), ('Meta + K', 'La lupa: buscar y hacer', 'lupa:'), ('Meta + Espacio', 'Volver a Ágora', ''), ('Meta + L', 'Bloquear', ''), ('Meta + RePág', 'Maximizar la ventana', ''),
         ('Meta + Mayús + ← →', 'Pasar la ventana a la otra pantalla', ''), ('Meta + Z', 'Zonas: varias ventanas a la vez', 'util:zonas'), ('Meta + Mayús + S', 'Capturar una zona', 'util:captura'), ('Meta + Mayús + T', 'Copiar texto de la pantalla', 'util:copiar'), ('Meta + Mayús + L', 'Rodear algo y saber qué es', 'util:lupa'),

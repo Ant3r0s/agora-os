@@ -19,11 +19,24 @@ def face(size=13):
 class ScreenBuffer(pyte.HistoryScreen):
  def write_process_input(self,data):
   if hasattr(self,'send'):self.send(data.encode())
+ def resize(self,lines=None,columns=None):
+  # pyte, al encoger, borra por arriba y deja el cursor donde estaba: lo siguiente caía más abajo. Aquí sube todo junto y lo de arriba pasa al historial.
+  if lines and lines<self.lines:
+   up=max(0,self.cursor.y+1-lines)
+   for y in range(up):self.history.top.append(self.buffer[y])
+   for y in range(self.lines):
+    if y+up<self.lines and y<lines and y+up in self.buffer:self.buffer[y]=self.buffer[y+up]
+    elif up or y>=lines:self.buffer.pop(y,None)
+   self.cursor.y-=up;self.lines=lines;self.set_margins();self.dirty.update(range(lines))
+  super().resize(lines,columns)
 class Terminal(QPlainTextEdit):
  def __init__(self,argv,cwd,manager):
-  super().__init__();self.manager=manager;self.setObjectName('mono');self.setStyleSheet('QPlainTextEdit#mono{font-family:'+','.join('"'+f+'"' for f in FACES)+';font-size:13px;background:transparent;border:0;padding:2px 4px;}');self.setReadOnly(True);self.setUndoRedoEnabled(False);self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);self.setFont(face());self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.setCursorWidth(0);__import__('vitral').clear_bars(self);self.setMinimumSize(200,100);self.decoder=codecs.getincrementaldecoder('utf-8')('replace');self.buffer=ScreenBuffer(100,24,history=300);self.stream=pyte.Stream(self.buffer);self.buffer.send=self.send;self.master,slave=pty.openpty();self.closed=False
+  super().__init__();self.manager=manager;self.setObjectName('mono');self.setStyleSheet('QPlainTextEdit#mono{font-family:'+','.join('"'+f+'"' for f in FACES)+';font-size:13px;background:transparent;border:0;padding:2px 4px;}');self.setReadOnly(True);self.setUndoRedoEnabled(False);self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);self.setFont(face());self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff);self.setCursorWidth(0);__import__('vitral').clear_bars(self);self.setMinimumSize(200,100);self.decoder=codecs.getincrementaldecoder('utf-8')('replace');self.buffer=ScreenBuffer(100,24,history=300);self.stream=pyte.Stream(self.buffer);self.buffer.send=self.send;self.closed=False
+  self.flush=QTimer(self);self.flush.setSingleShot(True);self.flush.setInterval(45);self.flush.timeout.connect(self.render);self.open(argv,cwd)
+ def open(self,argv,cwd):
+  self.master,slave=pty.openpty()
   env={**os.environ,'TERM':'xterm-256color','COLORTERM':'truecolor'};env.pop('COLUMNS',None);env.pop('LINES',None)
-  self.process=subprocess.Popen([sys.executable,str(BASE/'pty_child.py'),'--',*argv],stdin=slave,stdout=slave,stderr=slave,pass_fds=(),cwd=cwd,env=env,start_new_session=True);os.close(slave);os.set_blocking(self.master,False);self.notifier=QSocketNotifier(self.master,QSocketNotifier.Type.Read,self);self.notifier.activated.connect(self.read);self.flush=QTimer(self);self.flush.setSingleShot(True);self.flush.setInterval(45);self.flush.timeout.connect(self.render)
+  self.process=subprocess.Popen([sys.executable,str(BASE/'pty_child.py'),'--',*argv],stdin=slave,stdout=slave,stderr=slave,pass_fds=(),cwd=cwd,env=env,start_new_session=True);os.close(slave);os.set_blocking(self.master,False);self.notifier=QSocketNotifier(self.master,QSocketNotifier.Type.Read,self);self.notifier.activated.connect(self.read)
  def send(self,data):
   if not self.closed:
    try:os.write(self.master,data)
@@ -44,10 +57,10 @@ class Terminal(QPlainTextEdit):
   super().resizeEvent(event)
   if not hasattr(self,'master') or self.closed:return
   metrics=QFontMetrics(self.font());columns=max(20,self.viewport().width()//max(1,metrics.horizontalAdvance('M')));lines=max(4,self.viewport().height()//max(1,metrics.height()))
-  self.buffer.resize(lines=lines,columns=columns)
+  self.buffer.resize(lines=lines,columns=columns);self.fit(lines,columns);self.flush.start()
+ def fit(self,lines,columns):
   try:fcntl.ioctl(self.master,termios.TIOCSWINSZ,struct.pack('HHHH',lines,columns,0,0))
   except OSError:pass
-  self.flush.start()
  def render(self):
   if not self.isVisible():return
   bar=self.verticalScrollBar();follow=bar.value()>=bar.maximum()-3;scroll=bar.value()

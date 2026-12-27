@@ -7,7 +7,6 @@ from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-import nimbo_actualizar as actualizar
 import nimbo_buzon as buzon
 import nimbo_orden as orden
 import nimbo_seguir as seguir
@@ -342,77 +341,38 @@ class Tidy(Base):
 
 # ----- actualizar -----
 class Update(Base):
+    """Qué cambia, programa a programa. La consola y el resultado están en la tarjeta de Tu día (actualizar_vista.py)."""
+
     def __init__(self, page):
-        super().__init__(page, 'Mira qué va a cambiar y si Arch avisa de algo, guarda cómo estaba todo y, al acabar, comprueba que nada se ha roto. La actualización corre en Konsole y la confirmas tú con tu contraseña.')
-        self.note = text('Pulsa «Ver novedades» para empezar.')
-        self.note.setStyleSheet('font-weight:bold;color:#23455f;')
+        from actualizar_vista import obra
+        super().__init__(page, 'Qué va a cambiar, programa a programa. Antes se guarda un punto de vuelta y, al acabar, Ágora comprueba que todo sigue funcionando. La consola está en Tu día.')
+        self.work = obra(self.hub)
+        self.note, self.news = text(''), text('')
+        self.note.setStyleSheet('font-weight:bold;')
         self.box.addWidget(self.note)
-        self.news = text('')
-        self.news.setStyleSheet('background:#fff3d6;border:1px solid #e0bb6a;border-radius:10px;padding:10px;color:#5b4312;')
-        self.news.hide()
+        self.news.setStyleSheet('border:1px solid #f5b21d;border-radius:10px;padding:10px;')
+        self.news.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.box.addWidget(self.news)
-        self.list = table('Paquete', 'Toca', 'De', 'A', wide=1)
+        self.list = table('Programa', 'Toca', 'De', 'A', wide=1)
         self.box.addWidget(self.list, 1)
-        self.go, self.check = button('Actualizar con punto de vuelta', self.start, primary=True), button('Revisar cómo ha ido', self.review)
-        self.line(button('Ver novedades', self.look), None, self.check, self.go)
-        self.go.setEnabled(False)
+        self.go = button('Actualizar', self.start, primary=True)
+        self.line(button('Volver a mirar', lambda: self.work.look(True)), None, self.go)
+        self.work.changed.connect(self.sync)
+        self.sync()
 
     def sync(self):
-        self.check.setVisible(actualizar.finished())
-
-    def look(self):
-        self.note.setText('Consultando novedades…')
-        self.attempt('Actualizar', lambda: (actualizar.pending(), actualizar.news()), self.show_rows)
-
-    def show_rows(self, data):
-        rows, news = data
+        self.work.look()
+        rows, (title, detail) = self.work.rows, self.work.words()
+        self.note.setText('. '.join(x.rstrip('.') for x in (title, detail) if x) + '.')
+        self.go.setEnabled(bool(rows) and not self.work.busy)
         fill(self.list, [(r['nombre'], ('⚠ ' if r['salto'] and r['ojo'] else '') + (r['ojo'] or '—'), r['de'], r['a']) for r in rows])
-        care = sum(bool(r['ojo']) for r in rows)
-        self.note.setText(f"{len(rows)} paquetes · {care} tocan algo importante" + (' · con instantánea del sistema' if actualizar.snapshots() else ' · sin instantáneas: solo podré volver a versiones que sigan guardadas') if rows else 'Todo está al día.')
-        self.go.setEnabled(bool(rows))
-        lines = [('Hay que hacer algo a mano: ' if n['manual'] else '') + n['titulo'] + ' · ' + n['url'] for n in (news or [])]
-        self.news.setText('Avisos de Arch de las últimas tres semanas. Léelos antes:\n' + '\n'.join(lines) if lines else 'No he podido leer los avisos de Arch. Míralos en archlinux.org antes de seguir.')
-        self.news.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.news.setVisible(bool(lines) or news is None)
+        lines = [('Hay que hacer algo a mano: ' if n['manual'] else '') + n['titulo'] + ' · ' + n['url'] for n in self.work.news]
+        self.news.setText('Avisos oficiales de las últimas tres semanas:\n' + '\n'.join(lines))
+        self.news.setVisible(bool(lines and rows))
 
     def start(self):
-        def go(argv):
-            self.hub.native.launch({'id': 'org.kde.konsole.desktop', 'name': 'Actualización', 'argv': argv, 'any_new': True}, self.screen)
-        self.attempt('Actualizar', actualizar.prepare, go)
-
-    def review(self):
-        self.screen.toast('Actualizar', 'Comprobando que todo arranca…')
-        self.attempt('Actualizar', actualizar.review, self.report)
-
-    def report(self, r):
-        import nimbo_mapa
-        nimbo_mapa.event(f"Actualización del PC: {r['cambios']} paquetes", 'Con fallos: ' + ', '.join(r['rotos'] + r['nimbo']) if r['rotos'] or r['nimbo'] else 'Todo siguió funcionando')
-        lines = []
-        if r['codigo']:
-            lines.append('La actualización no terminó bien o la cancelaste.')
-        lines.append(f"Han cambiado {r['cambios']} paquetes.")
-        if r['rotos']:
-            lines.append('Servicios que antes iban y ahora no: ' + ', '.join(r['rotos']) + '.')
-        if r['nimbo']:
-            lines.append('Ha dejado de funcionar: ' + ', '.join(r['nimbo']) + '.')
-        if not r['rotos'] and not r['nimbo'] and not r['codigo']:
-            lines.append('Todo sigue funcionando.')
-        if r['reiniciar']:
-            lines.append('El núcleo ha cambiado: reinicia cuando puedas.')
-        box = QDialog(self)
-        box.setWindowTitle('Cómo ha ido la actualización')
-        box.setStyleSheet(tema.STYLE + 'QDialog{background:#edf4fa;}')
-        box.setMinimumWidth(560)
-        lay = QVBoxLayout(box)
-        lay.addWidget(text('\n\n'.join(lines)))
-        if (r['rotos'] or r['nimbo']) and (r['volver'] or r['foto']):
-            lay.addWidget(text('Para volver atrás con la instantánea: «sudo snapper -c root list» y «sudo snapper rollback NÚMERO», y reinicia.' if r['foto'] else 'Para volver a las versiones de antes, pega esto en Konsole:'))
-            if not r['foto']:
-                field = QLineEdit(r['volver'])
-                field.setReadOnly(True)
-                lay.addWidget(field)
-        lay.addWidget(button('Cerrar', box.accept), 0, Qt.AlignmentFlag.AlignRight)
-        box.exec()
+        self.work.start()
+        self.screen.page('control')
 
 
 __all__ = ['Expenses', 'Resume', 'Tidy', 'Update', 'Watch', 'Welcome']
