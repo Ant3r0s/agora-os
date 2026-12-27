@@ -113,5 +113,34 @@ class Carpeta(unittest.TestCase):
         self.assertTrue(self.wait(lambda: shelf.rows and shelf.rows[0].color == '#f5b21d'))
 
 
+class Abierto(unittest.TestCase):
+    def test_con_archivos_ya_abierto_se_abre_otra_carpeta(self):
+        """En un bus propio y vacío: aquí no arranca ningún servicio de verdad."""
+        import subprocess
+        code = Path(E.__file__).with_name('archivos.py')
+        with tempfile.TemporaryDirectory(dir=Path.home() / '.cache') as box:
+            box = Path(box)
+            folder = box / 'Mi carpeta - Entera'
+            folder.mkdir()
+            (box / 'bus.conf').write_text(f'''<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={box}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>''')
+            env = {**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'XDG_CONFIG_HOME': f'{box}/conf', 'XDG_STATE_HOME': f'{box}/estado', 'DBUS_SESSION_BUS_ADDRESS': f'unix:path={box}/bus', 'QT_NO_XDG_DESKTOP_PORTAL': '1', 'GTK_USE_PORTAL': '0'}
+            quiet = {'env': env, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+            state = lambda: subprocess.run(['gdbus', 'call', '--session', '-d', 'org.nimbo.Archivos', '-o', '/Archivos', '-m', 'org.nimbo.Archivos.Estado'], env=env, capture_output=True, text=True, timeout=5).stdout
+            mine = [subprocess.Popen(['dbus-daemon', '--nofork', f'--config-file={box}/bus.conf'], **quiet)]
+            try:
+                self.assertTrue(self.wait((box / 'bus').exists))
+                mine.append(subprocess.Popen([sys.executable, str(code), str(box)], **quiet))
+                self.assertTrue(self.wait(state))
+                subprocess.run([sys.executable, str(code), str(folder)], timeout=10, **quiet)
+                self.assertTrue(self.wait(lambda: 'Completo' in state()), state())
+            finally:
+                for p in reversed(mine):
+                    p.kill()
+                    p.wait()
+
+    wait = Carpeta.wait
+
+
 if __name__ == '__main__':
     unittest.main()
