@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path.home() / '.local/share/taller')]
 from PyQt6 import sip  # noqa: E402
 from PyQt6.QtCore import QEvent, QFileSystemWatcher, QItemSelectionModel, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer, QUrl, pyqtClassInfo, pyqtSignal, pyqtSlot  # noqa: E402
-from PyQt6.QtDBus import QDBusConnection, QDBusInterface  # noqa: E402
+from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage  # noqa: E402
 from PyQt6.QtGui import QAction, QColor, QCursor, QDrag, QIcon, QImage, QImageReader, QKeySequence, QPainter, QPen, QPixmap, QPolygonF  # noqa: E402
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QSizePolicy,  # noqa: E402
                              QStackedLayout, QTabBar, QVBoxLayout, QWidget)
@@ -2372,7 +2372,10 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     bus = QDBusConnection.sessionBus()
     if bus.interface().isServiceRegistered(APP).value():  # ya hay uno: que abra él la ventana
-        QDBusInterface(APP, '/Archivos', APP, bus).call('Montar', mount) if mount else QDBusInterface(APP, '/Archivos', APP, bus).call('Abrir', places or [str(HOME)])
+        answer = QDBusInterface(APP, '/Archivos', APP, bus).call('Montar', mount or json.dumps([{'tabs': [p]} for p in places or [str(HOME)]]))
+        if answer.type() == QDBusMessage.MessageType.ErrorMessage:       # en texto: una lista de Python llega como «av» y Abrir la rechaza
+            print('Archivos no ha podido abrirlo: ' + answer.errorMessage(), file=sys.stderr)
+            return 1
         return 0
     QIcon.setThemeSearchPaths([str(HOME / '.local/share/icons'), '/usr/share/icons'])
     QIcon.setThemeName('ÁgoraGlass')

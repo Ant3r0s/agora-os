@@ -237,6 +237,10 @@ class Icono(QWidget):
             grid, row = self.grid, self.row
             QTimer.singleShot(0, lambda: sip.isdeleted(grid) or grid.open([row]))
 
+    def wheelEvent(self, event):
+        event.accept()
+        self.grid.wheel(event)
+
     def contextMenuEvent(self, event):
         event.accept()
         grid, at = self.grid, event.globalPos()
@@ -346,6 +350,17 @@ class Rejilla(QObject):
         if not on:
             self.stop_edit()
             self.band = None
+
+    def wheel(self, event):
+        """Ctrl y la rueda: más grandes o más pequeños, como en Archivos."""
+        if not self.shown or not event.modifiers() & Qt.KeyboardModifier.ControlModifier or not event.angleDelta().y():
+            return False
+        names = list(SIDES)
+        k = names.index(self.shelf.data['tamano']) + (1 if event.angleDelta().y() > 0 else -1)
+        if 0 <= k < len(names) and time.monotonic() - getattr(self, 'turned', 0) > .25:
+            self.turned = time.monotonic()
+            self.shelf.set('tamano', names[k])
+        return True
 
     def redraw(self, path):
         if path in self.icons:

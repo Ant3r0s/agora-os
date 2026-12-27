@@ -239,6 +239,9 @@ class Mesa(QFrame):
         super().resizeEvent(event)
         self.icons.lay()
 
+    def wheelEvent(self, event):
+        event.accept() if self.icons.wheel(event) else super().wheelEvent(event)
+
     def dragEnterEvent(self, event):
         self.icons.drag_move(event)
 

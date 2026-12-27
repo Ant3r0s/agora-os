@@ -711,6 +711,38 @@ class Muelle(QWidget):
         self.beat = QTimer(self)
         self.beat.setInterval(16)
         self.beat.timeout.connect(self.step)
+        self.hops, self.hop_at = {}, 0.0                 # {clave: altura} de las minimizadas, mientras dan su botecito
+        self.call, self.hop = QTimer(self), QTimer(self)
+        self.call.setInterval(self.EVERY)
+        self.call.timeout.connect(self.remind)
+        self.hop.setInterval(33)
+        self.hop.timeout.connect(self.bounce)
+
+    # ---------- las minimizadas ----------
+    EVERY, LASTS = 14000, .9                             # cada cuánto, y lo que dura
+
+    def low(self):
+        return [i[0] for i in self.items if i and i[6] == 'baja']
+
+    def remind(self):
+        """De vez en cuando, un bote muy suave para acordarte de que sigue ahí. Con ahorro, el equipo bloqueado o la mano en la barra, nada."""
+        hub = getattr(getattr(self.screen, 'owner', self.screen), 'hub', None)
+        if self.isVisible() and self.index < 0 and not self.moving and not self.screen.glass.saving and not getattr(hub, 'locked', False) and not self.hop.isActive():
+            self.hop_at = time.monotonic()
+            self.hop.start()
+
+    def bounce(self):
+        t = (time.monotonic() - self.hop_at) / self.LASTS
+        if t >= 1 or self.index >= 0:
+            self.hop.stop()
+            self.hops = {}
+        else:                                            # dos botes: uno de cinco puntos y otro que casi no se ve
+            up = math.sin(math.pi * t / .6) if t < .6 else .3 * math.sin(math.pi * (t - .6) / .4)
+            self.hops = {key: 5 * up for key in self.low()}
+        low, spots = set(self.low()), self.spots()[0]
+        for k, x, side in spots:
+            if self.items[k][0] in low:
+                self.update(QRect(round(self.left + x - side / 2) - 2, self.over - 8, round(side) + 4, self.high + 8))
 
     def set_items(self, items):
         """items: (clave, título, QIcon, color, acción, menú|None, estado) y Raya como separador."""
@@ -726,6 +758,10 @@ class Muelle(QWidget):
         if aimed is not None and self.index < 0:
             self.pointed.emit(-1)                        # se ha ido el que señalabas: fuera su vista previa
         self.setAccessibleDescription(', '.join(i[1] for i in items if i))
+        if not self.low():
+            self.call.stop()
+        elif not self.call.isActive():
+            self.call.start()
         self.place()
 
     def gaps(self):
@@ -964,7 +1000,7 @@ class Muelle(QWidget):
             x = min(max(self.x_mouse - self.left, side / 2), self.spots()[1] - side / 2) if held and self.x_mouse is not None else x + self.drift.get(key, 0)
             grown = max(0.0, (side / scale - self.base) / (self.base * .46)) if self.base else 0
             lift = (14 if self.screen.compact else 17) * max(0, grown * 2 - 1)
-            foot = floor - (self.high - self.base * scale) / 2 - lift + (2 if k == self.pressed else 0)
+            foot = floor - (self.high - self.base * scale) / 2 - lift - self.hops.get(key, 0) + (2 if k == self.pressed else 0)
             box = QRectF(self.left + x - side / 2, foot - side, side, side)
             pix = icon.pixmap(QSize(96, 96)) if isinstance(icon, QIcon) else ciudad.pixmap(icon, 96)
             p.setOpacity(1 if held else .5 if k == self.pressed else 1)
@@ -974,10 +1010,6 @@ class Muelle(QWidget):
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(color))
                 long = 14 if state == 'aqui' else 5
-                if state == 'baja':                      # minimizada: el punto, hueco
-                    p.setBrush(Qt.BrushStyle.NoBrush)
-                    p.setPen(QPen(QColor(color), 1.5))
-                    long = 9
                 if k != self.index:
                     p.drawRoundedRect(QRectF(self.left + x - long / 2, floor - 7, long, 4), 2, 2)
         if self.index >= 0 and self.items[self.index]:

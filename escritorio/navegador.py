@@ -1482,7 +1482,9 @@ class Ventana(QWidget):
 # ---------- descargas ----------
 def show_file(path):
     bus = QDBusInterface('org.freedesktop.FileManager1', '/org/freedesktop/FileManager1', 'org.freedesktop.FileManager1', QDBusConnection.sessionBus())
-    bus.asyncCall('ShowItems', [QUrl.fromLocalFile(str(path)).toString()], '')
+    rows = QDBusArgument()
+    rows.add([QUrl.fromLocalFile(str(path)).toString()], QMetaType.Type.QStringList.value)      # una lista a secas llega como «av» y Archivos la rechaza
+    bus.asyncCall('ShowItems', rows, '')
 
 
 class Descargas(QFrame):
