@@ -181,7 +181,7 @@ class Viaje(QFrame):
             s.pedir.toggle()
         if s.here() != 'workspace':
             s.page('workspace')
-        self.left_city = not s.city_mode and bool(s.pages['workspace'].shown())
+        self.left_city = not s.city_mode
         if self.left_city:
             s.set_city(True)
         now = time.localtime()

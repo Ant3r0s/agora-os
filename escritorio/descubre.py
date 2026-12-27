@@ -19,12 +19,12 @@ KEYS = 'atajos'
 # clave, nombre, icono, color, de qué va, [(qué, cómo se hace, a dónde lleva)]
 CHAPTERS = (
     ('primeros', 'Primeros pasos', 'dia_tuyo', '#ff8f6b', 'Seis cosas y ya te mueves por todo Ágora.', (
-        ('La ciudad es tu escritorio', 'Está siempre detrás de las ventanas. Cada edificio es un especialista: tócalo y le pides algo al lado, sin perderla de vista.', 'pagina:workspace'),
+        ('La ciudad', 'Se abre a pantalla completa con su icono de la barra: en el portátil, los edificios; en la otra pantalla, la bahía. Cada edificio es un especialista: tócalo y le pides algo al lado.', 'util:ciudad'),
         ('La barra de abajo', 'Tus programas y las estancias de Ágora. Arrastra un icono para cambiarlo de sitio. Con el botón derecho en Ciudad salen sus herramientas.', ''),
         ('La tecla Windows', 'Abre todas las aplicaciones. Otra vez, y se cierran.', 'pagina:apps'),
         ('El puntito de arriba', 'Es la lupa. Tócalo, o pulsa Meta + K, y escribe lo que buscas o lo que quieres hacer.', 'lupa:'),
         ('Volver atrás', 'La tecla Esc cierra lo que hayas abierto encima y te devuelve al escritorio.', ''),
-        ('Claro, oscuro y paisaje', 'En los tres puntos de arriba a la derecha: día, tarde, noche o automático, y ciudad o bahía en cada pantalla.', ''))),
+        ('Claro, oscuro y fondo', 'Con el botón derecho en el escritorio: día, tarde, noche o automático, y la vidriera de cada pantalla.', ''))),
     ('lupa', 'Encontrar cualquier cosa', 'capturas', '#25c0c8', 'Escribe en la lupa como se lo dirías a alguien.', (
         ('Ir a un sitio', '«wifi», «gastos», «cambiar el fondo»… Con Intro vas al primero de la lista.', 'lupa:wifi'),
         ('Encontrar algo tuyo', 'Busca a la vez en correos, notas, citas, personas, fotos, música, archivos, webs y conversaciones. Nada sale de este PC.', 'lupa:'),

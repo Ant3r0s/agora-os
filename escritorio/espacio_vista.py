@@ -40,7 +40,7 @@ def speed(v):
 
 
 class Mesa(QFrame):
-    """La superficie del escritorio. Sin ventanas delante, la ciudad vive y sus edificios se tocan."""
+    """La superficie del escritorio. De fondo, una vidriera quieta; con la ciudad abierta, vive y sus edificios se tocan."""
 
     def __init__(self, view):
         super().__init__()
@@ -48,7 +48,7 @@ class Mesa(QFrame):
         self.setObjectName('mesa')
         self.setMouseTracking(True)
         self.press, self.minute, self.brief, self.last = None, '', ('', ''), time.monotonic()
-        self.life = vida.Life(self.screen.glass.scene)
+        self.life = vida.Life(self.screen.scene())
         self.wire, self.era, self.rush = None, None, 1.0        # cable que se está tirando · hora a la que se ha vuelto · prisa
         self.beat = QTimer(self)
         self.beat.setTimerType(Qt.TimerType.PreciseTimer)
@@ -59,8 +59,12 @@ class Mesa(QFrame):
     def free(self):
         return not self.view.shown()
 
+    def town(self):
+        """La ciudad está abierta y nada la tapa."""
+        return self.screen.glass.town and self.free()
+
     def new_scene(self):
-        old, links, asked, self.life = self.life, self.life.links, self.life.asked, vida.Life(self.screen.glass.scene)
+        old, links, asked, self.life = self.life, self.life.links, self.life.asked, vida.Life(self.screen.scene())
         self.life.set_links(links)
         self.life.set_cables([r[:3] for r in old.cables], old.strong)
         self.life.set_ties([r[:3] for r in old.ties], old.open_ties)
@@ -72,8 +76,8 @@ class Mesa(QFrame):
         self.update()
 
     def awake(self):
-        """Escritorio a la vista, sin ahorro y sin ventanas de Ágora encima."""
-        return self.isVisible() and self.free() and not self.screen.glass.saving and not self.screen.hub.locked
+        """Ciudad a la vista, sin ahorro y sin ventanas de Ágora encima."""
+        return self.isVisible() and self.town() and not self.screen.glass.saving and not self.screen.hub.locked
 
     def nudge(self):
         if self.awake():
@@ -86,7 +90,7 @@ class Mesa(QFrame):
     def rest(self):
         """Se para. Con una ventana delante no queda nadie a la vista; si solo es por ahorro, se quedan donde estaban."""
         self.beat.stop()
-        if self.screen.glass.lively and not (self.free() and self.isVisible()):
+        if self.screen.glass.lively and not (self.town() and self.isVisible()):
             self.screen.glass.empty_street()
 
     def live(self):
@@ -148,7 +152,7 @@ class Mesa(QFrame):
 
     def on_net(self, pos):
         """¿El ratón está en la piedra de lo alto del Faro?"""
-        if not self.free() or self.era is not None or self.screen.glass.cam is None:
+        if not self.town() or self.era is not None or self.screen.glass.cam is None:
             return False
         at = self.screen.glass.to_screen(self.life.lamp()) - self.spot(pos)
         return abs(at.x()) < 18 and abs(at.y()) < 18
@@ -259,7 +263,7 @@ class Mesa(QFrame):
 
     # ---------- dibujo ----------
     def paintEvent(self, event):
-        if not self.free():
+        if not self.town():
             return
         glass = self.screen.glass
         if glass.cam is None:
@@ -304,7 +308,9 @@ class Mesa(QFrame):
     def light(self):
         """La luz de otra hora, o la del Faro cuando no queda cuota. La pone el cristal: llega a toda la pantalla."""
         glass = self.screen.glass
-        if self.era is not None and glass.cam:
+        if not glass.town:
+            glass.set_light(now=True)
+        elif self.era is not None and glass.cam:
             from vitral_dia import sky
             at, up = self.sun()
             world = QPointF((at.x() - glass.width() / 2) / glass.cam[2] + glass.cam[0], (at.y() - glass.height() / 2) / glass.cam[2] + glass.cam[1])

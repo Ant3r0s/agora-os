@@ -15,6 +15,8 @@ from pathlib import Path
 from PyQt6.QtCore import QByteArray, QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 
+from vitral_fondos import FONDOS, Vidriera
+
 VERSION = 4                                        # súbelo al cambiar el dibujo: invalida la caché
 CACHE = Path.home() / '.cache/agora-vitral'
 FAMILIES = ['Familjen Grotesk', 'Adwaita Sans', 'Noto Sans']
@@ -369,7 +371,7 @@ class Shadow(Painter):
 
 # ---------- la bahía: el otro escritorio ----------
 SEA = 985                                          # la línea del agua
-SCENES = {'ciudad': 'La ciudad', 'bahia': 'La bahía'}
+SCENES = {'ciudad': 'La ciudad', 'bahia': 'La bahía'}      # lo que abre el icono Ciudad; de fondo van las vidrieras de vitral_fondos
 _ROW = ('normas', 'files', 'idiomas', 'profe', 'cuentas', 'research', 'datos', 'redactor', 'diseno', 'producto', 'arquitecto', 'forge',
         'seo', 'pruebas', 'web', 'ilustrador', 'seguridad', 'audit', 'media', 'redes', 'flujos', 'docker', 'nuevo', 'system')
 _BAY = {}
@@ -541,13 +543,20 @@ class Bay(Painter):
             self.quad([q(-.9, .15), q(0, .15), q(-.2, 0), q(-.62, 0)], hsla(c[0] - 4, max(20, c[1] - 10), max(30, c[2] - 6), al), line)
 
 
+def picture(scene, hour):
+    """El archivo con ese dibujo. Los fondos no cambian cuando crece la ciudad."""
+    if scene in FONDOS:
+        return CACHE / f'fondo-{scene}-{hour}-{VERSION}.png'
+    mark = project_mark()
+    return CACHE / (f'{scene}-{hour}-{VERSION}' + (f'-{mark}' if mark else '') + '.png')
+
+
 def city(hour, scene='ciudad'):
     """La imagen de ese escritorio a esa hora (QImage RGB32 de 2560×1440), de la caché si ya existe."""
-    mark = project_mark()
-    path = CACHE / (f'{scene}-{hour}-{VERSION}' + (f'-{mark}' if mark else '') + '.png')
+    path = picture(scene, hour)
     image = QImage(str(path)) if path.is_file() else QImage()
     if image.isNull():
-        image = (Bay if scene == 'bahia' else Painter)(hour).draw()
+        image = (Vidriera(scene, hour) if scene in FONDOS else (Bay if scene == 'bahia' else Painter)(hour)).draw()
         CACHE.mkdir(parents=True, exist_ok=True)
         half = path.with_suffix(f'.{os.getpid()}')
         if image.save(str(half), 'PNG'):                  # entero o nada: otro puede estar leyéndolo

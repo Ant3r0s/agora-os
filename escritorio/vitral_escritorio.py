@@ -391,16 +391,49 @@ class Escritorio:
 
     def set_scene(self, scene):
         settings('Apariencia').setValue('paisaje_' + self.role, scene)
-        self.glass.show_scene(scene)
         view = self.pages.get('workspace')
+        if self.city_mode:
+            self.glass.show_scene(scene)
+        else:
+            self.set_city(True)
         if view:
             view.port.new_scene()
+
+    def walls(self):
+        """Qué fondo toca aquí: uno para el portátil acompañado, otro para la otra pantalla y otro para cuando va solo."""
+        return ('hdmi', 'mar') if self.role == 'satellite' else ('pc', 'sierra') if self.hub.dual else ('solo', 'roseton')
+
+    def wall(self):
+        key, fallback = self.walls()
+        value = settings('Apariencia').value('fondo_' + key, fallback)
+        return value if value in ciudad.FONDOS else fallback
+
+    def set_wall(self, name):
+        settings('Apariencia').setValue('fondo_' + self.walls()[0], name)
+        if not self.city_mode:
+            self.glass.show_scene(name)
+        self.hub.submit('wallpaper', self.hub.wallpaper)
+
+    def dress(self):
+        """La ciudad si está abierta; si no, el fondo."""
+        self.glass.show_scene(self.scene() if self.city_mode else self.wall())
+        view = self.pages.get('workspace')
+        if view:
+            view.port.light()
+            view.port.nudge()
+            view.port.update()
+
+    def wall_menu(self, menu):
+        for key, name in ciudad.FONDOS.items():
+            action = menu.addAction(name, lambda checked=False, k=key: self.set_wall(k))
+            action.setCheckable(True)
+            action.setChecked(self.wall() == key)
 
     def scene_menu(self, menu):
         for key, name in ciudad.SCENES.items():
             action = menu.addAction(name, lambda checked=False, k=key: self.set_scene(k))
             action.setCheckable(True)
-            action.setChecked(self.glass.scene == key)
+            action.setChecked(self.scene() == key)
 
     # ---------- con quién hablo ----------
     def talking(self):
@@ -497,8 +530,8 @@ class Escritorio:
             *([item('local', 'IA local', lambda: self.toggle_compa('local'), lambda: [('Abrir o cerrar al lado', lambda: self.toggle_compa('local')), ('Pensar siempre con la IA local', lambda: self.choose_brain('local')), None,
                                                                                      ('Apagarla ahora y liberar memoria' if ia_local.motor.on() else 'Encenderla ya', self.hub.local_switch), ('Modo reserva y cola', lambda: self.open_compa('reserva'))],
                     'aqui' if 'local' in open_ia else '')] if ia_local.motor.ready() else []),
-            item('ciudad', 'Volver a tus ventanas' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
-                 lambda: [('Volver a tus ventanas' if self.city_mode else 'Apartar las ventanas y ver la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
+            item('ciudad', 'Cerrar la ciudad' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
+                 lambda: [('Cerrar la ciudad' if self.city_mode else 'Abrir la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),
                           ('Habitantes: que salgan o vuelvan', self.toggle_habitantes), ('Vestir a los habitantes', lambda: self.page('juegos'))], 'aqui' if self.city_mode or 'trabajo' in open_ia or key in self.GROUPS['ciudad'] else ''),
             vitral.Raya('raya:1'),
             item('apps', 'Aplicaciones', self.go('apps'), [page('Todas', 'apps'), page('Vista global', 'overview'), page('Ventanas abiertas', 'windows')])]
@@ -680,6 +713,8 @@ class Escritorio:
     def open_compa(self, key):
         """Claude, ChatGPT, un especialista o el trabajo de la ciudad, al lado de lo que haya."""
         self.lend()
+        if key in ('trabajo', 'cables', 'lazos', 'proyecto') and not self.city_mode and self.here() == 'workspace' and not self.pages['workspace'].shown():
+            self.set_city(True)                          # hablan de los edificios: que se vean
         found = next((c for c in self.compas if c.key == key), None)
         if found is None:
             if key == 'mesas':                           # en pantalla pequeña su lámina quita la charla, y la mesa la quiere

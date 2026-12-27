@@ -2,7 +2,8 @@
 
 ## Vitral: el escritorio de vidrio
 
-- **La ciudad es el escritorio** y está siempre detrás. Cada edificio es un especialista: pulsa uno para hablarle al lado, sin perderla de vista. Doble clic en un hueco, o «Pedir» en la barra, para pedir algo.
+- **El fondo es una vidriera**, distinta en cada pantalla: la sierra en el portátil, el mar en el HDMI y un rosetón cuando el portátil va solo. Cambian con la hora: día, tarde y noche. Botón derecho en el escritorio, «Fondo de esta pantalla», para elegir otra.
+- **La ciudad se abre con su icono** de la barra, a pantalla completa, y se cierra igual o con Esc. En el portátil salen los edificios; en el HDMI, la bahía con sus barcos y la hora en grande. Cada edificio es un especialista: pulsa uno para hablarle al lado. Doble clic en un hueco, o «Pedir» en la barra, para pedir algo.
 - **Pedir a lo grande.** En la caja de pedir eliges Claude, ChatGPT o los dos a la vez. Con «Repartir entre la ciudad», varios especialistas trabajan juntos y se ven los hilos entre sus edificios: coral si piensa Claude, verde si piensa ChatGPT. Gasta más cuota.
 - **Ejemplos.** Al tocar un edificio salen tres cosas que puedes pedirle, y más en «Otros ejemplos». Pulsar una la deja escrita para que la cambies; no la envía.
 - **Dónde se guarda.** Encima de donde escribes hay carpetas recomendadas: una nueva con el nombre de lo que pides, la última que elegiste, las que se llaman parecido y la que le va a ese tipo de trabajo. «Otra…» elige cualquiera y «Sin archivos» solo contesta. Las nuevas se crean al enviar o cuando hay algo que guardar. Si trabajan varios edificios, todo va a la misma carpeta; con Claude y ChatGPT a la vez, cada uno en su subcarpeta.
@@ -19,7 +20,7 @@
 - **Maximizar.** Doble clic en la cabecera, `⛶`, `Meta + RePág` o el botón del propio programa. La ventana ocupa la pantalla entera y la barra se esconde. Lleva el ratón al borde de abajo y sale por encima, con «Restaurar», pasar a la otra pantalla y cerrar; al apartarlo se va. Cada pantalla va por su cuenta. Si abres una lámina o «Pedir», la ventana se aparta y vuelve a llenar la pantalla cuando lo cierras. Los habitantes pasean por delante, por el borde de abajo. «Pantalla completa», en el botón derecho, es otra cosa: ahí no sale nada.
 - **Unir una IA a una ventana.** Pulsa la gota «Que Claude trabaje aquí». Desde entonces ve esa ventana en cada mensaje y puede actuar en ella, con los permisos de siempre. Púlsala otra vez para soltarla. Entre dos aplicaciones, la gota hace que Claude las compare.
 - **Con quién hablas** se ve arriba a la derecha, al tocar la hora: Claude o ChatGPT. Late mientras piensa y al pulsarlo cambias.
-- **Dos pantallas, dos escritorios.** El portátil es el principal y enseña la ciudad. El HDMI enseña la bahía, con la hora en grande y lo que viene, y una barra corta. Cada uno lleva sus ventanas y páginas. El paisaje se cambia en los tres puntos de arriba. Sin HDMI, todo vuelve al portátil.
+- **Dos pantallas, dos escritorios.** El portátil es el principal. Cada uno lleva su fondo, su ciudad, sus ventanas y sus páginas; el HDMI, además, una barra corta. Sin HDMI, todo vuelve al portátil.
 - **Terminal.** Se abre abajo sin tapar nada y se estira por su borde. «Explicar con IA» manda lo último que ha salido, solo esa vez.
 - **Estancias.** Memoria, Encargos, Taller, Fortaleza, Conexiones y Sistema tienen a la izquierda un carril de vidrios con todo lo que hay dentro.
 - **Tu día** enseña las 24 horas con el cielo, la temperatura y tus citas; debajo, lo que pasa ahora, lo que viene y cómo va el equipo.

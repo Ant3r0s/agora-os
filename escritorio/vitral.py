@@ -176,7 +176,7 @@ class Core:
     def aim(self):
         w, h = max(1, self.width()), max(1, self.height())
         full = max(w / WW, h / WH)                      # nunca se ve más allá del dibujo
-        if self.scene == 'bahia':
+        if self.scene != 'ciudad':
             zoom, y = full, WH / 2
         else:                                           # la ciudad entera, sin cortar a nadie por los lados
             zoom = max(full, min(w / 2300, (h - 140) / 1250))
@@ -187,11 +187,19 @@ class Core:
             self.cam = list(self.cam_goal)
 
     def show_scene(self, scene):
-        """Cada pantalla puede tener su propio paisaje."""
-        if scene != self.scene and scene in ciudad.SCENES:
-            self.scene, self.walkers, self.cam = scene, [], None
+        """Cada pantalla tiene su fondo de vidriera, y su ciudad cuando se abre."""
+        if scene != self.scene and (scene in ciudad.SCENES or scene in ciudad.FONDOS):
+            self.scene, self.walkers, self.cam, self.hover = scene, [], None, None
             self.aim()
+            if self.town and self.isVisible() and not self.saving:      # se entra acercándose un poco
+                self.cam[2] *= 1.1
             self.reload()
+            self.wake()
+
+    @property
+    def town(self):
+        """¿Hay edificios que tocar, o es solo el fondo?"""
+        return self.scene in ciudad.SCENES
 
     def view(self, wide):
         if wide != self.wide:
@@ -204,7 +212,7 @@ class Core:
 
     def agent_at(self, pos):
         """El edificio que hay bajo ese punto; si se solapan, el de delante."""
-        if self.cam is None:
+        if self.cam is None or not self.town:
             return None
         best = None
         for a in AG + ciudad.PROJ:
@@ -321,7 +329,7 @@ class Core:
     def lights(self):
         rows = [self.lamp] if self.lamp else []
         rows += [(w.at(), 46, 1.0, rgb(w.agent['col'])) for w in self.walkers]
-        for k, force in [(k, .62) for k in self.working] + ([(self.hover['id'], .5)] if self.hover else []):
+        for k, force in [(k, .62) for k in self.working if self.town] + ([(self.hover['id'], .5)] if self.hover else []):
             at = ciudad.site(self.scene, k)
             rows.append((QPointF(at['x'], at['y'] - (20 if self.scene == 'ciudad' else at['h'] * .45)), 150, force, rgb((BY_ID.get(k) or ciudad.PLAZA)['col'])))
         return rows[:NL]

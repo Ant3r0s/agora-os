@@ -344,6 +344,7 @@ class Bridge(QObject):
   return '[]' if self.hub.locked else json.dumps([{'clave':k,'titulo':m.get('title',''),'app':m.get('app','')} for k,m in self.hub.native.clients.items()])
  def util(self,name,screen):
   if name=='gestos':screen.gestures()
+  elif name=='ciudad':self.hub.foreground=True;self.hub.place();screen.set_city(not screen.city_mode)
   elif name=='copiar':self.hub.copy_text()
   elif name=='ordena':self.hub.recover_windows('recuperación manual')
   elif name=='cine':
@@ -522,7 +523,7 @@ class Screen(Escritorio,QWidget):
   self.hub=hub;self.sc=screen;self.output_name=screen.name();self.role=role;self.compact=screen.geometry().height()<900;self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent,True);self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True);self.setObjectName('shell');self.setWindowTitle('Ágora · '+screen.name());self.setWindowIcon(plaza_icon());self._compact_css='';self._tight=None
   self.setScreen(screen);self.setGeometry(screen.geometry());self.setMinimumSize(820,560)
   self.city_mode=False;self.compas=[];self.gotas={};self.edges={};self.sync_pending=False
-  self.glass=vitral.make(self);self.glass.scene=self.scene();self.glass.setGeometry(self.rect());self.glass.lower()
+  self.glass=vitral.make(self);self.glass.scene=self.wall();self.glass.setGeometry(self.rect());self.glass.lower()
   if hasattr(self.glass,'failed'):self.glass.failed.connect(self.glass_failed)
   hub.color_music(self)
   self.dock=vitral.Muelle(self);self.dock.reordered.connect(self.order_dock);self.dock.pointed.connect(lambda k:self.peek(self.dock,k))
@@ -630,19 +631,20 @@ class Screen(Escritorio,QWidget):
    except Exception as error:return str(error) or 'No se pudo mirar la ventana.'
   self.hub.submit('mirar-'+stamp,safe,lambda result:(self.toast('No se ha leído',result),fail and fail()) if isinstance(result,str) else then(result))
  def set_city(self,on):
-  '''Bajar a la ciudad: las ventanas se apartan y se ven los 24 edificios con su nombre.'''
+  '''Abrir la ciudad a pantalla completa, con los nombres de los 24 edificios, o cerrarla y volver a tus ventanas o al fondo.'''
   if on==self.city_mode:return
   self.city_mode=on;self.glass.view(on)
   if on and self.here()!='workspace':self.page('workspace')
   view=self.pages.get('workspace')
+  self.dress()
   if view:self.hub.native.fit(view);view.port.update()
   self.glass_sync();self.fill_dock()
  def desk_menu(self,pos):
   menu=QMenu(self)
-  for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Tus pedidos',lambda:self.open_compa('pedidos')),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Ver toda la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
+  for text,fn in (('Pedir algo a Ágora',self.pedir.toggle),('Tus pedidos',lambda:self.open_compa('pedidos')),('Abrir una aplicación',lambda:self.page('apps')),('Buscar',lambda:self.page('palette')),('Cerrar la ciudad' if self.city_mode else 'Abrir la ciudad',lambda:self.set_city(not self.city_mode))):menu.addAction(text,fn)
   more=menu.addMenu('La ciudad, por dentro')
   for row in self.orchestra_items():more.addAction(*row) if row else more.addSeparator()
-  self.scene_menu(menu.addMenu('Paisaje de esta pantalla'));self.hour_menu(menu.addMenu('Hora del vidrio'));menu.addSeparator()
+  self.wall_menu(menu.addMenu('Fondo de esta pantalla'));self.scene_menu(menu.addMenu('Lo que abre el icono Ciudad'));self.hour_menu(menu.addMenu('Hora del vidrio'));menu.addSeparator()
   menu.addAction('Aplicaciones de bandeja y más…',self.habitat_menu);menu.addAction('Apartar Ágora OS',self.hub.lower);menu.exec(pos)
  def hour_menu(self,menu):
   for key,name in (('dia','Día'),('tarde','Tarde'),('noche','Noche'),('auto','Seguir la hora')):
@@ -1236,7 +1238,7 @@ class Screen(Escritorio,QWidget):
    w=make();self.pages[key]=w;self.stack.addWidget(w);QTimer.singleShot(0,lambda:vitral.clear_bars(self))
   if key=='chat':self.attach_chat()
   self.city_leave=self.city_mode and key!='workspace'
-  if self.city_leave:self.city_mode=False;self.glass.view(False)
+  if self.city_leave:self.city_mode=False;self.glass.view(False);self.dress()
   desk=key=='workspace'
   if hasattr(self.pages.get('workspace'),'tools'):
    tools=self.pages['workspace'].tools
@@ -1952,7 +1954,7 @@ class Hub:
    if isinstance(value,Exception):return print('Ágora: proyectos',type(value).__name__,flush=True)
    before=vitral_ciudad.project_mark(),[a['n'] for a in vitral_ciudad.PROJ];vitral_ciudad.read_projects()
    if before==(vitral_ciudad.project_mark(),[a['n'] for a in vitral_ciudad.PROJ]):return
-   hour=vitral.hour();scenes={w.glass.scene for w in self.windows}
+   hour=vitral.hour();scenes={w.scene() for w in self.windows}
    self.submit('ciudad-nueva',lambda:[vitral_ciudad.city(hour,s) and 1 for s in scenes],lambda _:self.rebuilt())
   if 'proyectos' in self.jobs or 'ciudad-nueva' in self.jobs:QTimer.singleShot(1500,self.projects);return
   self.submit('proyectos',work,done)
@@ -2132,7 +2134,7 @@ class Hub:
     icon=w.dock.spot_of('ciudad') if w.dock.isVisible() else None
     if icon:made['*']=[at.x()+icon.x(),at.y()+icon.y()]
     view=w.pages.get('workspace')
-    if here=='workspace' and view is not None and w.glass.cam and (w.city_mode or not view.frames()):
+    if here=='workspace' and view is not None and w.glass.cam and w.glass.town:
      for a in vitral_ciudad.AG+[vitral_ciudad.PLAZA]:
       c=vitral_ciudad.site(w.glass.scene,a['id']);p=w.glass.to_screen(QPointF(c['x'],c['y']-c['h']*.35))
       if 40<p.x()<w.width()-40 and 70<p.y()<w.height()-60:made['hq' if a['id']=='pedidos' else a['id']]=[round(at.x()+p.x()),round(at.y()+p.y())]
@@ -2462,7 +2464,11 @@ class Hub:
   image='vitral-bloqueo.png'
   for key in ('Image','PreviewImage'):datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key',key,(HERE/'assets'/image).as_uri()])
   datos.command(['kwriteconfig6','--file','kscreenlockerrc','--group','Greeter','--group','Wallpaper','--group','org.kde.image','--group','General','--key','FillMode','2'])
-  js=(HERE/'wallpapers.js').read_text()
+  hour=vitral.hour();rows=[(w.wall(),w.scene()) for w in self.windows]
+  for wall,scene in rows:                                # dibujados de antemano: abrir la ciudad no espera
+   for name in (wall,scene):
+    if not vitral_ciudad.picture(name,hour).is_file():vitral_ciudad.city(hour,name)
+  js=(HERE/'wallpapers.js').read_text().replace('FONDOS',json.dumps([vitral_ciudad.picture(wall,hour).as_uri() for wall,_ in rows]))
   datos.command(['qdbus6','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell.evaluateScript',js],6)
  def toggle(self):
   if self.foreground:self.lower()

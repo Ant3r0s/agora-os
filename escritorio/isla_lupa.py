@@ -42,6 +42,7 @@ PLACES = (
     ('Hablar con ChatGPT', 'chatgpt gpt codex openai ia chat', 'lamina:gpt', 'gpt', '#2fd3a0'),
     ('Hablar con la IA de este PC', 'local ollama sin internet privada modelo ia chat', 'lamina:local', 'local', '#7cc043'),
     ('«Contigo»: que la IA vea lo que haces', 'contigo pantalla ver ayuda interactuar ventana ia', 'util:contigo', 'claude', '#ff8f6b'),
+    ('Abrir o cerrar la ciudad', 'ciudad bahia edificios barcos ver pantalla completa', 'util:ciudad', 'ciudad', '#7cc4f0'),
     ('La ciudad y sus especialistas', 'ciudad agentes equipo edificios especialistas habitantes vecinos', 'pagina:agents', 'ciudad', '#7cc4f0'),
     ('Quién habla con quién en la ciudad', 'lazos relaciones conexiones puentes agentes', 'lamina:lazos', 'ciudad', '#7cc4f0'),
     ('Encargar un trabajo largo', 'encargos tareas hermes cola pendientes trabajos', 'pagina:advanced/encargos', 'encargos', '#f5b21d'),

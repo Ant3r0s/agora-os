@@ -417,7 +417,7 @@ class Ventana(casa.Ventana):
             b.setChecked(vitral.chosen() == key)
             row.addWidget(b)
         box.addWidget(hold)
-        box.addWidget(line('Paisaje', 'Ciudad o bahía, uno para cada pantalla: en los tres puntos de arriba a la derecha'))
+        box.addWidget(line('Fondo', 'Una vidriera distinta en cada pantalla, y otra cuando el portátil va solo. Se cambia con el botón derecho en el escritorio'))
         box = self.card('Cuando no hay nadie', seed=44)
         box.addWidget(line('Tu día, en la ciudad', 'El salvapantallas: lo que has hecho hoy, contado por la ciudad', switch(now['activo'], lambda on: self.day(activo=on))))
         box.addWidget(line('Sale a los', '', choice([(m, f'{m} minutos') for m in (2, 3, 4, 10)], now['minutos'], lambda v: self.day(minutos=v))))

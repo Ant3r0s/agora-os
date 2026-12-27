@@ -146,7 +146,7 @@ class Sistema(QWidget):
         grid, _ = tiles([
             ('Ajustes', 'Todo el equipo en una ventana', '#25c0c8', own('red'), 'ajustes'),
             ('Pantallas', 'Tamaño, escala y brillo', '#7cc4f0', own('pantallas'), 'apps'),
-            ('Paisaje de esta pantalla', 'Ciudad o bahía, y la hora del vidrio', '#ee4f9b', self.scenery, 'ciudad'),
+            ('Fondo de esta pantalla', 'La vidriera, la ciudad que se abre y la hora', '#ee4f9b', self.scenery, 'ciudad'),
             ('Wi-Fi', 'Redes y VPN', '#25c0c8', own('red'), 'web'),
             ('Bluetooth', 'Auriculares, ratón y más', '#5a8df0', lambda: screen.open_compa('bluetooth'), 'conexiones'),
             ('Cámara', 'Mírate antes de una llamada', '#1fbf83', lambda: screen.open_compa('camara'), 'media'),
@@ -178,7 +178,8 @@ class Sistema(QWidget):
         from PyQt6.QtGui import QCursor
         from PyQt6.QtWidgets import QMenu
         menu = QMenu(self)
-        self.screen.scene_menu(menu)
+        self.screen.wall_menu(menu)
+        self.screen.scene_menu(menu.addMenu('Lo que abre el icono Ciudad'))
         menu.addSeparator()
         self.screen.hour_menu(menu)
         menu.exec(QCursor.pos())
