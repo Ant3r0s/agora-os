@@ -711,6 +711,7 @@ class Muelle(QWidget):
         self.beat = QTimer(self)
         self.beat.setInterval(16)
         self.beat.timeout.connect(self.step)
+        self.sunk = 0                                    # cuánto ha bajado, al despejarse la pantalla (despejar.py)
         self.hoppers = set()                             # las que botan ahora
         self.hops, self.hop_at = {}, 0.0                 # {clave: altura} de las minimizadas, mientras dan su botecito
         self.call, self.hop = QTimer(self), QTimer(self)
@@ -801,8 +802,11 @@ class Muelle(QWidget):
 
     def place(self):
         rows, wide = self.spots()
-        self.setGeometry(0, self.screen.height() - self.high - self.over - 8, self.screen.width(), self.high + self.over + 8)
+        self.setGeometry(0, self.screen.height() - self.high - self.over - 8 + self.sunk, self.screen.width(), self.high + self.over + 8)
         self.left = (self.width() - wide) / 2
+        if getattr(self.screen, 'cleared', False):       # la pantalla está despejada: ni barra ni su cristal
+            self.screen.glass.drop('barra')
+            return self.screen.glass.drop('bulto')
         glass, bar = self.screen.glass, QRect(round(self.left), self.y() + self.over, round(wide), self.high)
         glass.pane('barra', bar, '#cfe3e6', 0, 24, 1, 40, stiff=900)
         if self.index >= 0:
@@ -812,7 +816,7 @@ class Muelle(QWidget):
                 glass.pane('bulto', top, self.items[self.index][3], .9, 17, 1, 40, stiff=900)
         else:
             glass.drop('bulto')
-        self.update()
+        return self.update()
 
     def spot_of(self, key):
         """Centro de un icono en la pantalla, o None si no está."""

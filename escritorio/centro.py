@@ -449,6 +449,8 @@ class Bridge(QObject):
   '''Un programa de Ágora cierra una ventana y cuenta qué tenía, por si la quieres otra vez.'''
   try:self.hub.recogida.tell(app,state)
   except (ValueError,TypeError):pass
+ @pyqtSlot(str)
+ def Pisa(self,name):self.hub.vigia.tread(name)
  @pyqtSlot(str,str)
  def Enfrente(self,app,title):
   '''Un programa de Ágora pide traer su propia ventana (has tocado su aviso). Él no sabe si está minimizada.'''
@@ -468,7 +470,7 @@ class Bridge(QObject):
  def ObservedActivation(self,key):
   m=self.hub.native.clients.get(key)
   if not m:return
-  self.hub.interaction_screen=m['screen'];self.hub.last_key=key
+  self.hub.interaction_screen=m['screen'];self.hub.last_key=key;self.hub.vigia.use(m['screen'])
   if time.monotonic()<self.hub.native.intent_until:return
   w=next((w for w in self.hub.windows if w.output_name==m['screen']),None)
   if w and w.stack.currentWidget() is self.hub.native.views.get(m['screen']) and self.hub.native.geometry.get(m['screen'],[None])[0]!=key and not w.city_mode:self.Select(key)
@@ -1240,6 +1242,7 @@ class Screen(Escritorio,QWidget):
   if state:state['dismissed']=True
   self.center_content.setCurrentIndex(0)
  def page(self,key):
+  if not self.hub.arranging:self.hub.vigia.use(self.output_name)
   if key=='agents':   # la página vieja tapaba la ciudad: ahora es una lámina al lado
    if self.here()!='workspace':self.page('workspace')
    return self.open_compa('trabajo')
@@ -1610,7 +1613,7 @@ class Hub:
     with lock:return original(*a,**k)
    bridge.run=serial;bridge.nimbo_serial=True
   self.locked=False;self.sleeping=False;self.quick_sessions={};self.inline_owner=None;self.chat_owner=None;self.interaction_screen=None;self.arranging=False
-  self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.desk();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
+  self.vigia=__import__('despejar').Vigia(self);self.sesiones={};self.app=app;app.nimbo_hub=self;self.windows=[];self.jobs={};self.state={};self.foreground=False;self.page_cache={};self.route=nimbo_routing.desk();self.ram_warning=0;self.dual=False;self.legacy=False;self.topology_timer=QTimer();self.topology_timer.setSingleShot(True);self.topology_timer.timeout.connect(self.arrange)
   self.last_network=collections.deque(maxlen=60);self.last_rx=None;self.agent_history=collections.deque(maxlen=120);self.seen_agent_events=collections.deque(maxlen=180)
   from espacios import Native
   from vistas import Vistas
@@ -1733,7 +1736,7 @@ class Hub:
      print('Ágora:',key,type(e).__name__,str(e)[:160],flush=True)
      if key=='place':QTimer.singleShot(300,self.place)
  def tick(self):
-  self.counter+=1;self.poll()
+  self.counter+=1;self.poll();self.vigia.look()
   if self.counter in (15,60) or self.counter%180==0:vitral.breathe()
   if self.counter%60==0 and self.windows and vitral.hour()!=self.windows[0].glass.hour:self.retone()
   if self.counter%2==0 and self.native.due():self.native.refresh()

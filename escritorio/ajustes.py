@@ -26,7 +26,7 @@ PARTS = (
     ('aparatos', 'Bluetooth', 'conexiones', '#5a8df0', 'bluetooth auriculares mando raton teclado movil aparatos emparejar'),
     ('sonido', 'Sonido', 'musica', '#ee4f9b', 'sonido volumen altavoz microfono audio hdmi silenciar'),
     ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo girar hdmi luz nocturna noche'),
-    ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores cine pelicula video oscurecer'),
+    ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores cine pelicula video oscurecer despejar limpia esconder barra'),
     ('energia', 'Energía', 'sistema', '#7cc043', 'energia bateria ahorro rendimiento apagar pantalla suspender'),
     ('bloqueo', 'Bloqueo y seguridad', 'fortaleza', '#4f7fd6', 'bloqueo contraseña seguridad cortafuegos cifrado huella pantalla de bloqueo'),
     ('programas', 'Programas', 'apps', '#9b6be0', 'predeterminado abrir con navegador correo arranque inicio aplicaciones actualizar'),
@@ -422,6 +422,11 @@ class Ventana(casa.Ventana):
         box.addWidget(line('Tu día, en la ciudad', 'El salvapantallas: lo que has hecho hoy, contado por la ciudad', switch(now['activo'], lambda on: self.day(activo=on))))
         box.addWidget(line('Sale a los', '', choice([(m, f'{m} minutos') for m in (2, 3, 4, 10)], now['minutos'], lambda v: self.day(minutos=v))))
         box.addWidget(line('Verlo ahora', '', act('Ver', lambda: casa.run(['/usr/bin/python', casa.HERE / 'dia.py', 'ahora']))))
+        import despejar
+        clear = despejar.settings()
+        box = self.card('La pantalla que no usas', seed=52)
+        box.addWidget(line('Despejarla', 'Con dos pantallas, la barra y las esquinas de la que no usas se van solas. Lleva allí el ratón y vuelven', switch(clear['activo'], lambda on: self.act(lambda: despejar.settings(activo=on)))))
+        box.addWidget(line('Se despeja a los', '', choice([(n, f'{n} segundos') for n in despejar.WAITS], clear['segundos'], lambda v: despejar.settings(segundos=v))))
         box = self.card('Compañía', seed=61)
         box.addWidget(line('Habitantes', 'Los vecinos que pasean por tus ventanas', switch(motor.unit('nimbo-habitantes'), lambda on: self.act(motor.unit_set, 'nimbo-habitantes', on))))
         import ayudantes_motor

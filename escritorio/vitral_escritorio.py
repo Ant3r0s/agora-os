@@ -14,6 +14,7 @@ import vitral
 import ia_local
 import vitral_ciudad as ciudad
 import vitral_vida as vida
+from despejar import Despeja
 from vitral_iconos import app_icon, main_color
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
@@ -380,7 +381,7 @@ class Trabajo(QFrame):
         box.addWidget(label)
 
 
-class Escritorio:
+class Escritorio(Despeja):
     """Se mezcla con centro.Screen."""
 
     # ---------- paisaje ----------
@@ -795,10 +796,11 @@ class Escritorio:
         self.sync_pending = False
         if sip.isdeleted(self) or not hasattr(self, 'pages'):
             return
-        g, names = self.glass, {'barra', 'bulto', 'cab', 'est'}
+        g, names = self.glass, set() if self.cleared else {'barra', 'bulto', 'cab', 'est'}
         local = lambda w: QRect(w.mapTo(self, QPoint(0, 0)), w.size())
-        g.pane('cab', local(self.pill), '#cfe3e6', 0, 20, 1, 30)
-        g.pane('est', local(self.system_strip), '#cfe3e6', 0, 20, 1, 30)
+        if not self.cleared:
+            g.pane('cab', local(self.pill), '#cfe3e6', 0, 20, 1, 30)
+            g.pane('est', local(self.system_strip), '#cfe3e6', 0, 20, 1, 30)
         for name, w, color in (('ask', self.askbar, '#f5b21d'), ('salud', self.healthbar, '#ee4438')):
             if w.isVisible():
                 names.add(name)

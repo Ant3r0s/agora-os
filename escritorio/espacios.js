@@ -5,6 +5,20 @@ if(workspace.windowAdded)workspace.windowAdded.connect(w=>{if(!w||real(w))refres
 if(workspace.windowRemoved)workspace.windowRemoved.connect(w=>{if(w&&!real(w))return;if(w)callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeClosed',String(w.internalId));refresh();});
 refresh();
 
+// En qué pantalla está el ratón: la otra, si nadie la usa, se despeja. Se dice al cruzar y, si se mueve, cada cinco segundos.
+let floor=null,trod=0;
+if(workspace.cursorPosChanged)workspace.cursorPosChanged.connect(()=>{
+ if(floor===false)return;
+ const p=workspace.cursorPos,now=Date.now();
+ if(floor&&now-trod<5000&&p.x>=floor.x&&p.x<floor.x+floor.w&&p.y>=floor.y&&p.y<floor.y+floor.h)return;
+ if(workspace.screens.length<2){floor=false;return;}
+ const o=workspace.screens.find(s=>{const g=s.geometry;return p.x>=g.x&&p.x<g.x+g.width&&p.y>=g.y&&p.y<g.y+g.height;});
+ if(!o)return;
+ const g=o.geometry;floor={x:g.x,y:g.y,w:g.width,h:g.height};trod=now;
+ callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Pisa',String(o.name));
+});
+if(workspace.screensChanged)workspace.screensChanged.connect(()=>{floor=null;});
+
 if(workspace.windowActivated)workspace.windowActivated.connect(w=>{if(w)callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','ObservedActivation',String(w.internalId));});
 
 // Lo que antes se averiguaba preguntando cada dos segundos.
