@@ -14,7 +14,7 @@ import vitral
 import ia_local
 import vitral_ciudad as ciudad
 import vitral_vida as vida
-from vitral_iconos import app_icon
+from vitral_iconos import app_icon, main_color
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
@@ -511,14 +511,14 @@ class Escritorio:
     def fill_dock(self):
         if not hasattr(self, 'pages') or not hasattr(self, 'card_editor'):
             return
-        key, open_ia, tint = self.here(), {c.key for c in self.compas}, ciudad.TINT
+        key, open_ia = self.here(), {c.key for c in self.compas}
         page = lambda text, k: (text, lambda: self.page(k))
         tab = lambda text, k: (text, lambda: self.open_legacy_tab(k))
 
         def item(name, title, fn, menu=None, state=None):
             if state is None:
                 state = 'aqui' if key in self.GROUPS.get(name, ()) else ''
-            return name, title, name, tint[name], fn, menu, state
+            return name, title, name, main_color(name), fn, menu, state
         rows = [
             item('agora', 'Pedir', self.pedir.toggle, [('Pedir algo', self.pedir.toggle), page('Conversación', 'chat'), ('Hablar con Ágora', self.talk), ('Silenciar la voz', self.stop_voice), page('Buscar en el PC', 'palette'), page('Guía', 'guide'), None,
                                                        ('Parar todas las tareas de IA…', self.emergency_stop)], 'aqui' if key in ('chat', 'palette', 'guide') else ''),
@@ -550,7 +550,7 @@ class Escritorio:
         rows.append(vitral.Raya('raya:2'))
         if self.role == 'satellite':                     # la segunda pantalla es para tener cosas delante: barra corta
             here = next((r for r in rooms if r[6]), None)
-            rows.append(('estancias', 'Estancias', 'taller', tint['taller'], None, [(r[1], r[4]) for r in rooms], 'aqui' if here else ''))
+            rows.append(('estancias', 'Estancias', 'taller', main_color('taller'), None, [(r[1], r[4]) for r in rooms], 'aqui' if here else ''))
         else:
             rows += rooms
         self.dock_default = [place_key(r[0] if r else r.key) for r in rows]

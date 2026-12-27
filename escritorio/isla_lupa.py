@@ -18,6 +18,8 @@ import time
 import unicodedata
 from pathlib import Path
 
+import vitral_marcas
+
 HERE = Path(__file__).resolve().parent
 TALLER = Path.home() / '.local/share/taller'
 if str(TALLER) not in sys.path:
@@ -140,10 +142,21 @@ FILLER = set('a al de del la el los las un una unos unas y o en con por para que
 SVGS = Path.home() / '.cache/nimbo-isla/iconos'
 
 
+class _Drawn:
+    def __contains__(self, name):
+        return (SVGS / (name + '.svg')).is_file()
+
+
+def glass(app):
+    """La pieza de vidrio de un programa, si la tiene dibujada y ya está en SVG."""
+    name = vitral_marcas.known(app or '', _Drawn())
+    return name if name and name in _Drawn() else ''
+
+
 def draw_icons():
     """Los iconos de vidrio de Ágora, en SVG, para que la isla los pinte sin cargar Qt. Solo si han cambiado."""
     source, mark = HERE / 'vitral_ciudad.py', SVGS / '.hecho'
-    stamp = str(source.stat().st_mtime_ns)
+    stamp = f"{source.stat().st_mtime_ns} {(HERE / 'vitral_marcas.py').stat().st_mtime_ns}"
     with contextlib.suppress(OSError):
         if mark.read_text() == stamp:
             return
@@ -348,7 +361,7 @@ class Lupa:
         for a in self.apps():
             if s := score(want, a['name'], a['description'] + ' ' + (OWN.get(a['id'].split('.')[2], '') if a['id'].startswith('org.nimbo.') else ''), loose):
                 own = a['id'].startswith('org.nimbo.')
-                out.append(row(a['name'], a['description'] or 'Programa', {'app': a['id']}, '', '#4f7fd6', imagen=a['icon'], grupo='Programas', peso=s + (3 if own else 1)))
+                out.append(row(a['name'], a['description'] or 'Programa', {'app': a['id']}, glass(a['id']), '#4f7fd6', imagen='' if glass(a['id']) else a['icon'], grupo='Programas', peso=s + (3 if own else 1)))
         for name, detail, key, more in self.settings():
             if s := score(want, name, detail + ' ' + more, loose):
                 out.append(row(name, detail or 'Ajuste del sistema', {'ir': 'ajuste:' + key}, 'sistema', '#8a97a0', grupo='Ajustes', peso=s - .5))

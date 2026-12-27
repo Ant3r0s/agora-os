@@ -618,6 +618,9 @@ ICONS = {
     'hoy': '<path d="M4 34a20 20 0 0 1 40 0z" fill="#ff8f6b"/><path d="M12 34a12 12 0 0 1 24 0z" fill="#ffd38a"/><path d="M22 4h4v8h-4zM6 11l3-3 5.500 5.500-3 3zM42 11l-3-3-5.500 5.500 3 3z" fill="#f5b21d"/><rect x="3" y="37" width="42" height="5" rx="2.500" fill="#25c0c8"/>',
     'calendario': '<rect x="6" y="9" width="36" height="33" rx="8" fill="#8cc8ff"/><path d="M6 20v-3a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v3z" fill="#ee4438"/><circle cx="24" cy="31" r="6" fill="#ffffff"/>',
 }
+import vitral_marcas  # noqa: E402
+
+ICONS |= vitral_marcas.ICONS
 TINT = dict(agenda='#5a8df0', notas='#f5b21d', contactos='#9b6be0', musica='#ee4f9b', fotos='#25c0c8', hoy='#ff8f6b', agora='#ffd38a', dia_tuyo='#ff8f6b', claude=CLAUDE, gpt=GPT, local=LOCAL, ciudad='#7cc4f0', apps='#cfd9da', archivos='#4f9cf5', web='#25c0c8', terminal='#7cf0b4', memoria='#b78af0', encargos='#f5b21d',
             taller='#ff8f45', juegos='#ff5d73', fortaleza='#4f7fd6', conexiones='#2fd3a0', sistema='#cfd9da', telegram='#29a3e0', calendario='#8cc8ff', visor='#ff8f6b', correo='#5a8df0', editor='#2fb8a0', monitor='#7cc043', ajustes='#25c0c8', calculadora='#9b6be0', discos='#1fbf83', tiempo='#8cc8ff', pizarra='#2fb8a0', emojis='#ee4f9b', cerca='#5a8df0', reloj='#f5b21d', llaves='#ff8f6b', capturas='#25c0c8', bandeja='#9b6be0')
 

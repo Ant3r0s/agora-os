@@ -34,7 +34,7 @@ class Palette(QWidget):
   data=json.loads(subprocess.check_output(['/usr/bin/python',str(Path.home()/'.local/share/taller/catalog.py')],timeout=5));self.apps=data;self.actions={};self.fill()
  def add(self,text,fn,icon=None):
   item=QListWidgetItem(text);key=str(len(self.actions));self.actions[key]=fn;item.setData(Qt.ItemDataRole.UserRole,key)
-  if icon:item.setIcon(QIcon(str(icon)))
+  if icon:item.setIcon(__import__('vitral_iconos').app_icon(icon))
   self.results.addItem(item)
  def fill(self,text=''):
   self.results.clear();self.actions={};query=normalized(text.strip())
@@ -46,7 +46,7 @@ class Palette(QWidget):
   def matches(name):return all(word in normalized(name) for word in query.split())
   for key,meta in self.hub.native.clients.items():
    name=meta['title']+'  ·  Espacio '+str(meta['space']+1)+' · '+meta['screen']
-   if matches(name):self.add('VENTANA  '+name,lambda k=key:self.hub.bridge.Select(k),HERE/'assets/app-icons'/(meta['app']+'.desktop.png'))
+   if matches(name):self.add('VENTANA  '+name,lambda k=key:self.hub.bridge.Select(k),meta['app'])
   commands=[('Rutinas Trabajo Presentación Ahorro y permisos de Ágora','routines'),('Encargos avanzados Hermes Codex Telegram','advanced'),('Centro de mando','control'),('Vista global de los espacios','overview'),('Conversación con Ágora','chat'),('Agentes y actividad','agents'),('Guía y atajos','guide'),('Cuentas y conexiones','settings'),('Control del PC y todos los ajustes','system'),('Multimedia y reproducción','media'),('Notificaciones','notifications')]
   for name,page in commands:
    if matches(name):self.add('ACCIÓN  '+name,lambda p=page:self.screen.page(p))
@@ -60,7 +60,7 @@ class Palette(QWidget):
   for n in range(4):
    if matches('Espacio '+str(n+1)):self.add('IR A ESPACIO '+str(n+1),lambda i=n:self.go(i))
   for app in self.apps:
-   if matches(app['name']+' '+app.get('description','')):self.add('APP  '+app['name'],lambda a=app:self.hub.native.launch(a,self.screen),HERE/'assets/app-icons'/(app['id']+'.png'))
+   if matches(app['name']+' '+app.get('description','')):self.add('APP  '+app['name'],lambda a=app:self.hub.native.launch(a,self.screen),app['id'])
   import nimbo_mesas,mesas_vista
   for m in nimbo_mesas.load():
    if matches('mesa '+m['nombre']):self.add('MESA  '+m['nombre'],lambda i=m['id']:mesas_vista.mount(self.hub,i,lambda t:self.screen.toast('Mesas',t)))

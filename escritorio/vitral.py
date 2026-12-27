@@ -1026,9 +1026,13 @@ class Muelle(QWidget):
             if state:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(color))
-                long = 14 if state == 'aqui' else 5
-                if k != self.index:
-                    p.drawRoundedRect(QRectF(self.left + x - long / 2, floor - 7, long, 4), 2, 2)
+                long = 15 if state == 'aqui' else 6
+                if k != self.index:                      # con un filo oscuro: el borde del vidrio es claro y se lo comía
+                    mark = QRectF(self.left + x - long / 2, floor - 8.5, long, 5.5)
+                    p.setBrush(QColor(6, 22, 34, 165))
+                    p.drawRoundedRect(mark.adjusted(-1.6, -1.6, 1.6, 1.6), 4.3, 4.3)
+                    p.setBrush(QColor(color))
+                    p.drawRoundedRect(mark, 2.75, 2.75)
         if self.index >= 0 and self.items[self.index]:
             x = next((x for k, x, _s in rows if k == self.index), None)
             if x is not None:

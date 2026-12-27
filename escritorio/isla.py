@@ -309,7 +309,12 @@ class Isla:
                 pix = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(data)), GdkPixbuf.Colorspace.RGB, alpha, 8, w, h, stride)
                 k = size / max(w, h)
                 return pix.scale_simple(max(1, round(w * k)), max(1, round(h * k)), GdkPixbuf.InterpType.BILINEAR)
-        for name in (hints.get('image-path') or hints.get('image_path'), icon):
+        sent = str(hints.get('image-path') or hints.get('image_path') or '')
+        import isla_lupa
+        mine = '' if '/' in sent else isla_lupa.glass((info.get_id() if info else '') or str(icon or ''))
+        if mine:                                         # el de siempre de ese programa, en vidrio; una foto que mande él se respeta
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(str(isla_lupa.SVGS / (mine + '.svg')), size, size)
+        for name in (sent, icon):
             name = str(name or '')
             if name.startswith('file://'):
                 name = Gio.File.new_for_uri(name).get_path() or ''

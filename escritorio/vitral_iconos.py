@@ -6,36 +6,42 @@ import hashlib
 import math
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PyQt6.QtCore import QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 
 import vitral_ciudad as ciudad
+import vitral_marcas
 
-HERE, SIDE, VERSION = Path(__file__).parent, 128, 2
+HERE, SIDE, VERSION = Path(__file__).parent, 128, 3
 _done = {}
-# Las que ya tienen pieza propia en la vidriera de Ágora.
-OWN = (('dolphin', 'archivos'), ('nimbo.archivos', 'archivos'), ('konsole', 'terminal'), ('nimbo.terminal', 'terminal'), ('nimbo.navegador', 'navegador'), ('nimbo.visor', 'visor'), ('nimbo.discos', 'discos'), ('nimbo.tiempo', 'tiempo'), ('nimbo.pizarra', 'pizarra'), ('nimbo.emojis', 'emojis'), ('nimbo.cerca', 'cerca'), ('nimbo.correo', 'correo'), ('nimbo.editor', 'editor'), ('nimbo.monitor', 'monitor'), ('nimbo.capturas', 'capturas'), *(('nimbo.' + x, x) for x in ('agenda', 'notas', 'contactos', 'musica', 'fotos', 'hoy')), ('telegram', 'telegram'))
 
 
 def source(app):
     """El icono de siempre de esa aplicación."""
     app = app.removesuffix('.desktop')
-    path = HERE / 'assets/app-icons' / (app + '.desktop.png')
-    if path.is_file():
-        return QIcon(str(path))
-    for name in (app, app.split('.')[-1], app.lower()):
-        if name and QIcon.hasThemeIcon(name):
-            return QIcon.fromTheme(name)
     try:
         from centro_util import app_info
         info = app_info(app + '.desktop')
         name = info.get_icon().to_string() if info and info.get_icon() else ''
-        icon = QIcon(name) if name.startswith('/') else QIcon.fromTheme(name)
-        if not icon.isNull():
-            return icon
     except Exception:
-        pass
-    return QIcon()
+        name = ''
+    if name.startswith('/'):
+        icon = QIcon(name)
+        if not icon.isNull() and icon.pixmap(64, 64).width():
+            return icon
+    for name in (name, app, app.split('.')[-1], app.lower()):
+        if not name:
+            continue
+        for base, kinds in (('/usr/share/icons/hicolor', ('scalable', '512x512', '256x256', '128x128', '96x96', '64x64', '48x48')), ('/usr/share/pixmaps', ('',))):
+            for kind in kinds:
+                for ext in ('svg', 'png'):
+                    file = Path(base) / kind / ('apps' if kind else '') / f'{name}.{ext}'
+                    if file.is_file():
+                        return QIcon(str(file))
+        if QIcon.hasThemeIcon(name):
+            return QIcon.fromTheme(name)
+    path = HERE / 'assets/app-icons' / (app + '.desktop.png')      # lo último: los dibujos viejos llevaban placa y alguna «N»
+    return QIcon(str(path)) if path.is_file() else QIcon()
 
 
 def _pixels(icon):
@@ -119,76 +125,126 @@ def _trim(px):
     return px[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
 
 
-def _shape():
-    path = QPainterPath()
-    path.addRoundedRect(QRectF(7, 7, SIDE - 14, SIDE - 14), 34, 34)
-    return path
+def _facets(side):
+    """El reparto de luz de los cristales: ocho piezas alrededor de un corazón descentrado."""
+    import numpy as np
+    y, x = np.mgrid[0:side, 0:side] / side
+    turn = np.arctan2(y - .46, x - .44)
+    piece = ((turn / math.tau * 8 + .35) % 8).astype(int)
+    return np.array([1.10, .94, 1.04, .84, .96, 1.12, 1.2, 1.02])[piece], piece
+
+
+def _soft(field, times):
+    for _ in range(times):
+        field = (field + _slide(field, 1, 0) + _slide(field, -1, 0) + _slide(field, 0, 1) + _slide(field, 0, -1)) / 5
+    return field
+
+
+def _slide(field, dy, dx):
+    import numpy as np
+    return np.roll(field, (dy, dx), (0, 1))
 
 
 def build(icon, seed=0):
-    """QPixmap de 128 con la aplicación montada en vidrio."""
-    px = _pixels(icon)
-    art, plate = _split(px)
-    color = _main_color(px, px[..., 3] / 255)
-    if plate is not None and plate.hslSaturationF() > .3 and .16 < plate.lightnessF() < .86:
-        color = plate
-    color = color or QColor('#8fb4c4')
+    """Un programa que no conozco: su propio dibujo, sin placa, recortado en cristales de color con el plomo entre ellos."""
+    import numpy as np
+    whole = _pixels(icon)
+    art, plate = _split(whole)
+    if plate is not None and plate.hslSaturationF() > .2 and plate.lightnessF() < .85:
+        art = whole                                      # un fondo con color es parte de la marca; solo sobra la placa blanca
     art = _trim(art)
     glyph = _image(art)
-    hue, sat = max(0, color.hslHueF()) * 360, min(92, max(24, color.hslSaturationF() * 100))
-    # Si el dibujo es del mismo tono que el vidrio se perdería: el vidrio va hondo y el dibujo, encendido.
-    lit = art[..., 3] > 120
-    shine = art[lit][:, :3].mean() / 255 if lit.any() else .5
-    light = 36 if shine > .42 else 70
-    out = QPixmap(SIDE, SIDE)
-    out.fill(Qt.GlobalColor.transparent)
-    p = QPainter(out)
+    big = QImage(SIDE, SIDE, QImage.Format.Format_RGBA8888)
+    big.fill(Qt.GlobalColor.transparent)
+    p = QPainter(big)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-    shape, box = _shape(), QRectF(7, 7, SIDE - 14, SIDE - 14)
-    p.setClipPath(shape)
-    turn = (seed % 7 - 3) * 5
-    heart = QPointF(58 + turn, 60 - turn * .6)
-    rim = [QPointF(7, 7), QPointF(72 + turn, 7), QPointF(121, 7), QPointF(121, 70 - turn), QPointF(121, 121), QPointF(52 - turn, 121), QPointF(7, 121), QPointF(7, 58 + turn)]
-    for k, (a, b) in enumerate(zip(rim, rim[1:] + rim[:1])):
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(ciudad.hsla(hue + (k * 37 % 40) - 20, sat, light + 16 - (k * 29 % 27), .93))
-        p.drawPolygon(QPolygonF([heart, a, b]))
-    p.setPen(QPen(QColor(255, 255, 255, 84), 1.5))
-    for a in rim:
-        p.drawLine(heart, a)
-    side = 74.0
-    w, h = glyph.width(), glyph.height()
-    k = side / max(w, h, 1)
-    place = QRectF(64 - w * k / 2, 64 - h * k / 2, w * k, h * k)
-    shadow = art.copy()
-    shadow[..., :3] = (6, 18, 40)
-    shadow[..., 3] *= .42
-    soft = _image(shadow).scaled(20, 20, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    p.drawImage(place.adjusted(-3, 2, 3, 9), soft)
-    p.drawImage(place, glyph)
-    # la luz que cruza el vidrio por delante del dibujo
-    p.setPen(Qt.PenStyle.NoPen)
-    sheen = QLinearGradient(0, 0, SIDE * .8, SIDE)
-    sheen.setColorAt(0, QColor(255, 255, 255, 120))
-    sheen.setColorAt(.36, QColor(255, 255, 255, 26))
-    sheen.setColorAt(.37, QColor(255, 255, 255, 0))
-    p.setBrush(sheen)
-    p.drawRect(box)
-    low = QLinearGradient(0, 84, 0, 121)
-    low.setColorAt(0, QColor(255, 255, 255, 0))
-    low.setColorAt(1, ciudad.hsla(hue + 18, sat, 78, .42))
-    p.setBrush(low)
-    p.drawRect(box)
-    p.setClipping(False)
-    edge = QLinearGradient(0, 7, 0, 121)
-    edge.setColorAt(0, QColor(255, 255, 255, 235))
-    edge.setColorAt(.5, QColor(255, 255, 255, 90))
-    edge.setColorAt(1, QColor(255, 255, 255, 150))
-    p.setPen(QPen(edge, 2.4))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawPath(shape)
+    k = (SIDE - 14) / max(glyph.width(), glyph.height(), 1)
+    w, h = glyph.width() * k, glyph.height() * k
+    p.drawImage(QRectF((SIDE - w) / 2, (SIDE - h) / 2, w, h), glyph)
     p.end()
-    return out
+    px = _pixels(QIcon(QPixmap.fromImage(big)))
+    alpha = px[..., 3] / 255
+    solid = alpha > .4
+    if solid.sum() < 60:
+        raise ValueError('sin dibujo')
+    rgb = px[..., :3] / 255
+    # pocos colores planos: cada uno será una familia de cristales
+    dots = rgb[solid]
+    rng = np.random.default_rng(seed)
+    heart = [dots[rng.integers(len(dots))]]
+    for _ in range(4):
+        far = np.min([((dots - c) ** 2).sum(1) for c in heart], 0)
+        if far.max() < .02:
+            break
+        heart.append(dots[far.argmax()])
+    heart = np.array(heart)
+    for _ in range(8):
+        near = ((dots[:, None] - heart[None]) ** 2).sum(2).argmin(1)
+        heart = np.array([dots[near == n].mean(0) if (near == n).any() else heart[n] for n in range(len(heart))])
+    # los bordes, limpios: gana el color que más pesa alrededor
+    votes = np.array([_soft((((rgb - c) ** 2).sum(2) == np.min([((rgb - d) ** 2).sum(2) for d in heart], 0)) * alpha, 3) for c in heart])
+    kind = votes.argmax(0)
+    light, piece = _facets(SIDE)
+    glass = []
+    for c in heart:                                      # el vidrio deja pasar luz: ni negro ni apagado
+        q = QColor.fromRgbF(*(float(min(1, max(0, v))) for v in c))
+        gray = q.hslSaturationF() < .14
+        glass.append(ciudad.hsla(200 if gray else max(0, q.hslHueF()) * 360, 22 if gray and q.lightnessF() < .8 else 6 if gray else min(92, q.hslSaturationF() * 100 + 14), min(94, max(27, q.lightnessF() * 100 + 5))).getRgbF()[:3])
+    glass = np.array(glass)
+    out = np.zeros((SIDE, SIDE, 4), np.float32)
+    out[..., :3] = np.clip(glass[kind] * light[..., None], 0, 1)
+    cover = np.clip((_soft(alpha, 1) - .3) / .4, 0, 1)
+    out[..., 3] = cover * .94
+    # el plomo: entre colores, entre cristales y por fuera
+    edge = np.zeros((SIDE, SIDE), np.float32)
+    for field, much in ((kind, .62), (piece, .30)):
+        edge = np.maximum(edge, much * ((field != _slide(field, 1, 0)) | (field != _slide(field, 0, 1))))
+    border = np.clip(1 - np.abs(_soft(alpha, 2) - .5) * 2.6, 0, 1) * .75
+    lead = np.maximum(_soft(edge, 1) * 1.7 * solid, border)[..., None].clip(0, .8)
+    out[..., :3] = out[..., :3] * (1 - lead) + lead
+    out[..., 3] = np.maximum(out[..., 3], border)
+    return QPixmap.fromImage(_image(out * 255))
+
+
+# Los que tienen varios colores a partes iguales: manda el del centro, que es el que queda sobre el punto.
+_mains = {'m_chrome': '#4f8ff5', 'navegador': '#5a8df0', 'apps': '#cfd9da', 'fotos': '#f5b21d', 'juegos': '#f5b21d', 'agora': '#ff8f6b', 'musica': '#ee4f9b'}
+
+
+def main_color(what):
+    """El color que manda en un icono (el de un programa o una pieza de Ágora): el de su punto en la barra y el de su cristal."""
+    if what not in _mains:
+        try:
+            name = what if what in ciudad.ICONS else glass(what)
+            _mains[what] = _mains.get(name) or _dominant(ciudad.icon(name) if name else app_icon(what))
+        except Exception:                                # sin numpy: el azul de Ágora
+            _mains[what] = '#7cc4f0'
+    return _mains[what]
+
+
+def _dominant(icon):
+    import numpy as np
+    px = _pixels(icon)
+    rgb, weight = px[..., :3].reshape(-1, 3) / 255, (px[..., 3] / 255).ravel()
+    high, low = rgb.max(1), rgb.min(1)
+    vivid = ((high - low) > .16) & (high > .42)          # el vidrio oscuro es el fondo, no el dibujo
+    keep = vivid & (weight > .5)
+    if keep.sum() < .06 * (weight > .5).sum():           # gris o blanco: un punto claro
+        return '#cfd9da'
+    flat, span = rgb[keep], (high - low)[keep]
+    r, g, b = flat.T
+    top = flat.max(1)
+    hue = np.where(top == r, ((g - b) / span) % 6, np.where(top == g, (b - r) / span + 2, (r - g) / span + 4)) / 6
+    force = weight[keep] * span ** .7
+    bins = np.bincount((hue * 24).astype(int) % 24, force, 24)
+    best = (bins + .3 * np.roll(bins, 1) + .3 * np.roll(bins, -1)).argmax()
+    part = (hue * 24).astype(int) % 24 == best
+    c = QColor.fromRgbF(*(float(v) for v in np.average(flat[part], axis=0, weights=force[part] * span[part])))
+    return ciudad.hsla(max(0, c.hslHueF()) * 360, min(95, c.hslSaturationF() * 100 + 12), min(74, max(56, c.lightnessF() * 100))).name()
+
+
+def glass(app):
+    """La pieza dibujada de ese programa, o '' si no tiene."""
+    return vitral_marcas.known(app, ciudad.ICONS)
 
 
 def app_icon(app):
@@ -196,8 +252,7 @@ def app_icon(app):
     app = (app or '').removesuffix('.desktop')
     if app in _done:
         return _done[app]
-    low = app.lower()
-    own = next((name for part, name in OWN if part in low), None)
+    own = glass(app)
     if own:
         result = ciudad.icon(own)
     else:
