@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-sys.path[:0] = [str(Path.home() / '.local/share/nimbo-centro')]
+sys.path[:0] = [str(Path.home() / '.local/share' / d) for d in ('nimbo-centro', 'taller')]
 import vitral_ciudad as ciudad  # noqa: E402
 import vitral_escritorio as escritorio  # noqa: E402
 import vitral_fondos as fondos  # noqa: E402
