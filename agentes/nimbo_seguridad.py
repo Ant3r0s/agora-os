@@ -336,7 +336,7 @@ def firewall():
     if rules:
         bits.append(f'{rules} reglas nftables')
     if not bits:
-        return 'Sin cortafuegos activo que yo pueda ver. En Arch puedes activar UFW: sudo pacman -S ufw && sudo ufw enable'
+        return 'Sin cortafuegos activo que yo pueda ver. Se enciende en Ajustes, Bloqueo y seguridad'
     return ' · '.join(bits)
 
 
@@ -566,7 +566,7 @@ def start_lab(lab_id, solo=True):
     """Levanta un laboratorio. solo=True para antes los demás (cuida la RAM)."""
     eng = engine()
     if not eng:
-        raise RuntimeError('Necesitas Docker o Podman. En Arch: sudo pacman -S docker && sudo systemctl enable --now docker (y añádete al grupo docker).')
+        raise RuntimeError('Necesitas Docker o Podman. En la Terminal: sudo pacman -S docker && sudo systemctl enable --now docker (y añádete al grupo docker).')
     if lab_id not in LABS:
         raise ValueError('Ese laboratorio no existe')
     if solo:
