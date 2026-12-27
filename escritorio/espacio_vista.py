@@ -458,7 +458,7 @@ class Cabeza(QWidget):
         row.addWidget(self.other)
         row.addWidget(vitral.small_button('–', lambda: view.m.minimize(key), 'Minimizar: se queda en la barra de abajo'))
         row.addWidget(vitral.small_button('⛶', lambda: view.m.maximize(key), 'Maximizar: la barra se esconde y sale al llevar el ratón abajo'))
-        row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta de Plasma'))
+        row.addWidget(vitral.small_button('↗', lambda: view.m.detach(key), 'Sacar de Ágora: ventana suelta'))
         row.addWidget(vitral.small_button('✕', lambda: view.m.close(key), 'Cerrar'))
         names = Nombres(self, view.m.hub.vistas, view.screen)
         self.title.installEventFilter(names)

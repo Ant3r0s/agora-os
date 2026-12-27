@@ -20,7 +20,7 @@ from conversacion import button
 from extras import text
 from utilidades_vista import ERRORS, Base, app_name, fill, table
 
-LIST = 'QListWidget{background:#fbfdff;border:1px solid #c9dcea;border-radius:10px;}QListWidget::item{padding:7px;color:#23455f;border-bottom:1px solid #e6f0f7;}QListWidget::item:selected{background:#d9ecfa;color:#23455f;}'
+LIST = 'QListWidget::item{padding:7px;}'
 YES, NO = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.Cancel
 
 
@@ -180,8 +180,8 @@ class Past(Base):
 
     def explain(self):
         self.screen.page('extras')
-        self.screen.pages['extras'].explain('Instantáneas de tu carpeta', 'Las de CachyOS suelen cubrir el sistema, no tus archivos. Esta orden crea una por hora de /home y guarda 12 horas, 7 días y 2 semanas. Funciona si /home está en Btrfs. Ocupan poco, pero lo que borres seguirá '
-                                            'ocupando sitio hasta que caduquen. Pégala en Konsole:', tiempo.SETUP)
+        self.screen.pages['extras'].explain('Instantáneas de tu carpeta', 'Las que ya hay suelen cubrir el sistema, no tus archivos. Esta orden crea una por hora de /home y guarda 12 horas, 7 días y 2 semanas. Funciona si /home está en Btrfs. Ocupan poco, pero lo que borres seguirá '
+                                            'ocupando sitio hasta que caduquen. Pégala en la Terminal:', tiempo.SETUP)
 
     def pick(self):
         path, _ = QFileDialog.getOpenFileName(self, 'Archivo', str(Path(self.file).parent) if self.file else str(Path.home()))
@@ -306,7 +306,7 @@ class Projects(Base):
 
 class Focus(Base):
     def __init__(self, page):
-        super().__init__(page, 'Un rato de trabajo y un descanso. Mientras dura, KDE no te enseña avisos y los habitantes leen en silencio.')
+        super().__init__(page, 'Un rato de trabajo y un descanso. Mientras dura, no te llegan avisos y los habitantes leen en silencio.')
         self.what = field('¿En qué te vas a concentrar? (opcional)')
         self.work, self.rest = QSpinBox(), QSpinBox()
         for w, top, value, name in ((self.work, 180, 25, 'Minutos de trabajo'), (self.rest, 60, 5, 'Minutos de descanso')):

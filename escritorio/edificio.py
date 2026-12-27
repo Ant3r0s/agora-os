@@ -196,13 +196,13 @@ class Building(QWidget):
         self.live_box = QVBoxLayout(self.live)
         self.side.addWidget(self.live)
         self.live.hide()
-        self.text('PRUEBA CON', name='eyebrow')
+        self.text('Prueba con', name='eyebrow')
         for example in examples(self.key):
             b = button(example, lambda e=example: self.try_example(e), 'Ponerlo en el mensaje para enviarlo o cambiarlo')
             b.setText(self.wrap(example))
             b.setStyleSheet(f'QPushButton{{text-align:left;font-weight:normal;padding:8px 10px;border-left:4px solid {data["color"]};}}')
             self.side.addWidget(b)
-        self.text('LO QUE HA APRENDIDO', name='eyebrow')
+        self.text('Lo que ha aprendido', name='eyebrow')
         if not data['learned']:
             self.text('Todavía nada. Cuando le pidas algo que no sepa, buscará en GitHub, Reddit y documentación, te enseñará qué quiere instalar y lo guardará aquí.', name='muted')
         for skill in data['learned']:
@@ -212,7 +212,7 @@ class Building(QWidget):
             self.side.addWidget(fold)
         self.side.addWidget(button('Enséñale algo nuevo', lambda: self.try_example('Aprende a ')))
         from memoria import Timed
-        self.text('SUS TAREAS PROGRAMADAS', name='eyebrow')
+        self.text('Sus tareas programadas', name='eyebrow')
         self.side.addWidget(Timed(self.screen, self.key))
         self.side.addWidget(button('Programar algo', lambda: self.try_example('Cada lunes a las 9:00, ')))
         if data['propio']:

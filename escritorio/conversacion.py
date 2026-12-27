@@ -149,9 +149,10 @@ def button(text, action, tip='', primary=False):
 
 def colored(detail):
     """Cambios en verde y rojo; lo demás, tal cual."""
-    rows = []
+    import vitral
+    rows, (more, less) = [], ('#14503f', '#5c2a33') if vitral.dark() else ('#cdeedd', '#fad9d8')
     for line in detail.splitlines()[:600]:
-        tone = 'background-color:#dff3e4;' if line.startswith('+') else 'background-color:#fbe3e6;' if line.startswith('-') else ''
+        tone = f'background-color:{more};' if line.startswith('+') else f'background-color:{less};' if line.startswith('-') else ''
         rows.append(f'<div style="white-space:pre-wrap;{tone}">{html.escape(line) or "&nbsp;"}</div>')
     return '<div style="font-family:monospace;font-size:11px;">' + ''.join(rows) + '</div>'
 
@@ -298,18 +299,17 @@ class Question(QFrame):
         super().__init__()
         self.row = row
         self.setObjectName('ask')
-        self.setStyleSheet('QFrame#ask{background:#fff4d9;border:1px solid #d9a24a;border-radius:12px;}')
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         box = QVBoxLayout(self)
         box.setContentsMargins(14, 10, 14, 10)
         who = QLabel(('Ágora te pide permiso' if row['options'][0][0] == 'si' else 'Ágora te pregunta'))
-        who.setStyleSheet('color:#8a6420;font-size:11px;font-weight:bold;')
+        who.setObjectName('muted')
         who.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         box.addWidget(who)
         title = QLabel(row['text'])
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
-        title.setStyleSheet('color:#5c4010;font-weight:bold;font-size:13px;')
+        title.setStyleSheet('font-weight:bold;font-size:13px;')
         box.addWidget(title)
         if row['detail'].strip():
             detail = QTextBrowser()
@@ -421,7 +421,7 @@ class ChatView(QWidget):
         self.input.dropped.connect(self.attach)
         line.addWidget(self.input, 1)
         self.go = button('Enviar', self.send, 'Enviar (Intro). Mayúsculas + Intro: otra línea', True)
-        self.halt = button('■ Detener', self.s.stop, 'Detener lo que está haciendo')
+        self.halt = button('Detener', self.s.stop, 'Detener lo que está haciendo')
         self.halt.setObjectName('danger')
         line.addWidget(self.go, alignment=Qt.AlignmentFlag.AlignBottom)
         line.addWidget(self.halt, alignment=Qt.AlignmentFlag.AlignBottom)

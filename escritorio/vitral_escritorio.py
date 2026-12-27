@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QIcon, QLinearGradient, QPainter, QPen
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget
 
 import datos
 import vitral
@@ -309,11 +309,11 @@ class Trabajo(QFrame):
         self.input.setAccessibleName('Orden para la ciudad')
         self.input.returnPressed.connect(lambda: screen.agent_command(self.input.text()))
         v.addWidget(self.input)
-        foot = QHBoxLayout()
-        for text, fn in (('Tus pedidos', lambda: screen.open_compa('pedidos')), ('Encargo nuevo', lambda: screen.page('advanced')), ('Pasar un trabajo', screen.city_handoff), ('Parar todo…', screen.emergency_stop)):
+        foot = QGridLayout()                               # de dos en dos: cuatro en fila no caben en el portátil
+        for k, (text, fn) in enumerate((('Tus pedidos', lambda: screen.open_compa('pedidos')), ('Encargo nuevo', lambda: screen.page('advanced')), ('Pasar un trabajo', screen.city_handoff), ('Parar todo…', screen.emergency_stop))):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, f=fn: f())
-            foot.addWidget(b)
+            foot.addWidget(b, k // 2, k % 2)
         v.addLayout(foot)
         self.number = QSpinBox(self)
         self.number.setRange(1, 999999)

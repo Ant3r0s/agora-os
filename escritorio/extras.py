@@ -8,7 +8,6 @@ from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayou
 
 import nimbo_extras
 import nimbo_recuerdos as recuerdos
-import tema
 from conversacion import button
 
 
@@ -188,7 +187,7 @@ class Extras(QWidget):
         root.addWidget(sofa, 0, 0, 2, 1)
         self.hands = Card(self, 'gestos', 'Gestos con la webcam', 'Mueve la mano delante de la cámara. La imagen se mira en este PC y se tira: no se guarda nada. Se apaga sola al bloquear la sesión.')
         self.hands.box.addWidget(text('✋  Palma quieta: pausa o sigue. Si la cierras: silencio\n👉  Palma a un lado: cambia de escritorio\n👍 👎  Pulgar: sube o baja el volumen\n☝  Índice a un lado: otra canción\n✌  Dedos en V: abre Ágora\n🤏  Pellizca y mueve: lleva la ventana que hay bajo el ratón\n👌  Pulgar e índice, quietos: retrato de vidrio\n🤘 🫶  Cuernos o corazón: míralo'))
-        self.mouse_btn = button('🖐 Ratón con la mano: ' + ('SÍ' if nimbo_extras.on('raton') else 'no'), self.toggle_mouse, 'Mueve el cursor con el índice; junta pulgar e índice para clicar o arrastrar')
+        self.mouse_btn = button('Ratón con la mano: ' + ('SÍ' if nimbo_extras.on('raton') else 'no'), self.toggle_mouse, 'Mueve el cursor con el índice; junta pulgar e índice para clicar o arrastrar')
         self.hands.box.addWidget(self.mouse_btn)
         self.hands.box.addStretch()
         root.addWidget(self.hands, 0, 1)
@@ -213,7 +212,7 @@ class Extras(QWidget):
         if not words:
             return None
         if nimbo_sofa.missing():
-            return self.explain('Falta el reproductor', 'El modo sofá usa mpv y yt-dlp. Instálalos en Konsole:', nimbo_sofa.missing())
+            return self.explain('Falta el reproductor', 'El modo sofá usa mpv y yt-dlp. Instálalos en la Terminal:', nimbo_sofa.missing())
         self.videos.clear()
         self.videos.addItem('Buscando…')
         ident = nimbo_sofa.video(words)
@@ -290,7 +289,7 @@ class Extras(QWidget):
             need = recuerdos.missing()
             if need:
                 self.sync()
-                return self.explain('Falta un lector de texto', 'La memoria visual necesita Tesseract, que lee el texto de las imágenes en tu PC. Instálalo en Konsole y vuelve a encenderla:', need)
+                return self.explain('Falta un lector de texto', 'La memoria visual necesita Tesseract, que lee el texto de las imágenes en tu PC. Instálalo en la Terminal y vuelve a encenderla:', need)
             ask = QMessageBox.question(self, 'Memoria visual', 'Guardará el texto y una miniatura de las ventanas que mires durante ' + str(recuerdos.config()['dias'])
                                        + ' días, sin cifrar, en tu carpeta personal. El correo, la mensajería, los bancos, los gestores de claves y las ventanas privadas quedan fuera de fábrica, pero la lista no es infalible. '
                                          'Si trabajas con datos de clientes, añade antes esas aplicaciones en Ajustes.\n\n¿Encenderla?',
@@ -301,7 +300,7 @@ class Extras(QWidget):
             import nimbo_gestos
             if nimbo_gestos.missing():
                 self.sync()
-                return self.explain('Falta el lector de manos', 'Los gestos usan MediaPipe, de Google, en un entorno aparte. Funciona sin conexión. Ocupa unos 360 MB de disco y 250 MB de memoria mientras está encendido. Pega esto en Konsole:', nimbo_gestos.missing())
+                return self.explain('Falta el lector de manos', 'Los gestos usan MediaPipe, de Google, en un entorno aparte. Funciona sin conexión. Ocupa unos 360 MB de disco y 250 MB de memoria mientras está encendido. Pega esto en la Terminal:', nimbo_gestos.missing())
         if key == 'cerca' and value:
             import nimbo_cerca
             if not nimbo_cerca.config()['mac']:
@@ -336,11 +335,11 @@ class Extras(QWidget):
         if on:
             need = nimbo_gestos.missing_mouse()
             if need:
-                return self.explain('Falta ydotool', 'Para mover el ratón con la mano en Wayland hace falta ydotool y permiso de /dev/uinput. Pega esto en Konsole (te pedirá la contraseña; al final cierra sesión y vuelve a entrar):', need)
+                return self.explain('Falta ydotool', 'Para mover el ratón con la mano en Wayland hace falta ydotool y permiso de /dev/uinput. Pega esto en la Terminal (te pedirá la contraseña; al final cierra sesión y vuelve a entrar):', need)
             if not nimbo_extras.on('gestos'):
                 self.screen.toast('Ratón con la mano', 'Enciende antes «Gestos con la webcam»: usa la misma cámara.')
         nimbo_extras.put('raton', on)
-        self.mouse_btn.setText('🖐 Ratón con la mano: ' + ('SÍ' if on else 'no'))
+        self.mouse_btn.setText('Ratón con la mano: ' + ('SÍ' if on else 'no'))
         if on:
             self.screen.toast('Ratón con la mano', 'Apunta con el índice para mover el cursor. Junta pulgar e índice para clicar o arrastrar.')
         return None
@@ -348,7 +347,6 @@ class Extras(QWidget):
     def explain(self, title, about, command):
         box = QDialog(self)
         box.setWindowTitle(title)
-        box.setStyleSheet(tema.STYLE + 'QDialog{background:#edf4fa;}')
         box.setMinimumWidth(520)
         lay = QVBoxLayout(box)
         lay.addWidget(text(about))
@@ -361,7 +359,7 @@ class Extras(QWidget):
         def copy():
             from PyQt6.QtWidgets import QApplication
             QApplication.clipboard().setText(command)
-            self.screen.toast('Copiado', 'Pégalo en Konsole.')
+            self.screen.toast('Copiado', 'Pégalo en la Terminal.')
             box.accept()
         row.addWidget(button('Copiar orden', copy, primary=True))
         lay.addLayout(row)
@@ -382,7 +380,7 @@ class Extras(QWidget):
                 self.code.clear()
             self.code.setVisible(bool(url))
         phones = [ip for ip, at in remote.phones.items() if time.time() - at < 15]
-        self.phone_note.setText((('Conectado: ' + ', '.join(phones)) if phones else 'Escanea el QR con la cámara. El móvil queda vinculado.\n\nSi no carga, abre el puerto en Konsole:\n' + self.firewall(remote.host)) if url
+        self.phone_note.setText((('Conectado: ' + ', '.join(phones)) if phones else 'Escanea el QR con la cámara. El móvil queda vinculado.\n\nSi no carga, abre el puerto en la Terminal:\n' + self.firewall(remote.host)) if url
                                 else 'Enciéndelo y escanea el QR con la cámara del móvil. No hay que instalar nada.')
         self.phone_note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.unlink.setVisible(bool(url))
@@ -429,7 +427,6 @@ class Extras(QWidget):
             return
         box = QDialog(self)
         box.setWindowTitle(row['titulo'][:80])
-        box.setStyleSheet(tema.STYLE + 'QDialog{background:#edf4fa;}')
         lay = QVBoxLayout(box)
         lay.addWidget(text(time.strftime('%d/%m/%Y a las %H:%M · ', time.localtime(row['at'])) + row['app']))
         picture = recuerdos.photo(row)
@@ -456,7 +453,6 @@ class Extras(QWidget):
         now = recuerdos.config()
         box = QDialog(self)
         box.setWindowTitle('Memoria visual')
-        box.setStyleSheet(tema.STYLE + 'QDialog{background:#edf4fa;}')
         box.setMinimumWidth(560)
         lay = QVBoxLayout(box)
         lay.addWidget(text('No mirar nunca estas aplicaciones (una por línea)'))

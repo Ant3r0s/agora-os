@@ -18,6 +18,21 @@ from extras import text
 
 sys.path.insert(0, str(Path.home()/'.local/share/agora-investigacion'))
 import investigacion_core as core
+import vitral
+
+
+# fondo, letra, línea y los tres colores de los nudos, de día y de noche
+GLASS = {True: ('#0d2230', '#e4f1f2', '#4d7484', '#7f8cf0', '#36b3a2', '#e0a94a'),
+         False: ('#e6f1f4', '#17323d', '#8fb0bd', '#5a67d8', '#1f8f7e', '#b87a1e')}
+
+
+def glass_page(page):
+    """La página del mapa y la de las grabaciones, con los colores del vidrio y la letra de Ágora."""
+    for old, new in zip(('#140d10', '#e7edf3', '#62515b', '#bd4554', '#5596a9', '#be9c68'), GLASS[vitral.dark()]):
+        page = page.replace(old, new)
+    return page.replace('font:14px system-ui', 'font:13px Inter,system-ui').replace(
+        'Pulsa un nodo · arrastra para mover · rueda para zoom. Datos observados, sin conexiones de red inventadas.',
+        'Pulsa un punto para ver qué es. Arrastra para mover y usa la rueda para acercar. Solo sale lo que se ha comprobado.')
 
 
 class Manager(QObject):
@@ -210,7 +225,7 @@ class Investigation(QWidget):
                 item.setData(Qt.ItemDataRole.UserRole, record); self.rows.addItem(item)
                 if record['id'] == ident: self.rows.setCurrentItem(item)
             for cast in casts:
-                item = QListWidgetItem('GRABACIÓN LOCAL · '+cast.parent.name); item.setData(Qt.ItemDataRole.UserRole, {'id': cast.parent.name, 'kind': 'grabacion', 'title': 'Terminal interactiva', 'folder': str(cast.parent), 'recording': str(cast), 'status': 'archivo local'}); self.rows.addItem(item)
+                item = QListWidgetItem('Grabación local: '+cast.parent.name); item.setData(Qt.ItemDataRole.UserRole, {'id': cast.parent.name, 'kind': 'grabacion', 'title': 'Terminal interactiva', 'folder': str(cast.parent), 'recording': str(cast), 'status': 'archivo local'}); self.rows.addItem(item)
                 if cast.parent.name == ident: self.rows.setCurrentItem(item)
             self.rows.blockSignals(False); self.rows_signature = signature
             if not self.rows.currentItem() and self.rows.count(): self.rows.setCurrentRow(0)
@@ -221,11 +236,11 @@ class Investigation(QWidget):
         if self.mode.currentIndex() == 0 and self.isVisible():
             import nimbo_campana as camp
             active = camp.activa(); events = camp.eventos(active) if active else []
-            key = (signature, active, len(events))
+            key = (signature, active, len(events), vitral.dark())
             if key != self.graph_signature:
                 self.graph_signature = key
                 data = core.graph(rows, {'name': camp.meta(active).get('nombre', active), 'events': events} if active else None)
-                self.web_html(core.graph_page(data).replace('#140d10', '#0d2230'), 'mapa.html')
+                self.web_html(glass_page(core.graph_page(data)), 'mapa.html')
         else:
             self.show_selected()
 
@@ -311,7 +326,7 @@ class Investigation(QWidget):
         if not row or not row.get('recording'): self.say('Selecciona una grabación.'); return
         try:
             self.mode.setCurrentIndex(2)
-            self.web_html(core.playback_page(Path(row['recording'])), 'reproductor.html')
+            self.web_html(glass_page(core.playback_page(Path(row['recording']))), 'reproductor.html')
             self.web_row_id = row['id']
         except (OSError, ValueError) as e: self.say(e)
 
@@ -399,7 +414,7 @@ class Investigation(QWidget):
             self.web_profile.setHttpCacheMaximumSize(4*1024*1024)
             self.view = QWebEngineView(self.web_holder)
             page = Page(self.web_profile, self.view)
-            page.setBackgroundColor(QColor("#151c25"))
+            page.setBackgroundColor(QColor(GLASS[vitral.dark()][0]))
             self.view.setPage(page)
             settings = self.view.settings()
             settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)

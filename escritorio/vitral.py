@@ -16,7 +16,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QSurfaceFormat, QVector2D, QVector3D, QVector4D
-from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu, QPlainTextEdit, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTextBrowser, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QInputDialog, QMessageBox
 
 import vitral_calle
 import vitral_ciudad as ciudad
@@ -1762,13 +1763,36 @@ def convert(style, night=None):
 MINE = '/*vitral*/'                                      # la hoja de abajo ya trae los tonos de la hora
 
 
+BIG = (QTableWidget, QTextBrowser, QPlainTextEdit)
+BOXES = (QDialog, QMessageBox, QInputDialog)
+
+
 class Tones(QObject):
-    """Reescribe los estilos sueltos de cada pantalla al tono de la hora y lleva la luz al cursor."""
+    """Reescribe los estilos sueltos de cada pantalla al tono de la hora, talla tarjetas y listas, y lleva la luz al cursor."""
+
+    @staticmethod
+    def pieces():
+        import vitral_piezas
+        return vitral_piezas
 
     def eventFilter(self, obj, event):
         kind = event.type()
-        if kind in (QEvent.Type.StyleChange, QEvent.Type.Polish) and isinstance(obj, QWidget):
+        if kind == QEvent.Type.Paint:
+            if type(obj) is QFrame and obj.objectName() == 'card':   # las tarjetas de siempre, talladas en vidrio
+                self.pieces().glaze(obj)
+                return True
+            if type(obj) in BOXES or type(obj) is QFrame and obj.objectName() == 'opaco':                                   # las preguntas y los cuadros sueltos
+                self.pieces().glaze_box(obj)
+                return True
+            if obj.objectName() == 'qt_scrollarea_viewport' and type(obj.parent()) in BIG:   # tablas y textos grandes
+                self.pieces().glaze_view(obj)
+        elif kind in (QEvent.Type.StyleChange, QEvent.Type.Polish) and isinstance(obj, QWidget):
             self.dress(obj)
+            if kind == QEvent.Type.Polish and type(obj) is QListWidget and type(obj.itemDelegate()) is QStyledItemDelegate:
+                obj.setItemDelegate(self.pieces().Filas(obj))
+        elif kind == QEvent.Type.Show and type(obj) is QDialogButtonBox:      # Aceptar y Cancelar, sin los dibujitos del sistema
+            for b in obj.buttons():
+                b.setIcon(QIcon())
         elif kind == QEvent.Type.Enter and isinstance(obj, QWidget):
             glass = getattr(obj.window(), 'glass', None)
             if glass is not None and isinstance(obj, QPushButton):
@@ -1850,6 +1874,12 @@ def sheet(night=None):
              solid='#143645', solidline='#3d6474', accent='#ff8f6b', accentink='#1b2a30', on='rgba(255,143,107,70)', good='#8ff0cd', bad='#ffb3ab', badfill='rgba(238,68,56,60)', warn='rgba(245,178,29,60)', warnline='#f5b21d') if night else \
         dict(ink='#10262d', soft='#3d565c', faint='rgba(16,60,70,20)', line='rgba(16,60,70,46)', fill='rgba(255,255,255,120)', over='rgba(255,255,255,220)', field='rgba(255,255,255,165)', card='rgba(255,255,255,105)',
              solid='#f6faf7', solidline='#b9cdcb', accent='#e0603a', accentink='#ffffff', on='rgba(255,143,107,90)', good='#0f7a5c', bad='#a8281e', badfill='rgba(238,68,56,40)', warn='rgba(255,214,130,190)', warnline='#c98a14')
+    side = 'claro' if night else 'oscuro'
+    for way, d in (('sube', 'M4 10l4-4 4 4'), ('baja', 'M4 6l4 4 4-4')):
+        arrow = ciudad.CACHE / f'{way}-{side}.svg'
+        if not arrow.exists():
+            arrow.parent.mkdir(parents=True, exist_ok=True)
+            arrow.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="{d}" fill="none" stroke="{"#cfe6ea" if night else "#24505c"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
     tick = ciudad.CACHE / 'marca.svg'
     if not tick.exists():
         ciudad.CACHE.mkdir(parents=True, exist_ok=True)
@@ -1905,6 +1935,7 @@ QScrollBar:horizontal{background:rgba(127,150,160,20);border-radius:4px;height:8
 QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0;}QScrollBar::add-page,QScrollBar::sub-page{background:rgba(127,150,160,12);}
 QListWidget,QTreeWidget,QTreeView,QListView{background:transparent;border:0;outline:0;}
 QListWidget::item{padding:8px;border-radius:10px;color:%(ink)s;}QListWidget::item:hover{background:%(fill)s;}QListWidget::item:selected{background:%(on)s;color:%(ink)s;}
+QAbstractSpinBox::up-button,QAbstractSpinBox::down-button{subcontrol-origin:border;width:18px;border:0;background:transparent;}QAbstractSpinBox::up-button{subcontrol-position:top right;margin:4px 4px 0 0;}QAbstractSpinBox::down-button{subcontrol-position:bottom right;margin:0 4px 4px 0;}QAbstractSpinBox::up-arrow{image:url(SUBE);width:11px;height:11px;}QAbstractSpinBox::down-arrow{image:url(BAJA);width:11px;height:11px;}
 QComboBox,QSpinBox,QDoubleSpinBox,QTimeEdit,QDateEdit{background:%(field)s;border:1px solid %(line)s;border-radius:11px;padding:6px 9px;color:%(ink)s;}
 QComboBox::drop-down{border:0;width:18px;}
 QComboBox QAbstractItemView{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;selection-background-color:%(accent)s;selection-color:%(accentink)s;}
@@ -1919,13 +1950,13 @@ QTableWidget,QTableView{background:%(field)s;alternate-background-color:%(fill)s
 QTableWidget::item{padding:6px;}QTableWidget::item:selected{background:%(on)s;color:%(ink)s;}
 QHeaderView{background:transparent;}QHeaderView::section{background:%(fill)s;color:%(soft)s;border:0;padding:7px;font-weight:600;}QTableCornerButton::section{background:transparent;border:0;}
 QMenu{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;padding:6px;}QMenu::item{padding:8px 20px;border-radius:8px;}QMenu::item:selected{background:%(accent)s;color:%(accentink)s;}QMenu::item:disabled{color:%(soft)s;}QMenu::separator{height:1px;background:%(line)s;margin:5px 10px;}
-QDialog,QMessageBox{background:%(solid)s;}
+QDialog,QMessageBox{background:%(solid)s;}QFrame#opaco QDialog,QFrame#opaco QMessageBox{background:transparent;}
 QToolButton#habitatGrip{background:%(accent)s;color:%(accentink)s;border:0;border-radius:7px;padding:0;}
 QSplitter::handle:hover{background:%(accent)s;}
 QLabel#toast{background:%(solid)s;color:%(ink)s;border:1px solid %(solidline)s;border-radius:18px;padding:14px 18px;font-size:13px;}
 QFrame#healthbar,QFrame#askbar{background:transparent;border:0;}
 QFrame#ask{background:%(warn)s;border:1px solid %(warnline)s;border-radius:14px;}
-''' % v).replace('NAMES', names).replace('TICK', str(tick))
+''' % v).replace('NAMES', names).replace('TICK', str(tick)).replace('SUBE', str(ciudad.CACHE / f'sube-{side}.svg')).replace('BAJA', str(ciudad.CACHE / f'baja-{side}.svg'))
 
 
 TIGHT = '''QWidget{font-size:12px;}QPushButton{padding:5px 9px;}QLabel#eyebrow,QLabel#muted{font-size:11px;}QLabel#metric{font-size:19px;}QLabel#title{font-size:18px;}QLabel#habitatGreeting{font-size:24px;}'''

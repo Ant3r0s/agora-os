@@ -357,7 +357,7 @@ class Map(QWidget):
         body.addWidget(self.side)
         root.addLayout(body, 1)
         foot = QHBoxLayout()
-        self.play = button('▶ Ver cómo creció', self.replay)
+        self.play = button('Ver cómo creció', self.replay)
         foot.addWidget(self.play)
         self.time = QSlider(Qt.Orientation.Horizontal)
         self.time.setRange(0, 1000)
@@ -476,12 +476,12 @@ class Map(QWidget):
     def replay(self):
         if self.film.isActive():
             self.film.stop()
-            self.play.setText('▶ Ver cómo creció')
+            self.play.setText('Ver cómo creció')
             return self.time.setValue(1000)
         # Avanza por sucesos, no por días: si todo pasó esta semana, también se ve crecer.
         self.steps = sorted(n['desde'] for n in self.canvas.nodes.values() if n['desde'] and n['tipo'] != 'tu')
         self.step = 0
-        self.play.setText('■ Parar')
+        self.play.setText('Parar')
         self.film.start()
         return None
 

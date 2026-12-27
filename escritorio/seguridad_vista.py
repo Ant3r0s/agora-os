@@ -2,7 +2,7 @@
 import math
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QPointF, QProcess, QProcessEnvironment
+from PyQt6.QtCore import Qt, QTimer, QPointF, QRectF, QProcess, QProcessEnvironment
 from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QMenu, QMessageBox, QPlainTextEdit, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
@@ -66,7 +66,7 @@ def copybox(screen, label, command):
 
     def copy():
         QGuiApplication.clipboard().setText(command)
-        screen.toast('Fortaleza', 'Copiado. Pégalo en Konsole.')
+        screen.toast('Fortaleza', 'Copiado. Pégalo en la Terminal.')
     lay.addWidget(button('Copiar', copy))
     return row
 
@@ -94,6 +94,7 @@ class Radar(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
         cx, cy, rad = w / 2, h / 2, min(w, h) / 2 - 26
+        night_glass(p, w, h)
         for i in range(1, 4):
             p.setPen(QPen(QColor(90, 120, 140, 70), 1))
             p.drawEllipse(QPointF(cx, cy), rad * i / 3, rad * i / 3)
@@ -122,6 +123,15 @@ class Radar(QWidget):
         p.setPen(QColor('#d0ddff'))
         p.setFont(QFont('Noto Sans', 8, QFont.Weight.Bold))
         p.drawText(QPointF(cx + 14, cy + 4), self.center)
+
+
+def night_glass(p, w, h):
+    """Una lámina con el fondo oscuro también de día: lo que se dibuja encima es luz."""
+    from vitral_piezas import plate
+    plate(p, QRectF(.7, .7, w - 1.4, h - 1.4), '#4f7fd6', 41, .9)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(8, 32, 48, 175))
+    p.drawRoundedRect(QRectF(6, 6, w - 12, h - 12), 11, 11)
 
 
 class SandboxCanvas(QWidget):
@@ -175,13 +185,14 @@ class SandboxCanvas(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(8, 22, 34, 150))
-        p.drawRoundedRect(0, 0, w, h, 14, 14)
+        night_glass(p, w, h)
         getattr(self, '_draw_' + self.style_name, self._draw_pulso)(p, w, h)
         if self.flash:
-            p.fillRect(0, 0, w, h, QColor(FAIL if self.flash == 'fail' else '#2fbf7a'))
-            p.setOpacity(1)
+            glow = QColor(FAIL if self.flash == 'fail' else '#2fbf7a')
+            glow.setAlpha(110)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(glow)
+            p.drawRoundedRect(QRectF(6, 6, w - 12, h - 12), 11, 11)
         p.end()
 
     def _target(self, p, x, y):
@@ -593,7 +604,7 @@ class Legacy(QWidget):
             lay.setContentsMargins(12, 8, 12, 8)
             top = QHBoxLayout()
             top.addWidget(head(f"{f['puerto']}/{f['proto']} · {f['nombre']}", 14, colores[f['riesgo']]), 1)
-            top.addWidget(text(f['riesgo'].upper(), 'muted'))
+            top.addWidget(text(f['riesgo'].capitalize(), 'muted'))
             lay.addLayout(top)
             que = text(f['que_es'] + ' ' + f['alcance'], 'muted')
             que.setWordWrap(True)
@@ -690,7 +701,7 @@ class Legacy(QWidget):
             return self.toast('Necesitas Docker o Podman (mira arriba, en «Preparar el campo de tiro»).')
         state, go, stop, restart, opn = self.lab_cards[lab_id]
         go.setEnabled(False)
-        state.setText(f'⬇ Preparando la descarga de {seg.LABS[lab_id]["nombre"]}…')
+        state.setText(f'Preparando la descarga de {seg.LABS[lab_id]["nombre"]}…')
         state.setStyleSheet('color:#c9822b;')
         proc = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
@@ -711,7 +722,7 @@ class Legacy(QWidget):
                 hechas = sum(1 for e in capas.values() if 'complete' in e.lower() or 'exists' in e.lower())
                 total = len(capas) or 1
                 cuenta = f' · {hechas}/{total} capas' if capas else ''
-                state.setText(f'⬇ Descargando {seg.LABS[lab_id]["nombre"]}{cuenta} · {info["estado"]}')
+                state.setText(f'Descargando {seg.LABS[lab_id]["nombre"]}{cuenta} · {info["estado"]}')
 
         def listo(code, _status):
             self.pull_procs.pop(lab_id, None)
@@ -757,9 +768,9 @@ class Legacy(QWidget):
         self.tools_head = text('', 'muted')
         v.addWidget(self.tools_head)
         bar = QHBoxLayout()
-        self.install_all_btn = button('⚡ Instalar todas las que falten', self.install_all, 'Instala de una sola vez todas las herramientas que no tengas', primary=True)
+        self.install_all_btn = button('Instalar todas las que falten', self.install_all, 'Instala de una sola vez todas las herramientas que no tengas', primary=True)
         bar.addWidget(self.install_all_btn)
-        bar.addWidget(button('⬇ Descargar todos los diccionarios', self.download_all_lists))
+        bar.addWidget(button('Descargar todos los diccionarios', self.download_all_lists))
         bar.addStretch()
         v.addLayout(bar)
         self.tools_body = QVBoxLayout()
@@ -772,7 +783,7 @@ class Legacy(QWidget):
     def install_all(self):
         argv = seg.install_all_argv()
         if not argv:
-            return self.toast('Ya las tienes todas instaladas. 🎉')
+            return self.toast('Ya las tienes todas instaladas.')
         n = len(seg.missing_packages())
         self.konsole(seg.terminal_argv(argv))
         self.toast(f'Instalando {n} herramientas de golpe… teclea tu contraseña en la terminal.')
@@ -799,7 +810,7 @@ class Legacy(QWidget):
                         w2.deleteLater()
         self.tool_rows = {}
         for group, items in rack.items():
-            self.tools_body.addWidget(text(group.upper(), 'eyebrow'))
+            self.tools_body.addWidget(text(group[:1].upper() + group[1:].lower() if group.isupper() else group, 'eyebrow'))
             for it in items:
                 card = QFrame()
                 card.setObjectName('card')
@@ -837,9 +848,9 @@ class Legacy(QWidget):
             lay.addWidget(button('Descargar' if not it['instalado'] else 'Volver a bajar', lambda i=it: self.download_list(i)))
             self.tools_body.addWidget(card)
         # ---- BlackArch: el «Kali» de Arch ----
-        self.tools_body.addWidget(text('BLACKARCH · EL «KALI» DE ARCH', 'eyebrow'))
+        self.tools_body.addWidget(text('BlackArch: 2800 herramientas más', 'eyebrow'))
         if seg.blackarch_ready():
-            self.tools_body.addWidget(text('Repo instalado: 2800+ herramientas a tu alcance con pacman. Puedes instalar categorías enteras — ojo, cada una baja MUCHO (cientos de paquetes):', 'muted'))
+            self.tools_body.addWidget(text('Ya lo tienes: más de 2800 herramientas a tu alcance. Puedes instalar categorías enteras — ojo, cada una baja MUCHO (cientos de paquetes):', 'muted'))
             for grp, name, about in seg.BLACKARCH_GROUPS:
                 card = QFrame()
                 card.setObjectName('card')
@@ -860,7 +871,7 @@ class Legacy(QWidget):
             col = QVBoxLayout()
             col.setSpacing(1)
             col.addWidget(head('Ponte al nivel de Kali/Parrot', 14, RED))
-            t = text('Añade el repositorio BlackArch y tendrás 2800+ herramientas directas con pacman — las mismas que Kali. Se instala con su verificación de seguridad (comparas el SHA1 antes de ejecutar nada).', 'muted')
+            t = text('Añade el repositorio BlackArch y tendrás más de 2800 herramientas, las mismas que Kali. Se instala con su verificación de seguridad (comparas el SHA1 antes de ejecutar nada).', 'muted')
             t.setWordWrap(True)
             col.addWidget(t)
             lay.addLayout(col, 1)
@@ -892,7 +903,7 @@ class Legacy(QWidget):
             self._build_tools(rack)
         faltan = len(seg.missing_packages())
         self.install_all_btn.setEnabled(faltan > 0)
-        self.install_all_btn.setText(f'⚡ Instalar todas las que falten ({faltan})' if faltan else '⚡ Todas instaladas ✓')
+        self.install_all_btn.setText(f'Instalar todas las que falten ({faltan})' if faltan else 'Todas instaladas ✓')
         self.tools_head.setText(f'{seg.installed_count()} herramientas y {dicc.count()} diccionarios. «Instalar» instala de verdad (te pide tu contraseña en una terminal). «Abrir» lanza una orden de ejemplo contra un objetivo permitido.')
 
     def launch_tool(self, it):
@@ -901,7 +912,7 @@ class Legacy(QWidget):
             return
         prep = seg.prepare(it['exe'], '')
         self.konsole(prep['argv'])
-        self.toast('Abierto en Konsole. Revisa la orden antes de darle a Enter.')
+        self.toast('Abierto en la Terminal. Revisa la orden antes de darle a Enter.')
 
     def install_tool(self, it):
         if it['exe'] in seg.WEB_TOOLS:
@@ -972,7 +983,7 @@ class Legacy(QWidget):
         kind = seg.classify(target)[0]
         if kind != 'desconocido':
             # autorizado pero para otra acción (p.ej. scanme.nmap.org es solo escaneo): esa regla es del dueño, no la fuerzo
-            self.toast('🔒 ' + why)
+            self.toast('' + why)
             return False
         host = seg.host_of(target)
         if not host:
@@ -1000,7 +1011,7 @@ class Legacy(QWidget):
         if not target:
             return self.toast('Escribe o elige un objetivo.')
         if not self._scope_ok(target, 'scan' if kind in seg.SCAN_KINDS else 'web'):
-            self.verdict.setText('🔒 Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
+            self.verdict.setText('Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
             self.verdict.setStyleSheet('color:#ff7a7a;font-weight:bold;font-size:14px;')
             self.out.setPlainText('')
             return None
@@ -1086,7 +1097,7 @@ class Legacy(QWidget):
             return self.toast('Escribe o elige un objetivo.')
         if exe not in ('torsocks', 'proxychains'):
             if not self._scope_ok(target, seg.action_for(exe)):
-                self.sim_status.setText('🔒 Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
+                self.sim_status.setText('Fuera de alcance. Añádelo en Objetivos si es tuyo o tienes permiso.')
                 return None
         plan = sim.plan(exe, target)
         self.sim_canvas.set_style(plan['style'])
@@ -1204,7 +1215,7 @@ class Legacy(QWidget):
 
     def show_recon(self, rep):
         self.recon_go.setEnabled(True)
-        self.recon_verdict.setText(('✓ ' if rep['ok'] else '🔒 ') + rep['resumen'])
+        self.recon_verdict.setText(('✓ ' if rep['ok'] else '') + rep['resumen'])
         self.recon_verdict.setStyleSheet(f'color:{"#7fe0b0" if rep["ok"] else "#ff7a7a"};font-weight:bold;font-size:14px;')
         if rep['ok']:
             self.recon_out.setPlainText('\n\n'.join('── ' + nombre + ' ──\n' + cuerpo for nombre, cuerpo in rep['bloques']))
@@ -1274,7 +1285,7 @@ class Legacy(QWidget):
             lab_retos = retos.para_lab(lab_id)
             if not lab_retos:
                 continue
-            self.retos_body.addWidget(text(seg.LABS[lab_id]['nombre'].upper() + ('  ● en marcha' if lab_id in running else ''), 'eyebrow'))
+            self.retos_body.addWidget(text(seg.LABS[lab_id]['nombre'] + ('  ● en marcha' if lab_id in running else ''), 'eyebrow'))
             for r in lab_retos:
                 self.retos_body.addWidget(self._reto_card(r))
 
@@ -1305,7 +1316,7 @@ class Legacy(QWidget):
         state = {'n': 0}
 
         def pista():
-            pistas = r['pistas'] + ['Solución: ' + r['solucion'], '🎯 ' + r['flag']]
+            pistas = r['pistas'] + ['Solución: ' + r['solucion'], '' + r['flag']]
             if state['n'] < len(pistas):
                 prev = hint_lbl.text()
                 hint_lbl.setText((prev + '\n' if prev else '') + '• ' + pistas[state['n']])
@@ -1448,7 +1459,7 @@ class Legacy(QWidget):
         if not act:
             return self.toast('No hay campaña activa.')
         d = camp.diff_escaneos(act)
-        self.camp_diff.setText('🔎 ' + d['motivo'])
+        self.camp_diff.setText('' + d['motivo'])
         self.camp_diff.setStyleSheet('color:#c9a86b;' if d['ok'] else 'color:#8a9aa8;')
         return None
 

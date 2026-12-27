@@ -56,8 +56,12 @@ def open_inline(dialog):
  screen=host(dialog.parentWidget())
  if not screen:return _open(dialog)
  layer=Layer(screen,dialog);dialog.finished.connect(lambda _:layer.release());layer.present()
+def sign(icon):
+ '''El dibujo de la pregunta, en piezas de vidrio como los demás.'''
+ import vitral_ciudad
+ return vitral_ciudad.pixmap('fortaleza' if icon in (QMessageBox.Icon.Warning,QMessageBox.Icon.Critical) else 'agora',44)
 def message(icon,parent,title,body,buttons=QMessageBox.StandardButton.Ok,default=QMessageBox.StandardButton.NoButton):
- dialog=QMessageBox(parent);dialog.setIcon(icon);dialog.setWindowTitle(title);dialog.setText(body);dialog.setStandardButtons(buttons)
+ dialog=QMessageBox(parent);dialog.setIcon(icon);dialog.setIconPixmap(sign(icon));dialog.setWindowTitle(title);dialog.setText(body);dialog.setStandardButtons(buttons)
  if default!=QMessageBox.StandardButton.NoButton:dialog.setDefaultButton(default)
  execute(dialog);button=dialog.clickedButton()
  result=dialog.standardButton(button) if button else QMessageBox.StandardButton.Cancel;dialog.deleteLater();return result

@@ -6,7 +6,8 @@ import random
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
-from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QListView, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout,
+                             QWidget)
 
 import vitral
 import vitral_ciudad as ciudad
@@ -69,6 +70,80 @@ def plate(p, box, color, seed=0, strength=1.0, hot=False, radius=15):
     p.setPen(QPen(rim, 1.4 if hot else 1))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawPath(shape)
+
+
+def tint_of(card):
+    """El color de una tarjeta sale de su título, así que siempre es el mismo."""
+    from PyQt6.QtCore import Qt as _Qt
+    first = card.findChild(QLabel, options=_Qt.FindChildOption.FindChildrenRecursively)
+    seed = sum(map(ord, first.text())) if first is not None and first.text() else 5
+    return PALETTE[seed % len(PALETTE)], seed % 97
+
+
+def glaze(card):
+    """Pinta como lámina de vidrio cualquier tarjeta de las de antes (QFrame#card)."""
+    if not hasattr(card, 'vidrio'):
+        card.vidrio = tint_of(card)
+    p = QPainter(card)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    plate(p, QRectF(card.rect()).adjusted(.7, .7, -.7, -.7), *card.vidrio, .7)
+    p.end()
+
+
+def glaze_box(box):
+    """El fondo de un cuadro de diálogo: opaco, que debajo hay otra cosa, con sus esquirlas."""
+    card = box.objectName() == 'opaco'
+    if not card and not box.isWindow():
+        return                                           # va dentro de una tarjeta de Ágora, que ya trae el suyo
+    if not hasattr(box, 'vidrio'):
+        box.vidrio = tint_of(box)
+    p, area, shape = QPainter(box), QRectF(box.rect()).adjusted(.7, .7, -.7, -.7), QPainterPath()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    shape.addRoundedRect(area, 18, 18) if card else shape.addRect(QRectF(box.rect()))
+    p.fillPath(shape, QColor('#143645' if vitral.dark() else '#f6faf7'))
+    p.setClipPath(shape)
+    shards(p, area, *box.vidrio, .7)
+    if card:
+        rim = QColor(box.vidrio[0])
+        rim.setAlpha(150)
+        p.setClipping(False)
+        p.setPen(QPen(rim, 1.2))
+        p.drawPath(shape)
+    p.end()
+
+
+def glaze_view(port):
+    """Unas esquirlas al fondo de una tabla o de un texto grande. Los pequeños se quedan lisos, que se leen mejor."""
+    if port.height() < 130 or port.width() < 200 or port.parent().property('liso'):
+        return
+    view = port.parent()
+    if not hasattr(view, 'vidrio'):
+        seed = sum(map(ord, view.accessibleName() or type(view.parent()).__name__))
+        view.vidrio = PALETTE[seed % len(PALETTE)], seed % 97
+    p = QPainter(port)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    shards(p, QRectF(port.rect()), *view.vidrio, .6)
+    p.end()
+
+
+class Filas(QStyledItemDelegate):
+    """Cada fila de una lista, sobre su lasca de vidrio."""
+
+    def sizeHint(self, option, index):
+        s = super().sizeHint(option, index)
+        return QSize(s.width(), s.height() + 6)
+
+    def paint(self, p, option, index):
+        if self.parent().viewMode() == QListView.ViewMode.ListMode:
+            on = option.state & QStyle.StateFlag.State_Selected
+            hot = bool(on or option.state & QStyle.StateFlag.State_MouseOver)
+            row = index.row()
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            plate(p, QRectF(option.rect).adjusted(1, 2, -2, -2), PALETTE[row * 3 % len(PALETTE)], row * 7 + 3, .5, hot, 11)
+            p.restore()
+            option.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_HasFocus)
+        super().paint(p, option, index)
 
 
 def label(text='', name='', wrap=True):

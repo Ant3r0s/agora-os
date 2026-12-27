@@ -626,7 +626,7 @@ TINT = dict(agenda='#5a8df0', notas='#f5b21d', contactos='#9b6be0', musica='#ee4
 
 
 def svg(name):
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g fill-opacity=".9" stroke="#fff" stroke-opacity=".6" stroke-width=".9">{ICONS[name]}</g></svg>'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g fill-opacity=".9" stroke="#fff" stroke-opacity=".6" stroke-width=".9">{ICONS.get(name) or ICONS['agora']}</g></svg>'
 
 
 _pix = {}

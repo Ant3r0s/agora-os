@@ -104,7 +104,7 @@ PLACES = (
     ('Impresoras y escáner', 'impresora imprimir escaner escanear papel', 'ajustes:imprimir', 'archivos', '#2f7de0'),
     ('Ver y manejar mejor: accesibilidad', 'accesibilidad cursor grande teclado pantalla lector lupa ampliar movimiento', 'ajustes:facil', 'hoy', '#f5b21d'),
     ('Este equipo', 'version memoria disco procesador informacion equipo', 'ajustes:equipo', 'monitor', '#7cc4f0'),
-    ('Todos los ajustes de KDE', 'kde avanzado sistema todos', 'pagina:settings_catalogue', 'sistema', '#8a97a0'),
+    ('Todos los ajustes', 'kde avanzado sistema todos', 'pagina:settings_catalogue', 'sistema', '#8a97a0'),
     ('Bluetooth', 'bluetooth auriculares raton cascos emparejar', 'lamina:bluetooth', 'conexiones', '#5a8df0'),
     ('Cámara', 'camara webcam', 'lamina:camara', 'conexiones', '#1fbf83'),
     ('Gestos con la mano: encender o apagar', 'gestos camara mano webcam', 'util:gestos', 'conexiones', '#1fbf83'),

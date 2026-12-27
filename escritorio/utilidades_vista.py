@@ -365,7 +365,7 @@ class Update(Base):
         rows, (title, detail) = self.work.rows, self.work.words()
         self.note.setText('. '.join(x.rstrip('.') for x in (title, detail) if x) + '.')
         self.go.setEnabled(bool(rows) and not self.work.busy)
-        fill(self.list, [(r['nombre'], ('⚠ ' if r['salto'] and r['ojo'] else '') + (r['ojo'] or '—'), r['de'], r['a']) for r in rows])
+        fill(self.list, [(r['nombre'], ('Ojo: ' if r['salto'] and r['ojo'] else '') + (r['ojo'] or '—'), r['de'], r['a']) for r in rows])
         lines = [('Hay que hacer algo a mano: ' if n['manual'] else '') + n['titulo'] + ' · ' + n['url'] for n in self.work.news]
         self.news.setText('Avisos oficiales de las últimas tres semanas:\n' + '\n'.join(lines))
         self.news.setVisible(bool(lines and rows))

@@ -748,7 +748,7 @@ class Arcade(QWidget):
             return None
         if juegoteca.missing():
             self.screen.page('extras')
-            return self.screen.pages['extras'].explain('Falta Wine', 'Los juegos de Windows necesitan Wine. Pega esto en Konsole y vuelve a darle:', juegoteca.missing())
+            return self.screen.pages['extras'].explain('Falta Wine', 'Los juegos de Windows necesitan Wine. Pega esto en la Terminal y vuelve a darle:', juegoteca.missing())
         first = not (juegoteca.prefix(row['id']) / 'windows/system.reg').exists()
         self.screen.toast(row['nombre'], 'Preparando el juego. La primera vez tarda cerca de un minuto…' if first else 'Abriendo…')
 

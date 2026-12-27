@@ -10,30 +10,19 @@ from PyQt6.QtCore import QSize, Qt, QTimer
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QSlider, QVBoxLayout, QWidget
 
 import ajustes_motor as motor
+import equipo_motor as equipo
 import casa
 import control_pc
 import vitral
 import vitral_ciudad as ciudad
+from ajustes_partes import PARTS
+from ajustes_piezas import Carga, Plano
 from archivos_piezas import behind
 from casa import button, label
 from piezas_vida import Rio, empty
 from vitral_piezas import Losa, Placa, column
 
 APP = 'org.nimbo.Ajustes'
-# clave, nombre, icono, color, qué más se puede escribir para dar con él
-PARTS = (
-    ('red', 'Wifi y red', 'web', '#25c0c8', 'wifi internet conexion contraseña red cable vpn proxy'),
-    ('aparatos', 'Bluetooth', 'conexiones', '#5a8df0', 'bluetooth auriculares mando raton teclado movil aparatos emparejar'),
-    ('sonido', 'Sonido', 'musica', '#ee4f9b', 'sonido volumen altavoz microfono audio hdmi silenciar'),
-    ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo girar hdmi luz nocturna noche'),
-    ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores cine pelicula video oscurecer despejar limpia esconder barra'),
-    ('energia', 'Energía', 'sistema', '#7cc043', 'energia bateria ahorro rendimiento apagar pantalla suspender'),
-    ('bloqueo', 'Bloqueo y seguridad', 'fortaleza', '#4f7fd6', 'bloqueo contraseña seguridad cortafuegos cifrado huella pantalla de bloqueo'),
-    ('programas', 'Programas', 'apps', '#9b6be0', 'predeterminado abrir con navegador correo arranque inicio aplicaciones actualizar'),
-    ('imprimir', 'Imprimir y escanear', 'archivos', '#2f7de0', 'impresora imprimir escaner escanear papel'),
-    ('facil', 'Ver y manejar mejor', 'hoy', '#f5b21d', 'accesibilidad cursor lupa teclado en pantalla lector movimiento animaciones ver oir grande'),
-    ('persona', 'Tu cuenta', 'contactos', '#2fd3a0', 'usuario nombre foto cuenta contraseña personas'),
-    ('equipo', 'Este equipo', 'monitor', '#7cc4f0', 'equipo version memoria disco procesador sistema informacion actualizar'))
 BY = {p[0]: p for p in PARTS}
 
 
@@ -228,7 +217,7 @@ class Ventana(casa.Ventana):
         return c.box
 
     def more(self, *rows):
-        """Lo que no hace falta casi nunca sigue en los ajustes de KDE."""
+        """Lo poco que aún no tiene sitio aquí se abre en la ventana del sistema."""
         w = QWidget()
         river = Rio(w)
         self.body.addWidget(w)
@@ -238,14 +227,15 @@ class Ventana(casa.Ventana):
             have = {r['id'] for r in have}
             for name, module in rows:
                 if module in have:
-                    river.addWidget(button(name, lambda m=module: self.kde(m), 'Se abre en los ajustes de KDE'))
+                    river.addWidget(button(name, lambda m=module: self.kde(m), 'Se abre en la ventana del sistema'))
             w.setMinimumHeight(river.heightForWidth(max(200, self.area.width() - 20)))
         self.load(control_pc.catalog, came)              # la primera vez tarda, y la ventana no espera
 
-    @staticmethod
-    def kde(module):
-        if not casa.hub_call('Ir', 'ajuste:' + module):
-            casa.run(['kcmshell6', module])
+    def kde(self, module):
+        import propios
+        if module in propios.KCM and propios.KCM[module] != self.part:
+            return self.go(propios.KCM[module])
+        return casa.hub_call('Ir', 'ajuste:' + module) if module not in propios.KCM else casa.run(['kcmshell6', module])
 
     # ---------- buscar ----------
     def look(self, text):
@@ -256,7 +246,7 @@ class Ventana(casa.Ventana):
         self.name.setText('Buscar')
         self.side.mark('')
         hits = [(p[1], '', p[3], lambda k=p[0]: self.go(k), p[2]) for p in PARTS if all(w in control_pc.normalize(p[1] + ' ' + p[4]) for w in words)]
-        hits += [(r['name'], r['description'], '#7d93a0', lambda m=r['id']: self.kde(m), 'sistema') for r in control_pc.catalog() if control_pc.matches(r, text)][:14]
+        hits += [(r['name'], r['description'], '#7d93a0', lambda m=r['id']: self.kde(m), control_pc.SIGNS[r['group']]) for r in control_pc.rest() if control_pc.matches(r, text)][:14]
         self.found = hits
         for name, detail, color, fn, icon in hits:
             self.body.addWidget(Losa(name, detail, color, fn, icon, True))
@@ -273,14 +263,16 @@ class Ventana(casa.Ventana):
         self.joining = False
         self.net = self.card()
         self.net.addWidget(label('Buscando redes…', 'muted'))
-        self.more(('VPN y conexiones', 'kcm_networkmanagement'), ('Proxy', 'kcm_proxy'), ('Compartir internet', 'kcm_mobile_hotspot'))
+        self.vpn, self.via, self.lend = self.card('VPN'), self.card('Proxy', seed=23), self.card('Compartir internet', seed=61)
+        self.body.addStretch()
         self.load(motor.wifi, self.show_wifi)
+        self.load(lambda: (equipo.tunnels(), equipo.proxy(), equipo.sharing()), self.show_ways)
         self.load(lambda: motor.wifi(True), self.show_wifi)
 
     def show_wifi(self, got):
         empty(self.net)
         if got.get('falta'):
-            return self.net.addWidget(label('Este equipo no usa NetworkManager, así que la red se cambia en KDE.', '', True))
+            return self.net.addWidget(label('Este equipo no usa NetworkManager, así que la red no se puede cambiar desde aquí.', '', True))
         self.net.addWidget(line('Wifi', '' if got['on'] else 'Apagado', switch(got['on'], lambda on: self.act(motor.wifi_turn, on, then=lambda _: QTimer.singleShot(2500, lambda: self.part == 'red' and self.go('red'))))))
         for r in got['redes'][:16]:
             detail = 'Conectado' if r['ahora'] else ', '.join(x for x in ('Guardada' if r['guardada'] else '', 'Con contraseña' if r['clave'] else 'Abierta: lo que envíes sin cifrar se puede ver') if x)
@@ -296,6 +288,42 @@ class Ventana(casa.Ventana):
         if got['on'] and not got['redes']:
             self.net.addWidget(label('No se ve ninguna red. Acércate al router o comprueba que está encendido.', 'muted', True))
         return None
+
+    def again(self, _value=None):
+        self.go(self.part)
+
+    def show_ways(self, got):
+        tunnels, proxy, lend = got
+        for r in tunnels:
+            self.vpn.addWidget(line(r['nombre'], r['tipo'], act('Quitar', lambda r=r: self.drop_vpn(r)), switch(r['on'], lambda on, r=r: self.act(equipo.tunnel_turn, r['id'], on, then=self.again, said='VPN encendida' if on else 'VPN apagada'))))
+        self.vpn.addWidget(line('Añadir una' if tunnels else 'Todavía no tienes ninguna', 'Con el archivo que te da tu proveedor o tu empresa: .conf de WireGuard o .ovpn', act('Elegir archivo', self.add_vpn)))
+        host, port = QLineEdit(proxy['servidor']), QLineEdit(proxy['puerto'])
+        host.setPlaceholderText('servidor')
+        host.setAccessibleName('Servidor del proxy')
+        port.setPlaceholderText('puerto')
+        port.setAccessibleName('Puerto del proxy')
+        host.setFixedWidth(190)
+        port.setFixedWidth(80)
+        self.via.addWidget(line('Pasar por un servidor', 'Solo si te lo pide tu empresa o tu centro', host, port, switch(proxy['on'], lambda on: self.act(equipo.proxy_set, on, host.text().strip(), port.text().strip(), then=self.again, said='Proxy encendido' if on else 'Proxy apagado'))))
+        if lend['on'] or lend['cable']:
+            self.lend.addWidget(line('Dar wifi a otros aparatos', 'Con el internet que te llega por cable', switch(lend['on'], self.lend_out)))
+            if lend['on']:
+                self.load(equipo.share_key, lambda k: self.lend.addWidget(line('Red ' + k['nombre'], 'Contraseña: ' + k['clave'], act('Copiar', lambda: (casa.QApplication.clipboard().setText(k['clave']), self.say('Copiada'))))))
+        else:
+            self.lend.addWidget(label('Conecta el equipo por cable y podrás repartir internet por wifi. Con la wifi sola no se puede recibir y repartir a la vez.', 'muted', True))
+
+    def lend_out(self, on):
+        self.act(equipo.share, on, then=self.again, said='Compartiendo' if on else 'Ya no se comparte')
+
+    def add_vpn(self):
+        from PyQt6.QtWidgets import QFileDialog
+        path = QFileDialog.getOpenFileName(self, 'El archivo de tu VPN', str(motor.HOME), 'VPN (*.conf *.ovpn)')[0]
+        if path:
+            self.act(equipo.tunnel_add, path, then=self.again, said='VPN añadida')
+
+    def drop_vpn(self, r):
+        if casa.ask(self, f"¿Quitar {r['nombre']}?", 'Para volver a usarla necesitarás su archivo.', buttons=(('no', 'Cancelar', ''), ('si', 'Quitar', 'primary'))) == 'si':
+            self.act(equipo.tunnel_forget, r['id'], then=self.again)
 
     def bars(self, power, on):
         from PyQt6.QtCore import QRectF
@@ -317,7 +345,7 @@ class Ventana(casa.Ventana):
 
     def join(self, r):
         if r['empresa'] and not r['guardada']:
-            self.say('Esta red pide usuario y contraseña de empresa.', 'Abrir en KDE', lambda: self.kde('kcm_networkmanagement'))
+            self.say('Esta red pide usuario y contraseña de empresa.', 'Abrir en el sistema', lambda: self.kde('kcm_networkmanagement'))
             return
         key = ''
         if r['clave'] and not r['guardada']:
@@ -346,7 +374,32 @@ class Ventana(casa.Ventana):
     def see_aparatos(self):
         box = self.card()
         box.addWidget(line('Tus aparatos', 'Auriculares, mandos, teclados y el móvil. Se buscan, se emparejan y se ve su batería en el panel del escritorio.', act('Abrir aparatos', lambda: casa.hub_call('Control', 'bluetooth') or self.kde('kcm_bluetooth'), '', 'primary')))
-        self.more(('Bluetooth en KDE', 'kcm_bluetooth'), ('Mandos de juego', 'kcm_gamecontroller'), ('Ratón', 'kcm_mouse'), ('Panel táctil', 'kcm_touchpad'), ('Teclado', 'kcm_keyboard'))
+        self.load(lambda: (equipo.pointers(), equipo.keyboard(), equipo.pads()), self.show_hands)
+
+    def show_hands(self, got):
+        mice, keys, pads = got
+        for k, m in enumerate(mice):
+            box = self.card('Panel táctil' if m['panel'] else 'Ratón: ' + m['nombre'], seed=11 + k * 9)
+            put = lambda what, m=m: lambda v: self.act(equipo.pointer_set, m['id'], what, v)
+            box.addWidget(line('Velocidad del cursor', '', slide(m['velocidad'], put('velocidad'))))
+            box.addWidget(line('Cuánto avanza al desplazar', '', choice([(.5, 'Poco'), (.75, 'Algo menos'), (1.0, 'Normal'), (1.5, 'Más'), (2.5, 'Mucho')], min((.5, .75, 1.0, 1.5, 2.5), key=lambda v: abs(v - m['rueda'])), put('rueda'))))
+            box.addWidget(line('La página sigue a los dedos' if m['panel'] else 'Rueda al revés', 'Como en el móvil', switch(m['natural'], put('natural'))))
+            if m['panel']:
+                box.addWidget(line('Tocar para pulsar', 'Un toque es un clic; con dos dedos, el botón derecho', switch(m['toque'], put('toque'))))
+                box.addWidget(line('Quieto mientras escribes', 'Para que la palma no mueva el cursor', switch(m['escribiendo'], put('escribiendo'))))
+            box.addWidget(line('Para zurdos', 'Cambia los dos botones', switch(m['zurdo'], put('zurdo'))))
+        box = self.card('Teclado', seed=37)
+        rows = list(equipo.LAYOUTS) if keys['idioma'] in dict(equipo.LAYOUTS) else [(keys['idioma'], keys['idioma'] or 'El del sistema'), *equipo.LAYOUTS]
+        box.addWidget(line('Idioma de las teclas', '', choice(rows, keys['idioma'], lambda v: self.act(equipo.layout_set, v, said='Teclado cambiado'))))
+        box.addWidget(line('Al dejar una tecla pulsada', 'Lo que tarda en empezar a repetirse', choice([(250, 'Enseguida'), (400, 'Pronto'), (600, 'Normal'), (900, 'Tarda')], min((250, 400, 600, 900), key=lambda v: abs(v - keys['espera'])), lambda v: self.act(equipo.key_set, 'espera', v))))
+        box.addWidget(line('Y se repite', '', choice([(12, 'Despacio'), (25, 'Normal'), (40, 'Deprisa')], min((12, 25, 40), key=lambda v: abs(v - keys['ritmo'])), lambda v: self.act(equipo.key_set, 'ritmo', v))))
+        box.addWidget(line('Teclado de números al arrancar', '', choice([(0, 'Encendido'), (1, 'Apagado'), (2, 'Como estaba')], keys['numeros'], lambda v: self.act(equipo.key_set, 'numeros', v))))
+        box = self.card('Mandos de juego', seed=58)
+        for name in pads:
+            box.addWidget(line(name, 'Conectado y listo'))
+        if not pads:
+            box.addWidget(label('Conecta uno por cable o por Bluetooth y aparecerá aquí.', 'muted', True))
+        self.body.addStretch()
 
     # ---------- sonido ----------
     def see_sonido(self):
@@ -371,37 +424,79 @@ class Ventana(casa.Ventana):
                                act('Silenciado' if r['mudo'] else 'Silenciar', lambda r=r: self.act(motor.mute, 'programas', r['id'], not r['mudo'], then=lambda _: self.see_sonido()))))
         if not got['programas']:
             box.addWidget(label('Cuando algo suene, aquí le bajas el volumen solo a eso.', 'muted', True))
-        self.more(('Sonido en KDE', 'kcm_pulseaudio'), ('Sonidos de los avisos', 'kcm_soundtheme'))
+        box = self.card('Sonidos de los avisos', seed=83)
+        bells = equipo.bells()
+        box.addWidget(line('Que suenen', '', switch(bells['on'], lambda on: self.act(equipo.bells_set, on))))
+        box.addWidget(line('Cuáles', 'Al elegir se oye uno', choice([(k, {'freedesktop': 'Los de siempre'}.get(k, n)) for k, n in bells['temas']], bells['ahora'], lambda v: self.act(equipo.bells_set, None, v))))
+        self.body.addStretch()
 
     # ---------- pantallas ----------
     def see_pantallas(self):
-        self.load(lambda: (motor.screens(), motor.light(), motor.night()), self.show_screens)
+        self.load(lambda: (motor.screens(), motor.light(), equipo.night(), equipo.places()), self.show_screens)
 
     def show_screens(self, got):
-        rows, light, night = got
+        rows, light, night, places = got
         self.clean()
+        if len(places) > 1:
+            box = self.card('Cómo están puestas', seed=5)
+            box.addWidget(label('Arrastra cada pantalla a donde la tienes en la mesa. El ratón pasará de una a otra por ahí.', 'muted', True))
+            names = {s['id']: s['nombre'] for s in rows}
+            plan = Plano(places, names)
+            box.addWidget(plan)
+            row = QHBoxLayout()
+            main = next((p['id'] for p in places if p['principal']), places[0]['id'])
+            pick = choice([(p['id'], names.get(p['id'], p['id'])) for p in places], main, lambda v: self.arrange(plan.rows, v))
+            pick.setAccessibleName('La principal')
+            row.addWidget(label('La principal'))
+            row.addWidget(pick)
+            row.addStretch()
+            put = act('Colocar así', lambda: self.arrange(plan.rows), '', 'primary')
+            put.setEnabled(False)
+            plan.moved.connect(lambda: put.setEnabled(True))
+            row.addWidget(put)
+            box.addLayout(row)
         box = self.card('Luz')
         if light is not None:
             box.addWidget(line('Brillo del portátil', '', slide(light, lambda v: self.act(motor.light_set, v))))
-        box.addWidget(line('Luz nocturna', 'Colores más cálidos cuando cae el sol, para dormir mejor', switch(night, lambda on: self.act(motor.night_set, on))))
+        box.addWidget(line('Luz nocturna', 'Colores más cálidos cuando cae el sol, para dormir mejor', switch(night['on'], lambda on: self.act(lambda: equipo.night_set(on=on), then=lambda _: self.part == 'pantallas' and self.see_pantallas()))))
+        if night['on']:
+            box.addWidget(line('Cuándo', '', choice([('sol', 'Al ponerse el sol'), ('horas', 'A las horas que yo diga'), ('siempre', 'Siempre')], night['cuando'], lambda v: self.act(lambda: equipo.night_set(cuando=v), then=lambda _: self.part == 'pantallas' and self.see_pantallas()))))
+            if night['cuando'] == 'horas':
+                box.addWidget(line('Desde y hasta', '', *(self.time(night[k], k) for k in ('desde', 'hasta'))))
+            box.addWidget(line('Cuánto calor', '', choice([(5500, 'Un poco'), (4500, 'Normal'), (3500, 'Mucho'), (2500, 'Como una vela')], min((5500, 4500, 3500, 2500), key=lambda v: abs(v - night['calor'])), lambda v: self.act(lambda: equipo.night_set(calor=v)))))
         for s in rows:
             box = self.card(s['nombre'] + (', la principal' if s['principal'] else ''), seed=len(s['id']))
             box.addWidget(line('Tamaño', '', choice([(i, f'{n}, {hz} Hz') for i, n, hz in s['modos']], s['modo'], lambda v, s=s: self.screen(s['id'], modo=v))))
             box.addWidget(line('Letra y botones', 'Más grandes se leen mejor, pero cabe menos', choice([(v, f'{round(v * 100)} %') for v in sorted({1, 1.25, 1.5, 1.75, 2, s['escala']})], s['escala'], lambda v, s=s: self.screen(s['id'], escala=v))))
             box.addWidget(line('Giro', '', choice(list(motor.TURNS.items()), s['giro'], lambda v, s=s: self.screen(s['id'], giro=v))))
-        self.more(('Colocar una junto a otra', 'kcm_kscreen'), ('Horario de la luz nocturna', 'kcm_nightlight'))
+        self.body.addStretch()
+
+    def time(self, now, key):
+        from PyQt6.QtCore import QTime
+        from PyQt6.QtWidgets import QTimeEdit
+        e = QTimeEdit(QTime.fromString(now, 'HH:mm'))
+        e.setDisplayFormat('HH:mm')
+        e.setAccessibleName('Desde' if key == 'desde' else 'Hasta')
+        e.wheelEvent = lambda event: event.ignore()
+        e.editingFinished.connect(lambda: self.act(lambda: equipo.night_set(**{key: e.time().toString('HH:mm')})))
+        return e
+
+    def arrange(self, rows, main=''):
+        self.act(equipo.places_set, rows, main, then=lambda was: self.keep(lambda: equipo.places_set(was, next((r['id'] for r in was if r['principal']), ''))))
+
+    def keep(self, undo):
+        """Se prueba quince segundos: si no se ve nada, vuelve sola."""
+        box = casa.Ask(self, '¿Se ve bien?', 'Si no dices nada, en 15 segundos vuelve a estar como antes.', buttons=(('no', 'Volver a como estaba', ''), ('si', 'Dejarlo así', 'primary')))
+        QTimer.singleShot(15000, lambda: casa.alive(box) and box.isVisible() and box.reject())
+        box.exec()
+        again = lambda _=None: self.part == 'pantallas' and self.see_pantallas()
+        if box.said != 'si':
+            self.act(undo, then=again)
+        else:
+            again()
 
     def screen(self, ident, **what):
-        """Se prueba quince segundos: si no se ve nada, vuelve sola."""
-        def changed(was):
-            box = casa.Ask(self, '¿Se ve bien?', 'Si no dices nada, en 15 segundos vuelve a estar como antes.', buttons=(('no', 'Volver a como estaba', ''), ('si', 'Dejarlo así', 'primary')))
-            QTimer.singleShot(15000, lambda: casa.alive(box) and box.isVisible() and box.reject())
-            box.exec()
-            if box.said != 'si':
-                self.act(lambda: motor.screen_set(ident, **was), then=lambda _: self.part == 'pantallas' and self.see_pantallas())
-            elif self.part == 'pantallas':
-                self.see_pantallas()
-        self.act(lambda: motor.screen_set(ident, **what), then=changed)
+        self.act(lambda: motor.screen_set(ident, **what), then=lambda was: self.keep(lambda: motor.screen_set(ident, **was)))
 
     # ---------- aspecto ----------
     def see_aspecto(self):
@@ -434,7 +529,14 @@ class Ventana(casa.Ventana):
         import cine
         box = self.card('Modo cine', seed=73)
         box.addWidget(line('Apagar la otra pantalla', 'Cuando veas un vídeo a pantalla completa. Lleva el ratón a la apagada y se enciende', switch(cine.settings()['activo'], lambda on: self.act(lambda: cine.settings(activo=on)))))
-        self.more(('Colores', 'kcm_colors'), ('Letra', 'kcm_fonts'), ('Efectos de las ventanas', 'kcm_kwin_effects'), ('Iconos', 'kcm_icons'))
+        from PyQt6.QtGui import QFontDatabase
+        now = equipo.letter()
+        box = self.card('Letra y movimiento', seed=88)
+        likes = [x for x in ('Inter', 'Noto Sans', 'Roboto', 'Open Sans', 'Cantarell', 'Ubuntu', 'Fira Sans', 'Lato', 'Noto Serif', 'OpenDyslexic') if x in QFontDatabase.families()]
+        box.addWidget(line('Letra de los demás programas', 'La de Ágora va con el vidrio', choice([(x, x) for x in dict.fromkeys([now['familia'], *likes])], now['familia'], lambda v: self.act(equipo.letter_set, v, said='Los programas la cogen al abrirse'))))
+        box.addWidget(line('Tamaño', '', choice([(n, f'{n}') for n in sorted({9, 10, 11, 12, 14, now['cuerpo']})], now['cuerpo'], lambda v: self.act(equipo.letter_set, '', v, said='Los programas lo cogen al abrirse'))))
+        box.addWidget(line('Las ventanas se mueven', '', choice(list(equipo.PACES), equipo.pace(), lambda v: self.act(equipo.pace_set, v))))
+        self.body.addStretch()
 
     def hour(self, key):
         if not casa.hub_call('Ir', 'hora:' + key):
@@ -448,15 +550,18 @@ class Ventana(casa.Ventana):
 
     # ---------- energía ----------
     def see_energia(self):
-        self.load(motor.power, self.show_power)
+        self.load(lambda: (motor.power(), equipo.sleep_now(), equipo.charge_story()), self.show_power)
 
     def show_power(self, got):
+        got, sleep, story = got
         self.clean()
         if 'carga' in got:
             box = self.card('Batería')
             word = {'Charging': 'Cargando', 'Discharging': 'Gastando', 'Full': 'Llena', 'Not charging': 'Enchufada, sin cargar'}.get(got['estado'], '')
             health = got.get('salud')
             box.addWidget(line(f"{got['carga']} %", ', '.join(x for x in (word, f'guarda el {health} % de lo que guardaba nueva' if health else '') if x)))
+            if len(story) > 3:
+                box.addWidget(Carga(story))
         box = self.card('Consumo')
         names = {'power-saver': 'Ahorrar batería', 'balanced': 'Equilibrado', 'performance': 'A tope'}
         if got['perfiles']:
@@ -466,7 +571,15 @@ class Ventana(casa.Ventana):
             now = got['pantalla'][where]
             rows = times if any(v == now for v, _ in times) else sorted([*times[:-1], (now, f'{now} minutos')]) + times[-1:]
             box.addWidget(line(title, 'Si no tocas nada', choice(rows, now, lambda v, w=where: self.act(motor.screen_off, w, v))))
-        self.more(('Suspender y tapa del portátil', 'kcm_powerdevilprofilesconfig'), ('Consumo a lo largo del día', 'kcm_energyinfo'))
+        box = self.card('Dormir', seed=29)
+        naps = [(10, 'A los 10 minutos'), (15, 'A los 15 minutos'), (30, 'A la media hora'), (60, 'A la hora'), (0, 'Nunca')]
+        for where, title in (('AC', 'enchufado'), ('Battery', 'con batería')):
+            now = sleep[where]
+            rows = naps if now['minutos'] in dict(naps) else [(now['minutos'], f"A los {now['minutos']} minutos"), *naps]
+            box.addWidget(line('Suspender solo, ' + title, 'Si no tocas nada', choice(rows, now['minutos'], lambda v, w=where: self.act(equipo.sleep_set, w, v))))
+        for where, title in (('AC', 'enchufado'), ('Battery', 'con batería')):
+            box.addWidget(line('Al cerrar la tapa, ' + title, '', choice(list(equipo.LID), sleep[where]['tapa'], lambda v, w=where: self.act(equipo.lid_set, w, v))))
+        self.body.addStretch()
 
     # ---------- bloqueo ----------
     def see_bloqueo(self):
@@ -484,9 +597,11 @@ class Ventana(casa.Ventana):
         box = self.card('Cómo está este equipo')
         for name, ok, words in rows:
             box.addWidget(line(('✓  ' if ok else '!  ') + name, words))
+        if equipo.firewall() == 'apagado' and motor.have('ufw'):
+            box.addWidget(line('Encender el cortafuegos', 'Se abre la terminal con la orden y tu contraseña la pones tú', act('Encender', lambda: self.install('sudo ufw enable'))))
         box = self.card('Tus contraseñas')
         box.addWidget(line('Llaves', 'Guárdalas cifradas y cópialas con un toque', act('Abrir Llaves', lambda: casa.run(['/usr/bin/python', casa.HERE / 'llaves.py']))))
-        self.more(('Aspecto del bloqueo', 'kcm_screenlocker'), ('Cortafuegos', 'kcm_firewall'))
+        self.more(('Aspecto de la pantalla de bloqueo', 'kcm_screenlocker'))
 
     # ---------- programas ----------
     def see_programas(self):
@@ -499,6 +614,13 @@ class Ventana(casa.Ventana):
         for r in rows:
             if r['puede']:
                 box.addWidget(line(r['nombre'], '', choice(r['puede'], r['ahora'], lambda v, r=r: self.act(motor.opener_set, r['tipos'], v, said=f"{r['nombre']}: cambiado"))))
+        word = QLineEdit()
+        word.setPlaceholderText('epub, torrent, stl…')
+        word.setAccessibleName('Terminación del archivo')
+        word.setFixedWidth(150)
+        self.other = box
+        word.returnPressed.connect(lambda: self.act(equipo.kind_of, word.text(), then=self.show_kind))
+        box.addWidget(line('Otro tipo de archivo', 'Escribe cómo termina su nombre', word, act('Ver', word.returnPressed.emit, 'Con qué se abre')))
         box = self.card('Arranca contigo', seed=31)
         for r in starts:
             box.addWidget(line(r['nombre'], '', switch(r['on'], lambda on, r=r: self.act(motor.startup_set, r['id'], on))))
@@ -506,7 +628,13 @@ class Ventana(casa.Ventana):
             box.addWidget(label('Nada, aparte de Ágora.', 'muted'))
         box = self.card('Al día', seed=55)
         box.addWidget(line('Actualizar el sistema', 'Qué cambia, un punto de vuelta y comprobar que todo arranca', act('Ver novedades', lambda: casa.hub_call('Ir', 'pagina:control'))))
-        self.more(('Todos los tipos de archivo', 'kcm_filetypes'), ('Permisos de las aplicaciones', 'kcm_app-permissions'))
+        self.more(('Permisos de las aplicaciones', 'kcm_app-permissions'))
+
+    def show_kind(self, r):
+        if r['puede']:
+            self.other.addWidget(line('.' + r['fin'], r['nombre'], choice(r['puede'], r['ahora'], lambda v: self.act(motor.opener_set, (r['tipo'],), v, said=f".{r['fin']}: cambiado"))))
+        else:
+            self.say(f"No tienes ningún programa que abra .{r['fin']}.")
 
     # ---------- imprimir ----------
     def see_imprimir(self):
@@ -520,13 +648,27 @@ class Ventana(casa.Ventana):
             box.addWidget(line('Imprimir y escanear', '', act('Instalar', lambda: self.install(motor.PRINT), '', 'primary')))
         else:
             for r in got['filas']:
-                box.addWidget(line(r['nombre'], r['estado'] + (', la de siempre' if r['ahora'] else ''), *([] if r['ahora'] else [act('Usar esta', lambda n=r['id']: self.act(motor.printer_use, n, then=lambda _: self.see_imprimir()))])))
+                box.addWidget(line(r['nombre'], r['estado'] + (', la de siempre' if r['ahora'] else ''), act('Quitar', lambda r=r: self.drop_printer(r)), *([] if r['ahora'] else [act('Usar esta', lambda n=r['id']: self.act(motor.printer_use, n, then=lambda _: self.see_imprimir()))])))
             if not got['filas']:
                 box.addWidget(label('Todavía no hay ninguna. Enciéndela, conéctala por cable o a tu wifi, y añádela.', '', True))
-            box.addWidget(line('Otra impresora', '', act('Añadir', lambda: self.kde('kcm_printer_manager'), '', 'primary')))
+            box.addWidget(line('Otra impresora', '', act('Buscar', self.find_printers, '', 'primary')))
+            self.near = box
             if got['escaner']:
                 box.addWidget(line('Escanear un papel', '', act('Abrir el escáner', lambda: casa.run(['simple-scan']))))
-        self.more()
+        self.body.addStretch()
+
+    def find_printers(self):
+        self.say('Buscando impresoras. Puede tardar medio minuto…', seconds=25)
+
+        def came(rows):
+            for r in rows:
+                self.near.addWidget(line(r['nombre'], 'Encontrada', act('Añadir', lambda r=r: self.act(equipo.printer_add, r['id'], r['nombre'], then=self.again, said='Impresora añadida'), '', 'primary')))
+            self.say(f'{len(rows)} encontradas' if rows else 'No aparece ninguna. Enciéndela y ponla en la misma wifi.', *(() if rows else ('Añadir a mano', lambda: self.kde('kcm_printer_manager'))))
+        self.load(equipo.printers_near, came)
+
+    def drop_printer(self, r):
+        if casa.ask(self, f"¿Quitar {r['nombre']}?", 'Podrás volver a añadirla cuando quieras.', buttons=(('no', 'Cancelar', ''), ('si', 'Quitar', 'primary'))) == 'si':
+            self.act(equipo.printer_forget, r['id'], then=self.again)
 
     @staticmethod
     def install(order):
@@ -548,25 +690,66 @@ class Ventana(casa.Ventana):
         box = self.card('Escribir y tocar', seed=12)
         if got['hay_teclado']:
             box.addWidget(line('Teclado en pantalla', 'Sale al tocar donde se escribe', switch(got['teclado'], lambda on: self.act(motor.screen_keys, on, said='Cierra la sesión y vuelve a entrar para que salga' if on else 'Quitado'))))
-        box.addWidget(line('Teclas', 'Una detrás de otra en vez de a la vez, o más lentas', act('Cambiar', lambda: self.kde('kcm_access'))))
+        keys = equipo.keyboard()
+        box.addWidget(line('Teclas una detrás de otra', 'Meta, Ctrl, Alt y Mayúsculas esperan a la siguiente: no hay que pulsarlas a la vez', switch(keys['fijas'], lambda on: self.act(equipo.key_set, 'fijas', on))))
+        box.addWidget(line('Teclas lentas', 'Solo cuentan si las mantienes un momento', switch(keys['lentas'], lambda on: self.act(equipo.key_set, 'lentas', on))))
+        box.addWidget(line('Sin repeticiones', 'Si te tiembla la mano, la misma tecla seguida cuenta una vez', switch(keys['rebote'], lambda on: self.act(equipo.key_set, 'rebote', on))))
+        tongue = equipo.tongues()
+        spoken = self.card('Idioma', seed=41)
+        spoken.addWidget(line('Idioma, fechas y moneda', 'Se nota al volver a entrar', choice(tongue['filas'], tongue['ahora'], lambda v: self.act(equipo.tongue_set, v, said='Cierra la sesión y vuelve a entrar para verlo'))))
         box = self.card('Oír la pantalla', seed=70)
         if got['lector']:
             box.addWidget(line('Lector de pantalla', 'Orca lee en voz alta lo que tienes delante', act('Encender o apagar', lambda: casa.run(['bash', '-c', 'pkill -x orca || exec orca']))))
         else:
             box.addWidget(line('Lector de pantalla', 'Orca lee en voz alta lo que tienes delante. No está puesto: son 9 MB de los repositorios de tu sistema.', act('Instalar', lambda: self.install(motor.READER))))
-        self.more(('Toda la accesibilidad', 'kcm_access'), ('Idioma y formatos', 'kcm_regionandlang'))
+        self.body.addStretch()
 
     # ---------- tu cuenta ----------
     def see_persona(self):
         import pwd
         who = pwd.getpwuid(os.getuid())
+        me = equipo.me()
         box = self.card()
-        name = who.pw_gecos.split(',')[0] or who.pw_name
-        box.addWidget(line(name, f'Entras como {who.pw_name}', act('Cambiar nombre, foto o contraseña', lambda: self.kde('kcm_users'))))
+        row = QHBoxLayout()
+        face = QLabel()
+        face.setPixmap(self.face(me['foto']))
+        face.setAccessibleName('Tu foto')
+        row.addWidget(face)
+        name = QLineEdit(me['nombre'] or who.pw_name)
+        name.setAccessibleName('Tu nombre')
+        name.returnPressed.connect(lambda: self.act(equipo.name_set, name.text(), said='Nombre cambiado'))
+        row.addWidget(line('Tu nombre', f'Entras como {who.pw_name}', name, act('Guardar', name.returnPressed.emit)), 1)
+        box.addLayout(row)
+        box.addWidget(line('Tu foto', 'La que sale al entrar', act('Elegir foto', self.pick_face)))
+        box.addWidget(line('Tu contraseña', 'Se cambia en la terminal: la escribes tú y Ágora no la ve', act('Cambiar', lambda: self.install('passwd'))))
+        box = self.card('Tus cuentas', seed=18)
         box.addWidget(line('Claude, ChatGPT y las demás', 'Con qué cuentas contesta Ágora', act('Ver conexiones', lambda: casa.hub_call('Ir', 'pagina:settings'))))
         box.addWidget(line('Correo', 'Añadir o quitar cuentas', act('Abrir Correo', lambda: casa.run(['/usr/bin/python', casa.HERE / 'correo.py']))))
         box.addWidget(line('La bienvenida', 'El recorrido de cuando estrenas Ágora', act('Verla', lambda: casa.run(['/usr/bin/python', casa.HERE / 'bienvenida.py']))))
-        self.more(('Cuentas en la red', 'kcm_kaccounts'))
+        self.body.addStretch()
+
+    def face(self, path, side=64):
+        from PyQt6.QtCore import QRectF
+        from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
+        if not path:
+            return ciudad.pixmap('contactos', side, self.devicePixelRatioF())
+        ratio = self.devicePixelRatioF()
+        pix = QPixmap(round(side * ratio), round(side * ratio))
+        pix.setDevicePixelRatio(ratio)
+        pix.fill(Qt.GlobalColor.transparent)
+        p, shape = QPainter(pix), QPainterPath()
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        shape.addRoundedRect(QRectF(0, 0, side, side), 17, 17)
+        p.setClipPath(shape)
+        p.drawPixmap(QRectF(0, 0, side, side).toRect(), QPixmap(path))
+        p.end()
+        return pix
+
+    def pick_face(self):
+        from PyQt6.QtWidgets import QFileDialog
+        path = QFileDialog.getOpenFileName(self, 'Tu foto', str(motor.HOME), 'Fotos (*.png *.jpg *.jpeg *.webp)')[0]
+        if path:
+            self.act(equipo.face_set, path, then=self.again, said='Foto cambiada')
 
     # ---------- este equipo ----------
     def see_equipo(self):
@@ -580,7 +763,8 @@ class Ventana(casa.Ventana):
         box.addWidget(button('Copiar', lambda: (casa.QApplication.clipboard().setText('\n'.join(f'{n}: {v}' for n, v in rows)), self.say('Copiado'))), 0, Qt.AlignmentFlag.AlignLeft)
         self.body.addWidget(Losa('Qué gasta cada programa', 'Abre el Monitor', '#7cc043', lambda: casa.run(['/usr/bin/python', casa.HERE / 'monitor.py']), 'monitor', True))
         self.body.addWidget(Losa('Qué ocupa sitio', 'Lo que más pesa en el disco', '#f5b21d', lambda: casa.hub_call('Ir', 'pagina:taller/pesos'), 'archivos', True))
-        self.more(('Toda la información', 'kcm_about-distro'), ('Discos', 'kcm_disks'))
+        self.body.addWidget(Losa('Discos', 'Salud, espacio y memorias que conectes', '#2fd3a0', lambda: casa.run(['/usr/bin/python', casa.HERE / 'discos.py']), 'discos', True))
+        self.body.addStretch()
 
 
 class Programa(casa.Programa):

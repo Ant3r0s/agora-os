@@ -386,10 +386,11 @@ def printer_use(name):
 
 # ---------- este equipo ----------
 def about():
-    word = lambda path, key: next((x.split('=', 1)[1].strip().strip('"') for x in Path(path).read_text().splitlines() if x.startswith(key + '=')), '')
+    plasma = re.search(r'\d[\d.]+', out('plasmashell', '--version'))
+    below = f"Linux {os.uname().release.split('-')[0]}" + (f' y Plasma {plasma[0]}' if plasma else '')
     chip = next((x.split(':', 1)[1].strip() for x in Path('/proc/cpuinfo').read_text().splitlines() if x.startswith('model name')), '')
     ram = int(Path('/proc/meminfo').read_text().split()[1]) / 1048576
     disk, up = shutil.disk_usage(HOME), float(Path('/proc/uptime').read_text().split()[0])
     day = out('git', '-C', Path(__file__).resolve().parent, 'log', '-1', '--format=%cd', '--date=format:%d/%m/%Y').strip()
-    return [('Ágora', f'Versión del {day}' if day else 'La de este equipo'), ('Por debajo', f"{word('/etc/os-release', 'PRETTY_NAME') or 'Linux'}, núcleo {os.uname().release}"), ('Procesador', re.sub(r'\s+(with|w/) .*', '', chip)),
+    return [('Ágora', f'Versión del {day}' if day else 'La de este equipo'), ('Por debajo', below), ('Procesador', re.sub(r'\s+(with|w/) .*', '', chip)),
             ('Memoria', f'{ram:.1f} GB'.replace('.', ',')), ('Disco', f'{disk.free / 1e9:.0f} GB libres de {disk.total / 1e9:.0f}'), ('Encendido', f'desde hace {int(up // 3600)} h {int(up % 3600 // 60)} min')]

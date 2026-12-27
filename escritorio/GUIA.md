@@ -183,7 +183,7 @@ Tu preferencia general es **no bloquear ni suspender por inactividad**. El apaga
 
 ## Diagnóstico y límites
 
-Control del PC permite abrir audio, red, pantallas, accesibilidad, usuarios, energía, actualizaciones, copias, servicios de inicio y el resto de ajustes disponibles. Un módulo instalado no implica hardware compatible o una función ya configurada. Las acciones administrativas siguen usando los permisos y diálogos de KDE.
+**Todos los ajustes** abre primero las secciones de Ajustes de Ágora y, debajo, lo que casi nunca se toca. Que algo salga ahí no quiere decir que tu equipo lo tenga. Lo que cambia el sistema entero te pide la contraseña.
 
 Nimbo usa una interfaz Qt nativa y una ciudad dibujada sin un modelo por robot. La integración no promete controlar todas las aplicaciones ni reparar un proceso que haya fallado internamente; cuando no puede verificar algo debe indicarlo en Actividad. Los errores de herramientas y pruebas se conservan como tales, no como éxitos simulados.
 
@@ -362,7 +362,7 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 
 ## Ajustes, Reloj, Calculadora y Llaves
 
-- **Ajustes.** Wifi, Bluetooth, sonido, pantallas, aspecto, energía, bloqueo, programas, impresora, accesibilidad, tu cuenta y el equipo, en una ventana con buscador. Lo raro sigue en KDE y tiene su botón.
+- **Ajustes.** Wifi, VPN, proxy, Bluetooth, ratón, panel táctil, teclado, sonido, pantallas, luz nocturna, letra, energía, bloqueo, programas, impresoras, accesibilidad, idioma, tu cuenta y el equipo, en una ventana con buscador. En **Pantallas** arrastras cada una a donde la tienes en la mesa; si no confirmas en 15 segundos, vuelve a como estaba. Siguen en la ventana del sistema el aspecto de la pantalla de bloqueo, el wifi de empresa, los permisos de cada aplicación y lo que casi nunca se toca.
 - **Bloqueo.** Se elige en «Bloqueo y seguridad» a los cuántos minutos pide la contraseña.
 - **Reloj.** Las alarmas y temporizadores suenan con el Reloj cerrado; el equipo tiene que estar encendido. También se ponen desde la lupa o pidiéndoselo a una IA: «temporizador de 10 minutos para la pasta», «alarma a las 7:30 de lunes a viernes».
 - **Calculadora.** Cuentas, porcentajes y unidades. No consulta internet, así que no cambia monedas.

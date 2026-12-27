@@ -123,7 +123,7 @@ class Bluetooth(Lamina):
             v = self.card('Buscando cerca…' if looking else '¿Falta alguno?', f"Hay {s['unnamed']} aparatos cerca que no dicen su nombre." if looking and s['unnamed'] else '')
             self.foot(v, mini('Parar', lambda: self.search(False)) if looking else mini('Buscar aparatos', self.search),
                       mini('Apagar Bluetooth', lambda: self.do('luz', 'Apagando…', azul.power, s['path'], False)),
-                      mini('Ajustes de KDE', lambda: self.screen.command_app(['kcmshell6', 'kcm_bluetooth'], 'org.kde.kcmshell6')))
+                      mini('Ratón, teclado y mandos', lambda: self.screen.hub.bridge.Ir('ajustes:aparatos')))
         self.box.addStretch()
 
 

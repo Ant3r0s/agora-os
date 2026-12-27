@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import (QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLay
 import nimbo_acta as acta
 import nimbo_duelo as duelo
 import nimbo_routing
-import tema
 from conversacion import button, colored
 from extras import text
 from vitral_piezas import Placa
@@ -164,7 +163,6 @@ class Duel(QWidget):
             return
         box = QDialog(self)
         box.setWindowTitle('Cambios de ' + NAMES[engine])
-        box.setStyleSheet(tema.STYLE + 'QDialog{background:#edf4fa;}')
         box.resize(min(1000, self.width()), min(680, self.screen.height() - 80))
         lay, view = QVBoxLayout(box), QTextBrowser()
         view.setHtml(colored(duelo.patch(self.ident, engine, False).decode(errors='replace')))

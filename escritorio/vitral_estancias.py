@@ -117,7 +117,7 @@ class Sistema(QWidget):
         top = QHBoxLayout()
         top.setSpacing(12)
         state = Placa('Cómo va el equipo', '#2fd3a0', 4)
-        state.head.addWidget(button('Monitor', lambda: screen.command_app(['plasma-systemmonitor'], 'org.kde.plasma-systemmonitor')))
+        state.head.addWidget(button('Monitor', lambda: screen.command_app(['/usr/bin/python', str(Path(__file__).resolve().parent / 'monitor.py')], 'org.nimbo.Monitor')))
         rings, self.rings = QHBoxLayout(), {}
         for key, title, color in (('cpu', 'Procesador', '#7cc4f0'), ('mem', 'Memoria', '#b78af0'), ('disk', 'Disco', '#f5b21d'), ('temp', 'Temperatura', '#ff8f6b'), ('battery', 'Batería', '#2fd3a0')):
             self.rings[key] = Aro(title, color, compact)
@@ -149,7 +149,7 @@ class Sistema(QWidget):
             ('Fondo de esta pantalla', 'La vidriera, la ciudad que se abre y la hora', '#ee4f9b', self.scenery, 'ciudad'),
             ('Wi-Fi', 'Redes y VPN', '#25c0c8', own('red'), 'web'),
             ('Bluetooth', 'Auriculares, ratón y más', '#5a8df0', lambda: screen.open_compa('bluetooth'), 'conexiones'),
-            ('Cámara', 'Mírate antes de una llamada', '#1fbf83', lambda: screen.open_compa('camara'), 'media'),
+            ('Cámara', 'Mírate antes de una llamada', '#1fbf83', lambda: screen.open_compa('camara'), 'm_camera'),
             ('Gestos con la mano', 'Volumen, música, retrato y fiesta', '#ee4f9b', screen.gestures, 'juegos'),
             ('Entrada y salida de sonido', 'Altavoz, micrófono y HDMI', '#ff8f6b', own('sonido'), 'juegos'),
             ('Archivos', 'Tu carpeta personal', '#4f9cf5', lambda: screen.command_app(['dolphin', '--new-window', str(Path.home())], 'org.kde.dolphin'), 'archivos'),

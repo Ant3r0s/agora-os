@@ -165,7 +165,7 @@ class RoutinePanel(QWidget):
    frame=QFrame();frame.setObjectName('card');r=QHBoxLayout(frame);left=QVBoxLayout();r.addLayout(left,1);check=QCheckBox(title);left.addWidget(check);desc=QLabel(explanations[key]);desc.setWordWrap(True);desc.setObjectName('muted');left.addWidget(desc);use=QLabel();use.setWordWrap(True);use.setMaximumWidth(310);r.addWidget(use);pv.addWidget(frame);self.checks[key]=check;self.usage[key]=use;check.toggled.connect(lambda value,k=key:self.change(k,value))
   self.runtime=QLabel();self.runtime.setWordWrap(True);pv.addWidget(self.runtime)
   warning=QLabel('Un paso o programa ya iniciado puede terminar. Para detener agentes y modelo en curso usa la parada de IA. Estos controles no son un aislamiento de scripts ejecutados.');warning.setWordWrap(True);pv.addWidget(warning)
-  r=QHBoxLayout();pv.addLayout(r);stop=QPushButton('■ Parada de IA…');stop.clicked.connect(screen.emergency_stop);r.addWidget(stop);self.refresh()
+  r=QHBoxLayout();pv.addLayout(r);stop=QPushButton('Parada de IA…');stop.clicked.connect(screen.emergency_stop);r.addWidget(stop);self.refresh()
  def change(self,key,value):
   try:permission_change(self.hub,key,value)
   except Exception as error:self.screen.toast('No se cambió el permiso',str(error)[:150]);self.refresh()

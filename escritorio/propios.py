@@ -21,6 +21,12 @@ TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'C
 DISKS, SKY, BOARD, FACES, NEAR = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis', 'Cerca'))
 PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
+# Lo que antes era una ventana de KDE y ahora tiene sitio en los Ajustes de Ágora
+KCM = {'kcm_' + name: part for part, names in {
+    'red': 'networkmanagement proxy mobile_hotspot', 'aparatos': 'bluetooth mouse touchpad keyboard gamecontroller', 'sonido': 'pulseaudio soundtheme',
+    'pantallas': 'kscreen nightlight nighttime', 'aspecto': 'fonts animations', 'energia': 'powerdevilprofilesconfig energyinfo mobile_power', 'bloqueo': 'firewall',
+    'programas': 'componentchooser filetypes autostart updates', 'imprimir': 'printer_manager', 'facil': 'access cursortheme virtualkeyboard plasmakeyboard regionandlang',
+    'persona': 'users', 'equipo': 'about-distro disks'}.items() for name in names.split()}
 UNITS = HOME / '.config/systemd/user'
 ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
 LATER = ('nimbo-bienvenida.service',)                     # se activa, pero sale al entrar la próxima vez, no ahora en medio de lo que hagas
@@ -55,6 +61,11 @@ def ours(app):
     if not args or not on():
         return app
     name = Path(args[0]).name
+    if name in ('plasma-systemmonitor', 'ksysguard'):
+        return {**app, 'id': WATCH + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'monitor.py')]}
+    if name == 'systemsettings' or name == 'kcmshell6' and len(args) > 1 and args[1] in KCM:
+        part = KCM.get(args[1], '') if len(args) > 1 else ''
+        return {**app, 'id': TUNE + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'ajustes.py'), *([part] if part else [])]}
     if name == 'dolphin':
         places = [a for a in args[1:] if not a.startswith('--')]
         if any(':' in p.split('/')[0] and not p.startswith('file:') for p in places):

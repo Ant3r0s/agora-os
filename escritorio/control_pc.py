@@ -2,9 +2,8 @@
 import configparser,re,subprocess,unicodedata
 from functools import lru_cache
 from pathlib import Path
-from PyQt6.QtCore import Qt,QSettings,QSize
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QComboBox,QPushButton,QListWidget,QListWidgetItem
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QWidget,QVBoxLayout,QLineEdit
 
 GROUPS={
  'Internet y dispositivos':'networkmanagement bluetooth proxy mobile_hotspot printer_manager bolt kaccounts',
@@ -41,50 +40,55 @@ def catalog():
   rows.append({'id':module,'name':name,'description':description,'icon':icon,'group':group,'search':normalize(' '.join([name,description,group,module,ALIASES.get(short,'')]))})
  return tuple(sorted(rows,key=lambda entry:normalize(entry['name'])))
 
+SIGNS={'Internet y dispositivos':'web','Pantalla y sonido':'visor','Teclado, ratón y accesibilidad':'m_keyboard','Energía y portátil':'m_battery','Archivos y aplicaciones':'archivos','Seguridad y usuarios':'fortaleza',
+ 'Aspecto y ventanas':'m_palette','Mantenimiento y copias':'discos','Información técnica':'m_info'}
+COLORS={'Internet y dispositivos':'#25c0c8','Pantalla y sonido':'#ff8f6b','Teclado, ratón y accesibilidad':'#f5b21d','Energía y portátil':'#7cc043','Archivos y aplicaciones':'#9b6be0','Seguridad y usuarios':'#4f7fd6',
+ 'Aspecto y ventanas':'#ee4f9b','Mantenimiento y copias':'#2fd3a0','Información técnica':'#8fb4bd'}
+
+def rest():
+ """Lo que todavía no tiene sitio en los Ajustes de Ágora: se abre en su ventana de siempre."""
+ import propios
+ return [r for r in catalog() if r['id'] not in propios.KCM]
+
 def launch(screen,entry):
- # Only a module from the enumerated installed catalogue can be launched; no shell.
+ # Solo se abre un módulo de los instalados, sin pasar por ninguna consola.
  if any(item['id']==entry['id'] for item in catalog()):screen.command_app(['kcmshell6',entry['id']],'org.kde.kcmshell6')
 
+def tune(screen,part):screen.hub.bridge.Ir('ajustes:'+part)
+
+def find(screen,text,limit=12):
+ """Los ajustes que casan con unas palabras: primero los de Ágora. [(nombre, qué es, icono, abrir)]"""
+ from ajustes_partes import PARTS
+ words=normalize(text).split()
+ done=[(p[1],'Ajustes',p[2],lambda k=p[0]:tune(screen,k)) for p in PARTS if all(w in normalize(p[1]+' '+p[4]) for w in words)]
+ return done+[(r['name'],'Ajuste del sistema: '+r['description'] if r['description'] else 'Ajuste del sistema',SIGNS[r['group']],lambda e=r:launch(screen,e)) for r in rest() if matches(r,text)][:limit]
+
 class ControlPC(QWidget):
+ """Todos los ajustes: arriba los de Ágora; debajo, los raros, que aún usan la ventana del sistema."""
  def __init__(self,screen):
-  super().__init__();self.screen=screen;self.settings=QSettings('Ágora','ControlPC');self.entries=catalog()
-  layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(8)
-  top=QHBoxLayout();layout.addLayout(top);title=QLabel('Control del PC');title.setObjectName('title');top.addWidget(title);top.addStretch()
-  full=QPushButton('Todos los ajustes de KDE');full.clicked.connect(lambda:screen.command_app(['systemsettings'],'systemsettings'));top.addWidget(full)
-  note=QLabel('Encuentra una opción sin recordar comandos. Los ajustes se abren en esta pantalla.');note.setWordWrap(True);layout.addWidget(note)
-  quick=QHBoxLayout();layout.addLayout(quick)
-  for text,fn in [('Rutinas y permisos',lambda:screen.page('routines')),('Aplicaciones',lambda:screen.page('apps')),('Archivos',lambda:screen.command_app(['dolphin','--new-window',str(Path.home())],'org.kde.dolphin')),('Avisos',lambda:screen.page('notifications')),('Liberar RAM',screen.ram_menu)]:
-   button=QPushButton(text);button.clicked.connect(fn);quick.addWidget(button)
-  media=QHBoxLayout();layout.addLayout(media)
-  for text,args in [('Volumen −',['wpctl','set-volume','@DEFAULT_AUDIO_SINK@','5%-']),('Volumen +',['wpctl','set-volume','@DEFAULT_AUDIO_SINK@','5%+','--limit','1']),('Silenciar',['wpctl','set-mute','@DEFAULT_AUDIO_SINK@','toggle']),('Brillo −',['brightnessctl','set','10%-']),('Brillo +',['brightnessctl','set','+10%']),('⏯ Música',['playerctl','play-pause'])]:
-   button=QPushButton(text);button.clicked.connect(lambda _,a=args:subprocess.Popen(a,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL));media.addWidget(button)
-  filters=QHBoxLayout();layout.addLayout(filters);self.query=QLineEdit();self.query.setPlaceholderText('Busca: wifi, trackpad, HDMI, batería, copias, micrófono…');filters.addWidget(self.query,1)
-  self.group=QComboBox();self.group.addItems(['Todas las categorías','★ Favoritos',*GROUPS,'Información técnica']);filters.addWidget(self.group)
-  self.results=QListWidget();self.results.setIconSize(QSize(26,26));self.results.setSpacing(3);layout.addWidget(self.results,1)
-  self.detail=QLabel();self.detail.setWordWrap(True);self.detail.setMinimumHeight(40);layout.addWidget(self.detail)
-  bottom=QHBoxLayout();layout.addLayout(bottom);self.count=QLabel();bottom.addWidget(self.count);bottom.addStretch();self.star=QPushButton('☆ Favorito');bottom.addWidget(self.star);self.open_button=QPushButton('Abrir ajuste');self.open_button.setObjectName('primary');bottom.addWidget(self.open_button)
-  self.query.textChanged.connect(self.fill);self.group.currentTextChanged.connect(self.fill);self.results.currentItemChanged.connect(self.selected);self.results.itemActivated.connect(self.open);self.query.returnPressed.connect(self.open);self.open_button.clicked.connect(self.open);self.star.clicked.connect(self.favorite)
-  self.fill()
- def favorites(self):return set(self.settings.value('favoritos',['kcm_networkmanagement','kcm_kscreen','kcm_pulseaudio','kcm_touchpad'],type=list))
- def fill(self,*_):
-  previous=self.current();self.results.clear();favorites=self.favorites();group=self.group.currentText()
-  for index,entry in enumerate(self.entries):
-   if not matches(entry,self.query.text()):continue
-   if group=='★ Favoritos' and entry['id'] not in favorites:continue
-   if group not in ('Todas las categorías','★ Favoritos') and group!=entry['group']:continue
-   item=QListWidgetItem(QIcon.fromTheme(entry['icon']),('★  ' if entry['id'] in favorites else '')+entry['name']+'   ·   '+entry['group']);item.setData(Qt.ItemDataRole.UserRole,index);item.setToolTip(entry['description']);self.results.addItem(item)
-   if previous and entry['id']==previous['id']:self.results.setCurrentItem(item)
-  if self.results.currentRow()<0 and self.results.count():self.results.setCurrentRow(0)
-  self.count.setText(f'{self.results.count()} de {len(self.entries)} ajustes instalados');self.selected()
- def current(self):
-  item=self.results.currentItem();return self.entries[item.data(Qt.ItemDataRole.UserRole)] if item else None
- def selected(self,*_):
-  entry=self.current();self.detail.setText(entry['description'] if entry else 'No hay coincidencias. Prueba otra palabra o abre todos los ajustes de KDE.');self.star.setEnabled(bool(entry));self.open_button.setEnabled(bool(entry));self.star.setText('★ Quitar favorito' if entry and entry['id'] in self.favorites() else '☆ Favorito')
- def favorite(self):
-  entry=self.current()
-  if entry:
-   favorites=self.favorites();favorites.symmetric_difference_update({entry['id']});self.settings.setValue('favoritos',sorted(favorites));self.fill()
- def open(self,*_):
-  entry=self.current()
-  if entry:launch(self.screen,entry)
- def showEvent(self,event):self.fill();super().showEvent(event)
+  super().__init__();self.screen=screen
+  from vitral_piezas import column,label
+  root=QVBoxLayout(self);root.setContentsMargins(0,0,0,0);root.setSpacing(10)
+  root.addWidget(label('Todos los ajustes','title'))
+  self.query=QLineEdit();self.query.setClearButtonEnabled(True);self.query.setAccessibleName('Buscar un ajuste');self.query.setPlaceholderText('Busca: wifi, letra, impresora, batería, micrófono…');root.addWidget(self.query)
+  area,self.box=column(space=10);root.addWidget(area,1)
+  self.wait=QTimer(self,singleShot=True,interval=130);self.wait.timeout.connect(self.fill);self.query.textChanged.connect(lambda _:self.wait.start());self.query.returnPressed.connect(self.first);self.open_=None;self.fill()
+ def first(self):
+  if self.query.text().strip() and self.open_:self.open_()
+ def fill(self):
+  from ajustes_partes import PARTS
+  from paginas import wipe
+  from vitral_piezas import label,tiles
+  wipe(self.box);text=self.query.text().strip();self.open_=None;across=2 if self.width() and self.width()<760 else 3
+  if text:
+   rows=find(self.screen,text,30)
+   if rows:self.open_=rows[0][3];self.box.addLayout(tiles([(n,d,'#7cc4f0',fn,sign) for n,d,sign,fn in rows],2,True)[0])
+   else:self.box.addWidget(label(f'No hay ningún ajuste para «{text}». Prueba con otra palabra.','muted'))
+   self.box.addStretch();return
+  self.box.addLayout(tiles([(p[1],'',p[3],lambda k=p[0]:tune(self.screen,k),p[2]) for p in PARTS],across,True)[0])
+  self.box.addWidget(label('Los que casi nunca se tocan','laminaTitulo'));self.box.addWidget(label('Estos se abren todavía en la ventana del sistema.','muted'))
+  extra=rest()
+  for group in [*GROUPS,'Información técnica']:
+   rows=[(r['name'],'',COLORS[group],lambda e=r:launch(self.screen,e),SIGNS[group]) for r in extra if r['group']==group]
+   if rows:self.box.addWidget(label(group,'eyebrow'));self.box.addLayout(tiles(rows,across,True)[0])
+  self.box.addStretch()

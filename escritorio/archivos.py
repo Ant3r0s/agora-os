@@ -1381,7 +1381,7 @@ class Ventana(QWidget):
             place = QUrl(place).toLocalFile()
         if ':' in place and place.split(':')[0] in STRANGE:
             run(['dolphin', '--new-window', place])
-            return self.aviso.say('Eso lo abre Dolphin: Archivos solo trabaja con discos de este PC.')
+            return self.aviso.say('Eso se abre con el programa del sistema: Archivos solo trabaja con discos de este PC.')
         if place in ('trash:/', 'trash:'):
             place = 'papelera:'
         kind = {'papelera:': 'trash', 'recientes:': 'recent'}.get(place, 'dir')
@@ -2199,7 +2199,7 @@ class Ventana(QWidget):
         menu.addAction('Terminal aquí', self.terminal)
         menu.addSeparator()
         menu.addAction('Memoria de carpetas…', self.tide_menu)
-        menu.addAction('Abrir esto en Dolphin', lambda: run(['dolphin', '--new-window', self.folder() or str(HOME)]))
+        menu.addAction('Abrir esto con el programa del sistema', lambda: run(['dolphin', '--new-window', self.folder() or str(HOME)]))
         menu.exec(at)
 
     def tide_menu(self):

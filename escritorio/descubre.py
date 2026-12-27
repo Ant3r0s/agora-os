@@ -398,6 +398,11 @@ class Descubre(QWidget):
     def leaf(self):
         return self.key
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.key:                                 # se ha llegado sin decir el capítulo: el primero que falte
+            self.show_tab(next((c[0] for c in CHAPTERS if c[0] not in seen()), 'primeros'))
+
     def show_tab(self, key):
         if key not in BY_KEY:
             return
