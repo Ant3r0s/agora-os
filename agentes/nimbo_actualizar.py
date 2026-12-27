@@ -1,9 +1,10 @@
 """Actualizar sin sustos: qué cambia y si hay avisos de Arch, un punto de vuelta, y después comprobar que todo arranca.
 
-Ágora no pide ni ve tu contraseña: la actualización corre en Konsole y la confirmas tú.
+Ágora no guarda ni apunta tu contraseña: la escribes tú en la consola de la tarjeta (actualizar_obra.py) y va directa a sudo.
 """
 import html
 import json
+import os
 import re
 import shlex
 import shutil
@@ -45,8 +46,24 @@ def pending():
         raise RuntimeError('Falta una herramienta: sudo pacman -S pacman-contrib')
     done = subprocess.run(['checkupdates'], capture_output=True, text=True, timeout=120)
     if done.returncode not in (0, 2):
-        raise RuntimeError('No pude consultar las novedades. ¿Hay red?')
+        raise RuntimeError(why())
     return parse(done.stdout)
+
+
+def why(run=subprocess.run):
+    """checkupdates solo dice «no puedo». Se repite su consulta, en su copia aparte, para saber qué pasa."""
+    copy = Path(os.environ.get('CHECKUPDATES_DB') or Path(os.environ.get('TMPDIR') or '/tmp') / f'checkup-db-{os.getuid()}')
+    try:
+        said = run(['fakeroot', '--', 'pacman', '-Sy', '--disable-sandbox-filesystem', '--dbpath', str(copy), '--logfile', '/dev/null'], capture_output=True, text=True, timeout=60,
+                   env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+        said = said.stdout + said.stderr
+    except (OSError, subprocess.SubprocessError):
+        said = ''
+    if re.search(r'signature from .* is invalid|invalid or corrupted database', said):
+        return 'Un servidor está a medio renovarse y su lista aún no cuadra con su firma. No es cosa de tu equipo: suele arreglarse solo en unas horas.'
+    if re.search(r'could not resolve|failed to connect|timed out|unreachable', said, re.I):
+        return 'No llego a los servidores. Mira si hay red.'
+    return 'Los servidores no contestan bien ahora mismo. Prueba dentro de un rato.'
 
 
 def news(raw=None, days=21, now=None):
@@ -82,19 +99,63 @@ def snapshots():
     return bool(shutil.which('snapper')) and Path('/etc/snapper/configs/root').exists()
 
 
+RESTART = {'linux-cachyos': 'el núcleo', 'linux-zen': 'el núcleo', 'linux': 'el núcleo', 'linux-lts': 'el núcleo', 'linux-firmware': 'el software de tus componentes', 'amd-ucode': 'el software del procesador', 'systemd': 'el arranque', 'glibc': 'la base del sistema',
+           'mesa': 'los gráficos', 'kwin': 'las ventanas', 'plasma-workspace': 'el escritorio', 'qt6-base': 'las ventanas', 'dbus': 'la base del sistema'}
+
+
+def boot():
+    try:
+        return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    except OSError:
+        return ''
+
+
+def hurdle(power=Path('/sys/class/power_supply'), lock=Path('/var/lib/pacman/db.lck')):
+    """Por qué no conviene empezar ahora, o ''."""
+    def read(p):
+        try:
+            return p.read_text().strip()
+        except OSError:
+            return ''
+    plugged = [read(p) for p in power.glob('*/online')]
+    left = [int(v) for v in map(read, power.glob('BAT*/capacity')) if v.isdigit()]
+    if left and '1' not in plugged and min(left) < 40:
+        return f'Queda un {min(left)} % de batería. Enchufa el portátil: si se apaga a medias, puede no arrancar.'
+    if shutil.disk_usage('/').free < 4e9:
+        return 'Queda muy poco sitio en el disco. Libera al menos 4 GB antes.'
+    if lock.exists():
+        return 'Otro programa está instalando algo ahora mismo. Espera a que acabe.'
+    return ''
+
+
 def prepare():
-    """Apunta cómo está todo y deja el guion que se abre en Konsole."""
+    """Apunta cómo está todo y deja el guion que ejecuta la mini consola."""
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (STATE / 'fin').unlink(missing_ok=True)
+    for old in ('fin', 'resultado.json'):
+        (STATE / old).unlink(missing_ok=True)
     files._atomic(STATE / 'antes.json', {'at': time.time(), 'fallos': failing(), 'versiones': versions(), 'foto': snapshots()})
-    script = STATE / 'actualizar.sh'
-    lines = ['#!/usr/bin/env bash', 'echo "Ágora · actualización con punto de vuelta"', 'echo']
-    if snapshots():
-        lines += ['echo "Guardando una instantánea del sistema…"', 'sudo snapper -c root create -c number -d "Antes de actualizar con Ágora" || { echo "No pude guardarla. No sigo."; echo 9 > ' + shlex.quote(str(STATE / 'fin')) + '; read -rp "Intro para cerrar"; exit 9; }']
-    lines += ['sudo pacman -Syu', f'echo $? > {shlex.quote(str(STATE / "fin"))}', 'echo', 'read -rp "Listo. Vuelve a Ágora para ver la revisión. Intro para cerrar"', '']
+    script, end = STATE / 'actualizar.sh', shlex.quote(str(STATE / 'fin'))
+    lines = ['#!/usr/bin/env bash', "say() { printf '\\e[1;36m$ %s\\e[0m\\n' \"$1\"; }"]
+    if snapshots() and 'snap-pac' not in versions():         # con snap-pac, el punto de vuelta se guarda solo
+        lines += ["say 'sudo snapper create'", f'sudo snapper -c root create -c number -d "Antes de actualizar con Ágora" || {{ echo "No pude guardar el punto de vuelta. No sigo."; echo 9 > {end}; exit 9; }}']
+    lines += ["say 'sudo pacman -Syu'", 'sudo pacman -Syu', f'code=$?; echo $code > {end}; exit $code', '']
     script.write_text('\n'.join(lines))
     script.chmod(0o700)
-    return ['konsole', '-e', 'bash', str(script)]
+    return ['/usr/bin/bash', str(script)]
+
+
+def result(**data):
+    """Cómo acabó la última. Se guarda para seguir sabiéndolo si Ágora se reinicia; al arrancar de nuevo, el reinicio ya está hecho."""
+    path = STATE / 'resultado.json'
+    if data:
+        files._atomic(path, data | {'arranque': boot(), 'at': time.time()})
+    try:
+        now = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    if now.get('arranque') != boot():
+        now['reiniciar'] = False
+    return now
 
 
 def finished():
@@ -112,7 +173,10 @@ def review():
         if subprocess.run(['/usr/bin/python', '-c', test], capture_output=True, timeout=20).returncode:
             nimbo.append(name)
     kernel = out('uname', '-r').strip()
-    return {'codigo': code, 'cambios': len(changed), 'rotos': broken, 'nimbo': nimbo, 'reiniciar': bool(kernel) and not Path('/usr/lib/modules', kernel).is_dir(), 'foto': before.get('foto', False), 'volver': back(changed)}
+    why = [RESTART[n] for n in RESTART if n in changed]
+    if kernel and not Path('/usr/lib/modules', kernel).is_dir() and 'el núcleo' not in why:
+        why.insert(0, 'el núcleo')
+    return {'codigo': code, 'cambios': len(changed), 'rotos': broken, 'nimbo': nimbo, 'reiniciar': bool(why), 'por': list(dict.fromkeys(why)), 'foto': before.get('foto', False), 'volver': back(changed)}
 
 
 def back(changed, cache=CACHE):
