@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pasa todas las baterías en una casa vacía, con Ágora recién copiada. No arranca servicios ni toca tu escritorio.   bash pruebas.sh [test_algo.py ...]
-aqui=$(cd "$(dirname "$0")/.." && pwd); casa=$(mktemp -d); trap 'rm -rf "$casa"' EXIT; mkdir -p "$casa/.cache" "$casa/log"; mkdir -m 700 "$casa/run"; export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$casa/run}
+aqui=$(cd "$(dirname "$0")/.." && pwd); casa=$(mktemp -d); memoria=$(mktemp -d -p /dev/shm); trap 'rm -rf "$casa" "$memoria"' EXIT; mkdir -p "$casa/.cache" "$casa/log"; export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$memoria}
 HOME=$casa python3 "$aqui/instalar.py" --solo-copiar >/dev/null || exit 1
 cd "$casa/.local/share/taller/pruebas" || exit 1
 export casa QT_QPA_PLATFORM=offscreen PYTHONPATH=$casa/.local/share/nimbo-centro:$casa/.local/share/taller
