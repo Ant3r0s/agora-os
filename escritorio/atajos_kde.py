@@ -44,6 +44,7 @@ ROWS = (('NimboLadoIzquierda', 'Ágora · La ventana, a la izquierda', META | LE
         ('NimboAjustes', 'Ágora · Ajustes', (META | ord('I'), TOOLS), ('systemsettings.desktop/_launch',)),
         ('NimboPantallas', 'Ágora · Pantallas', (META | ord('P'), SCREENS), ('org.kde.kscreen.desktop/ShowOSD',)),
         ('NimboEmojis', 'Ágora · Emojis', (META | ord('.'), META | CTRL | ALT | SHIFT | ord(' ')), ('org.kde.plasma.emojier.desktop/_launch',)),
+        ('NimboMenu', 'Ágora · El menú de la ventana', ALT | F1 + 2, ('Window Operations Menu',)),
         ('NimboGrabar', 'Ágora · Grabar una zona, y parar', (META | ord('R'), META | SHIFT | ord('R')), (SHOT + 'RecordRegion',)),
         ('NimboGrabarPantalla', 'Ágora · Grabar la pantalla, y parar', META | ALT | ord('R'), (SHOT + 'RecordScreen',)),
         ('NimboGrabarVentana', 'Ágora · Grabar la ventana de delante, y parar', META | CTRL | ord('R'), (SHOT + 'RecordWindow',)),

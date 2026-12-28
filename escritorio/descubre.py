@@ -64,6 +64,7 @@ CHAPTERS = (
         ('Llaves', 'Tus contraseñas, cifradas con tu sesión, y los códigos de dos pasos. Se cierra sola y lo copiado se borra a los 30 segundos.', 'app:org.nimbo.Llaves'),
         ('Compartir cerca', 'Pasa archivos a un móvil u ordenador de tu wifi, sin nube ni cuentas. En el otro lado vale LocalSend, que es gratis. Solo te ven mientras está abierta.', 'app:org.nimbo.Cerca'),
         ('Discos', 'Enchufa una memoria y arriba sale «Abrir» y «Sacar». También enseña a qué puntos puede volver el equipo si algo se rompe.', 'app:org.nimbo.Discos'),
+        ('Tienda', 'Programas nuevos con su icono ya tallado en vidrio. Avisa de lo que trae cada uno y no deja quitar nada que Ágora necesite.', 'app:org.nimbo.Tienda'),
         ('El Tiempo', 'Si vas a necesitar paraguas y cómo viene la semana. El cielo del vitral es el que hay fuera.', 'app:org.nimbo.Tiempo'),
         ('Pizarra', 'Dibuja sin límites de papel. Deja quieto el lápiz al acabar un círculo y se hace redondo.', 'app:org.nimbo.Pizarra'),
         ('Emojis y símbolos', 'Escribe «risa», «flecha» o «España», tócalo y queda copiado.', 'app:org.nimbo.Emojis'),

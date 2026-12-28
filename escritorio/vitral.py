@@ -1983,6 +1983,7 @@ QPushButton:checked{background:%(on)s;border:1px solid %(accent)s;}
 QPushButton#primary{background:%(accent)s;border:1px solid %(accent)s;color:%(accentink)s;}
 QPushButton#primary:hover{background:#ffa587;}
 QPushButton:disabled{color:%(soft)s;border-color:%(faint)s;}
+QPushButton#primary:disabled{background:transparent;color:%(soft)s;border:1px solid %(faint)s;}
 QPushButton#danger{background:%(badfill)s;border:1px solid %(bad)s;color:%(bad)s;}
 QPushButton#ok{border-color:%(good)s;color:%(good)s;}
 QPushButton#mini,QFrame#systembar QPushButton{background:transparent;border:1px solid transparent;border-radius:9px;padding:4px 8px;font-size:12px;}

@@ -45,6 +45,7 @@ registerShortcut('NimboMonitor','Ágora · Monitor','Meta+Esc',()=>callDBus('org
 registerShortcut('NimboAjustes','Ágora · Ajustes','Meta+I',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:ajustes'));
 registerShortcut('NimboPantallas','Ágora · Pantallas','Meta+P',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:pantallas'));
 registerShortcut('NimboEmojis','Ágora · Emojis','Meta+.',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:emojis'));
+registerShortcut('NimboMenu','Ágora · El menú de la ventana','Alt+F3',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','menu'));
 registerShortcut('NimboGrabar','Ágora · Grabar una zona, y parar','Meta+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:zona'));
 registerShortcut('NimboGrabarPantalla','Ágora · Grabar la pantalla, y parar','Meta+Alt+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:pantalla'));
 registerShortcut('NimboGrabarVentana','Ágora · Grabar la ventana de delante, y parar','Meta+Ctrl+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:ventana'));

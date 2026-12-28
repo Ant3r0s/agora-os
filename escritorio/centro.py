@@ -52,7 +52,7 @@ def web(url):
  if app and hasattr(app,'nimbo_hub'):app.nimbo_hub.bridge.OpenWeb(url);return
  bus=QDBusConnection.sessionBus();msg=__import__('PyQt6.QtDBus',fromlist=['QDBusMessage']).QDBusMessage.createMethodCall('org.nimbo.Centro','/Centro','org.nimbo.Centro','OpenWeb');msg.setArguments([url]);bus.call(msg)
 # Los programas propios que tienen tecla: guion, identidad y con qué se abren
-OWN_KEYS={'terminal':('terminal.py','org.nimbo.Terminal'),'monitor':('monitor.py','org.nimbo.Monitor'),'ajustes':('ajustes.py','org.nimbo.Ajustes'),'pantallas':('ajustes.py','org.nimbo.Ajustes','pantallas'),'emojis':('emojis.py','org.nimbo.Emojis')}
+OWN_KEYS={'terminal':('terminal.py','org.nimbo.Terminal'),'monitor':('monitor.py','org.nimbo.Monitor'),'ajustes':('ajustes.py','org.nimbo.Ajustes'),'pantallas':('ajustes.py','org.nimbo.Ajustes','pantallas'),'emojis':('emojis.py','org.nimbo.Emojis'),'tienda':('tienda.py','org.nimbo.Tienda')}
 def own_key(name):
  """La terminal que baja y la grabación: si ya están en marcha se les avisa por el bus, que es instantáneo; si no, arrancan por su cuenta y sobreviven a un reinicio de Ágora."""
  app,place,method,script,args=('org.nimbo.Terminal','/Terminal','Baja','terminal.py',['--baja']) if name=='baja' else ('org.nimbo.Grabar','/Grabar','Para','grabar.py',[name.partition(':')[2]])
@@ -210,6 +210,10 @@ class Bridge(QObject):
  def Anclar(self,app):self._pin(app,True)
  @pyqtSlot(str)
  def Desanclar(self,app):self._pin(app,False)
+ @pyqtSlot(str)
+ def Estrena(self,app):
+  '''La tienda acaba de poner o quitar este programa.'''
+  if re.fullmatch(r'[A-Za-z0-9._+-]{1,200}',app):self.hub.estrenos.soon(app)
  def _pin(self,app,on):
   if self.hub.windows and re.fullmatch(r'[A-Za-z0-9._+-]{3,120}',app) and self.hub.windows[0].pinned(app)!=on:self.hub.windows[0].pin(app,on)
  @pyqtSlot(str)
@@ -298,6 +302,7 @@ class Bridge(QObject):
   elif name=='color':self.hub.pick_color()
   elif name=='recoger':self.hub.recogida.back()
   elif name=='contigo':self.hub.with_me()
+  elif name=='menu':self.hub.window_menu()
   elif name=='zonas':
    w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None)
    if w:w.open_zones()
@@ -369,6 +374,7 @@ class Bridge(QObject):
   return '[]' if self.hub.locked else json.dumps([{'clave':k,'titulo':m.get('title',''),'app':m.get('app','')} for k,m in self.hub.native.clients.items()])
  def util(self,name,screen):
   if name=='gestos':screen.gestures()
+  elif name.startswith('abre:'):self.Utensilio(name)
   elif name=='baja' or name.startswith('graba:'):own_key(name)
   elif name=='ciudad':self.hub.foreground=True;self.hub.place();screen.set_city(not screen.city_mode)
   elif name=='copiar':self.hub.copy_text()
@@ -1011,10 +1017,10 @@ class Screen(Paginas,Escritorio,QWidget):
   def fill(text=''):
    self.apps.clear()
    from vitral_iconos import app_icon
-   for a in data:
+   for a in self.installed:
     if text.casefold() not in (a['name']+' '+a['description']).casefold():continue
     item=QListWidgetItem(a['name']);item.setIcon(app_icon(a['id']));item.setData(Qt.ItemDataRole.UserRole,a);item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter);self.apps.addItem(item)
-  self.app_search.textChanged.connect(fill);fill()
+  self.app_search.textChanged.connect(fill);self.app_fill=fill;fill()
   def launch(item):
    a=item.data(Qt.ItemDataRole.UserRole)
    self.hub.native.launch(a,self)
@@ -1294,7 +1300,7 @@ class Hub:
   from vistas import Vistas
   self.vistas=Vistas();self.native=Native(self)
   from recogida import Recogida
-  self.recogida=Recogida(self)
+  self.recogida=Recogida(self);self.estrenos=__import__('estrenos').Estrenos(self)
   from ayudantes import Ayudantes
   self.ayudantes=Ayudantes(self)
   from sistema import Notices
@@ -1700,6 +1706,11 @@ class Hub:
   '''La ventana que tiene delante la persona: la última que tocó, si sigue a la vista. (clave, datos) o None.'''
   seen=self.front();key=self.last_key if self.last_key in seen else next(iter(seen),None);meta=self.native.clients.get(key)
   return (key,meta) if meta else None
+ def window_menu(self):
+  '''Alt + F3: el menú de la ventana de delante, de vidrio.'''
+  key,meta=self.facing() or (None,None);w=next((w for w in self.windows if meta and w.output_name==meta['screen']),None);view=w and w.pages.get('workspace')
+  if not view:return self.working_screen().toast('Ventanas','No hay ninguna ventana delante.')
+  view.menu_here(key)
  def beside(self,conv):
   '''La lámina con «Contigo» encendido que lleva esa conversación.'''
   return next((c for w in self.windows for c in w.compas if getattr(c,'follow',False) and c.session.conv['id']==conv),None)

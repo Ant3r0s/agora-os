@@ -396,6 +396,11 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Abrir y guardar archivos.** La ventana es de Ágora en los programas que la piden al sistema. Los que traen la suya propia siguen con ella. `propios.py --quitar` devuelve la de KDE.
 - **Compartir cerca.** Abre la ventana y los móviles y ordenadores de tu red con LocalSend salen ahí: elige qué, toca a quién. Para recibir, el otro lo manda y tú dices que sí; va a Descargas. Al cerrarla, nadie te ve. Con el cortafuegos puesto hay que abrir una puerta una vez: la ventana te da la orden.
 - **Discos.** Al enchufar una memoria sale arriba un aviso con «Abrir» y «Sacar». «Sacar» termina de escribir antes de soltarla. «Borrar entera» solo sale en lo que se puede quitar, nunca en el disco del equipo, y pide escribir su nombre.
+- **Tienda.** Buscar, instalar y quitar programas, del sistema o de Flathub. La ficha enseña cómo quedará: su icono de vidrio y su ventana con marco. Por dentro cada programa conserva su aspecto. La contraseña la pide la ventana del sistema.
+  - Antes de instalar se ensaya: si cambiaría piezas que ya tienes, primero hay que poner el sistema al día. Antes de quitar, las piezas que usa Ágora se apartan y se quedan.
+  - Lo que instales por otro lado también aparece solo en el menú, sin reiniciar. Discover sigue instalado: `plasma-discover` en una terminal.
+- **Compartir pantalla.** Cuando un programa quiere verla, pregunta Ágora: eliges pantalla o ventana, y si lo recuerda. «Una zona u otra cosa…» abre la de KDE. `propios.py --quitar` la devuelve siempre.
+- **Menú de la ventana.** `Alt` + `F3`: mover, repartir, anclar, pedir algo sobre ella o cerrarla.
 - **Volver atrás.** En Discos. El equipo guarda puntos del sistema; para volver a uno se elige «Snapshots» al encender. Verlos desde Ágora necesita un permiso que das tú, con tu contraseña, en una terminal.
 - **El Tiempo.** Ahora, las próximas 24 horas y la semana, de las ciudades que quieras. Los datos son de Open-Meteo, que solo recibe la ciudad.
 - **Pizarra.** Se guarda sola. Rueda para moverte, `Ctrl` + rueda para acercar. Dejar quieto el lápiz al final endereza líneas, círculos, cajas y triángulos.

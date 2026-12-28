@@ -887,7 +887,19 @@ class Workspace(QWidget):
         for i in range(4):
             if i != self.space:
                 spots.addAction(f'Espacio {i + 1}', lambda checked=False, n=i: self.m.move(key, self.screen.output_name, n))
+        menu.addSeparator()
+        menu.addAction('Cerrar', lambda: self.m.close(key))
         return menu
+
+    def menu_here(self, key):
+        """El mismo menú, con el teclado: junto a la cabecera de su marco."""
+        frame = self.frames().get(key)
+        spot = self.port.mapToGlobal(frame[0].topLeft() + QPoint(14, 36)) if frame else self.mapToGlobal(QPoint(40, 40))
+        menu = self.window_menu(key)
+        menu.popup(spot)
+        first = next((a for a in menu.actions() if a.isEnabled() and not a.isSeparator() and not a.menu()), None)
+        if first:                                        # listo para las flechas
+            menu.setActiveAction(first)
 
     def push(self, key, side):
         """Llevarla a un borde del espacio entero."""

@@ -32,7 +32,8 @@ def source(app):
     for name in (name, app, app.split('.')[-1], app.lower()):
         if not name:
             continue
-        for base, kinds in (('/usr/share/icons/hicolor', ('scalable', '512x512', '256x256', '128x128', '96x96', '64x64', '48x48')), ('/usr/share/pixmaps', ('',))):
+        for base, kinds in (('/usr/share/icons/hicolor', ('scalable', '512x512', '256x256', '128x128', '96x96', '64x64', '48x48')), ('/usr/share/pixmaps', ('',)),
+                            *((f'{place}/exports/share/icons/hicolor', ('scalable', '512x512', '256x256', '128x128', '64x64')) for place in ('/var/lib/flatpak', Path.home() / '.local/share/flatpak'))):
             for kind in kinds:
                 for ext in ('svg', 'png'):
                     file = Path(base) / kind / ('apps' if kind else '') / f'{name}.{ext}'
@@ -247,8 +248,24 @@ def glass(app):
     return vitral_marcas.known(app, ciudad.ICONS)
 
 
-def app_icon(app):
-    """El icono de vidrio de esa aplicación (QIcon). Se calcula una vez y se guarda."""
+def forget(*apps):
+    """Se han puesto o quitado programas: que se vuelva a mirar su icono."""
+    for app in apps or list(_done):
+        _done.pop(app.removesuffix('.desktop'), None)
+        _mains.pop(app, None) if app not in ciudad.ICONS and not app.startswith('m_') else None
+
+
+def _kept(app):
+    return ciudad.CACHE / 'iconos' / (hashlib.sha1(f'{app}-{VERSION}'.encode()).hexdigest()[:20] + '.png')
+
+
+def ready(app):
+    """¿Está ya hecho, o hay que tallarlo?"""
+    return app in _done or bool(glass(app)) or _kept(app).is_file()
+
+
+def app_icon(app, like=None):
+    """El icono de vidrio de esa aplicación (QIcon). Se calcula una vez y se guarda. like: de qué dibujo sale, si aún no está instalada."""
     app = (app or '').removesuffix('.desktop')
     if app in _done:
         return _done[app]
@@ -256,10 +273,10 @@ def app_icon(app):
     if own:
         result = ciudad.icon(own)
     else:
-        path = ciudad.CACHE / 'iconos' / (hashlib.sha1(f'{app}-{VERSION}'.encode()).hexdigest()[:20] + '.png')
+        path = _kept(app)
         pix = QPixmap(str(path)) if path.is_file() else QPixmap()
         if pix.isNull():
-            plain = source(app)
+            plain = like if like is not None else source(app)
             if plain.isNull():
                 result = _done[app] = ciudad.icon('apps')
                 return result

@@ -20,7 +20,7 @@ VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimb
 DATES, NOTES, PEOPLE, MUSIC, PHOTOS, TODAY = ('org.nimbo.' + x for x in ('Agenda', 'Notas', 'Contactos', 'Musica', 'Fotos', 'Hoy'))
 TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'Calculadora', 'Reloj', 'Llaves', 'Elegir', 'Bienvenida'))
 DISKS, SKY, BOARD, FACES, NEAR = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis', 'Cerca'))
-TYPE, TEXTS = 'org.nimbo.Tipografia', 'org.nimbo.Mensajes'
+TYPE, TEXTS, STORE = 'org.nimbo.Tipografia', 'org.nimbo.Mensajes', 'org.nimbo.Tienda'
 PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM, 'org.kde.spectacle': SHOT}
 # Lo que antes era una ventana de KDE y ahora tiene sitio en los Ajustes de Ágora
@@ -36,7 +36,8 @@ UNITS = HOME / '.config/systemd/user'
 ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-penumbra.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
 LATER = ('nimbo-bienvenida.service',)                     # se activa, pero sale al entrar la próxima vez, no ahora en medio de lo que hagas
 # Lo que abre cada uno. Los .docx, que se abrían con el editor de libros, se ven en el Visor. Lo de LibreOffice, GIMP, Obsidian y las webs no cambia de dueño.
-OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
+OPENS = {STORE: ['x-scheme-handler/appstream', 'application/vnd.flatpak.ref'],
+         VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
          + ['video/' + x for x in 'mp4 x-matroska webm quicktime x-msvideo vnd.avi mpeg ogg x-ms-wmv x-flv 3gpp mp2t'.split()]
          + ['audio/' + x for x in 'mpeg ogg x-vorbis+ogg x-opus+ogg flac x-wav vnd.wave mp4 aac x-ms-wma x-aiff x-matroska'.split()]
          + ['application/' + x for x in 'zip x-7z-compressed vnd.rar x-rar x-tar x-compressed-tar gzip x-xz-compressed-tar x-bzip-compressed-tar x-bzip2-compressed-tar x-zstd-compressed-tar vnd.comicbook+zip'.split()]
@@ -71,6 +72,8 @@ def ours(app):
     if name == 'systemsettings' or name == 'kcmshell6' and len(args) > 1 and args[1] in KCM:
         part = KCM.get(args[1], '') if len(args) > 1 else ''
         return {**app, 'id': TUNE + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'ajustes.py'), *([part] if part else [])]}
+    if name == 'plasma-discover':
+        return {**app, 'id': STORE + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'tienda.py'), *[a for a in args[1:] if a.startswith('appstream:')]]}
     if name == 'spectacle' and '-R' not in args:
         return {**app, 'id': SHOT + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'capturas.py')]}
     if name == 'dolphin':
@@ -107,8 +110,8 @@ def preferred():
         lines = Path('/usr/share/xdg-desktop-portal/kde-portals.conf').read_text(encoding='utf-8').splitlines()
     except OSError:
         lines = ['[preferred]', 'default=kde']
-    ours = [f'org.freedesktop.impl.portal.{n}' for n in ('FileChooser', 'AppChooser')]
-    return '\n'.join([x for x in lines if not x.startswith(tuple(ours)) and x.strip()] + [n + '=nimbo;kde' for n in ours]) + '\n'
+    ours = {f'org.freedesktop.impl.portal.{n}': who for n, who in (('FileChooser', 'nimbo'), ('AppChooser', 'nimbo'), ('ScreenCast', 'nimbopantalla'))}
+    return '\n'.join([x for x in lines if not x.startswith(tuple(ours)) and x.strip()] + [f'{n}={who};kde' for n, who in ours.items()]) + '\n'
 
 
 def pieces():
@@ -140,11 +143,14 @@ def pieces():
             (BOARD, 'Pizarra', 'Dibujar y pensar sin límites de papel', 'pizarra.py', 'Graphics;Qt;', 'Keywords=dibujar;paint;esquema;\n'),
             (NEAR, 'Compartir cerca', 'Pasa archivos a otro móvil u ordenador de tu red, sin nube', 'cerca.py %F', 'Network;Utility;Qt;', 'Keywords=localsend;airdrop;enviar;movil;wifi;pasar;\n'),
             (FACES, 'Emojis', 'Emojis y símbolos, buscándolos por su nombre', 'emojis.py', 'Utility;Qt;', 'Keywords=emoticonos;simbolos;caracteres;\n'),
+            (STORE, 'Tienda', 'Programas nuevos, ya vestidos de vidrio, y quitar los que sobran', 'tienda.py %U', 'System;PackageManager;Qt;', 'Keywords=instalar;desinstalar;quitar;programas;discover;flatpak;flathub;\nMimeType=' + ';'.join(OPENS[STORE]) + ';\n'),
             (TEXTS, 'Mensajes', 'Los SMS de tu móvil, leídos y contestados desde aquí', 'mensajes.py', 'Network;InstantMessaging;Qt;', 'Keywords=sms;movil;telefono;texto;\n'),
             (TYPE, 'Tipografía', 'Ver una letra nueva e instalarla', 'tipografia.py %F', 'Graphics;Qt;', 'NoDisplay=true\nMimeType=' + ';'.join(OPENS[TYPE]) + ';\n'),
             (PICK, 'Abrir y guardar', 'La ventana de elegir archivos', 'elegir.py', 'Qt;', 'NoDisplay=true\n'),
             (HELLO, 'Bienvenida', 'El paseo de cuando estrenas Ágora', 'bienvenida.py', 'Qt;', 'NoDisplay=true\n'))},
         HOME / '.local/share/xdg-desktop-portal/portals/nimbo.portal': f'[portal]\nDBusName={PORTAL}\nInterfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;\nUseIn=KDE\n',
+        HOME / '.local/share/xdg-desktop-portal/portals/nimbopantalla.portal': f'[portal]\nDBusName={PORTAL}pantalla\nInterfaces=org.freedesktop.impl.portal.ScreenCast;\nUseIn=KDE\n',
+        HOME / f'.local/share/dbus-1/services/{PORTAL}pantalla.service': f'[D-BUS Service]\nName={PORTAL}pantalla\nExec={py}/portal_pantalla.py\n',
         HOME / '.config/xdg-desktop-portal/kde-portals.conf': preferred(),
         HOME / f'.local/share/dbus-1/services/{PORTAL}.service': f'[D-BUS Service]\nName={PORTAL}\nExec={py}/elegir.py\n',
         UNITS / 'nimbo-reloj.service': unit.format('Ágora · suena una alarma', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/reloj_motor.py suena\nMemoryMax=150M\nTimeoutStartSec=60'),
@@ -177,7 +183,7 @@ def icons():
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
     for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas'),
-                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (NEAR, 'cerca'), (PICK, 'archivos'), (TYPE, 'letras'), (TEXTS, 'mensajes'), (HELLO, 'agora')):
+                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (STORE, 'tienda'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (NEAR, 'cerca'), (PICK, 'archivos'), (TYPE, 'letras'), (TEXTS, 'mensajes'), (HELLO, 'agora')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)
@@ -240,7 +246,8 @@ def take_over(before):
 
 # Programas de KDE que ya tienen uno de Ágora: siguen instalados y a mano desde la terminal, pero no salen dos veces en el menú.
 TWICE = ('org.kde.spectacle', 'org.kde.dolphin', 'org.kde.konsole', 'org.kde.yakuake', 'systemsettings', 'kdesystemsettings', 'org.kde.kinfocenter', 'org.kde.plasma-systemmonitor', 'org.kde.plasma.emojier', 'org.kde.plasma-welcome',
-         'org.kde.kmenuedit', 'org.kde.kdeconnect.app', 'org.kde.kdeconnect.nonplasma', 'org.kde.kdeconnect.sms', 'org.kde.drkonqi.coredump.gui')
+         'org.kde.kmenuedit', 'org.kde.kdeconnect.app', 'org.kde.kdeconnect.nonplasma', 'org.kde.kdeconnect.sms', 'org.kde.drkonqi.coredump.gui',
+         'org.kde.discover', 'org.kde.discover.urlhandler', 'org.kde.krfb')      # Krfb sigue detrás: con él la tableta hace de pantalla
 
 
 def twice(hide):

@@ -59,6 +59,7 @@ PLACES = (
     ('Recuerdos: todo lo que has visto', 'recuerdos vi lei pantalla historia buscar pasado ayer', 'lamina:recuerdos', 'memoria', '#b78af0'),
     ('Mesas: guardar y montar proyectos', 'mesas ventanas proyecto montar guardar sesion escritorio', 'lamina:mesas', 'bandeja', '#4f7fd6'),
     ('Proyectos', 'proyectos carpetas trabajos', 'lamina:proyecto', 'taller', '#ff8f45'),
+    ('Instalar o quitar programas', 'tienda instalar desinstalar quitar descargar programa aplicacion discover flatpak flathub software', 'util:abre:tienda', 'tienda', '#1fbf83'),
     ('Aplicaciones', 'programas apps instaladas todas', 'pagina:apps', 'apps', '#4f7fd6'),
     ('Vista global de los escritorios', 'espacios escritorios ventanas vista abiertas', 'pagina:overview', 'apps', '#4f7fd6'),
     ('Recuperar la última ventana cerrada', 'recuperar cristales cerrada ventana deshacer abrir otra vez', 'util:recoger', 'apps', '#4f7fd6'),
@@ -137,6 +138,7 @@ PLACES = (
 OWN = {'Agenda': 'calendario citas eventos cumpleaños quedar reunion', 'Notas': 'apuntes lista escribir post-it pendientes', 'Contactos': 'personas gente telefonos amigos agenda telefonica', 'Musica': 'musica canciones escuchar spotify youtube radio letra', 'Fotos': 'imagenes galeria recuerdos google photos album',
        'Correo': 'mail email gmail mensajes bandeja', 'Navegador': 'internet web chrome youtube marcadores', 'Archivos': 'carpetas documentos dolphin descargas ficheros', 'Terminal': 'consola konsole comandos', 'Editor': 'codigo texto programar', 'Visor': 'pdf imagen video ver abrir',
        'Monitor': 'procesos rendimiento memoria tareas cerrar programa lento', 'Capturas': 'pantallazo grabar pantalla recorte', 'Hoy': 'buenos dias resumen mañana', 'Calculadora': 'cuentas sumar porcentaje convertir unidades',
+       'Tienda': 'instalar programas desinstalar quitar discover descargar aplicacion',
        'Reloj': 'alarma temporizador cronometro despertador cuenta atras hora mundo', 'Llaves': 'contraseñas claves codigos dos pasos gestor', 'Ajustes': 'configuracion opciones preferencias', 'Discos': 'usb pendrive memoria expulsar sacar formatear espacio restaurar volver atras punto restauracion snapshot', 'Tiempo': 'clima lluvia temperatura prevision llovera calor frio paraguas',
        'Mensajes': 'sms movil telefono texto escribir contestar', 'Pizarra': 'dibujar paint esquema garabato pintar diagrama', 'Compartir cerca': 'localsend airdrop pasar enviar mandar archivos movil android iphone wifi ordenador', 'Emojis': 'emoticonos simbolos caritas flechas caracteres especiales'}
 KIND_NAMES = {'persona': 'Persona', 'cita': 'Cita', 'nota': 'Nota', 'correo': 'Correo', 'foto': 'Foto', 'cancion': 'Música', 'archivo': 'Archivo', 'web': 'Web', 'charla': 'Conversación'}
