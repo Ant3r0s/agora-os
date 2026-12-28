@@ -83,6 +83,13 @@ propios.twice(True)
 propios.twice(True)
 assert auto.read_text().count('Hidden=true') == 1 and (apps / 'org.kde.dolphin.desktop').read_text().count('NoDisplay=true') == 1
 assert not {'org.kde.kdenlive', 'org.kde.krita', 'org.kde.krfb.virtualmonitor'} & set(propios.TWICE), 'los programas de verdad, y la pieza de la tableta, no se esconden'
+half = propios.HOME / '.local/share/applications/prueba.desktop'
+half.parent.mkdir(parents=True, exist_ok=True)
+half.write_text('[Desktop Entry]\nName=X\nNoDisplay = false\n')
+propios.shade('prueba', True)
+assert half.read_text().count('NoDisplay') == 1 and 'NoDisplay=true' in half.read_text(), 'un «false» de más abajo no lo vuelve a enseñar'
+propios.shade('prueba', False)
+assert 'NoDisplay' not in half.read_text()
 assert {'org.kde.discover', 'org.kde.krfb'} <= set(propios.TWICE), 'la Tienda es de Ágora'
 propios.twice(False)
 assert auto.read_text() == '[Desktop Entry]\nExec=yakuake\n' and (apps / 'org.kde.dolphin.desktop').read_text() == '[Desktop Entry]\nName = Dolphin\nExec=dolphin\n'
