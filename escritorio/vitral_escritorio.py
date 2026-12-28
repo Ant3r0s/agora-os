@@ -531,7 +531,7 @@ class Escritorio(Despeja, Hueco):
             item('gpt', 'ChatGPT', lambda: self.toggle_compa('gpt'), [('Abrir o cerrar al lado', lambda: self.toggle_compa('gpt')), ('Pensar siempre con ChatGPT', lambda: self.choose_brain('codex')), ('ChatGPT en la web', lambda: self.web('https://chatgpt.com/'))],
                  'aqui' if 'gpt' in open_ia else ''),
             *([item('local', 'IA local', lambda: self.toggle_compa('local'), lambda: [('Abrir o cerrar al lado', lambda: self.toggle_compa('local')), ('Pensar siempre con la IA local', lambda: self.choose_brain('local')), None,
-                                                                                     ('Apagarla ahora y liberar memoria' if ia_local.motor.on() else 'Encenderla ya', self.hub.local_switch), ('Modo reserva y cola', lambda: self.open_compa('reserva'))],
+                                                                                     ('Apagarla ahora y liberar memoria' if ia_local.on() else 'Encenderla ya', self.hub.local_switch), ('Modo reserva y cola', lambda: self.open_compa('reserva'))],
                     'aqui' if 'local' in open_ia else '')] if ia_local.motor.ready() else []),
             item('ciudad', 'Cerrar la ciudad' if self.city_mode else 'Ciudad', lambda: self.set_city(not self.city_mode),
                  lambda: [('Cerrar la ciudad' if self.city_mode else 'Abrir la ciudad', lambda: self.set_city(not self.city_mode)), page('Quién está trabajando', 'agents'), ('Tus pedidos', lambda: self.open_compa('pedidos')), None, *self.orchestra_items(), None, ('Pasar un trabajo', self.city_handoff), page('Perfiles', 'perfiles'),

@@ -22,19 +22,29 @@ import pedidos
 
 NAME, COLOR = 'IA local', '#a99bff'
 FILE = pedidos.HOME / '.local/share/nimbo/modelos/qwen2.5-1.5b-instruct-q4_k_m.gguf'
+BIG = FILE.with_name('Qwen3.5-4B-Q4_K_M.gguf')         # el lento que acierta más: para lo que no corre prisa
 LOG = pedidos.HOME / '.cache/nimbo/ia-local.log'
 ALARMS = pedidos.HOME / '.local/state/nimbo/avisos-pedidos.json'
-IDLE, NEED = 240, 1.5e9                                # segundos sin uso hasta apagarse · memoria libre que pide
+IDLE, IDLE_BIG, NEED, NEED_BIG = 240, 90, 1.5e9, 3.3e9                                # segundos sin uso hasta apagarse · memoria libre que pide
 PIECE, PIECES = 7500, 5                                # letras por trozo y trozos que lee de un documento
 
 
 # ---------- encender y apagar ----------
 class Motor:
-    def __init__(self):
+    def __init__(self, big=False):
+        self.big = big
         self.lock, self.proc, self.port, self.key, self.used, self.busy = threading.RLock(), None, 0, '', 0.0, 0
 
     def ready(self):
-        return FILE.is_file() and shutil.which('llama-server') is not None
+        return self.file().is_file() and shutil.which('llama-server') is not None
+
+    def file(self):
+        return BIG if self.big else FILE
+
+    def fits(self):
+        """¿Está y cabe ahora mismo sin apretar al resto?"""
+        import psutil
+        return self.ready() and (self.on() or psutil.virtual_memory().available > (NEED_BIG if self.big else NEED))
 
     def on(self):
         return self.proc is not None and self.proc.poll() is None
@@ -47,18 +57,18 @@ class Motor:
             if not self.ready():
                 raise ValueError('Falta el modelo local en este PC.')
             import psutil
-            free = psutil.virtual_memory().available
-            if free < NEED:
-                raise ValueError(f'La IA local necesita {NEED / 1e9:.1f} GB de memoria libre y quedan {free / 1e9:.1f}. Cierra algo y vuelve a probar.')
+            free, need = psutil.virtual_memory().available, NEED_BIG if self.big else NEED
+            if free < need:
+                raise ValueError(f'La IA local necesita {need / 1e9:.1f} GB de memoria libre y quedan {free / 1e9:.1f}. Cierra algo y vuelve a probar.')
             with socket.socket() as s:
                 s.bind(('127.0.0.1', 0))
                 self.port = s.getsockname()[1]
             self.key = secrets.token_hex(16)
             LOG.parent.mkdir(parents=True, exist_ok=True)
             # Solo procesador: la gráfica la necesita el escritorio. Y si falta memoria, que caiga esto y no Ágora.
-            with open(LOG, 'w') as log:
-                self.proc = subprocess.Popen(['choom', '-n', '900', '--', 'nice', '-n', '5', 'llama-server', '-m', str(FILE), '--host', '127.0.0.1', '--port', str(self.port), '--device', 'none', '-ngl', '0',
-                                              '-t', '4', '-c', '8192', '-np', '2', '--no-ui', '--offline', '--jinja', '--cache-ram', '0', '--slot-save-path', str(LOG.parent) + '/'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={**os.environ, 'LLAMA_API_KEY': self.key})
+            with open(LOG.with_name('ia-local-grande.log') if self.big else LOG, 'w') as log:
+                self.proc = subprocess.Popen(['choom', '-n', '900', '--', 'nice', '-n', '5', 'llama-server', '-m', str(self.file()), '--host', '127.0.0.1', '--port', str(self.port), '--device', 'none', '-ngl', '0',
+                                              '-t', '4', '-c', '4096' if self.big else '8192', '-np', '1' if self.big else '2', '--no-ui', '--offline', '--jinja', '--cache-ram', '0', '--slot-save-path', str(LOG.parent) + '/'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={**os.environ, 'LLAMA_API_KEY': self.key})
             until = time.monotonic() + 60
             while time.monotonic() < until and self.on():
                 try:
@@ -74,7 +84,7 @@ class Motor:
     def watch(self, proc):
         while proc is self.proc and proc.poll() is None:
             time.sleep(10)
-            if not self.busy and time.monotonic() - self.used > IDLE:
+            if not self.busy and time.monotonic() - self.used > (IDLE_BIG if self.big else IDLE):
                 return self.stop()
         return None
 
@@ -102,7 +112,7 @@ class Motor:
         """Trozos de respuesta. slot 0: la elección de acción, que así conserva su texto fijo ya leído."""
         self.start()
         self.busy += 1
-        body = {'messages': messages, 'max_tokens': most, 'temperature': heat, 'stream': True, 'cache_prompt': True, 'id_slot': slot, 'repeat_penalty': 1.05}
+        body = {'messages': messages, 'max_tokens': most, 'temperature': heat, 'stream': True, 'cache_prompt': True, 'id_slot': slot, 'repeat_penalty': 1.05, 'chat_template_kwargs': {'enable_thinking': False}}
         if dry:                                          # que una lista no dé vueltas sobre lo mismo
             body.update(dry_multiplier=dry, dry_allowed_length=3, repeat_penalty=1.1)
         if schema:
@@ -125,8 +135,27 @@ class Motor:
             self.used = time.monotonic()
 
 
-motor = Motor()
+motor, sabio = Motor(), Motor(big=True)
 atexit.register(motor.stop)
+atexit.register(sabio.stop)
+
+
+def on():
+    return motor.on() or sabio.on()
+
+
+def off():
+    motor.stop()
+    sabio.stop()
+
+
+def reader(content):
+    """Quién lee un documento: la grande acierta más (9 de 10 frente a 6) y tarda más. Los largos, la rápida: con la otra serían minutos."""
+    if len(content) > PIECE or not sabio.ready():
+        return motor
+    if not sabio.fits() and motor.on() and not motor.busy:
+        motor.stop()                                     # las dos a la vez no caben; esta vuelve en dos segundos
+    return sabio if sabio.fits() else motor
 
 
 def text(ask, system='Responde en español, claro y breve.', stop=lambda: False, most=500):
@@ -273,6 +302,9 @@ def about(ask, name, content, say, step, stop=lambda: False):
     """Contesta sobre un texto. Si es largo, primero saca lo importante de cada trozo."""
     parts = [content[k:k + PIECE] for k in range(0, len(content), PIECE)]
     cut, parts = len(parts) > PIECES, parts[:PIECES]
+    who = reader(content)
+    if who is sabio:
+        step(f'Lee {name} con calma: unos veinte segundos')
     if len(parts) > 1:
         notes = []
         for k, part in enumerate(parts, 1):
@@ -281,7 +313,7 @@ def about(ask, name, content, say, step, stop=lambda: False):
             step(f'Lee {name}: parte {k} de {len(parts)}')
             notes.append(''.join(motor.ask([{'role': 'system', 'content': ABOUT}, {'role': 'user', 'content': f'<documento parte="{k}">\n{part}\n</documento>\n\nApunta en cinco frases lo que sirva para esto: {ask}'}], stop, 260)))
         content = '\n\n'.join(notes)
-    for piece in motor.ask([{'role': 'system', 'content': ABOUT}, {'role': 'user', 'content': f'<documento nombre="{name}">\n{content}\n</documento>\n\n{ask}'}], stop, 700):
+    for piece in who.ask([{'role': 'system', 'content': ABOUT}, {'role': 'user', 'content': f'<documento nombre="{name}">\n{content}\n</documento>\n\n{ask}'}], stop, 700):
         say(piece)
     if cut:
         say(f'\n\n*He leído el principio: unas {PIECE * PIECES // 3000} páginas.*')

@@ -1365,7 +1365,7 @@ class Compa(QFrame):
         self.watch()
         if self.key == 'local':
             import ia_local
-            return self.quota.setText('encendida' if ia_local.motor.on() else 'dormida')
+            return self.quota.setText('encendida' if ia_local.on() else 'dormida')
         limits = (state.get('claude_limits' if self.key == 'claude' else 'codex_limits') or {}) if self.key in self.KINDS else {}
         left = {row.get('minutes'): row.get('remaining') for row in limits.get('windows', [])}
         text = ' · '.join(f'{name}: queda {left[m]:.0f} %' for m, name in ((300, '5 h'), (10080, 'semana')) if left.get(m) is not None)

@@ -364,7 +364,7 @@ class Reserva(Lateral):
         self.root.insertWidget(3, self.free)
         self.home = QCheckBox('Usar la IA local de este PC')
         self.home.setChecked(value['local'])
-        self.home.setToolTip('Lee tus documentos, busca archivos, abre cosas, pone avisos y escribe notas sin internet. Ocupa 1,2 GB de memoria mientras trabaja y se apaga sola')
+        self.home.setToolTip('Lee tus documentos, busca archivos, abre cosas, pone avisos y escribe notas sin internet. Ocupa entre 1 y 3 GB de memoria mientras trabaja y se apaga sola')
         self.home.clicked.connect(lambda on: self.change(local=on))
         self.home.setVisible(ia_local.motor.ready())
         self.root.insertWidget(4, self.home)

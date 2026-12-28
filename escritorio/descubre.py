@@ -20,7 +20,8 @@ KEYS = 'atajos'
 CHAPTERS = (
     ('nuevo', 'Lo último que ha llegado', 'ciudad', '#ffd38a', 'Lo que quizá aún no has probado.', (
         ('Tus agentes de fuera, en la ciudad', 'Abre Claude o ChatGPT en su aplicación o en una terminal y llega un globo de vidrio. Va al edificio donde trabaja, lleva atados a sus ayudantes y levanta la mano si te espera.', 'lamina:forasteros'),
-        ('La ciudad sueña', 'De noche repasa lo que sabe de ti: lo repetido, lo que no cuadra y lo que ya pasó. Si hay algo que decidir, sale una luna sobre el Archivo y una línea aquí, en Tu día.', 'lamina:suenos'),
+        ('La ciudad sueña', 'De noche repasa lo que sabe de ti: lo repetido, lo que no cuadra y lo que ya pasó. Le ayuda la IA de tu PC. Si hay algo que decidir, sale una luna sobre el Archivo y una línea aquí, en Tu día.', 'lamina:suenos'),
+        ('La IA de tu PC lee mejor', 'Un documento corto lo lee ahora el modelo grande, si hay memoria libre: tarda unos veinte segundos y acierta más. Sin internet y sin cuota.', ''),
         ('La Tienda', 'Unos 4.000 programas. Cada uno enseña cómo quedará en vidrio antes de instalarlo, y no deja quitar nada que Ágora necesite.', 'app:org.nimbo.Tienda'),
         ('Grabar la pantalla', 'Meta + R graba una zona; Meta + Alt + R, la pantalla entera. La misma tecla lo para. Se guarda en Vídeos.', 'util:graba:zona'),
         ('La terminal que baja', 'F12 la trae y la recoge, con lo que dejaste en marcha.', 'util:baja'),

@@ -124,11 +124,11 @@ class Suenos(Lamina):
         on.toggled.connect(lambda yes: (suenos.save(activo=yes), self.hub.dreamt()))
         self.box.addWidget(on)
         row = QHBoxLayout()
-        row.addWidget(mini('Soñar ahora', lambda: self.act(suenos.dream)))
+        row.addWidget(mini('Soñar ahora', lambda: self.act(lambda: suenos.dream(wise=False))))
         row.addWidget(mini('Todo lo que recuerdo', lambda: self.screen.page('mine')))
         row.addStretch()
         self.box.addLayout(row)
-        self.box.addWidget(label('Son reglas de este PC: sin internet, sin IA y sin cuota.', 'muted'))
+        self.box.addWidget(label('Todo se mira en este PC: sin internet y sin cuota. De noche, si hay memoria libre, ayuda la IA local grande; «Soñar ahora» va solo con reglas.', 'muted'))
         self.box.addStretch()
 
 

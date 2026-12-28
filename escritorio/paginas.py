@@ -803,7 +803,7 @@ class Paginas:
             return
         import ia_local
         limits = self.hub.state.get('claude_limits') or {}
-        for key, text in (('claude', limits.get('error') or 'Sesión iniciada.'), ('local', 'Encendida.' if ia_local.motor.on() else 'Apagada: no ocupa memoria.' if ia_local.motor.ready() else 'Sin instalar.'), ('cloud', self.hub.state.get('cloud') or 'Comprobando…')):
+        for key, text in (('claude', limits.get('error') or 'Sesión iniciada.'), ('local', 'Encendida.' if ia_local.on() else 'Apagada: no ocupa memoria.' if ia_local.motor.ready() else 'Sin instalar.'), ('cloud', self.hub.state.get('cloud') or 'Comprobando…')):
             if self.engine_plates[key].text() != text:
                 self.engine_plates[key].setText(text)
 

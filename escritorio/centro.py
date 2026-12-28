@@ -1144,7 +1144,7 @@ class Screen(Paginas,Escritorio,QWidget):
   from nimbo_largo import list_jobs,cancel
   menu=QMenu(self);available=datos.local()['available'];menu.addAction(f'RAM disponible: {available:.1f} GiB').setEnabled(False)
   import ia_local
-  if ia_local.motor.on():menu.addAction('Apagar la IA local (1,2 GB)',self.hub.local_switch)
+  if ia_local.on():menu.addAction('Apagar la IA local y liberar memoria',self.hub.local_switch)
   else:menu.addAction('IA local apagada: no ocupa memoria').setEnabled(False)
   for job in list_jobs():
    if job['status'] in ('preparando','ejecutando'):menu.addAction('Detener Hermes '+job['id'],lambda checked=False,j=job['id']:self.hub.submit('parar-'+j,lambda:cancel(j),lambda _:None))
@@ -1781,7 +1781,9 @@ class Hub:
   mark=(suenos.FILE.stat().st_mtime if suenos.FILE.exists() else 0,suenos.memoria.PATH.stat().st_mtime if suenos.memoria.PATH.exists() else 0)
   if mark!=self.dream_day:self.dream_day=mark;self.dreamt()
   away=self.locked or self.sleeping or (Path(os.environ.get('XDG_RUNTIME_DIR','/tmp'))/'nimbo-dia.pid').exists()
-  if suenos.due(away):self.submit('sueno',suenos.dream,lambda _:self.dreamt())
+  # La IA grande de casa solo si no estás: ocupa 3 GB. Si vuelves, lo deja.
+  here=lambda:not (self.locked or self.sleeping or (Path(os.environ.get('XDG_RUNTIME_DIR','/tmp'))/'nimbo-dia.pid').exists())
+  if suenos.due(away):self.submit('sueno',lambda:suenos.dream(stop=here,wise=away),lambda _:self.dreamt())
  def neighbourhood(self):
   '''El hilo de la red, la paloma en vuelo, el juzgado y el sindicato. Nada de esto gasta motor.'''
   import barrio,paloma
@@ -1897,7 +1899,7 @@ class Hub:
   if ia_local.motor.ready() and not ia_local.motor.on():self.submit('ia-local',work,lambda _:None)
  def local_switch(self):
   import ia_local
-  if ia_local.motor.on():self.submit('ia-local-fuera',ia_local.motor.stop,lambda _:[w.toast('IA local','Apagada. Vuelve sola cuando le hables.') for w in self.windows])
+  if ia_local.on():self.submit('ia-local-fuera',ia_local.off,lambda _:[w.toast('IA local','Apagada. Vuelve sola cuando le hables.') for w in self.windows])
   else:self.local_warm()
  def happen(self,kind,text='',place=None):
   import cables
