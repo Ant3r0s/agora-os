@@ -10,7 +10,8 @@ from gi.repository import Gio, GLib
 
 from tecla_windows import give, keys
 
-META, CTRL = 0x10000000, 0x04000000
+META, CTRL, SHIFT = 0x10000000, 0x04000000, 0x02000000
+PRINT, SHOT = 0x01000009, 'org.kde.spectacle.desktop/'
 LEFT, UP, RIGHT, DOWN = 0x01000012, 0x01000013, 0x01000014, 0x01000015
 FILE = Path.home() / '.config/nimbo/atajos-kde.json'
 # (nombre en atajos.js, lo que dice, tecla, las acciones de KWin que la tenían)
@@ -23,6 +24,13 @@ ROWS = (('NimboLadoIzquierda', 'Ágora · La ventana, a la izquierda', META | LE
         ('NimboEspacioAntes', 'Ágora · Al espacio anterior', META | CTRL | LEFT, ('Switch One Desktop to the Left',)),
         ('NimboEspacioDespues', 'Ágora · Al espacio siguiente', META | CTRL | RIGHT, ('Switch One Desktop to the Right',)),
         ('NimboCopiado', 'Ágora · Lo que has copiado', META | ord('V'), ('plasmashell/show-on-mouse-pos',)),
+        # las capturas: Spectacle tenía estas teclas, también la de Ágora
+        ('NimboCaptura', 'Ágora · Capturar una zona', META | SHIFT | ord('S'), (SHOT + '_launch',)),
+        ('NimboFoto', 'Ágora · Capturar, con Impr Pant', PRINT, (SHOT + '_launch',)),
+        ('NimboFotoZona', 'Ágora · Capturar una zona, con Impr Pant', META | SHIFT | PRINT, (SHOT + 'RectangularRegionScreenShot',)),
+        ('NimboFotoToca', 'Ágora · Capturar la ventana que toques', META | CTRL | PRINT, (SHOT + 'WindowUnderCursorScreenShot',)),
+        ('NimboFotoPantalla', 'Ágora · Capturar la pantalla entera', SHIFT | PRINT, (SHOT + 'FullScreenScreenShot',)),
+        ('NimboFotoVentana', 'Ágora · Capturar la ventana de delante', META | PRINT, (SHOT + 'ActiveWindowScreenShot',)),
         *((f'NimboBarra{n}', f'Ágora · El programa {n} de la barra', META | ord(str(n)), (f'plasmashell/activate task manager entry {n}',)) for n in range(1, 10)))
 
 

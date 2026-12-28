@@ -357,7 +357,7 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Correo.** Viene puesto en la barra. Escribes tú la clave, que se guarda en la cartera de KDE; Gmail pide una «contraseña de aplicación». Mira cada cinco minutos. Las imágenes de fuera no se cargan hasta que lo pidas y un envío se puede deshacer unos segundos.
 - **Ordenar la barra.** Arrastra cualquier icono a otro sitio, también al otro lado de una línea. El orden vale para todas las pantallas. Con clic derecho: mover a un lado u «Ordenar la barra como al principio».
 - **Monitor.** Cada programa es un edificio, más alto cuanta más memoria gasta. Tócalo para cerrarlo.
-- **Capturas.** `Meta + Mayús + S` y eliges la zona. Tapar cubre de verdad: lo de debajo no va en la imagen.
+- **Capturas.** `Impr Pant` o `Meta + Mayús + S`: arrastra una zona, toca una ventana o pulsa Intro para la pantalla entera. `Mayús + Impr Pant` hace la pantalla sin preguntar y `Meta + Impr Pant`, la ventana de delante. Tapar cubre de verdad: lo de debajo no va en la imagen.
 - **La bandeja.** `Meta + Mayús + B` o el borde izquierdo de la pantalla. Suelta archivos, textos y fotos y sácalos juntos en otro sitio.
 - **El hilo.** En la ficha de un archivo, en Archivos: de qué web, correo o conversación salió. Solo sabe lo que pase a partir de ahora por los programas de Ágora.
 - **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.

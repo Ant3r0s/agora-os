@@ -303,7 +303,7 @@ class Bridge(QObject):
    if view is None:return
    if what in ('izquierda','derecha','arriba','abajo') and name.startswith('lado:'):view.put_side(what)
    elif what in ('1','-1') and name.startswith('espacio:'):view.step(int(what))
-  elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+  elif name in ('captura','captura:pantalla','captura:ventana'):subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),name.partition(':')[2] or 'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
  def Palette(self):

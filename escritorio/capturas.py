@@ -24,7 +24,7 @@ from visor import Swatch, read_image  # noqa: E402
 from visor_foto import TOOLS, Foto  # noqa: E402
 
 APP = 'org.nimbo.Capturas'
-WAYS = {'zona': '-r', 'pantalla': '-m', 'ventana': '-a'}
+WAYS = {'zona': None, 'pantalla': '-m', 'ventana': '-a'}      # la zona se elige con recorte.py; lo demás, el motor del sistema, sin ventana
 
 
 def home():
@@ -71,7 +71,7 @@ class Ventana(casa.Ventana):
         box.setContentsMargins(12, 10, 12, 10)
         box.setSpacing(8)
         top = QHBoxLayout()
-        self.b_zone = button('Elegir una zona', lambda: self.shoot('zona'), 'Mayús+Windows+S desde cualquier sitio', 'primary')
+        self.b_zone = button('Elegir una zona', lambda: self.shoot('zona'), 'Impr Pant, o Mayús+Windows+S, desde cualquier sitio', 'primary')
         top.addWidget(self.b_zone)
         top.addWidget(button('Toda la pantalla', lambda: self.shoot('pantalla')))
         top.addWidget(button('En 5 segundos', lambda: self.shoot('pantalla', 5), 'Para pillar un menú abierto'))
@@ -83,7 +83,7 @@ class Ventana(casa.Ventana):
             top.addWidget(w)
         box.addLayout(top)
         self.foto = Foto()
-        self.blank = label('Elige una zona de la pantalla y márcala aquí: flechas, texto, números o tapar un dato.', 'muted', True)
+        self.blank = label('Elige una zona o una ventana y márcala aquí: flechas, texto, números o tapar un dato.', 'muted', True)
         self.blank.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(self.blank, 1)
         box.addWidget(self.foto, 1)
@@ -154,9 +154,13 @@ class Ventana(casa.Ventana):
         os.close(fd)
 
         def work():
-            subprocess.run(['spectacle', '--new-instance', WAYS[way], '-b', '-n', '-o', name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, check=False)
-            image = QImage(name) if os.path.getsize(name) else QImage()
-            os.unlink(name)
+            if WAYS[way] is None:
+                from recorte_llamada import pick
+                pick(name)
+            else:
+                subprocess.run(['spectacle', '--new-instance', WAYS[way], '-b', '-n', '-o', name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+            image = QImage(name) if os.path.isfile(name) and os.path.getsize(name) else QImage()
+            Path(name).unlink(missing_ok=True)
             return image
 
         def got(image):

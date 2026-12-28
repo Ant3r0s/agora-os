@@ -21,7 +21,7 @@ TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'C
 DISKS, SKY, BOARD, FACES, NEAR = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis', 'Cerca'))
 TYPE, TEXTS = 'org.nimbo.Tipografia', 'org.nimbo.Mensajes'
 PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
-OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
+OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM, 'org.kde.spectacle': SHOT}
 # Lo que antes era una ventana de KDE y ahora tiene sitio en los Ajustes de Ágora
 KCM = {'kcm_' + name: part for part, names in {
     'red': 'networkmanagement proxy mobile_hotspot', 'aparatos': 'bluetooth mouse touchpad keyboard gamecontroller', 'sonido': 'pulseaudio soundtheme',
@@ -67,6 +67,8 @@ def ours(app):
     if name == 'systemsettings' or name == 'kcmshell6' and len(args) > 1 and args[1] in KCM:
         part = KCM.get(args[1], '') if len(args) > 1 else ''
         return {**app, 'id': TUNE + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'ajustes.py'), *([part] if part else [])]}
+    if name == 'spectacle' and '-R' not in args:
+        return {**app, 'id': SHOT + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'capturas.py')]}
     if name == 'dolphin':
         places = [a for a in args[1:] if not a.startswith('--')]
         return {**app, 'id': FILES + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'archivos.py'), *places], 'any_new': True}
@@ -232,6 +234,18 @@ def take_over(before):
             yield app + '.desktop', new
 
 
+def spectacle(hide):
+    """Fuera de los menús, pero en su sitio: KWin mira ese archivo para dejarle hacer la foto que luego usa Ágora."""
+    path = HOME / '.local/share/applications/org.kde.spectacle.desktop'
+    whole = Path('/usr/share/applications/org.kde.spectacle.desktop')
+    if not path.is_file() and not (hide and whole.is_file()):
+        return
+    lines = [x for x in (path if path.is_file() else whole).read_text(encoding='utf-8').splitlines() if x.replace(' ', '') != 'NoDisplay=true']
+    if hide:
+        lines.insert(lines.index('[Desktop Entry]') + 1, 'NoDisplay=true')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
 def put():
     from nimbo_permisos import _atomic
     if not on():
@@ -244,6 +258,7 @@ def put():
     for path, text in pieces().items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    spectacle(True)
     icons()
     turns = list(take_over(before))                      # antes de tocar nada queda escrito cómo estaba
     _atomic(STATE, {'puestos': True, 'antes': before})
@@ -281,6 +296,7 @@ def take():
     for path in pieces():
         if str(path) in before['nuevos']:
             path.unlink(missing_ok=True)
+    spectacle(False)
     if before['carpetas']:
         do('xdg-mime', 'default', before['carpetas'], 'inode/directory')
     for key, value in before['conf'].items():

@@ -88,7 +88,7 @@ CHAPTERS = (
         ('Visor', 'Fotos, PDF, vídeos y documentos. Recorta, firma, subraya o une PDF.', ''),
         ('Editor', 'Para textos y código. Guarda solo y con F8 vuelves a cualquier versión.', 'app:org.nimbo.Editor'),
         ('La bandeja', 'Lleva cosas al borde izquierdo, ve a otro programa y sácalas ahí. También con Meta + Mayús + B.', 'util:bandeja'),
-        ('Capturas', 'Meta + Mayús + S. Con tapar, lo de debajo desaparece de verdad de la imagen.', 'util:captura'),
+        ('Capturas', 'Impr Pant o Meta + Mayús + S. Con tapar, lo de debajo desaparece de verdad de la imagen.', 'util:captura'),
         ('Subtítulos de lo que suena', 'Meta + Mayús + U: un vídeo, una llamada o una radio, escritos abajo en directo. Lo hace este equipo y no sale nada fuera.', 'util:subtitulos'),
         ('Rodear algo de la pantalla', 'Meta + Mayús + L: una tabla se hace hoja de cálculo; un cartel, una cita; un ticket, un gasto. Y un texto en otro idioma se traduce ahí mismo, encima.', 'util:lupa'),
         ('Recuperar un archivo de ayer', 'La Máquina del tiempo guarda cómo estaban tus carpetas.', 'pagina:taller/tiempo'))),

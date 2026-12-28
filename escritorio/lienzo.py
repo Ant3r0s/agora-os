@@ -514,7 +514,7 @@ class App(Gtk.Application):
             self.release()
 
     def choose(self):
-        """Marcas un trozo con la herramienta de capturas de KDE. Cancelar no deja nada."""
+        """Marcas un trozo con el selector de vidrio (recorte.py). Cancelar no deja nada."""
         import nimbo_permisos
         if self.choosing:
             return
@@ -540,7 +540,7 @@ class App(Gtk.Application):
             shot.unlink(missing_ok=True)
             Path(folder).rmdir()
             self.release()
-        child = Gio.Subprocess.new(['spectacle', '--new-instance', '-r', '-b', '-n', '-o', str(shot)], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        child = Gio.Subprocess.new(['/usr/bin/python', str(Path(__file__).resolve().with_name('recorte.py')), str(shot)], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
         child.wait_check_async(None, done)
 
     def pin(self, path):

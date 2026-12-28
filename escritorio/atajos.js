@@ -16,6 +16,11 @@ registerShortcut('NimboZonas','Ágora · Zonas: varias ventanas a la vez','Meta+
 registerShortcut('NimboBandeja','Ágora · La bandeja: juntar cosas de varios programas','Meta+Shift+B',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','bandeja'));
 registerShortcut('NimboContigo','Ágora · Contigo: la IA ve lo que tienes delante','Meta+Shift+I',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','contigo'));
 registerShortcut('NimboCaptura','Ágora · Capturar una zona','Meta+Shift+S',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
+registerShortcut('NimboFoto','Ágora · Capturar, con Impr Pant','Print',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
+registerShortcut('NimboFotoZona','Ágora · Capturar una zona, con Impr Pant','Meta+Shift+Print',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
+registerShortcut('NimboFotoToca','Ágora · Capturar la ventana que toques','Meta+Ctrl+Print',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura'));
+registerShortcut('NimboFotoPantalla','Ágora · Capturar la pantalla entera','Shift+Print',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura:pantalla'));
+registerShortcut('NimboFotoVentana','Ágora · Capturar la ventana de delante','Meta+Print',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','captura:ventana'));
 registerShortcut('NimboLupa','Ágora · La lupa: rodea algo y se convierte en lo que es','Meta+Shift+L',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lupa'));
 registerShortcut('NimboSubtitulos','Ágora · Subtítulos de lo que suena','Meta+Shift+U',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','subtitulos'));
 registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
