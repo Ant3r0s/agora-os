@@ -1,0 +1,7 @@
+[Unit]
+Description=Nimbo · red de seguridad: vuelve a la última versión que funcionaba
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python %h/.config/nimbo/guardian.py rescatar
+TimeoutStartSec=120
+UMask=0077

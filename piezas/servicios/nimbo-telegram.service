@@ -1,0 +1,16 @@
+[Unit]
+Description=Nimbo · puente Telegram para la cuenta vinculada
+After=graphical-session.target taller-agentes.service
+PartOf=graphical-session.target
+[Service]
+Type=exec
+ExecStart=/usr/bin/python %h/.local/share/taller/nimbo_telegram.py
+Restart=on-failure
+RestartSec=10
+MemoryMax=256M
+MemorySwapMax=32M
+CPUQuota=50%
+Nice=10
+UMask=0077
+[Install]
+WantedBy=graphical-session.target

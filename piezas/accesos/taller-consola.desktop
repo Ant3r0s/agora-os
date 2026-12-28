@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Consola de Nimbo
+Exec = alacritty --title "Consola de Nimbo" -e @CASA@/.local/bin/taller-consola
+Icon = nimbo-app-7d1cdfe0a9c35b
+Categories = System;
+StartupNotify = true
+

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Escuchar · Nimbo
+Exec=/usr/bin/python @CASA@/.local/share/taller/assistant.py --listen
+Icon=taller-voz
+NoDisplay=true

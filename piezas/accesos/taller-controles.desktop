@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Controles de Nimbo
+Exec = @CASA@/.local/bin/taller-controles
+Icon = nimbo-app-7879e3a34cafd1
+Categories = System;
+StartupNotify = true
+

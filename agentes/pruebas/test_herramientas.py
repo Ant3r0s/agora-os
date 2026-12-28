@@ -146,7 +146,7 @@ class Porta(unittest.TestCase):
     def test_no_guarda_secretos(self):
         for bad in ('Tr3s-Tristes!Tigres', 'hunter2024xK', 'sk-ant-api03-abcdefghijklmnopqrstu', 'ghp_abcdefghijklmnopqrstuvwxyz012345', '4111 1111 1111 1111', 'ES91 2100 0418 4502 0005 1332', '483920', 'password: hola', '-----BEGIN OPENSSH PRIVATE KEY-----', '7dK9sQ2mXp', 'a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4'):
             self.assertTrue(porta.secret(bad), bad)
-        for good in ('Hola, ¿quedamos mañana a las 5?', 'https://example.com/a?b=C1', '/home/david/Descargas/foto.jpg', 'presupuesto', 'david@example.com', 'sudo pacman -Syu', 'Móstoles', '#4881ad', 'index.html', 'BRASA'):
+        for good in ('Hola, ¿quedamos mañana a las 5?', 'https://example.com/a?b=C1', '/home/ana/Descargas/foto.jpg', 'presupuesto', 'david@example.com', 'sudo pacman -Syu', 'Móstoles', '#4881ad', 'index.html', 'BRASA'):
             self.assertFalse(porta.secret(good), good)
 
     def test_busca(self):

@@ -1,0 +1,16 @@
+[Unit]
+Description=Ágora · gestos con la mano y su mini cámara (apagado hasta que lo enciendes)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service nimbo-isla.service
+[Service]
+Type=dbus
+BusName=org.nimbo.Ojo
+ExecStart=/usr/bin/python %h/.local/share/nimbo-centro/ojo.py
+Environment=GDK_BACKEND=wayland GLOG_minloglevel=2
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+Nice=4
+MemoryMax=900M
+CPUQuota=170%
+# Sin [Install] a propósito: la cámara no se enciende sola al entrar.

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Mesas guardadas
+Exec = /usr/bin/python @CASA@/.local/share/taller/mesas.py
+Icon = nimbo-app-3e8e7549aa8a60
+Categories = Utility;
+

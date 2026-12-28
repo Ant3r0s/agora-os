@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Versiones de Nimbo
+Exec = /usr/bin/python @CASA@/.local/share/taller/versions.py
+Icon = nimbo-app-71762fd0ae5a68
+Categories = Utility;
+

@@ -1,0 +1,4 @@
+#!/bin/bash
+# En la caja no hay systemd: se lanza el programa tal cual.
+while [[ $1 == --* ]]; do shift; done
+exec "$@"

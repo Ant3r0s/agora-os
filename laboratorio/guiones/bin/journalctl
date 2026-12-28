@@ -1,0 +1,3 @@
+#!/bin/bash
+# solo para la caja: cuenta cierres de golpe inventados
+case "$*" in *fc2e22bc*) while :; do [ -e /tmp/golpe ] && { cat /tmp/golpe; rm -f /tmp/golpe; }; sleep .3; done;; *) exec /usr/bin/journalctl "$@";; esac

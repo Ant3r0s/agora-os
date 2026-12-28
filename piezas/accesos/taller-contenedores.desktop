@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Contenedores
+Exec = @CASA@/.local/bin/taller-contenedores
+Icon = nimbo-app-2d913338e6fb2e
+Categories = System;
+StartupNotify = true
+

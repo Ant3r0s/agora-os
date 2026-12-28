@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Copias del sistema
+Exec = @CASA@/.local/bin/taller-copias
+Icon = nimbo-app-6eab05c954fee9
+Categories = System;
+StartupNotify = true
+

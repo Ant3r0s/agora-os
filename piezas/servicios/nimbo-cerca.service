@@ -1,0 +1,11 @@
+[Unit]
+Description=Nimbo · bloquea el PC cuando tu móvil se aleja (opcional, apagado de fábrica)
+PartOf=graphical-session.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python %h/.local/share/taller/nimbo_cerca.py
+Restart=on-failure
+RestartSec=30
+MemoryMax=80M
+[Install]
+WantedBy=graphical-session.target

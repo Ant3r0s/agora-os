@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Flujos locales
+Exec = /usr/bin/python @CASA@/.local/share/taller-estacion/main.py workflows
+Icon = nimbo-app-9eb522cf7f7898
+Categories = Utility;
+

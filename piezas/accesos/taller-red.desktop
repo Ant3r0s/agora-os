@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Mapa de red
+Exec = @CASA@/.local/bin/taller-red
+Icon = nimbo-app-af7a877eae85f8
+Categories = System;
+StartupNotify = true
+

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Diagnóstico de Nimbo
+Exec = /usr/bin/python @CASA@/.local/share/taller/health.py
+Icon = nimbo-app-d197b4dde0fbfd
+Categories = Utility;
+

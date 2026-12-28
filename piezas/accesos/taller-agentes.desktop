@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Centro de agentes
+Exec = @CASA@/.local/bin/taller-agentes
+Icon = nimbo-app-1ceb1cf73dbae9
+Categories = Utility;
+StartupNotify = true
+

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type = Application
+Name = Localizar ventanas
+GenericName = Traer una ventana al escritorio actual
+Comment = Busca ventanas abiertas o minimizadas y tráelas a la pantalla actual
+Exec = /usr/bin/python @CASA@/.local/share/taller/cuaderno.py --ventanas
+Icon = nimbo-app-c332f9c561b685
+Categories = Utility;
+Terminal = false
+StartupWMClass = taller-cuaderno
+

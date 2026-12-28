@@ -1,0 +1,15 @@
+[Unit]
+Description=Ágora · la isla de los avisos
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+ConditionEnvironment=XDG_CURRENT_DESKTOP=KDE
+[Service]
+Type=dbus
+BusName=org.nimbo.Isla
+ExecStart=/usr/bin/python %h/.local/share/nimbo-centro/isla.py
+Restart=on-failure
+RestartSec=3
+Environment=GDK_BACKEND=wayland
+MemoryMax=200M
+[Install]
+WantedBy=graphical-session.target

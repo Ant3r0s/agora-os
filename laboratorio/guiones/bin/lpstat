@@ -1,0 +1,2 @@
+#!/bin/bash
+[ "$1" = -e ] && echo Casa_HP && echo Oficina; [ "$1" = -d ] && echo "system default destination: Oficina"; exit 0

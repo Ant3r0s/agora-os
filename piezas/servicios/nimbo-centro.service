@@ -1,0 +1,20 @@
+[Unit]
+OnFailure=nimbo-guardian.service
+StartLimitIntervalSec=400
+StartLimitBurst=6
+Description=Nimbo · centro de mando del escritorio
+PartOf=graphical-session.target
+After=plasma-plasmashell.service
+Wants=taller-agentes.service
+[Service]
+Type=dbus
+BusName=org.nimbo.Centro
+ExecStart=/usr/bin/python %h/.local/share/nimbo-centro/centro.py
+Restart=on-failure
+RestartSec=4
+TimeoutStartSec=45
+TimeoutStopSec=5
+MemoryMax=3500M
+OOMPolicy=continue
+[Install]
+WantedBy=graphical-session.target

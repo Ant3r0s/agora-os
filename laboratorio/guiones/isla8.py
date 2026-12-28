@@ -1,0 +1,4 @@
+import os,sys,time;os.environ['GDK_BACKEND']='wayland';sys.path[:0]=['/tmp/caja',os.path.expanduser('~/.local/share/nimbo-centro'),os.path.expanduser('~/.local/share/taller')]
+import subprocess,antideslumbra as A;from avisos import hour;from pathlib import Path;c=Path.home()/'.config/Ágora/Apariencia.conf';c.parent.mkdir(parents=True,exist_ok=True);c.write_text('[General]\nhora=noche\n');print('hora',hour());A.settings(activo=True)
+p=subprocess.Popen(['/usr/bin/python',os.path.expanduser('~/.local/share/nimbo-centro/isla.py')],stdout=open('/tmp/fotos/isla.log','w'),stderr=subprocess.STDOUT);[(time.sleep(1),print(k,A.TRYING.exists(),A.ask('isEffectLoaded'),flush=True)) for k in range(24)]
+print('de noche puesto',A.ask('isEffectLoaded'),'probando',A.TRYING.exists());A.settings(activo=False);print(repr(A.sync(True)),'apagado',A.ask('isEffectLoaded'));print('isla viva',p.poll());p.terminate();print(open('/tmp/fotos/isla.log').read()[-900:])

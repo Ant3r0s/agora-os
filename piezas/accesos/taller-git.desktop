@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Repositorios Git
+Exec = @CASA@/.local/bin/taller-git
+Icon = nimbo-app-69522ddc35d791
+Categories = Utility;
+

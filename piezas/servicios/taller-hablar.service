@@ -1,0 +1,6 @@
+[Unit]
+Description=Nimbo · hablar desde la mascota
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python %h/.local/share/taller/voz_mascota.py --invocar
+TimeoutStartSec=12s

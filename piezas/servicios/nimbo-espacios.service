@@ -1,0 +1,10 @@
+[Unit]
+Description=Nimbo · gestión de aplicaciones en espacios
+After=plasma-kwin_wayland.service nimbo-centro.service
+PartOf=graphical-session.target
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/taller/register-kwin-script nimbo-espacios %h/.local/share/nimbo-centro/espacios.js
+RemainAfterExit=true
+[Install]
+WantedBy=graphical-session.target

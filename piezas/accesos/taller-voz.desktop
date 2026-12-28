@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Nimbo
+Exec = /usr/bin/python @CASA@/.local/share/taller/assistant.py
+Icon = nimbo-app-efa730d55ccfd9
+Categories = Utility;
+

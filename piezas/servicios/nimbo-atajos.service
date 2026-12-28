@@ -1,0 +1,10 @@
+[Unit]
+Description=Nimbo · accesos del centro de mando
+After=plasma-kwin_wayland.service nimbo-centro.service
+PartOf=graphical-session.target
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/taller/register-kwin-script nimbo-centro-atajos %h/.local/share/nimbo-centro/atajos.js
+RemainAfterExit=true
+[Install]
+WantedBy=graphical-session.target

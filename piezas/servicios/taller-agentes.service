@@ -1,0 +1,15 @@
+[Unit]
+OnFailure=nimbo-guardian.service
+StartLimitIntervalSec=400
+StartLimitBurst=6
+Description=Taller de agentes locales
+After=plasma-plasmashell.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/taller-agentes --serve
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

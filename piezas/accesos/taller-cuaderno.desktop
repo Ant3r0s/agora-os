@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type = Application
+Name = Guía de Nimbo
+GenericName = Manual, comandos y herramientas
+Comment = Guía del escritorio, voz, agentes, atajos y pantallas
+Exec = /usr/bin/python @CASA@/.local/share/taller/cuaderno.py
+Icon = nimbo-app-a68649c91334fe
+Categories = Utility;
+Terminal = false
+StartupWMClass = taller-cuaderno
+

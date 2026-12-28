@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type = Application
+Name = Nimbo · Pantalla
+Comment = Señalar, pulsar y escribir con permiso de KDE
+Exec = /usr/bin/python @CASA@/.local/share/taller/piloto.py
+Icon = nimbo-app-5af0ad56229130
+Terminal = false
+Categories = Utility;Accessibility;
+

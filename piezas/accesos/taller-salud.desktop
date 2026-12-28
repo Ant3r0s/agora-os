@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Salud del equipo
+Exec = @CASA@/.local/bin/taller-salud
+Icon = nimbo-app-7c7a9f078e0177
+Categories = System;
+StartupNotify = true
+

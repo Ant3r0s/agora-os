@@ -1,0 +1,13 @@
+[Unit]
+Description=Nimbo · conversación desde la mascota
+PartOf=graphical-session.target
+After=plasma-plasmashell.service
+[Service]
+Type=exec
+ExecStart=/usr/bin/python %h/.local/share/taller/voz_mascota.py --servidor
+Restart=no
+KillMode=control-group
+TimeoutStopSec=3
+MemoryMax=3200M
+MemorySwapMax=256M
+UMask=0077

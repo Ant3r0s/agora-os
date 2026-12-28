@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Modo juego
+Exec = @CASA@/.local/bin/taller-juegos
+Icon = nimbo-app-56065faeb6945e
+Categories = System;
+StartupNotify = true
+

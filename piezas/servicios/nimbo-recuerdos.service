@@ -1,0 +1,16 @@
+[Unit]
+Description=Nimbo · memoria visual (opcional, apagada de fábrica)
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+[Service]
+Type=simple
+ExecStart=/usr/bin/python %h/.local/share/taller/nimbo_recuerdos.py
+Restart=on-failure
+RestartSec=20
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=600M
+CPUQuota=45%
+UMask=0077
+[Install]
+WantedBy=graphical-session.target

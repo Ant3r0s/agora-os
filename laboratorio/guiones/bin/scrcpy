@@ -1,0 +1,4 @@
+#!/usr/bin/python3
+import sys
+from PyQt6.QtWidgets import QApplication,QLabel
+a=QApplication(['scrcpy']);a.setDesktopFileName('scrcpy');l=QLabel(' '.join(sys.argv[1:]));l.setWordWrap(True);l.setStyleSheet('background:#123;color:white;font-size:22px');l.setWindowTitle('Pixel 9');l.resize(420,900);l.show();a.exec()

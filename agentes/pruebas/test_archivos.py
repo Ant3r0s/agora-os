@@ -11,6 +11,9 @@ import archivos_motor as A  # noqa: E402
 import nimbo_marea as M  # noqa: E402
 
 
+(Path.home() / '.cache').mkdir(exist_ok=True)              # una casa recién estrenada aún no la tiene
+
+
 class Motor(unittest.TestCase):
     def setUp(self):
         self.box = tempfile.TemporaryDirectory(dir=Path.home() / '.cache')

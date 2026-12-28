@@ -120,7 +120,7 @@ class Abierto(unittest.TestCase):
         code = Path(E.__file__).with_name('archivos.py')
         with tempfile.TemporaryDirectory(dir=Path.home() / '.cache') as box:
             box = Path(box)
-            folder = box / 'Mi carpeta - Entera'
+            folder = box / '- Sin título - Completo'
             folder.mkdir()
             (box / 'bus.conf').write_text(f'''<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig><type>session</type><listen>unix:path={box}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>''')

@@ -1,4 +1,4 @@
-const base = "file:///home/david/.local/share/wallpapers/Nimbo/";
+const base = "file://" + userDataPath() + "/.local/share/wallpapers/Nimbo/";
 const laptop = panels().find(panel => panel.id === 290);
 const external = panels().find(panel => panel.id === 260);
 if (!laptop) throw new Error("No se encontró la barra del portátil.");

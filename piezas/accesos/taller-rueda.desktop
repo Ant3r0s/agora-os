@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Órbita
+Exec = /usr/bin/python @CASA@/.local/share/taller/rueda.py
+Icon = nimbo-app-a172ed4a22b461
+Categories = Utility;
+

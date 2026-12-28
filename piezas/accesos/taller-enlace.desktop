@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Enlace con el móvil
+Exec = @CASA@/.local/bin/taller-enlace
+Icon = nimbo-app-3c7e58e4b7b43e
+Categories = System;
+StartupNotify = true
+

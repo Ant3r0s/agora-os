@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Mesa de Nimbo
+Exec = /usr/bin/python @CASA@/.local/share/taller-estacion/main.py radar
+Icon = nimbo-app-c6d51db44d0646
+Categories = Utility;
+StartupNotify = true
+

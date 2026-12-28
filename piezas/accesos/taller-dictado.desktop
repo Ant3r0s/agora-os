@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type = Application
+Name = Dictado local
+Exec = /usr/bin/python @CASA@/.local/share/taller-estacion/main.py dictate
+Icon = nimbo-app-eab8090e7ac1b9
+Categories = Utility;
+StartupNotify = true
+

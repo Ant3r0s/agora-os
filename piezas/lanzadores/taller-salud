@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -u
+
+exec alacritty --class Nimbo-Salud --title Salud del equipo -e bash -lc \
+  '$HOME/.local/bin/taller-inspeccion; printf "\nPulsa Intro para cerrar..."; read -r'

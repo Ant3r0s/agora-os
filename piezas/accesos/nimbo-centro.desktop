@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ágora OS
+Comment=Aplicaciones, voz, agentes y control del equipo
+Exec=qdbus6 org.nimbo.Centro /Centro org.nimbo.Centro.Open control
+Icon=agoraia
+Categories=Utility;System;
+StartupNotify=false

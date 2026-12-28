@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type = Application
+Name = Escena Sofá
+Exec = /usr/bin/python @CASA@/.local/share/taller/workspace.py scene sofa
+Icon = nimbo-app-9aafa184281112
+Categories = Utility;
+
