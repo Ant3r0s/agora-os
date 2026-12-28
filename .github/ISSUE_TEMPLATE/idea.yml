@@ -1,0 +1,6 @@
+name: Una idea
+description: Algo que le vendría bien a Ágora
+body:
+  - type: textarea
+    attributes: {label: Qué te gustaría poder hacer, description: Cuenta el momento en que lo echaste en falta}
+    validations: {required: true}

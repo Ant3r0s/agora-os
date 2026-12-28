@@ -332,7 +332,7 @@ class Paginas:
 
     # ----- tiempo -----
     def make_clima(self):
-        page = Hoja('El tiempo por horas', 'Madrid, las próximas doce horas.', button('Actualizar', self.refresh_clima), button('Abrir El tiempo', lambda: self.command_app(['/usr/bin/python', str(HERE / 'tiempo.py')], 'org.nimbo.Tiempo')))
+        page = Hoja('El tiempo por horas', 'Las próximas doce horas en tu ciudad. Se elige en El Tiempo.', button('Actualizar', self.refresh_clima), button('Abrir El tiempo', lambda: self.command_app(['/usr/bin/python', str(HERE / 'tiempo.py')], 'org.nimbo.Tiempo')))
         plate = page.plate('', '#8cc8ff', 1)
         self.clima_note = label('Mirando el cielo…')
         self.clima_note.setStyleSheet('font-size:18px;font-weight:600;')

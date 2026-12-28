@@ -1,4 +1,4 @@
-"""Iconos propios de Ágora, el cielo de Madrid en movimiento y la tarjeta de trabajo sincronizada con la ciudad."""
+"""Iconos propios de Ágora, el cielo de tu ciudad en movimiento y la tarjeta de trabajo sincronizada con la ciudad."""
 import math
 import random
 import time
@@ -179,7 +179,7 @@ class Sky(QWidget):
         self.data, self.clock, self.saving, self.rng = {}, 0.0, False, random.Random(7)
         self.setFixedHeight(62 if compact else 88)
         self.setMinimumWidth(150)
-        self.setAccessibleName('Tiempo en Madrid')
+        self.setAccessibleName('Tiempo en tu ciudad')
         self.drops = [(self.rng.random(), self.rng.random(), .75 + self.rng.random() * .5) for _ in range(70)]
         self.stars = [(self.rng.random(), self.rng.random() * .75, self.rng.random() * 6) for _ in range(26)]
         self.puffs = [(self.rng.random(), .12 + self.rng.random() * .4, .55 + self.rng.random() * .5, .6 + self.rng.random() * .8) for _ in range(6)]

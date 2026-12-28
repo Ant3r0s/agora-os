@@ -1,0 +1,13 @@
+name: Algo no va
+description: Se cierra, se atasca o hace lo que no debe
+body:
+  - type: textarea
+    attributes: {label: Qué pasa, description: Qué hacías, qué esperabas y qué ha pasado. Si se ve, una captura sin datos tuyos.}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Versión, description: "Lo que dice: git describe --tags --always"}
+  - type: textarea
+    attributes: {label: Equipo, description: Distribución, versión de Plasma, gráfica y pantallas}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: Registro, description: "journalctl --user -u nimbo-centro -n 50   (quita antes lo que sea tuyo)", render: text}
