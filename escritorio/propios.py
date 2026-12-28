@@ -28,7 +28,7 @@ KCM = {'kcm_' + name: part for part, names in {
     'programas': 'componentchooser filetypes autostart updates', 'imprimir': 'printer_manager', 'facil': 'access cursortheme virtualkeyboard plasmakeyboard regionandlang',
     'persona': 'users', 'equipo': 'about-distro disks'}.items() for name in names.split()}
 UNITS = HOME / '.config/systemd/user'
-ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
+ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-penumbra.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
 LATER = ('nimbo-bienvenida.service',)                     # se activa, pero sale al entrar la próxima vez, no ahora en medio de lo que hagas
 # Lo que abre cada uno. Los .docx, que se abrían con el editor de libros, se ven en el Visor. Lo de LibreOffice, GIMP, Obsidian y las webs no cambia de dueño.
 OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-compressed tiff avif heic heif jxl vnd.microsoft.icon x-tga'.split()] + ['application/pdf']
@@ -155,6 +155,7 @@ def pieces():
         HOME / '.local/share/dbus-1/services/org.freedesktop.FileManager1.service': f'[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={py}/archivos.py --servicio\n',
         UNITS / 'nimbo-gota.service': unit.format('Ágora · la gota: qué hacer con un texto elegido', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service nimbo-isla.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'Type=dbus\nBusName=org.nimbo.Gota\nExecStart={py}/gota.py\nRestart=on-failure\nRestartSec=5\nEnvironment=GDK_BACKEND=wayland\nMemoryMax=900M') + '[Install]\nWantedBy=graphical-session.target\n',
         UNITS / 'nimbo-dia.service': unit.format('Ágora · tu día en la ciudad cuando no hay nadie', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'ExecStart={py}/dia.py vigila\nRestart=on-failure\nRestartSec=20\nMemoryMax=600M\nCPUQuota=80%') + '[Install]\nWantedBy=graphical-session.target\n',
+        UNITS / 'nimbo-penumbra.service': unit.format('Ágora · atenuar la pantalla si no hay nadie, y devolverla', 'PartOf=graphical-session.target\nAfter=plasma-kwin_wayland.service plasma-powerdevil.service\nConditionEnvironment=XDG_CURRENT_DESKTOP=KDE', f'ExecStart={py}/penumbra.py vigila\nRestart=always\nRestartSec=10\nMemoryMax=200M') + '[Install]\nWantedBy=graphical-session.target\n',
         UNITS / 'nimbo-marea.service': unit.format('Ágora · recordar cómo está cada carpeta', '', f'Type=oneshot\nExecStart=/usr/bin/python {HOME}/.local/share/taller/nimbo_marea.py\nNice=19\nIOSchedulingClass=idle\nMemoryMax=400M\nTimeoutStartSec=300'),
         UNITS / 'nimbo-marea.timer': '[Unit]\nDescription=Ágora · mirar las carpetas cada diez minutos\n[Timer]\nOnStartupSec=3min\nOnUnitActiveSec=10min\nAccuracySec=1min\n[Install]\nWantedBy=timers.target\n'}
 

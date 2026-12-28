@@ -592,6 +592,8 @@ class Ventana(casa.Ventana):
             now = got['pantalla'][where]
             rows = times if any(v == now for v, _ in times) else sorted([*times[:-1], (now, f'{now} minutos')]) + times[-1:]
             box.addWidget(line(title, 'Si no tocas nada', choice(rows, now, lambda v, w=where: self.act(motor.screen_off, w, v))))
+        import penumbra
+        box.addWidget(line('Atenuarla antes', 'A los 5 minutos sin tocar nada, o a los 2 con batería. Al volver recupera tu brillo', switch(penumbra.settings()['activo'], lambda on: self.act(lambda: penumbra.settings(activo=on)))))
         box = self.card('Dormir', seed=29)
         naps = [(10, 'A los 10 minutos'), (15, 'A los 15 minutos'), (30, 'A la media hora'), (60, 'A la hora'), (0, 'Nunca')]
         for where, title in (('AC', 'enchufado'), ('Battery', 'con batería')):

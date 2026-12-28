@@ -261,6 +261,7 @@ Nada de esto gasta tokens ni sale del PC.
 - **Horas.** Hojas en `Documents/Taller/Horas`.
 - **Un solo juego de botones.** Los programas dejan de pintar sus propios minimizar, maximizar y cerrar: se usan los de la ventana de vidrio. Chrome lo nota al abrirlo de nuevo. Si agarras un programa por su propia cabecera, se mueve la ventana de vidrio entera. Si sacas una ventana de Ágora, los botones vuelven. Se quita en Ajustes, Aspecto.
 - **Convertir.** En Archivos, botón derecho sobre uno o varios, «Convertir a»: fotos, vídeos, música, documentos a PDF y PDF a texto o a fotos. Sale al lado, el original no se toca, se puede parar y `Ctrl + Z` lo deshace. Necesita `ffmpeg` para vídeo y audio y LibreOffice para documentos.
+- **Si no hay nadie.** La pantalla se atenúa a los 5 minutos (2 con batería) y recupera tu brillo al volver. Se quita en Ajustes, Energía.
 - **El brillo.** En Ajustes, Pantallas, y en Sistema: una barra para el portátil y otra para la pantalla de fuera, si su monitor se deja mandar por el cable. «Bajar solas de noche» las baja con la hora del vidrio y por la mañana las deja como estaban; si las cambias tú, se respeta.
 - **Qué ocupa sitio.** Grandes y repetidos exactos. A la papelera.
 - **Batería.** Avisa al pasar de 85 % enchufado y al bajar de 20 %.
