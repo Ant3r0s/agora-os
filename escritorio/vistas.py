@@ -11,7 +11,33 @@ from PyQt6.QtDBus import QDBusConnection, QDBusMessage
 
 import vitral
 
+FINGERS, NOT_FINGERS = 'nimbo-gestos-panel', Path.home() / '.config/nimbo/sin-gestos-panel'      # si existe, los del panel táctil están apagados
 NAME, WAIT, NEXT, LINGER = 'nimbo-vistas', 380, 60, 280               # lo que hay que pararse encima; con una ya a la vista, casi nada
+
+
+
+def fingers(on=None):
+    """Los gestos del panel táctil (gestos.qml). on: encenderlos o apagarlos."""
+    import subprocess
+
+    import workspace
+    asked = on is not None
+    if asked:
+        NOT_FINGERS.parent.mkdir(parents=True, exist_ok=True)
+        NOT_FINGERS.unlink(missing_ok=True) if on else NOT_FINGERS.touch()
+    on = not NOT_FINGERS.exists()
+    workspace.unregister(FINGERS)
+    if on:
+        workspace.register(FINGERS, Path(__file__).with_name('gestos.qml'), declarative=True)
+    if not on and not asked:
+        return on
+    # KWin desliza el escritorio entero con los mismos tres dedos: mientras los lleve Ágora, sin ese adorno.
+    want = ['--key', 'slideEnabled', '--type', 'bool', 'false'] if on else ['--key', 'slideEnabled', '--delete']
+    if want[-1] == 'false' and subprocess.run(['kreadconfig6', '--file', 'kwinrc', '--group', 'Plugins', '--key', 'slideEnabled'], capture_output=True, text=True, timeout=5, check=False).stdout.strip() == 'false':
+        return on
+    subprocess.run(['kwriteconfig6', '--file', 'kwinrc', '--group', 'Plugins', *want], capture_output=True, timeout=5, check=False)
+    subprocess.run(['qdbus6', 'org.kde.KWin', '/Effects', 'unloadEffect' if on else 'loadEffect', 'slide'], capture_output=True, timeout=5, check=False)
+    return on
 
 
 class Vistas(QObject):
@@ -33,6 +59,7 @@ class Vistas(QObject):
         import workspace
         workspace.unregister(NAME)
         workspace.register(NAME, Path(__file__).with_name('vistas.qml'), declarative=True)
+        fingers()
 
     def again(self):
         if self.renew:

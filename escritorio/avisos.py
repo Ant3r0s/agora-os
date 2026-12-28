@@ -197,7 +197,7 @@ def mic_users(outputs, sources):
     names = set()
     for row in outputs:
         props = row.get('properties', {})
-        if row.get('source') in real and not row.get('corked') and props.get('stream.monitor') != 'true':
+        if row.get('source') in real and not row.get('corked') and props.get('stream.monitor') != 'true' and not str(props.get('node.name', '')).startswith('agora_microfono_'):   # el que limpia no escucha para él
             binary = props.get('application.process.binary', '')
             name = props.get('application.name') or binary or 'Una aplicación'
             names.add(NICE.get(binary, NICE.get(name, plain(name, 30))))

@@ -388,6 +388,9 @@ class Ventana(casa.Ventana):
             if m['panel']:
                 box.addWidget(line('Tocar para pulsar', 'Un toque es un clic; con dos dedos, el botón derecho', switch(m['toque'], put('toque'))))
                 box.addWidget(line('Quieto mientras escribes', 'Para que la palma no mueva el cursor', switch(m['escribiendo'], put('escribiendo'))))
+            if m['panel']:
+                import vistas
+                box.addWidget(line('Gestos con tres dedos', 'Arriba, tus ventanas; abajo, el escritorio; a los lados, otro espacio; pellizcar, las zonas', switch(not vistas.NOT_FINGERS.exists(), lambda on: self.act(vistas.fingers, on))))
             box.addWidget(line('Para zurdos', 'Cambia los dos botones', switch(m['zurdo'], put('zurdo'))))
         box = self.card('Teclado', seed=37)
         rows = list(equipo.LAYOUTS) if keys['idioma'] in dict(equipo.LAYOUTS) else [(keys['idioma'], keys['idioma'] or 'El del sistema'), *equipo.LAYOUTS]
@@ -419,6 +422,8 @@ class Ventana(casa.Ventana):
             if now:
                 box.addWidget(line('Volumen', '', slide(now['volumen'], lambda v, k=kind, i=now['id']: self.act(motor.volume, k, i, v)),
                                    act('Silenciado' if now['mudo'] else 'Silenciar', lambda k=kind, r=now: self.act(motor.mute, k, r['id'], not r['mudo'], then=lambda _: self.see_sonido()))))
+            if kind == 'entradas' and rows and got.get('limpio', {}).get('puede'):
+                box.addWidget(line('Quitar ruido y eco', 'El ventilador, el teclado y lo que sale por tus altavoces. Para llamadas y para cualquier programa que te escuche', switch(got['limpio']['on'], lambda on: self.act(motor.clean_turn, on, said='Micrófono limpio' if on else 'Como siempre', then=lambda _: self.see_sonido()))))
         box = self.card('Cada programa')
         for r in got['programas']:
             box.addWidget(line(r['nombre'], '', slide(r['volumen'], lambda v, i=r['id']: self.act(motor.volume, 'programas', i, v)),

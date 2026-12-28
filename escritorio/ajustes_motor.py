@@ -146,6 +146,13 @@ def sound():
     first = {'salidas': main.get('default_sink_name'), 'entradas': main.get('default_source_name')}
     done = {k: [{'id': r['name'], 'nombre': r.get('description') or r['name'], 'volumen': _volume(r), 'mudo': r.get('mute', False), 'ahora': r['name'] == first[k]} for r in rows[k]]
             for k in ('salidas', 'entradas')}
+    import limpio
+    clean = limpio.state()
+    done['entradas'] = [r for r in done['entradas'] if r['id'] != limpio.NODE]
+    if clean['on']:                                       # el limpio no sale como uno más: manda el de verdad
+        for r in done['entradas']:
+            r['ahora'] = r['id'] == clean['micro']
+    done['limpio'] = clean
     done['programas'] = [{'id': str(r['index']), 'nombre': (r.get('properties') or {}).get('application.name') or 'Un programa', 'volumen': _volume(r), 'mudo': r.get('mute', False)} for r in rows['programas']]
     return done
 
@@ -161,7 +168,16 @@ def mute(kind, ident, on):
     out('pactl', f'set-{KIND[kind]}-mute', ident, '1' if on else '0', check=True)
 
 
+def clean_turn(on):
+    import limpio
+    return limpio.turn(on)
+
+
 def use(kind, ident):
+    if kind == 'entradas':
+        import limpio
+        if limpio.state()['on']:                          # con el limpio puesto, elegir micrófono es decirle cuál tiene que limpiar
+            return limpio.turn(True, ident)
     out('pactl', f'set-default-{KIND[kind]}', ident, check=True)
 
 
