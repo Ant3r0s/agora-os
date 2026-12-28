@@ -82,15 +82,12 @@ QtObject {
     Behavior on lift { enabled: !root.held; NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
     Behavior on pushed { enabled: root.pushed > 0 || !root.held; NumberAnimation { duration: 90 } }
 
-    Component.onCompleted: {
-        Workspace.windowAdded.connect(hush)
-        Workspace.windowRemoved.connect(left)
-        Workspace.currentDesktopChanged.connect(back)
-    }
-    Component.onDestruction: {                         // al cambiar de versión: si no, la vieja seguiría oyendo
-        Workspace.windowAdded.disconnect(hush)
-        Workspace.windowRemoved.disconnect(left)
-        Workspace.currentDesktopChanged.disconnect(back)
+    // Connections y no connect(): al cambiar de versión se sueltan solas; con connect() la vieja seguía oyendo dentro de KWin.
+    readonly property QtObject ears: Connections {
+        target: Workspace
+        function onWindowAdded(w) { root.hush(w) }
+        function onWindowRemoved(w) { root.left(w) }
+        function onCurrentDesktopChanged(old) { root.back(old) }
     }
 
     readonly property QtObject call1: DBusCall {

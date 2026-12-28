@@ -42,7 +42,9 @@ QtObject {                                             // sin dibujo propio: con
     function hush(w) {
         if (w && !String(w.resourceClass) && ['nimbo-vista', 'nimbo-rotulo'].includes(String(w.caption))) { w.skipTaskbar = true; w.skipPager = true; w.skipSwitcher = true }
     }
-    Component.onCompleted: { Workspace.windowAdded.connect(hush); ask.call() }
+    Component.onCompleted: ask.call()
+    // Connections y no connect(): al cambiar de versión se suelta sola
+    readonly property QtObject ears: Connections { target: Workspace; function onWindowAdded(w) { root.hush(w) } }
 
     readonly property QtObject part4: Qt6.Window {
         id: board
