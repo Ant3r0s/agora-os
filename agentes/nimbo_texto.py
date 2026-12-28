@@ -38,6 +38,16 @@ def tidy(text):
     return '\n'.join(out).strip()
 
 
+def pick(shot):
+    """El selector de vidrio de Ágora."""
+    import sys
+    home = str(Path(__file__).resolve().parents[1] / 'nimbo-centro')
+    if home not in sys.path:
+        sys.path.append(home)
+    from recorte_llamada import pick as ask
+    return ask(shot)
+
+
 def copy():
     """Devuelve el texto copiado, o '' si la persona cancela."""
     policy.require('pantalla', 'Copiar texto de la pantalla')
@@ -46,8 +56,7 @@ def copy():
         raise RuntimeError('Falta el lector de texto: ' + need)
     with tempfile.TemporaryDirectory(prefix='nimbo-texto-', dir=R) as folder:
         shot = Path(folder) / 'trozo.png'
-        subprocess.run(['spectacle', '--new-instance', '-r', '-b', '-n', '-o', str(shot)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
-        if not shot.exists() or not shot.stat().st_size:
+        if not pick(shot):
             return ''
         bigger(shot)
         text = tidy(nimbo_recuerdos.read_text(shot))

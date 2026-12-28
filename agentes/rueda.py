@@ -45,7 +45,7 @@ SOUND = (
     ("Salidas", "audio", ("systemsettings","kcm_pulseaudio")),
 )
 CAPTURE = (
-    ("Capturar zona", "captura", ("spectacle","--region")),
+    ("Capturar zona", "captura", (PYTHON,str(HOME / ".local/share/nimbo-centro/capturas.py"),"zona")),
     ("Leer zona · OCR", "archivo", (PYTHON,str(HOME / ".local/share/taller-estacion/main.py"),"capture")),
 )
 GROUPS = {"root": ("Ágora", ROOT), "window": ("Ventana", WINDOW),
