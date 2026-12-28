@@ -359,6 +359,17 @@ class Bridge(QObject):
   elif name=='ciudad':self.hub.foreground=True;self.hub.place();screen.set_city(not screen.city_mode)
   elif name=='copiar':self.hub.copy_text()
   elif name=='ordena':self.hub.recover_windows('recuperación manual')
+  elif name=='movil':
+   def look():
+    import azul
+    near=[r for r in azul.phones() if r['on']]
+    done=[]
+    for r in near:
+     try:azul.ring(r['path']);done.append(r['name'])
+     except azul.Problema:pass
+    return done
+   screen.toast('Tu móvil','Llamándolo…')
+   self.hub.submit('sonar-movil',look,lambda names:screen.toast('Tu móvil','Está sonando: '+', '.join(names)+'. Para callarlo, tócalo.' if isinstance(names,list) and names else 'No lo encuentro. Tiene que estar en la misma wifi, con KDE Connect abierto.'))
   elif name=='cine':
    import cine
    on=not cine.settings()['activo'];cine.settings(activo=on)

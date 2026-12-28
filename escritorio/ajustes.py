@@ -278,6 +278,8 @@ class Ventana(casa.Ventana):
         for r in got['redes'][:16]:
             detail = 'Conectado' if r['ahora'] else ', '.join(x for x in ('Guardada' if r['guardada'] else '', 'Con contraseña' if r['clave'] else 'Abierta: lo que envíes sin cifrar se puede ver') if x)
             acts = [act('Olvidar', lambda n=r['nombre']: self.forget(n), 'Borra su contraseña de este equipo')] if r['guardada'] else []
+            if not r['empresa'] and (r['guardada'] or not r['clave']):
+                acts.append(act('Compartir', lambda r=r: self.lend_key(r), 'Un código para que otro móvil entre sin escribir la contraseña'))
             if not r['ahora']:
                 acts.append(act('Conectar', lambda r=r: self.join(r), f"Conectar con {r['nombre']}"))
             bars = QLabel()
@@ -366,6 +368,21 @@ class Ventana(casa.Ventana):
             if self.part == 'red':
                 self.load(motor.wifi, self.show_wifi)
         behind(self, lambda: motor.wifi_join(r['nombre'], key), done, 'ajustes-cambia', 1)
+
+    def lend_key(self, r):
+        """El código de una red. La contraseña se lee solo ahora, y no se escribe en ningún sitio."""
+        def came(key):
+            if isinstance(key, Exception) or r['clave'] and not key:
+                said, got = casa.ask(self, f"Compartir {r['nombre']}", 'Tu contraseña está guardada donde no puedo leerla. Escríbela y te hago el código.', [('c', 'Contraseña', '', True)])
+                key = got['c'] if said == 'si' else ''
+                if not key:
+                    return
+            import codigo_qr
+            try:
+                codigo_qr.show(self, f"Entrar en {r['nombre']}", 'Apunta con la cámara del otro móvil. Quien lea este código entra en tu wifi y puede ver la contraseña.', codigo_qr.wifi(r['nombre'], key))
+            except (ValueError, OSError, motor.subprocess.SubprocessError):
+                self.say('No he podido hacer el código.')
+        behind(self, (lambda: motor.wifi_key(r['nombre'])) if r['clave'] else lambda: '', came, 'ajustes-cambia', 1)
 
     def forget(self, name):
         if casa.ask(self, f'¿Olvidar {name}?', 'Para volver a entrar tendrás que escribir su contraseña.', buttons=(('no', 'Cancelar', ''), ('si', 'Olvidar', 'primary'))) == 'si':

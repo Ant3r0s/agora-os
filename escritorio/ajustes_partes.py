@@ -1,7 +1,7 @@
 """Los apartados de Ajustes, para que se encuentren también desde la búsqueda y la lupa."""
 # clave, nombre, icono, color, qué más se puede escribir para dar con él
 PARTS = (
-    ('red', 'Wifi y red', 'web', '#25c0c8', 'wifi internet conexion contraseña red cable vpn wireguard openvpn proxy compartir internet punto de acceso'),
+    ('red', 'Wifi y red', 'web', '#25c0c8', 'wifi internet conexion contraseña red cable vpn wireguard openvpn proxy compartir internet punto de acceso codigo qr'),
     ('aparatos', 'Bluetooth, ratón y teclado', 'conexiones', '#5a8df0', 'bluetooth auriculares mando raton panel tactil touchpad teclado movil aparatos emparejar zurdo juegos'),
     ('sonido', 'Sonido', 'musica', '#ee4f9b', 'sonido volumen altavoz microfono audio hdmi silenciar avisos timbre ruido eco limpio llamadas'),
     ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo bajar noche girar hdmi luz nocturna noche colocar principal'),

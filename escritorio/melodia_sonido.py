@@ -18,6 +18,14 @@ class Sonido(QObject):
         self.path = str(RUN / f'nimbo-musica-{os.getpid()}.sock')
         self.proc, self.sock, self.wait, self.todo = None, None, None, []
         self.paused, self.at, self.long, self.busy, self.loaded, self.volume = True, 0.0, 0.0, False, False, 100
+        self.eq = [0] * 10
+        self.fix = QTimer(self, singleShot=True, interval=900)
+        self.fix.timeout.connect(self.settle)
+
+    def settle(self):
+        from ecualizador import chain
+        if self.proc:
+            self.tell('af', 'set', chain(self.eq))
 
     def start(self):
         if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
@@ -27,6 +35,9 @@ class Sonido(QObject):
                 '--demuxer-max-back-bytes=8MiB', '--network-timeout=20', '--replaygain=track', f'--volume={self.volume}']
         if ao := os.environ.get('NIMBO_AO'):
             args.append('--ao=' + ao)
+        if any(self.eq):
+            from ecualizador import chain
+            args.append('--af=' + chain(self.eq))
         self.proc.setStandardOutputFile(QProcess.nullDevice())
         self.proc.setStandardErrorFile(QProcess.nullDevice())
         self.proc.finished.connect(self.died)
@@ -117,6 +128,21 @@ class Sonido(QObject):
         self.volume = max(0, min(100, int(value)))
         if self.proc:
             self.tell('set_property', 'volume', self.volume)
+
+    def tone(self, rows):
+        """El ecualizador (ecualizador.py). Con uno ya puesto se mueven sus mandos y no se corta el sonido."""
+        from ecualizador import chain
+        was, self.eq = self.eq, list(rows)
+        if not self.proc or was == self.eq:
+            return
+        if any(was) and any(self.eq):
+            self.tell('af-command', 'eq', 'volume', f'{-max(0, *self.eq)}dB', 'volume@pre')
+            for k, g in enumerate(self.eq):
+                if g != was[k]:
+                    self.tell('af-command', 'eq', 'g', str(g), f'equalizer@b{k}')
+            self.fix.start()                             # y la receta entera, para la canción que venga
+        else:
+            self.tell('af', 'set', chain(self.eq))
 
     def stop(self):
         self.loaded = False

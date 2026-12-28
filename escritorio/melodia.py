@@ -22,6 +22,7 @@ import melodia_motor as motor
 import vitral
 from archivos_piezas import behind
 from casa import alive, ask, button, fill, label, under
+from ecualizador import tidy
 from melodia_sonido import Ficha, Sonido
 from musica import LISTENER
 from piezas_vida import Lista, Rio, carry_rows
@@ -185,6 +186,8 @@ class Letra(QListWidget):
 
 class Ventana(casa.Ventana):
     least = (360, 420)
+
+    board = None                                         # el ecualizador, si está a la vista
 
     def __init__(self, shell):
         super().__init__(shell, 'Música', (1120, 740))
@@ -509,7 +512,14 @@ class Ventana(casa.Ventana):
         left = d.sleep.remainingTime() // 60000 + 1 if d.sleep.isActive() else 0
         under(self.b_more, [('Abrir archivos…', self.files), ('Traer una lista (.m3u o enlace)…', self.bring), ('Guardar lo que suena como lista…', (lambda: self.name_list(lambda n: (motor.new_list(n, d.queue), self.say('Lista guardada')))) if d.queue else None), None,
                             ('Apagar la música' + (f' (quedan {left} min)' if left else ' al terminar' if d.last_one else ''), [(f'En {m} minutos', lambda m=m: d.sleep.start(m * 60000)) for m in (15, 30, 60, 90)] + [('Al acabar esta canción', lambda: setattr(d, 'last_one', not d.last_one), d.last_one), ('No apagarla', lambda: (d.sleep.stop(), setattr(d, 'last_one', False)))]),
-                            ('Seguir con parecidas cuando se acabe', lambda: d.set_endless(not d.endless), d.endless), None, ('Ver la carpeta de música', lambda: casa.show_in_folder(str(motor.folder()))), ('Olvidar lo escuchado', lambda: (motor.forget_heard(), self.look(), self.say('Olvidado. Lo que te gusta y tus listas siguen.')))])
+                            ('Seguir con parecidas cuando se acabe', lambda: d.set_endless(not d.endless), d.endless), ('Ecualizador…', self.tones, any(d.eq)), None, ('Ver la carpeta de música', lambda: casa.show_in_folder(str(motor.folder()))), ('Olvidar lo escuchado', lambda: (motor.forget_heard(), self.look(), self.say('Olvidado. Lo que te gusta y tus listas siguen.')))])
+
+    def tones(self):
+        from ecualizador import Ecualizador
+        if alive(self.board):
+            return self.board.raise_()
+        self.board = Ecualizador(self)
+        return self.board.show()
 
     def files(self):
         self.shell.open(QFileDialog.getOpenFileNames(self, 'Abrir música', str(motor.folder()), 'Música (*' + ' *'.join(motor.SOUNDS) + ' *.m3u *.m3u8)')[0])
@@ -632,6 +642,7 @@ class Programa(casa.Programa):
         self.mix, self.loop, self.endless, self.last_one, self.fails, self.turn, self.stop_at = bool(old.get('mix')), old.get('loop') if old.get('loop') in ('una', 'todas') else '', old.get('endless', True), False, 0, 0, 0
         self.sound = Sonido()
         self.sound.volume = int(old.get('volumen', 100))
+        self.eq = self.sound.eq = tidy(old.get('tono') or ())
         super().__init__(app)
         app.setApplicationDisplayName('Música')
         self.sound.ended.connect(self.over)
@@ -871,9 +882,13 @@ class Programa(casa.Programa):
                     w.words.put(self.words, 'No he encontrado la letra.')
         behind(self, lambda: motor.lyrics(song), done, 'musica', 4)
 
+    def set_eq(self, rows):
+        self.eq = tidy(rows)
+        self.sound.tone(self.eq)
+
     # ----- quedarse, irse -----
     def keep(self):
-        casa.write_json(STATE, {'cola': self.queue[max(0, self.k - 100):self.k + 200], 'k': min(self.k, 100), 'en': self.sound.at or self.stop_at, 'mix': self.mix, 'loop': self.loop, 'endless': self.endless, 'volumen': self.sound.volume})
+        casa.write_json(STATE, {'cola': self.queue[max(0, self.k - 100):self.k + 200], 'k': min(self.k, 100), 'en': self.sound.at or self.stop_at, 'mix': self.mix, 'loop': self.loop, 'endless': self.endless, 'volumen': self.sound.volume, 'tono': self.eq})
 
     def closing(self, window):
         self.keep()

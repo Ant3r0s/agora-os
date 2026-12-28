@@ -126,6 +126,11 @@ def wifi_join(name, password=''):
     raise ValueError('No ha entrado. Revisa la contraseña.')
 
 
+def wifi_key(name):
+    got = out('nmcli', '-s', '-g', '802-11-wireless-security.psk', 'connection', 'show', 'id', name).rstrip('\n')
+    return re.sub(r'\\(.)', r'\1', got)
+
+
 def wifi_forget(name):
     out('nmcli', 'connection', 'delete', 'id', name, check=True)
 
