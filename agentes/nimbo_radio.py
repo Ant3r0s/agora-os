@@ -99,9 +99,46 @@ def speak(text):
         VOICE.release()
 
 
+def timbre():
+    from PyQt6.QtCore import QSettings
+    return QSettings('Taller', 'Voz').value('timbre', 'cobre')
+
+
+def _natural(text, voice):
+    """Con la voz natural: prepara la frase siguiente mientras suena la anterior. False si no ha podido ni empezar."""
+    import re
+    from concurrent.futures import ThreadPoolExecutor
+
+    from voz_natural import hablante
+    parts = ['']
+    for one in re.findall(r'[^.!?\n]+[.!?\n]*', text):
+        if len(parts[-1]) + len(one) > (120 if len(parts) == 1 else 320) and parts[-1]:
+            parts.append('')
+        parts[-1] += one
+    parts = [p for p in parts if re.search(r'\w', p)]
+    with tempfile.TemporaryDirectory(prefix='nimbo-radio-', dir=R) as folder, ThreadPoolExecutor(1) as pool:
+        jobs = [(Path(folder) / f'{k}.wav', pool.submit(hablante.write, p, Path(folder) / f'{k}.wav', voice)) for k, p in enumerate(parts)]
+        restore = None
+        try:
+            for wav, job in jobs:
+                if not job.result():
+                    return restore is not None
+                restore = restore or quieter()
+                subprocess.run(['pw-play', str(wav)], timeout=60, check=False)
+                wav.unlink(missing_ok=True)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+            if restore:
+                restore()
+    return True
+
+
 def _speak(text):
-    from assistant import ASSETS, PIPER, VOICES
-    _, filename, speaker, speed = VOICES['cobre']
+    from assistant import ASSETS, PIPER, VOICES, voice_ready
+    voice = timbre()
+    if voice in ('lola', 'rafael') and voice_ready(voice) and _natural(text, voice):
+        return
+    _, filename, speaker, speed = VOICES[voice if voice in ('cobre', 'arcilla', 'original') else 'cobre']
     with tempfile.TemporaryDirectory(prefix='nimbo-radio-', dir=R) as folder:
         wav = Path(folder) / 'voz.wav'
         subprocess.run([str(PIPER), '-m', str(ASSETS / 'voices' / filename), '-s', speaker, '--length-scale', speed, '-f', str(wav)], input=text.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=40, check=True)

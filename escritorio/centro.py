@@ -911,7 +911,7 @@ class Screen(Paginas,Escritorio,QWidget):
   self.enter_building(row['role'])
  def update_work(self,data):
   from iconos import working
-  self.dream_line.put(len(self.hub.dreams))
+  self.dream_line.put(len(self.hub.dreams));self.shop_line.put(self.hub.shop,self.hub.shop_photo)
   self.working.set_rows(working(data.get('conversaciones') or [],data.get('encargos') or [],data.get('preguntas') or [],outside=self.hub.outsiders),data.get('proxima',''),data.get('favoritos') or ['research','forge','system','files','web'])
  def update_quotas(self,data):
   self.engines.show_data(data);self.login.setVisible((data.get('claude_limits') or {}).get('logged') is False and brain(self.hub)=='Claude')
@@ -1637,7 +1637,7 @@ class Hub:
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
- outsiders=[];dreams=[];dream_day=None;waiting_told={};ties=[];bridges=[];bridges_mark=None;net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
+ shop={};shop_photo=None;shop_act=None;outsiders=[];dreams=[];dream_day=None;waiting_told={};ties=[];bridges=[];bridges_mark=None;net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
  @property
  def note(self):
   '''Para que un hilo de trabajo pueda tocar la pantalla.'''
@@ -1757,6 +1757,19 @@ class Hub:
    if view is not None:
     for _id,de,para,_at in new:view.port.life.ping('plaza' if de=='jefe' else de,None,para)
   return bool(new)
+ def workshop(self):
+  '''El taller aparte: un vistazo por segundo a un archivo en memoria; si no hay nadie, no cuesta nada.'''
+  import obrador
+  was,self.shop=self.shop,obrador.state()
+  if not self.shop and not was:return
+  from obrador_vista import name_of,read_photo
+  self.shop_photo=read_photo() if self.shop else None
+  if self.shop and self.shop_act is None:
+   from actividad import Actividad
+   self.shop_act=Actividad('org.nimbo.Centro',name_of(self.shop.get('quien'))+' en su taller',para=obrador.halt)
+  if self.shop_act is not None:
+   if self.shop:self.shop_act.va(detalle=self.shop.get('dice',''))
+   else:self.shop_act.acaba(True);self.shop_act=None
  def visitors(self):
   '''Los agentes que has abierto fuera de Ágora. Se leen aparte y no gastan nada.'''
   import forasteros
@@ -1784,6 +1797,19 @@ class Hub:
   # La IA grande de casa solo si no estás: ocupa 3 GB. Si vuelves, lo deja.
   here=lambda:not (self.locked or self.sleeping or (Path(os.environ.get('XDG_RUNTIME_DIR','/tmp'))/'nimbo-dia.pid').exists())
   if suenos.due(away):self.submit('sueno',lambda:suenos.dream(stop=here,wise=away),lambda _:self.dreamt())
+ def reader(self):
+  '''Lee tus documentos nuevos para encontrarlos por lo que dicen: despacio, enchufado o con batería, y si el equipo está tranquilo.'''
+  import sentido
+  job=getattr(self,'reading',None)
+  if job is not None:
+   if job.poll() is None:return
+   self.reading=None
+   try:done,left=json.loads(job.stdout.read() or '[0,0]')
+   except (ValueError,TypeError):done,left=0,0
+   self.read_next=time.monotonic()+(90 if left else 1200)
+  import psutil
+  if time.monotonic()<getattr(self,'read_next',0) or self.low_battery or os.getloadavg()[0]>2.5 or psutil.virtual_memory().available<1.6e9 or not sentido.on():return
+  self.reading=subprocess.Popen(['nice','-n','15','ionice','-c','3',sys.executable,str(HERE/'sentido.py'),'--repasa','240' if self.locked or self.sleeping else '40'],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
  def neighbourhood(self):
   '''El hilo de la red, la paloma en vuelo, el juzgado y el sindicato. Nada de esto gasta motor.'''
   import barrio,paloma
@@ -1808,9 +1834,10 @@ class Hub:
   '''Cables, reserva, médico y costumbres. Nada de esto gasta motor; lo que lo gasta pasa por una conversación.'''
   import cables,reserva
   self.note
-  self.neighbourhood()
+  self.neighbourhood();self.workshop()
   if self.counter%3==0 or not self.outsiders and self.counter==2:self.visitors()
   if self.counter%60==35 or self.counter==6:self.sleep_on_it()
+  if self.counter%30==22 and self.counter>120:self.reader()
   if self.counter%5==2:self.reserve_turn()
   if self.counter%2==0:self.share_city()
   if self.counter%30==11 and self.counter>60:self.ayudantes.beat()

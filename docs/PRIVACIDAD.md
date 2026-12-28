@@ -6,6 +6,9 @@
 | --- | --- | --- |
 | Pides algo a Claude o a ChatGPT | Anthropic u OpenAI, con tu cuenta | Lo que escribes, los archivos que adjuntas y, con «Contigo» encendido, la ventana que tienes delante |
 | Pides algo a la IA local | Nadie | Nada |
+| Traduces entre español e inglés, o buscas por lo que recuerdas | Nadie | Nada. Lo hacen motores que están en tu equipo |
+| Descargas esos motores | Mozilla y Hugging Face | Qué archivo pides |
+| Un agente usa su taller aparte | Las webs que abra | Lo normal de un navegador vacío, sin tus cuentas |
 | El estado de la red, en Sistema | Cloudflare (`1.1.1.1`) | Un `ping` para medir cuánto tarda |
 | El tiempo | Open-Meteo | Las coordenadas de la ciudad elegida. De fábrica es Madrid: cámbiala en El Tiempo |
 | Correo | Tu proveedor, por IMAP y SMTP | Lo mismo que con cualquier programa de correo |
@@ -26,6 +29,12 @@ Telegram, el correo, las conexiones y la voz están apagados hasta que los confi
 - `~/.config/nimbo`: tus ajustes.
 - `~/.local/state/nimbo`: memoria, historial y conversaciones.
 - Las contraseñas, en la cartera de tu sistema (Secret Service): las del correo, los calendarios, las conexiones y Telegram.
+
+- `~/.local/share/nimbo/sentido.db`: el índice para buscar por lo que recuerdas. Solo existe si descargas ese motor, y entonces empieza a leer tus documentos, notas y correos. No lee lo que por su nombre guarda claves. Se apaga y se borra en la lámina «Sin internet».
+
+## El taller aparte de los agentes
+
+Es otro escritorio, con una carpeta personal vacía cada vez. No ve tus archivos, tus cuentas, tus contraseñas ni tu micrófono, y no puede abrir direcciones de tu red. Sí tiene internet. Para traer un archivo tuyo, o para enviar, comprar o borrar, te pregunta.
 
 ## Cámara, micrófono y pantalla
 

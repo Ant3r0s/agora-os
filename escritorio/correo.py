@@ -198,6 +198,8 @@ class Lector(QWidget):
         self.band_text = label('', '', True)
         line.addWidget(self.band_text, 1)
         self.b_images = button('Cargar imágenes', self.load_images)
+        self.b_speak = button('Traducir', self.translate, 'Lo traduce este PC, sin internet')
+        line.addWidget(self.b_speak)
         line.addWidget(self.b_images)
         box.addWidget(self.band)
         self.ties = Unidas(window)
@@ -251,7 +253,7 @@ class Lector(QWidget):
         self.show_one(fresh[0] if fresh else next((r for r in reversed(rows) if (r['carpeta'], r['uid']) in row['todos']), rows[-1]))
 
     def show_one(self, row):
-        self.now, self.images, account = row, False, self.account
+        self.now, self.images, self.other, account = row, False, None, self.account
         self.clear(self.chain)
         if len(self.talk) > 1:
             for r in self.talk[-9:]:
@@ -286,6 +288,8 @@ class Lector(QWidget):
             shown, far = motor.safe_page(page, self.images)
         else:
             shown = motor.as_page(text, vitral.dark())
+        if self.other:                                    # la traducción, en texto sencillo
+            shown, far = motor.as_page(self.other, vitral.dark()), 0
         view = self.paper()
         self.post.page, self.post.inside = shown.encode(), inside
         view.show()
@@ -298,6 +302,13 @@ class Lector(QWidget):
             lines.append('Las imágenes de fuera están paradas: cargarlas le dice al remitente que lo has abierto.')
         self.band_text.setText('\n'.join(lines))
         self.b_images.setVisible(bool(far) and not self.images)
+        import traductor
+        foreign = traductor.ready() and traductor.language(self.text[:3000]) == 'en'
+        if foreign:
+            lines.append('Traducido en este PC. Puede tener fallos.' if self.other else 'Está en inglés.')
+            self.band_text.setText('\n'.join(lines))
+            self.b_speak.setText('Ver el original' if self.other else 'Traducir')
+        self.b_speak.setVisible(foreign)
         self.band.setVisible(bool(lines))
         self.clear(self.held)
         for k, name, kind, data in self.files[:12]:
@@ -307,6 +318,23 @@ class Lector(QWidget):
         if len(self.files) > 1:
             self.held.addWidget(button('Guardar todos', self.save_all))
         self.held.addStretch()
+
+    def translate(self):
+        if self.other:
+            self.other = None
+            return self.draw()
+        import traductor
+        row, text = self.now, self.text[:40000]
+        self.b_speak.setText('Traduciendo…')
+
+        def got(new):
+            if row is not self.now:
+                return
+            self.other = None if isinstance(new, Exception) else new
+            self.draw()
+            if isinstance(new, Exception):
+                self.window_.say('No he podido traducirlo. Prueba otra vez.')
+        return behind(self, lambda: traductor.say(text, 'es'), got, 'correo-traducir', 1)
 
     def load_images(self):
         self.images = True

@@ -588,6 +588,9 @@ class Isla:
         rows += [('Quitar el silencio', lambda: quiet(0))] if self.book.quiet() else [('Silencio una hora', lambda: quiet(3600))]
         rows.append(('Modo cine: ' + ('no apagar la otra pantalla' if cine.settings()['activo'] else 'apagar la otra pantalla con un vídeo'), self.cine.toggle))
         rows.append(('Subtítulos de lo que suena', lambda: subprocess.Popen(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.Utensilio', 'subtitulos'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+        import subtitulos_motor
+        if subtitulos_motor.can_translate():
+            rows.append(('Subtítulos: ' + ('dejar el inglés como está' if subtitulos_motor.translating() else 'pasar el inglés al español'), lambda: subtitulos_motor.translating(not subtitulos_motor.translating())))
         for text, fn in rows:
             item = Gtk.MenuItem(label=text)
             item.connect('activate', lambda _i, fn=fn: fn())

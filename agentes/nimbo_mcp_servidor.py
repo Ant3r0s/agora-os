@@ -179,6 +179,23 @@ class Hand:
         return [{'type': 'text', 'text': json.dumps({k: v for k, v in data.items() if k != 'image_file'}, ensure_ascii=False)}, {'type': 'image', 'data': raw, 'mimeType': 'image/jpeg'}]
 
 
+class Workshop:
+    """El taller aparte: un escritorio invisible solo para la IA. Ni toca el ratón de la persona ni ve sus archivos."""
+    shop = None
+
+    def __call__(self, args):
+        import nimbo_permisos as policy
+        from nimbo_capacidades import judge
+        here = Path.home() / '.local/share/nimbo-centro'
+        if str(here) not in sys.path:
+            sys.path.append(str(here))
+        import obrador
+        policy.require('encargos', 'Taller aparte')
+        if Workshop.shop is None:
+            Workshop.shop = obrador.Obrador(SLOT, CONV)
+        return Workshop.shop.do(args, lambda text: person('Permiso para ' + text), judge)
+
+
 def aprender(args):
     import nimbo_habilidades
     from nimbo_equipo import TEAM
@@ -331,6 +348,13 @@ if CONV:
                                  'op': {'type': 'string', 'enum': ['windows', 'apps', 'state', 'find', 'screenshot', 'open', 'open_url', 'activate', 'action', 'click', 'value', 'type', 'key', 'scroll']},
                                  'app': text, 'window_id': number, 'element_index': number, 'text': text, 'action': text, 'x': number, 'y': number,
                                  'direction': {'type': 'string', 'enum': ['up', 'down', 'left', 'right']}}, ['op'], Hand()),
+        'nimbo_taller': ('Tu propio escritorio, invisible y aparte: abre programas y webs, pulsa y escribe sin mover el ratón ni las ventanas de David. Úsalo en vez de nimbo_escritorio siempre que la tarea no necesite SUS ventanas ni SUS cuentas. '
+                         'op=programas (texto para buscar), abrir (programa, archivos de Mesa), web (url), leer (lo que hay delante, con números), pulsar (n, o x,y sobre la imagen de mirar), escribir (texto, y n si es una casilla), tecla (texto, como ctrl+s), '
+                         'ventana (texto del título: la pone delante), mirar (imagen; más cara que leer), rueda, arrastrar (x,y,x2,y2). Los archivos pasan por la carpeta Mesa: traer (archivos: rutas de David; se le pregunta), mesa, y llevar (a sus Descargas). '
+                         'Lee después de cada paso; tarda uno o dos segundos en abrirse algo. op=cerrar al terminar.', {
+            'op': {'type': 'string', 'enum': ['programas', 'abrir', 'web', 'leer', 'pulsar', 'escribir', 'tecla', 'ventana', 'mirar', 'rueda', 'arrastrar', 'traer', 'mesa', 'llevar', 'cerrar']}, 'programa': text, 'url': text, 'texto': text, 'n': number,
+            'x': number, 'y': number, 'x2': number, 'y2': number, 'veces': number, 'boton': {'type': 'string', 'enum': ['izquierdo', 'derecho', 'central']}, 'hacia': {'type': 'string', 'enum': ['up', 'down', 'left', 'right']},
+            'archivos': {'type': 'array', 'items': text}}, ['op'], Workshop()),
         'nimbo_aqui': ('La ventana que David tiene delante ahora mismo, si ha encendido «Contigo». op=mirar: lo que hay y lo que tiene elegido. En el Editor: proponer (texto y donde=seleccion|todo|cursor; ve los cambios y decide). '
                        'En el Correo: contestar o borrador (texto, para, asunto; nunca se envía solo). En el Navegador: abrir (url), rellenar (campos) y pulsar (texto del botón o enlace). En Archivos: ensenar (ruta). En la Terminal: escribir (una línea, sin ejecutar). En la Agenda: cita (texto con día y hora). En Notas: nota (texto que se añade). En Fotos: buscar (texto). En Música: musica (pon=qué buscar).', {
             'op': {'type': 'string', 'enum': ['mirar', 'proponer', 'contestar', 'borrador', 'abrir', 'rellenar', 'pulsar', 'ensenar', 'escribir', 'cita', 'nota', 'buscar', 'musica']}, 'texto': text, 'pon': text, 'donde': {'type': 'string', 'enum': ['seleccion', 'todo', 'cursor']},

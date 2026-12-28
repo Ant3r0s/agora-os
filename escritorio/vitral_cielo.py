@@ -45,6 +45,7 @@ def panes(r, color):
 class Cielo:
     def __init__(self, scene):
         self.scene, self.clock, self.guests, self.moon, self.focus, self.made = scene, 0.0, {}, 0, None, {}
+        self.shop, self.shop_photo = {}, None             # el taller aparte de un agente: su pantalla cuelga sobre su edificio
 
     # ---------- quién hay ----------
     def home(self, place, slot=0):
@@ -74,7 +75,7 @@ class Cielo:
                 g['leaving'] = True
 
     def copy(self, old):
-        self.moon = old.moon
+        self.moon, self.shop, self.shop_photo = old.moon, old.shop, old.shop_photo
         self.set_guests([g['row'] for g in old.guests.values() if not g['leaving']])
 
     # ---------- el tiempo ----------
@@ -105,9 +106,15 @@ class Cielo:
         at = roof(self.scene, MOON)
         return QPointF(min(WW - 90, at.x() + 92), max(80, at.y() - 96 + math.sin(self.clock * .6) * 5))
 
+    def shop_at(self):
+        at = self.home(self.shop.get('quien'), 0)
+        return QRectF(min(WW - 250, max(20, at.x() - 115)), max(24, at.y() - 66 + math.sin(self.clock * .7) * 4), 230, 144)
+
     # ---------- qué se toca y qué se repinta ----------
     def hit(self, at):
-        """La sesión bajo el punto, 'luna', o None."""
+        """La sesión bajo el punto, 'luna', 'obrador' o None."""
+        if self.shop and self.shop_at().adjusted(-6, -6, 6, 34).contains(at):
+            return 'obrador'
         for ident, g in self.guests.items():
             c = self.where(g)
             if not g['leaving'] and abs(at.x() - c.x()) < 52 and -52 < at.y() - c.y() < 98:
@@ -123,6 +130,8 @@ class Cielo:
             out.append(QRectF(c.x() - 130, c.y() - 76, 260, 196))
             for kid in g['kids'].values():
                 out.append(QRectF(c, kid['at']).normalized().adjusted(-34, -40, 34, 46))
+        if self.shop:
+            out.append(self.shop_at().adjusted(-16, -20, 16, 48))
         if self.moon:
             c = self.moon_at()
             out.append(QRectF(c.x() - 70, c.y() - 70, 140, 140))
@@ -137,6 +146,9 @@ class Cielo:
             self.paint_guest(p, g, night, ident == self.focus)
         if self.moon:
             self.paint_moon(p, self.focus == 'luna')
+        if self.shop:
+            from obrador_vista import paint_city
+            paint_city(p, self.shop_at(), self.shop_photo, self.shop.get('dice', ''), self.focus == 'obrador', self.clock)
 
     def balloon(self, p, r, color, lead):
         """Se dibuja una vez y se guarda: son quince vidrios y se repintan muchas veces por segundo."""

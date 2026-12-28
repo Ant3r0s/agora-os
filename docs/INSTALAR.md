@@ -70,6 +70,9 @@ Vuelve el panel de KDE con sus teclas y sus programas. Tus ajustes y tu memoria 
 | Grabar la pantalla | `gstreamer`, `gst-plugins-base` y `gst-plugin-pipewire` |
 | Gestos con la mano | `mediapipe` y OpenCV para Python |
 | La pantalla de entrada de vidrio | Un tema de SDDM ya instalado con el nombre `agoraia`, y `sudo bash escritorio/sddm/instalar.sh` |
+| El taller aparte de los agentes | `bubblewrap` |
+| Traducir sin internet | `nodejs` y `zstd`. El motor, 50 MB, se descarga en la lámina «Sin internet» |
+| Buscar por lo que recuerdas | `llama-server`, de llama.cpp. El motor, 121 MB, se descarga en la misma lámina |
 
 ### Los modelos de la IA local
 

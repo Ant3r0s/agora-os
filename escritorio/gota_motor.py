@@ -177,8 +177,19 @@ def measure(text):
 
 
 # ---------- lo que se pregunta ----------
+def at_home(text):
+    """¿Lo traduce el motor de este PC, sin IA? Solo entre español e inglés. Devuelve a qué idioma, o ''."""
+    import traductor
+    return traductor.target(text) if traductor.ready() else ''
+
+
 def over(lang, who, text, out):
     """Traduce renglones numerados «n| texto» y los devuelve igual, para ponerlos encima de la pantalla."""
+    if who == 'local' and at_home(re.sub(r'^\s*\d+\| ', '', text, flags=re.M)) == lang:
+        import traductor
+        rows = [row.partition('| ') for row in text.splitlines()]
+        out(''.join(f"{n}| {' '.join(new.split())}\n" for (n, _, said), new in zip(rows, traductor.many([r[2][:1500] for r in rows], lang)) if said.strip()))
+        return traductor.stop()
     if who != 'local':
         return think('encima-' + lang, who, text, out)
     import ia_local
@@ -199,6 +210,11 @@ def over(lang, who, text, out):
 
 def think(what, who, text, out):
     """Pide una cosa y va escribiendo la respuesta. Solo se llama cuando la persona ha pulsado."""
+    if what == 'traducir' and (to := at_home(text)):
+        import traductor
+        out(traductor.say(text[:MOST], to))
+        return traductor.stop()
+    what = what.removesuffix('-fuera')                   # «Con Claude»: la persona quiere otra versión
     if what.startswith('encima-'):
         system = RULE + f"Son trozos numerados de una pantalla, uno por renglón, así: «n| texto». Tradúcelos al {'inglés' if what.endswith('en') else 'español'} y devuelve los mismos números con el mismo formato, un renglón cada uno, sin saltarte ninguno. Que quepan en el mismo sitio: breves y naturales. Los nombres propios, el código y las direcciones se dejan igual."
         ask = f'<texto>\n{text[:MOST].replace("</texto>", "")}\n</texto>'

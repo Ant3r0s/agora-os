@@ -94,18 +94,21 @@ class Subtitulos:
             GLib.idle_add(self.fail, f'No puedo oír lo que suena ({type(error).__name__}).')
 
     def write(self):
-        ear = motor.Oreja()
+        ear, pasa = motor.Oreja(), motor.Pasa()
         while self.on:
             at, sound = self.jobs.get()
             while self.jobs.qsize() > 1:                 # va con retraso: se salta lo viejo en vez de contarlo tarde
                 at, sound = self.jobs.get()
             try:
                 text = ear.write(sound)
+                text = text and pasa(text, ear.lang)
             except (OSError, subprocess.SubprocessError) as error:
                 print('Subtítulos:', type(error).__name__, flush=True)
                 continue
             if text:
                 GLib.idle_add(self.add, text, time.monotonic() - at)
+        if pasa.engine:
+            pasa.engine.stop()
 
     def fail(self, text):
         self.note, self.since = text, time.monotonic()

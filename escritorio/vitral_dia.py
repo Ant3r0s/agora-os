@@ -216,6 +216,9 @@ class Dia(QWidget):
         from visitas_vista import Linea
         s.dream_line = Linea(s)
         stack.addWidget(s.dream_line)
+        from obrador_vista import Linea as Taller
+        s.shop_line = Taller(s)
+        stack.addWidget(s.shop_line)
         pair.addLayout(stack, 1)
 
         coming = Placa('Lo que viene', '#ff8f6b', 11)

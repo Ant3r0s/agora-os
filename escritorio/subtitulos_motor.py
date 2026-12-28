@@ -16,6 +16,7 @@ from pathlib import Path
 HOME = Path.home()
 WHISPER, MODELS = HOME / '.local/bin/whisper-cli', HOME / '.local/share/neon-jarvis/models'
 GOOD, QUICK = MODELS / 'ggml-small.bin', MODELS / 'ggml-tiny.bin'
+CHOICE = HOME / '.config/nimbo/subtitulos.json'
 RATE, SLICE = 16000, 320                                 # 20 ms por loncha
 LEAST, MOST = 2.2, 5.5                                   # segundos de un trozo
 QUIET = 110                                              # por debajo de esto no hay nada que escuchar
@@ -133,6 +134,40 @@ class Oreja:
         text = tidy(out.stdout, self.last)
         self.last = text or self.last
         return text
+
+
+def can_translate():
+    import traductor
+    return traductor.ready()
+
+
+def translating(change=None):
+    """¿Pasar el inglés al español? Con un valor, lo cambia para la próxima vez que se pongan."""
+    import json
+    if change is not None:
+        CHOICE.parent.mkdir(parents=True, exist_ok=True)
+        CHOICE.write_text(json.dumps({'traducir': bool(change)}))
+        return bool(change)
+    try:
+        return json.loads(CHOICE.read_text()).get('traducir') is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+class Pasa:
+    """Pasa al español lo que se oye en inglés, si el traductor de este PC está puesto."""
+
+    def __init__(self):
+        import traductor
+        self.engine = traductor if translating() and traductor.ready() else None
+
+    def __call__(self, text, lang):
+        if not self.engine or lang != 'en':
+            return text
+        try:
+            return self.engine.many([text], 'es', 6)[0] or text
+        except (OSError, ValueError, RuntimeError, TimeoutError):      # sin traducir, pero que no se pare
+            return text
 
 
 def listen(alive):

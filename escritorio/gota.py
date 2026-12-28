@@ -277,6 +277,8 @@ class Gota:
             motor.configure(quien=self.who)
         elif key in motor.ASKS:
             self.think(key)
+        elif key == 'fuera':
+            self.think('traducir', '-fuera')
         elif key.startswith('listo'):
             _words, order, value = self.smart[int(key[5:])]
             if order == 'copiar':
@@ -328,10 +330,11 @@ class Gota:
         threading.Thread(target=feed, daemon=True).start()
         return proc
 
-    def think(self, what):
+    def think(self, what, how=''):
         self.quiet()
+        self.here = what == 'traducir' and not how and bool(motor.at_home(self.text))
         self.what, self.answer, self.error, self.scroll, self.deep, self.began = what, '', '', 0, 0, time.monotonic()
-        proc = self.proc = self.child(what, self.text)
+        proc = self.proc = self.child(what + how, self.text)
 
         def read():
             import codecs
@@ -602,7 +605,9 @@ class Gota:
 
     def result(self, c, x, y, w, h):
         self.put(c, self.words(c, motor.ASKS[self.what][0], 13.5, True, w - 90), x, y)
-        self.link(c, self.link(c, x + w, y, 'cerrar', '✕') - 2, y, 'volver', 'Volver')
+        left = self.link(c, self.link(c, x + w, y, 'cerrar', '✕') - 2, y, 'volver', 'Volver')
+        if self.answer and self.proc is None and self.here and self.who != 'local':      # lo ha traducido este PC: si no convence, otra versión
+            self.link(c, left - 2, y, 'fuera', 'Con ' + motor.WHO[self.who])
         top, room = y + 28, h - 28 - 50
         if not self.answer and not self.error:           # pensando: cinco vidrios que se encienden por turno
             t = time.monotonic() - self.began
@@ -615,7 +620,7 @@ class Gota:
                 c.close_path()
                 c.set_source_rgba(*rgb(list(COLORS.values())[k], .15), a)
                 c.fill()
-            self.put(c, self.words(c, ('Pensando aquí mismo…' if self.who == 'local' else motor.WHO[self.who] + ' está en ello…'), 12.5, False, w - 130), x + 122, top + 6, True)
+            self.put(c, self.words(c, ('Pensando aquí mismo…' if self.who == 'local' or self.here else motor.WHO[self.who] + ' está en ello…'), 12.5, False, w - 130), x + 122, top + 6, True)
         else:
             t = self.words(c, self.error or self.answer.strip(), 13.5, False, w - 8, 0)
             deep = self.deep

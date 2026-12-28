@@ -94,7 +94,7 @@ class Session:
                 requested=selected()
                 model=requested if str(requested).startswith(('cloud:','claude')) or requested=='codex' else 'codex'
                 voice=QSettings('Taller','Voz').value('timbre','cobre')
-                self.engine.process(q,model,True,'no-context',voice if voice in ('cobre','arcilla','original') else 'cobre')
+                self.engine.process(q,model,True,'no-context',voice if voice in __import__('assistant').VOICES else 'cobre')
                 self.label='Listo' if not self.error else self.label
             except Exception:
                 self.label='No pude completar el encargo';self.mode='error'

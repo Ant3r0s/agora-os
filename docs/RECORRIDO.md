@@ -12,6 +12,14 @@ Vive arriba, en la pantalla que estás usando. Junta los avisos, la música y un
 
 La luz verde avisa de que algo usa la cámara, y la naranja, el micrófono. Si la tocas, te dice qué programa es.
 
+Y si no recuerdas cómo se llamaba, cuéntalo: «lo que pagamos por arreglar el ascensor» encuentra el acta de la reunión de vecinos.
+
+## El taller aparte
+
+![Un agente trabaja en su escritorio invisible y se ve en pequeño sobre su edificio](imagenes/taller.webp)
+
+Los agentes abren aquí programas y webs sin tocar tu ratón ni tus ventanas. Lo que hacen queda en su mesa, y tú decides qué te quedas.
+
 ## El color de la canción
 
 ![La ciudad teñida con los colores de una carátula](imagenes/color-cancion.webp)

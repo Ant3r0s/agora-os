@@ -22,7 +22,7 @@ PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
 GAP = 12
 NAMES = {'claude': 'Claude', 'gpt': 'ChatGPT', 'local': 'la IA local'}
 HERE = Path(__file__).resolve().parent
-SIDE = ('trabajo', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono', 'proyecto', 'forasteros', 'suenos')                      # láminas que no son una conversación
+SIDE = ('trabajo', 'obrador', 'sinred', 'pedidos', 'cables', 'reserva', 'medico', 'pleno', 'aduana', 'paloma', 'catedral', 'juzgado', 'museo', 'sindicato', 'bluetooth', 'camara', 'lazos', 'red', 'colores', 'mesas', 'recuerdos', 'telefono', 'proyecto', 'forasteros', 'suenos')                      # láminas que no son una conversación
 
 CHAPTER_NAMES = (('nuevo', 'Lo último'), ('primeros', 'Primeros pasos'), ('lupa', 'Encontrar'), ('ventanas', 'Ventanas'), ('ia', 'Claude y ChatGPT'), ('ciudad', 'La ciudad'), ('vida', 'Agenda y correo'), ('musica', 'Música y fotos'), ('archivos', 'Archivos'),
                  ('navegador', 'Navegador'), ('manos', 'Mano y móvil'), ('cuidar', 'Si algo va mal'), ('atajos', 'Teclas'))
@@ -742,7 +742,9 @@ class Escritorio(Despeja, Hueco):
                 from telefono_vista import SHEETS as PHONE
                 from vecindad_vista import SHEETS as NEAR
                 from visitas_vista import SHEETS as VISITS
-                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS, **WORKS, **PHONE, **VISITS}[key](self)
+                from obrador_vista import SHEETS as SHOP
+                from sinred_vista import SHEETS as ALONE
+                found = {**SHEETS, **NEW, **DEVICES, **NEAR, **DESKS, **WORKS, **PHONE, **VISITS, **SHOP, **ALONE}[key](self)
             elif key == 'trabajo':
                 found = getattr(self, 'work_panel', None)
                 if found is None:
@@ -979,6 +981,7 @@ class Escritorio(Despeja, Hueco):
             view.port.set_ties([(r['de'], r['a'], r['encargo'] + r['recado'] + r['charla']) for r in self.hub.ties], any(c.key == 'lazos' for c in self.compas))
             view.port.set_bridges(self.hub.bridges)
             view.port.set_sky(self.hub.outsiders, len(self.hub.dreams))
+            view.port.set_shop(self.hub.shop, self.hub.shop_photo)
             view.port.set_asked(self.hub.plaza())
             view.port.tick(data)
         return self.show_talking()
@@ -995,7 +998,7 @@ class Escritorio(Despeja, Hueco):
     def orchestra_items(self):
         return [('Tus proyectos: un edificio para cada uno', lambda: self.open_compa('proyecto')), ('Mesas: guardar y montar lo que tienes abierto', lambda: self.open_compa('mesas')), ('Recuerdos: buscar en todo', lambda: self.open_compa('recuerdos')), ('Bandeja: juntar cosas de varios programas', lambda: self.hub.tray().open(self.output_name)), ('Lupa: rodea algo y úsalo', lambda: self.hub.canvas('lupa')), ('Móvil en ventana', lambda: self.open_compa('telefono')), None, ('Tus agentes de fuera', lambda: self.open_compa('forasteros')), ('Lo que ha soñado la ciudad', lambda: self.open_compa('suenos')), ('Quién habla con quién', lambda: self.open_compa('lazos')), ('Cables entre edificios', lambda: self.open_compa('cables')), ('Volver a otro día', self.travel), ('Pleno: que lo discutan tres', lambda: self.open_compa('pleno')),
                 ('Médico de guardia', lambda: self.open_compa('medico')), ('Modo reserva y cola', lambda: self.open_compa('reserva')), None,
-                ('¿Por dónde iba?', self.hub.where_was_i), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
+                ('¿Por dónde iba?', self.hub.where_was_i), ('El taller aparte de los agentes', lambda: self.open_compa('obrador')), ('Sin internet: traducir y buscar', lambda: self.open_compa('sinred')), ('Aduana: mirar un archivo antes de enviarlo', lambda: self.open_compa('aduana')), ('Paloma: mandar un archivo al móvil', lambda: self.open_compa('paloma')), ('Cámara: mírate antes de una llamada', lambda: self.open_compa('camara')), None,
                 ('La catedral del año', lambda: self.open_compa('catedral')), ('Juzgado de ventanas', lambda: self.open_compa('juzgado')), ('Museo de los errores', lambda: self.open_compa('museo'))
                 ] + ([('Negociar con el sindicato', lambda: self.open_compa('sindicato'))] if self.hub.strike else [])
 

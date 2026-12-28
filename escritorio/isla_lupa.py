@@ -50,6 +50,8 @@ PLACES = (
     ('Encargar un trabajo largo', 'encargos tareas hermes cola pendientes trabajos', 'pagina:advanced/encargos', 'encargos', '#f5b21d'),
     ('Encargos en marcha', 'cola actividad trabajos pendientes progreso', 'pagina:cola', 'encargos', '#f5b21d'),
     ('Tus agentes de fuera', 'forasteros globos claude code codex chatgpt terminal aplicacion agentes sesiones subagentes fuera quien trabaja', 'lamina:forasteros', 'ciudad', '#ff8a63'),
+    ('El taller aparte de los agentes', 'taller aparte escritorio invisible agente ia trabajando pantalla virtual mesa parar', 'lamina:obrador', 'ciudad', '#25c0c8'),
+    ('Sin internet: traducir y buscar', 'offline sin red local traductor idioma ingles modelos descargar indice significado', 'lamina:sinred', 'sistema', '#2fd3a0'),
     ('Lo que ha soñado la ciudad', 'suenos sonar luna noche ordenar memoria repetido olvidar contradicciones', 'lamina:suenos', 'memoria', '#a78bfa'),
     ('Cambios por aprobar', 'aduana revisar aprobar permisos cambios archivos ia', 'lamina:aduana', 'encargos', '#f5b21d'),
     ('Permisos y rutinas', 'permisos rutinas trabajo presentacion ahorro automatico', 'pagina:routines', 'encargos', '#f5b21d'),
@@ -411,6 +413,18 @@ class Lupa:
                 if kind != 'web' or score(words_of(want), r['titulo'], r['ref'])]
 
 
+    @staticmethod
+    def vague(text):
+        """¿Lo cuentas como lo recuerdas? Al menos dos palabras con contenido."""
+        return len([w for w in re.findall(r'\w{3,}', text) if norm(w) not in FILLER]) >= 2
+
+    @staticmethod
+    def near(text):
+        """Lo que habla de eso aunque no lleve esas palabras."""
+        import sentido
+        return [row(r['titulo'], KIND_NAMES[r['clase']] + ' · ' + r['detalle'], {'abre': [r['clase'], r['ref']]}, *KIND_LOOK[r['clase']], grupo='Habla de eso') for r in sentido.search(text)]
+
+
 # ---------- hacer ----------
 def _centro(method, *args):
     subprocess.run(['qdbus6', 'org.nimbo.Centro', '/Centro', 'org.nimbo.Centro.' + method, *args], timeout=8, check=True, capture_output=True)
@@ -481,7 +495,15 @@ def serve():
                     notes = {r['titulo'] for r in mine if r['haz']['abre'][0] == 'nota'}
                     mine = [r for r in mine if r['haz']['abre'][0] != 'archivo' or r['titulo'].removesuffix('.md') not in notes]
                     tell(n=n, filas=quick + mine[:8] + lupa.asks(text), fin=False)
-        return tell(n=n, filas=quick + mine[:8] + lupa.asks(text), fin=True)
+        near = []
+        if lupa.vague(text) and now[0] == n:
+            tell(n=n, filas=quick + mine[:8] + lupa.asks(text), fin=False)
+            time.sleep(.25)                              # lo caro, cuando ya has parado de escribir
+            if now[0] != n:
+                return None
+            have = {tuple(r['haz']['abre']) for r in mine}
+            near = [r for r in lupa.near(text) if tuple(r['haz']['abre']) not in have][:4]
+        return tell(n=n, filas=quick + mine[:8] + near + lupa.asks(text), fin=True)
 
     def act(what):
         try:

@@ -51,7 +51,13 @@ VOICES = {
     "cobre": ("Índigo · Grave", "es_ES-sharvard-medium.onnx", "0", "1.06"),
     "arcilla": ("Brisa · Serena", "es_ES-sharvard-medium.onnx", "1", "1.03"),
     "original": ("Voz anterior", "es_ES-davefx-medium.onnx", "0", "1.0"),
+    "lola": ("Lola · Natural", "", "", ""),
+    "rafael": ("Rafael · Natural", "", "", ""),
 }
+def voice_ready(key):
+    """¿Está puesta esa voz? Las naturales se descargan aparte (Ágora, «Sin internet»)."""
+    import voz_natural
+    return voz_natural.ready(key) if key in voz_natural.VOICES else (ASSETS / "voices" / VOICES[key][1]).exists()
 GREETING = "Hola, David. Soy Ágora. ¿Qué hacemos hoy?"
 IDENTITY = (
     "Soy Ágora, tu asistente del PC con Codex. Puedes conversar conmigo por escrito o por voz "
@@ -476,7 +482,8 @@ class Engine:
         raise ValueError("El script quedó incompleto. Pide una versión más acotada para generar y probar el código entero.")
 
     def speak_loop(self, voice):
-        _, filename, speaker, speed = VOICES.get(voice) or VOICES['cobre']
+        natural = voice in ('lola', 'rafael') and voice_ready(voice)
+        _, filename, speaker, speed = VOICES['cobre'] if voice in ('lola', 'rafael') else VOICES.get(voice) or VOICES['cobre']
         model = ASSETS / "voices" / filename
         while True:
             text = self.speech.get()
@@ -491,11 +498,15 @@ class Engine:
                 output = Path(directory) / "speech.wav"
                 proc = None
                 try:
-                    proc = self.start([str(PIPER), "-m", str(model), "-s", speaker, "--length-scale", speed, "-f", str(output)],
-                                      stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
-                    proc.communicate(input=text.encode(), timeout=14)
-                    self.forget_process(proc)
-                    proc = None
+                    if natural:
+                        from voz_natural import hablante
+                        natural = hablante.write(text, output, voice, 25, self.stop_event.is_set) > 0 or self.stop_event.is_set()
+                    if not output.exists() and not self.stop_event.is_set():      # la de siempre, o si la natural falla
+                        proc = self.start([str(PIPER), "-m", str(model), "-s", speaker, "--length-scale", speed, "-f", str(output)],
+                                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+                        proc.communicate(input=text.encode(), timeout=14)
+                        self.forget_process(proc)
+                        proc = None
                     if output.exists():
                         try:
                             from labios import play
@@ -900,7 +911,7 @@ class Companion(QMainWindow):
         tools.addWidget(QLabel("Timbre"))
         self.voice = QComboBox()
         for key, (title, filename, *_options) in VOICES.items():
-            if (ASSETS / "voices" / filename).is_file():
+            if voice_ready(key):
                 self.voice.addItem(title, key)
         self.voice.setCurrentIndex(max(0, self.voice.findData(self.settings.value("timbre", "cobre"))))
         self.voice.currentIndexChanged.connect(lambda: self.settings.setValue("timbre", self.voice.currentData()))

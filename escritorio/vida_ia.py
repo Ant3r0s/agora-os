@@ -25,6 +25,11 @@ def search(words, kinds=None, most=6):
         rows = buscador_motor.search(kind, words, most)
         if rows:
             out.append(NAMES[kind] + ':\n' + '\n'.join(line(r) for r in rows))
+    if not kinds or 'archivo' in kinds:
+        import sentido
+        rows = [r for r in sentido.search(words) if not kinds or r['clase'] in kinds]
+        if rows:
+            out.append('Por lo que dicen, aunque no lleven esas palabras (el primero es el que más se parece; puede que ninguno sea):\n' + '\n'.join(line(r) for r in rows))
     return '\n\n'.join(out) or 'No hay nada con esas palabras.'
 
 

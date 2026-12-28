@@ -35,7 +35,7 @@ EXTRA_LIBS = {('Gst', '1.0'): ('gstreamer y gst-plugins-base', 'grabar la pantal
               ('AppStream', '1.0'): ('appstream', 'las fichas de la Tienda'), ('Flatpak', '1.0'): ('flatpak', 'los programas de Flathub en la Tienda')}
 EXTRA = {'claude': 'pensar con Claude (Claude Code, con tu cuenta)', 'codex': 'pensar con ChatGPT (Codex, con tu cuenta)', 'llama-server': 'la IA local, sin internet', 'mpv': 'Música', 'yt-dlp': 'Música desde la red',
          'ffmpeg': 'convertir y grabar', 'tesseract': 'leer el texto de una imagen', 'pdftotext': 'buscar dentro de los PDF', 'playerctl': 'mandos de otras aplicaciones de música', 'brightnessctl': 'brillo',
-         'kdeconnect-cli': 'el móvil', 'qrencode': 'los códigos para el móvil y la wifi', 'bwrap': 'probar Ágora en una ventana'}
+         'kdeconnect-cli': 'el móvil', 'qrencode': 'los códigos para el móvil y la wifi', 'bwrap': 'probar Ágora en una ventana y el taller aparte de los agentes', 'node': 'traducir sin internet', 'zstd': 'descargar el traductor'}
 
 
 def said(*args):

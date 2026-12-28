@@ -513,7 +513,13 @@ class Hacer:
         found = reserva.find_files(words, 40)
         if not found and len(words) > 1:                 # el modelo a veces añade una palabra de más
             found = next((r for w in sorted(words, key=len, reverse=True) if (r := reserva.find_files([w], 40))), [])
+        if not found and kinds is not OPENS:             # no se llama así, pero quizá habla de eso
+            import sentido
+            found = [r['ref'] for r in sentido.search(data, 4) if r['clase'] == 'archivo']
+            self.by_sense = bool(found)
         return [p for p in found if Path(p).suffix.lower() in kinds and (self.allowed is None or any(Path(p).resolve().is_relative_to(a) for a in self.allowed))]
+
+    by_sense = False
 
     def run(self, action, data):
         getattr(self, action)(data or self.turn.text)
@@ -543,7 +549,7 @@ class Hacer:
 
     def buscar_archivo(self, data):
         rows = self.files(data, self.Any())
-        self.say('He encontrado esto por el nombre:\n\n' + '\n'.join(f'- **{Path(p).name}** en {pedidos.short(Path(p).parent)}' for p in rows[:10]) if rows else f'No encuentro ningún archivo con «{data}» en el nombre.')
+        self.say(('Ninguno se llama así, pero estos hablan de algo parecido' if self.by_sense else 'He encontrado esto por el nombre') + ':\n\n' + '\n'.join(f'- **{Path(p).name}** en {pedidos.short(Path(p).parent)}' for p in rows[:10]) if rows else f'No encuentro ningún archivo con «{data}» en el nombre.')
 
     class Any:
         def __contains__(self, _):

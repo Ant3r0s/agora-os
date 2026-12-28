@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QPainterPath, QPen, QRegion
+from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QPainterPath, QPen, QPixmap, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
 import acople
@@ -157,6 +157,12 @@ class Mesa(QFrame):
             sky.moon = moon
             self.update()
 
+    def set_shop(self, shop, photo):
+        sky = self.life.sky
+        if shop or sky.shop:
+            sky.shop, sky.shop_photo = shop, QPixmap.fromImage(photo) if photo is not None else None
+            self.update()
+
     def on_sky(self, pos):
         """El globo o la luna que hay bajo el ratón."""
         glass = self.screen.glass
@@ -167,6 +173,8 @@ class Mesa(QFrame):
     def sky_tip(self, what):
         if what == 'luna':
             return 'La ciudad ha soñado algo. Tócala y decide.'
+        if what == 'obrador':
+            return 'Lo que está haciendo en su taller aparte. Tócalo para verlo grande o pararlo.'
         import forasteros
         row = self.life.sky.guests[what]['row']
         return f"{forasteros.title(row)}\n{row['dice']}"
@@ -297,7 +305,7 @@ class Mesa(QFrame):
             return
         floats = self.on_sky(event.position().toPoint())
         if floats and floats == getattr(self, 'press_sky', None) and event.button() == Qt.MouseButton.LeftButton:
-            self.screen.open_compa('suenos' if floats == 'luna' else 'forasteros')
+            self.screen.open_compa({'luna': 'suenos', 'obrador': 'obrador'}.get(floats, 'forasteros'))
             return
         here = self.screen.glass.agent_at(self.spot(event.position().toPoint()))
         if wire is not None:

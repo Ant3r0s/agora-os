@@ -73,6 +73,19 @@ Acercas dos ventanas y sus bordes se unen. En la costura sale una gota: entre do
   </tr>
 </table>
 
+## Los agentes, en su propio taller
+
+<img src="docs/imagenes/taller.webp" alt="La ciudad con una miniatura sobre la Biblioteca: un agente lee una web en su escritorio invisible, y al lado su lámina con el botón Parar">
+
+Dile a un agente «hazlo en tu taller» y abre programas y webs en un escritorio invisible, sin mover tu ratón. Lo ves en pequeño sobre su edificio y lo cortas con **Parar**. No ve tus archivos ni tus cuentas; para llevarse algo tuyo, pregunta.
+
+## Sin internet
+
+- **Encuentra por lo que recuerdas.** «Aquel papel del seguro del coche» da con `scan_0043`, aunque no se llame así.
+- **Traduce** entre español e inglés en la gota, en la lupa de pantalla, en Correo y en los subtítulos en directo.
+
+Los dos motores ocupan unos 170 MB, se descargan desde Ágora si los quieres y se quitan igual de fácil.
+
 ## Lo que trae
 
 | | |
@@ -121,7 +134,7 @@ El vidrio también se tiñe con la carátula de lo que suena. Está todo en la [
 
 ## Por dentro
 
-Unas 108.000 líneas de Python, con PyQt6 y GTK, y [516 pruebas](agentes/pruebas) que se pasan en un escritorio invisible. Todo el camino está en el historial, desde el primer día.
+Más de 110.000 líneas de Python, con PyQt6 y GTK, y [539 pruebas](agentes/pruebas) que se pasan en un escritorio invisible. Todo el camino está en el historial, desde el primer día.
 
 Si quieres echar una mano, empieza por [CONTRIBUTING.md](CONTRIBUTING.md). Para un fallo de seguridad, [SECURITY.md](SECURITY.md).
 
