@@ -64,7 +64,8 @@ class Decidir(unittest.TestCase):
         self.addCleanup(d.cleanup)
         home = Path(d.name)
         (home / 'ses').mkdir()
-        for where, name, value in ((s, 'FILE', home / 's.json'), (memoria, 'PATH', home / 'm.json'), (nimbo_agente, 'STATE', home / 'ses'), (nimbo_habilidades, 'ROOT', home / 'hab')):
+        import ia_local
+        for where, name, value in ((ia_local, 'BIG', home / 'no.gguf'), (s, 'FILE', home / 's.json'), (memoria, 'PATH', home / 'm.json'), (nimbo_agente, 'STATE', home / 'ses'), (nimbo_habilidades, 'ROOT', home / 'hab')):
             p = mock.patch.object(where, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -112,6 +113,61 @@ class Decidir(unittest.TestCase):
         s.settle(row['id'])
         self.assertEqual(len(nimbo_habilidades.learned('datos')), 1)
         self.assertEqual(len(list((self.home / 'hab/.olvidadas').iterdir())), 1)
+
+
+class Fina(unittest.TestCase):
+    '''Lo que mira la IA grande de casa, con una de mentira.'''
+    class Modelo:
+        def __init__(self, yes, fits=True):
+            self.yes, self.room, self.asked, self.stopped = yes, fits, [], 0
+
+        def fits(self):
+            return self.room
+
+        def stop(self):
+            self.stopped += 1
+
+        def ask(self, rows, *a):
+            text = rows[-1]['content']
+            self.asked.append(text)
+            return iter([json.dumps({'relacion': 'contradiccion' if self.yes(text) else 'compatibles'})])
+
+    def setUp(self):
+        Decidir.setUp(self)
+        for t in ('No como carne', 'Los domingos hago chuletón', 'Hablo francés'):
+            memoria.add(t)
+
+    def dream(self, model, **k):
+        import ia_local
+        with mock.patch.object(ia_local, 'sabio', model):
+            return s.dream(**k)
+
+    def test_choque_con_otras_palabras_y_no_repite(self):
+        m = self.Modelo(lambda t: 'carne' in t and 'chulet' in t)
+        row, = self.dream(m)
+        self.assertEqual((row['clase'], len(m.asked), m.stopped), ('choque', 4, 1))
+        again = self.Modelo(lambda t: True)
+        self.assertEqual([r['id'] for r in self.dream(again)], [row['id']])       # sigue pendiente, sin volver a preguntar
+        self.assertEqual(again.asked, [])
+        s.leave(row['id'])
+        self.assertEqual(self.dream(self.Modelo(lambda t: True)), [])
+
+    def test_solo_vale_si_lo_dice_en_los_dos_sentidos(self):
+        self.assertEqual(self.dream(self.Modelo(lambda t: t.startswith('A: No como'))), [])
+
+    def test_sin_memoria_si_vuelves_o_de_dia_no_pregunta(self):
+        for model, more in ((self.Modelo(lambda t: True, False), {}), (self.Modelo(lambda t: True), {'stop': lambda: True}), (self.Modelo(lambda t: True), {'wise': False})):
+            self.assertEqual((self.dream(model, **more), model.asked), ([], []))
+        self.assertEqual(s.load()['parejas'], [])
+
+    def test_un_fallo_no_estropea_el_sueno(self):
+        def boom(_):
+            raise OSError('x')
+        memoria.add('Trabajo en Madrid')
+        memoria.add('Trabajo en Valencia')
+        m = self.Modelo(boom)
+        self.assertEqual([r['clase'] for r in self.dream(m)], ['choque'])
+        self.assertEqual(m.stopped, 1)
 
 
 if __name__ == '__main__':

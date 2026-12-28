@@ -70,6 +70,22 @@ class Local(unittest.TestCase):
             self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
         self.assertEqual(ia_local.choose('Avísame a las 6')[0], 'aviso')
 
+    def test_quien_lee_un_documento(self):
+        class Sabio:
+            here, room = True, True
+            ready = lambda self: self.here
+            fits = lambda self: self.room
+        old, ia_local.sabio = ia_local.sabio, Sabio()
+        try:
+            self.assertIs(ia_local.reader('corto'), ia_local.sabio)
+            self.assertIs(ia_local.reader('x' * (ia_local.PIECE + 1)), ia_local.motor)
+            ia_local.sabio.room = False                  # no cabe: la rápida
+            self.assertIs(ia_local.reader('corto'), ia_local.motor)
+            ia_local.sabio.here = False
+            self.assertIs(ia_local.reader('corto'), ia_local.motor)
+        finally:
+            ia_local.sabio = old
+
     def test_no_guarda_si_no_se_lo_piden(self):
         import json
         old, ia_local.motor.ask = ia_local.motor.ask, lambda *a, **k: iter([json.dumps({'accion': 'crear_nota', 'dato': 'cena'})])
