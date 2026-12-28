@@ -19,6 +19,7 @@ import navegador_motor as nav
 import nimbo_hallar as hallar
 import nimbo_mesas as mesas
 import recogida
+import telefono_motor as tel_motor
 import telefono_vista as tel
 
 ARCH, TERM, WEB = list(mesas.OWN)[:3]
@@ -127,7 +128,7 @@ class Movil(Casa):
     def test_adb(self):
         self.put(tel, 'FILE', self.d / 't.json')
         said = {('devices', '-l'): 'List\nR5 unauthorized usb:1\n1.2.3.4:5 device model:Pixel_9 x\n', ('mdns', 'services'): ''}
-        with mock.patch.object(tel, 'adb', lambda *a, **k: said.get(a, 'failed')):
+        with mock.patch.object(tel_motor, 'adb', lambda *a, **k: said.get(a, 'failed')):
             self.assertEqual(tel.phones()['moviles'], {'R5': ('unauthorized', 'R5'), '1.2.3.4:5': ('device', 'Pixel 9')})
             for spot, code in (('mal', '123456'), ('1.2.3.4:55', '12'), ('1.2.3.4:55', '123456')):
                 with self.assertRaises(ValueError):

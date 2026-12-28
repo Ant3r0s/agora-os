@@ -81,13 +81,24 @@ def speaking():
     return time.monotonic()-_last_busy<1.6
 
 
+
+def raw_mic():
+    """Esperar a que digan su nombre no necesita el micrófono limpio (limpio.py de Ágora): se escucha el de verdad, y la limpieza descansa."""
+    try:
+        with open(os.path.expanduser('~/.config/nimbo/microfono.json')) as f:
+            data = json.load(f)
+        return ['--target', data['micro']] if data.get('on') and data.get('micro') else []
+    except (OSError, ValueError, KeyError, AttributeError):
+        return []
+
+
 def capture():
     from nimbo_permisos import policy
     if not policy()['microfono']:return None
     """Ráfaga de voz por energía, igual que Engine.capture() en assistant.py, pero con
     tope corto (6 s) porque aquí solo nos interesa si empieza por «Ágora», no la orden entera."""
     proc = subprocess.Popen(["pw-record", "--raw", "--rate", "16000", "--channels", "1",
-                              "--format", "s16", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                              "--format", "s16", *raw_mic(), "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         frame = 640
         pending = bytearray()
