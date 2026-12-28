@@ -75,6 +75,54 @@ def place(area, bars, high=0, spot=None):
     return left, h - high - 8, wide, high
 
 
+GLASS = CITY.with_name('nimbo-ojo-vidrio.png')             # el vidrio que hay debajo, para pintar el borde con él
+QUARTER = .5523
+
+
+def inlet(c, side, cam, hole, first, last, pad=8, bend=16, soft=20):
+    """La entrada que hace el marco de la ventana para abrazar la cámara: por fuera curva hacia el borde, por dentro redonda."""
+    x, y, w, h = cam
+    a, b, wide, high = hole
+    if side in ('izquierda', 'derecha'):                    # u: cuánto se aleja del borde · v: a lo largo de él
+        edge, way = (a, 1) if side == 'izquierda' else (a + wide, -1)
+        spot = lambda u, v: (edge + way * u, v)
+        deep, lo, hi, start, end = (x + w - a if way > 0 else a + wide - x) + pad, y - pad, y + h + pad, b, b + high
+    else:
+        edge, way = (b, 1) if side == 'arriba' else (b + high, -1)
+        spot = lambda u, v: (v, edge + way * u)
+        deep, lo, hi, start, end = (y + h - b if way > 0 else b + high - y) + pad, x - pad, x + w + pad, a, a + wide
+    go, line = (lambda u, v: c.move_to(*spot(u, v))), (lambda u, v: c.line_to(*spot(u, v)))
+
+    def turn(u0, v0, u1, v1, flat):
+        """Un cuarto de vuelta de un punto a otro; flat: si sale a lo largo del borde (v) o hacia dentro (u)."""
+        du, dv = (u1 - u0) * QUARTER, (v1 - v0) * QUARTER
+        c.curve_to(*(spot(u0, v0 + dv) if flat else spot(u0 + du, v0)), *(spot(u1 - du, v1) if flat else spot(u1, v1 - dv)), *spot(u1, v1))
+    c.new_path()
+    if first:
+        go(-2, start - 2)
+        line(deep + bend, start - 2)
+        line(deep + bend, start)
+        turn(deep + bend, start, deep, start + bend, False)
+    else:
+        go(-2, lo - bend)
+        line(0, lo - bend)
+        turn(0, lo - bend, bend, lo, True)
+        line(deep - soft, lo)
+        turn(deep - soft, lo, deep, lo + soft, False)
+    if last:
+        line(deep, end - bend)
+        turn(deep, end - bend, deep + bend, end, True)
+        line(deep + bend, end + 2)
+        line(-2, end + 2)
+    else:
+        line(deep, hi - soft)
+        turn(deep, hi - soft, deep - soft, hi, True)
+        line(bend, hi)
+        turn(bend, hi, 0, hi + bend, False)
+        line(-2, hi + bend)
+    c.close_path()
+
+
 class Shard:
     """Un trozo de vidrio que sale volando."""
 
@@ -221,7 +269,8 @@ class Ojo:
         self.drag, self.held, self.before, self.sharp, self.bars, self.sheet, self.under, self.told = False, None, None, None, [], (0, 0, 1, 1), False, 0.0
         self.usual = self.high or 270                       # a la que vuelve al tocarla
         self.full_screen, self.at, self.monitor, self.box = False, None, None, (0, 0, 149, 84)
-        self.dock, self.foot, self.asked_at = None, 0, 0.0           # el sitio que le hace una ventana, en coordenadas de todo el escritorio
+        self.dock, self.foot, self.asked_at = None, 0, 0.0           # el sitio en el borde de una ventana, en coordenadas de todo el escritorio
+        self.nest, self.glass, self.joined = None, None, 0.0           # ese borde, el vidrio que lo pinta y desde cuándo
         self.shards, self.burst, self.seen, self.born, self.last, self.trouble = [], None, 0.0, time.monotonic(), time.monotonic(), ''
         self.child, self.locked, self.hand, self.ready, self.lesson, self.count, self.closing, self.wait = None, False, False, None, None, None, False, 0.0
         self.beat = False
@@ -312,12 +361,57 @@ class Ojo:
         self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Camara', GLib.Variant('(s)', (json.dumps(row),)), None, Gio.DBusCallFlags.NO_AUTO_START, 1500, None, told)
 
     def moor(self, box):
-        ok = isinstance(box, list) and len(box) == 4 and all(type(n) is int and abs(n) < 20000 for n in box) and min(box[2:]) > 40
-        self.dock = tuple(box) if ok else None
+        good = lambda r: isinstance(r, list) and len(r) == 4 and all(type(n) is int and abs(n) < 20000 for n in r) and min(r[2:]) > 40
+        ok = isinstance(box, dict) and good(box.get('caja')) and good(box.get('hueco')) and box.get('lado') in ('izquierda', 'derecha', 'arriba', 'abajo')
+        if ok and not self.dock:                            # se funde con el marco en un momento
+            self.joined = time.monotonic()
+            GLib.timeout_add(16, self.melt)
+        self.dock, self.nest = (tuple(box['caja']), box) if ok else (None, None)
         if self.dock:
             self.spot = None
         if not (self.drag and self.held and self.held[0] == 'cam'):
             self.settle()
+
+    def melt(self):
+        self.w.queue_draw()
+        return self.dock is not None and time.monotonic() - self.joined < .5
+
+    def look_glass(self, box):
+        """Llega el vidrio de debajo: dónde estaba y su dibujo."""
+        try:
+            image = cairo.ImageSurface.create_from_png(str(GLASS))
+            self.glass = (*(int(n) for n in box[:2]), image, box[2] / image.get_width(), box[3] / image.get_height()) if len(box) == 4 else None
+        except (OSError, cairo.Error, TypeError, ValueError, ZeroDivisionError):
+            self.glass = None
+        self.w.queue_draw()
+
+    def fused(self, c):
+        """El marco de la ventana entra y rodea la cámara, con su mismo vidrio."""
+        g, n = self.monitor.get_geometry(), self.nest
+        dx, dy = self.sheet[0] + g.x, self.sheet[1] + g.y
+        k = min(1, max(0, (time.monotonic() - self.joined) / .4))
+        k = 1 - (1 - k) ** 3
+        x, y, w, h = self.cam
+        c.save()
+        inlet(c, n['lado'], (x, y, w, h), (n['hueco'][0] - dx, n['hueco'][1] - dy, *n['hueco'][2:]), n.get('primera'), n.get('ultima'), 8 * k, 2 + 14 * k, 14 + 6 * k)
+        if self.glass:
+            gx, gy, image, sx, sy = self.glass
+            paint = cairo.SurfacePattern(image)
+            paint.set_extend(cairo.EXTEND_PAD)
+            paint.set_matrix(cairo.Matrix(1 / sx, 0, 0, 1 / sy, (dx - gx) / sx, (dy - gy) / sy))
+            c.set_source(paint)
+        else:
+            c.set_source_rgb(.55, .6, .58)
+        c.fill_preserve()
+        line = c.copy_path()
+        c.new_path()
+        c.rectangle(n['hueco'][0] - dx, n['hueco'][1] - dy, *n['hueco'][2:])      # en el propio marco no hay raya: ahí se juntan
+        c.clip()
+        c.append_path(line)
+        c.set_source_rgba(0, 0, 0, .55)                     # la misma línea fina que separa la aplicación de su marco
+        c.set_line_width(1)
+        c.stroke()
+        c.restore()
 
     def landed(self, box):
         self.moor(box)
@@ -346,7 +440,7 @@ class Ojo:
                     area = g.x, g.y, g.width, g.height
                     wide, high = place(area, [], self.high)[2:]
                     self.held = what, x0, y0, dx * wide / bw, dy * high / bh
-                    self.dock, self.spot = None, spot_of(area, x - self.held[3], y - self.held[4], wide, high)
+                    self.dock, self.nest, self.spot = None, None, spot_of(area, x - self.held[3], y - self.held[4], wide, high)
                 self.settle(True)
             return True
         g = self.monitor.get_geometry()
@@ -357,8 +451,6 @@ class Ojo:
         else:
             self.spot = spot_of((g.x, g.y, g.width, g.height), event.x - dx, event.y - dy, self.box[2], self.box[3])
             self.settle()
-            if time.monotonic() - self.asked_at > .08:      # las ventanas se van apartando mientras la llevas
-                self.union('lleva')
         return True
 
     def drop(self):
@@ -804,10 +896,15 @@ class Ojo:
                 self.moor(json.loads(what[6:]))
             except ValueError:
                 pass
+        elif what.startswith('vidrio:'):
+            try:
+                self.look_glass(json.loads(what[7:]))
+            except ValueError:
+                pass
         elif what.startswith('une:'):
             self.union('une', self.landed, lado=what[4:])
         elif what == 'casa':
-            self.dock = self.spot = None
+            self.dock = self.nest = self.spot = None
             self.union('fuera')
             self.settle()
             self.keep_it()
@@ -923,16 +1020,20 @@ class Ojo:
         c.scale(grow, grow)
         c.translate(-x - w / 2, -y - h)
         rim, r = (8, 18) if self.big else (5, 13)
-        for k in range(4):
+        if self.nest:
+            self.fused(c)
+        for k in range(0 if self.nest else 4):
             rounded(c, x - rim - k, y - rim - k + 2, w + 2 * (rim + k), h + 2 * (rim + k), r + rim + k)
             c.set_source_rgba(0, .05, .08, .07)
             c.fill()
+        if self.nest:
+            rim = 0                                             # unida no lleva marco propio: el suyo es el de la ventana
         c.save()                                                # el marco: treinta y dos vidrios que se encienden en ola
         rounded(c, x - rim, y - rim, w + 2 * rim, h + 2 * rim, r + rim)
         c.clip()
         lively = 1 if now - self.seen < 1 or self.burst else .35
         mid, reach = (x + w / 2, y + h / 2), w
-        for k in range(32):
+        for k in range(32 if rim else 0):
             a, b = k * math.pi / 16, (k + 1) * math.pi / 16
             wave = .5 + .5 * math.sin(now * 5 * lively - k * .59)
             c.move_to(*mid)

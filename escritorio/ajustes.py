@@ -540,6 +540,9 @@ class Ventana(casa.Ventana):
         now_gap = max((v for row in hueco._read().values() for v in row), default=0.0)
         box.addWidget(line('Con una ventana abierta', 'Más pequeños dejan más sitio a la ventana. También arrastrando su borde: al acercarlo, encogen. Sin ventanas vuelven a su tamaño',
                            choice(list(hueco.STEPS), min((v for v, _n in hueco.STEPS), key=lambda v: abs(v - now_gap)), lambda v: self.act(hueco.everywhere, v))))
+        import cabeceras
+        box.addWidget(line('Un solo juego de botones', 'Los programas dejan de pintar sus propios minimizar, maximizar y cerrar: se usan los de la ventana de vidrio. Vuelven solos si sacas una ventana de Ágora',
+                           switch(cabeceras.settings()['quitar'], lambda on: self.act(lambda: (cabeceras.settings(quitar=on), cabeceras.follow())[1]))))
         box = self.card('Compañía', seed=61)
         box.addWidget(line('Habitantes', 'Los vecinos que pasean por tus ventanas', switch(motor.unit('nimbo-habitantes'), lambda on: self.act(motor.unit_set, 'nimbo-habitantes', on))))
         import ayudantes_motor

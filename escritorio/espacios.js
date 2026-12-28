@@ -30,8 +30,27 @@ function watch(w){
  // Cambiarla de pantalla (Meta+Mayús+flecha, o arrastrándola) es una orden tuya: Ágora la acepta en vez de devolverla.
  const moved=()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeMoved',String(w.internalId),w.output?String(w.output.name):'');
  if(w.outputChanged)w.outputChanged.connect(()=>{if(!w.move)moved();});
- if(w.interactiveMoveResizeStarted)w.interactiveMoveResizeStarted.connect(()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeMoved',String(w.internalId),''));
- if(w.interactiveMoveResizeFinished)w.interactiveMoveResizeFinished.connect(moved);
+ // Agarrarla por su propia cabecera es agarrar la de vidrio: la ventana no se sale del marco y Ágora la lleva como si la cogieras por arriba.
+ let home=null,held=false,then=0;
+ const carry=(phase,back)=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Agarra',String(w.internalId),phase,Math.round(workspace.cursorPos.x),Math.round(workspace.cursorPos.y),back||(()=>{}));
+ const pin=r=>{home=r&&r.length===4?{x:r[0],y:r[1],width:r[2],height:r[3]}:null;};
+ if(w.interactiveMoveResizeStarted)w.interactiveMoveResizeStarted.connect(()=>{
+  const start=()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeMoved',String(w.internalId),'');
+  home=null;held=false;
+  if(!w.move){start();return;}
+  carry('coge',t=>{pin(JSON.parse(t));if(home)held=true;else start();});
+ });
+ if(w.interactiveMoveResizeStepped)w.interactiveMoveResizeStepped.connect(()=>{
+  if(!held)return;
+  w.frameGeometry=home;
+  const now=Date.now();if(now-then<40)return;
+  then=now;carry('lleva',t=>{if(held)pin(JSON.parse(t)||[home.x,home.y,home.width,home.height]);});
+ });
+ if(w.interactiveMoveResizeFinished)w.interactiveMoveResizeFinished.connect(()=>{
+  if(!held){moved();return;}
+  held=false;w.setMaximize(false,false);w.frameGeometry=home;   // soltarla arriba del todo no es pedir que crezca (y maximizeMode aún no lo dice)
+  carry('suelta');
+ });
  if(w.captionChanged)w.captionChanged.connect(()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','NativeTitle',String(w.internalId),String(w.caption)));
 }
 workspace.windowList().forEach(watch);

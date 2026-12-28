@@ -16,7 +16,7 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.insets={};self.eye=None;self.eye_told=0;self.eye_held=False;self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.insets={};self.eye=None;self.eye_told=0;self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
    data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{});self.insets=data.get('insets',{});self.eye=data.get('eye')
@@ -171,6 +171,8 @@ class Native:
    if not isinstance(snapshot,dict) or not isinstance(snapshot.get('rows'),list) or not isinstance(snapshot.get('ids'),list) or not snapshot.get('screens'):return
    rows=snapshot['rows'];live=set(snapshot['ids']);changed=False
    self.stray(snapshot.get('lost') or [])
+   loose=any(row['id'] in self.ignored for row in rows)
+   if loose!=self.loose:self.loose=loose;self.heads()
    if not rows and self.clients and not self.confirmed_closed:return
    gone=set(self.presence.absent(self.clients,live))|{key for key in self.confirmed_closed if key not in live}
    # Muñecos, bocadillos y paneles: existen para KWin, pero no son aplicaciones.
@@ -305,6 +307,22 @@ return [];'''.replace('DATA',json.dumps(metadata))
    for key,(frame,_hole) in view.frames().items():
     if frame.contains(at):return key
   return ''
+ def grab(self,key,phase,x,y):
+  """La has cogido por la cabecera del propio programa: vale lo mismo que la de vidrio. Devuelve su sitio, para que no se salga del marco."""
+  m=self.clients.get(key);view=self.views.get(m['screen']) if m else None
+  rect=self.tiles.get(m['screen'],{}).get(key) if m else None
+  if view is None or self.paused() or m.get('maxed') or m.get('fullscreen'):return None
+  if phase=='coge':
+   if rect is None:return None
+   self.grabbed=(key,x,y)
+  held=getattr(self,'grabbed',None)
+  if not held or held[0]!=key:return rect
+  if view.held is None and phase=='lleva' and abs(x-held[1])+abs(y-held[2])>=24:view.lift(key)
+  if view.held is not None:
+   view.carry(key,view.port.mapFromGlobal(QPoint(x,y)))
+   if phase=='suelta':view.drop(key)
+  if phase=='suelta':self.grabbed=None;self.last_applied=None;self.apply()
+  return self.tiles.get(m['screen'],{}).get(key) or rect
  def pinch(self,key,phase,x,y):
   """Un pellizco ante la cámara lleva la ventana como si la arrastraras por la cabecera."""
   if self.paused():return {}
@@ -318,69 +336,91 @@ return [];'''.replace('DATA',json.dumps(metadata))
   if phase!='coge':view.carry(key,view.port.mapFromGlobal(QPoint(x,y)))
   if phase=='suelta':view.drop(key)
   return {'key':key,'title':m.get('title') or m.get('app',''),'app':m.get('app','')}
- # La cámara de los gestos se une al borde de una ventana (acople.py): ella manda dónde la llevas y Ágora contesta con su sitio.
- def eye_tell(self,box):
-  if box==self.eye_told or self.eye_held:return
-  self.eye_told=box
+ # La cámara de los gestos se funde con el borde de una ventana (acople.py): ella dice dónde la sueltas y Ágora contesta con su sitio y con el vidrio que la rodea.
+ def eye_order(self,text):
   from PyQt6.QtDBus import QDBusConnection,QDBusMessage
-  m=QDBusMessage.createMethodCall('org.nimbo.Ojo','/Ojo','org.nimbo.Ojo','Orden');m.setAutoStartService(False);m.setArguments(['sitio:'+json.dumps(box)])
+  m=QDBusMessage.createMethodCall('org.nimbo.Ojo','/Ojo','org.nimbo.Ojo','Orden');m.setAutoStartService(False);m.setArguments([text])
   QDBusConnection.sessionBus().asyncCall(m,1500)
+ def eye_tell(self,box):
+  if box==self.eye_told:return
+  self.eye_told=box;self.eye_order('sitio:'+json.dumps(box))
+  if box:self.eye_soon()
  def eye_sync(self,view):
-  if self.eye and self.eye.get('on') and self.eye['pantalla']==view.screen.output_name:self.eye_tell(view.eye_global())
+  if self.eye and self.eye.get('on') and self.eye['pantalla']==view.screen.output_name:self.eye_tell(view.eye_place())
  def eye_set(self,eye):
-  """Cambia de sitio y recoloca lo que toque. Moverla a lo largo del mismo borde no toca la aplicación."""
-  old,self.eye=self.eye,eye;what=lambda e:e and (e.get('on'),e['pantalla'],e['key'],e['lado'],e['talla'])
-  for name in {e['pantalla'] for e in (old,eye) if e}:
-   view=self.views.get(name)
-   if view is None or view.screen.output_name not in [w.output_name for w in self.hub.windows]:continue
-   if what(old)==what(eye):view.place_heads()
-   elif self.eye_held:view.arranged()
-   else:self.fit(view)
-  if not self.eye_held:self.save()
+  self.eye=eye;self.save()
+  self.eye_tell(self.eye_now())
+ def eye_now(self):
+  view=self.views.get(self.eye['pantalla']) if self.eye and self.eye.get('on') else None
+  return view.eye_place() if view is not None and view.screen in self.hub.windows else None
+ def eye_soon(self,wait=(60,520)):
+  """El vidrio de alrededor, ya y cuando el marco deje de moverse."""
+  if not hasattr(self,'eye_beat'):
+   self.eye_beat=[QTimer() for _ in wait]
+   for t in self.eye_beat:t.setSingleShot(True);t.timeout.connect(self.eye_glass)
+  for t,ms in zip(self.eye_beat,wait):t.start(ms)
+ def eye_glass(self):
+  """Un trozo del vidrio que hay debajo de esa ventana: con él pinta la cámara su borde, y no se nota dónde empieza."""
+  from PyQt6 import sip
+  box=self.eye_told
+  if not isinstance(box,dict):return
+  view=self.views.get(self.eye['pantalla']) if self.eye else None
+  if view is None or sip.isdeleted(view):return
+  glass=view.screen.glass;x,y,w,h=box['caja'];top=glass.mapToGlobal(QPoint(0,0))
+  from PyQt6.QtCore import QRect
+  from PyQt6.QtGui import QImage
+  r=QRect(x-44,y-44,w+88,h+88).translated(-top).intersected(glass.rect())
+  if r.isEmpty():return
+  image=glass.grabFramebuffer() if hasattr(glass,'grabFramebuffer') else glass.grab().toImage()
+  glass.update();k=image.width()/max(1,glass.width())
+  file=self.file.with_name('nimbo-ojo-vidrio.png');fresh=file.with_suffix('.nuevo')
+  part=image.copy(QRect(round(r.x()*k),round(r.y()*k),round(r.width()*k),round(r.height()*k)))
+  part.reinterpretAsFormat(QImage.Format.Format_RGBX8888 if 'RGBA8888' in part.format().name else QImage.Format.Format_RGB32)     # la gráfica no rellena la opacidad
+  if part.save(str(fresh),'PNG',90):fresh.replace(file);self.eye_order('vidrio:'+json.dumps([r.x()+top.x(),r.y()+top.y(),r.width(),r.height()]))
  def eye_join(self,key,side):
   m=self.clients.get(key)
-  if not m or side not in ('izquierda','derecha','arriba','abajo'):return
-  self.eye_held=False
-  if m.get('maxed'):self.maximize(key,False)
-  self.eye_set({'key':key,'pantalla':m['screen'],'lado':side,'a':.5,'talla':(self.eye or {}).get('talla') or [320,180],'on':True})
- def eye_loose(self):self.eye_held=False;self.eye_tell(None);self.eye_set(None)
- def eye_here(self):
-  """Dónde le toca ahora, para contestarle."""
-  view=self.views.get(self.eye['pantalla']) if self.eye and self.eye.get('on') else None
-  self.eye_told=view.eye_global() if view is not None else None
-  return self.eye_told
+  if m and side in ('izquierda','derecha','arriba','abajo'):self.eye_set({'key':key,'pantalla':m['screen'],'lado':side,'a':.5,'talla':(self.eye or {}).get('talla') or [320,180],'on':True})
+ def eye_loose(self):self.eye_set(None)
  def eye_ask(self,row):
   phase=row.get('fase')
   if self.paused():return None
-  self.eye_held=phase=='lleva'
   if phase=='adios':
-   if self.eye:self.eye_told=0;self.eye_set({**self.eye,'on':False})
+   if self.eye:self.eye={**self.eye,'on':False};self.eye_told=None;self.save()
    return None
-  if phase=='fuera':self.eye_set(None);self.eye_told=None;return None
+  if phase=='fuera':self.eye=None;self.eye_told=None;self.save();return None
   want=[max(60,min(1000,int(n))) for n in row['quiere']]
   if phase in ('hola','talla'):
-   if self.eye:self.eye_set({**self.eye,'on':True,'talla':want})
-   return self.eye_here()
-  import acople
-  box=[int(n) for n in row['caja']]
-  if phase=='une':
-   view=next((v for v in self.views.values() if v.screen.geometry().contains(box[0]+box[2]//2,box[1]+box[3]//2)),None);key=view.current_id() if view else None
-   if key:self.eye_join(key,row.get('lado',''));self.eye_set({**self.eye,'talla':want}) if self.eye else None
-   return self.eye_here()
-  found=None
-  for view in self.views.values():
-   w=view.screen
-   if w not in self.hub.windows or w.stack.currentWidget() is not view or w.city_mode:continue
-   off=view.port.mapToGlobal(QPoint(0,0))
-   for key,(frame,_hole) in view.frames().items():
-    r=frame.translated(off).getRect();side=acople.side_of(r,box)
-    if side:found={'key':key,'pantalla':w.output_name,'lado':side,'a':round(acople.along(r,box,side),4),'talla':want,'on':True}
-  if found and phase=='suelta' and self.clients[found['key']].get('maxed'):self.maximize(found['key'],False)
-  self.eye_set(found)
-  return self.eye_here() if phase=='suelta' else None
+   if self.eye:self.eye={**self.eye,'on':True,'talla':want}
+  else:
+   import acople
+   box=[int(n) for n in row['caja']];found=None
+   for view in self.views.values():
+    w=view.screen
+    if w not in self.hub.windows or w.stack.currentWidget() is not view or w.city_mode:continue
+    if phase=='une':
+     key=view.current_id()
+     if key and view.frames() and w.geometry().contains(box[0]+box[2]//2,box[1]+box[3]//2) and row.get('lado') in acople.SIDES:found={'key':key,'pantalla':w.output_name,'lado':row['lado'],'a':.5,'talla':want,'on':True}
+     continue
+    off=view.port.mapToGlobal(QPoint(0,0))
+    for key,(frame,hole) in view.frames().items():
+     m=self.clients[key];maxed=m.get('maxed')
+     if m.get('fullscreen'):continue
+     r=w.geometry().getRect() if maxed else frame.translated(off).getRect();side=acople.side_of(r,box)
+     if side:found={'key':key,'pantalla':w.output_name,'lado':side,'a':round(acople.along(r if maxed else hole.translated(off).getRect(),box,side),4),'talla':want,'on':True}
+   self.eye=found
+  self.save();self.eye_told=self.eye_now()
+  if self.eye_told:self.eye_soon()
+  return self.eye_told
  def eye_watch(self,on):
-  """La cámara se apagó sin despedirse: su sitio se devuelve, y se recuerda para la próxima."""
-  if self.eye and self.eye.get('on') and not on:self.eye_held=False;self.eye_told=0;self.eye_set({**self.eye,'on':False})
+  """La cámara se apagó sin despedirse: se recuerda su sitio para la próxima. Encendida, su vidrio sigue al de la ventana si cambia de color."""
+  if self.eye and self.eye.get('on'):
+   if not on:self.eye={**self.eye,'on':False};self.eye_told=None;self.save()
+   elif self.eye_told and self.hub.counter%(3 if any(w.glass.glow>.01 for w in self.hub.windows) else 15)==0:self.eye_glass()
+ loose=None                                               # si hay alguna fuera de Ágora; None: aún no se sabe
+ def heads(self):
+  """Los programas, sin sus botones de cerrar y compañía: ya los lleva la cabecera de vidrio (cabeceras.py). Con una ventana suelta vuelven, que ahí hacen falta."""
+  import cabeceras
+  self.hub.submit('native-heads',lambda loose=self.loose:cabeceras.follow(loose),callback=lambda _:None)
  def missing(self):
   for w in self.hub.windows:
    if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋».');return
