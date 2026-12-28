@@ -32,9 +32,9 @@ propios.HOME = Path(os.environ['HOME'])
 place = propios.HOME / '.local/share/applications/org.kde.spectacle.desktop'
 place.parent.mkdir(parents=True)
 place.write_text('[Desktop Entry]\nExec=/usr/bin/spectacle\n')
-propios.spectacle(True)
-propios.spectacle(True)
+propios.shade("org.kde.spectacle", True)
+propios.shade("org.kde.spectacle", True)
 assert place.read_text().count('NoDisplay=true') == 1 and 'Exec=/usr/bin/spectacle' in place.read_text()
-propios.spectacle(False)
+propios.shade("org.kde.spectacle", False)
 assert place.read_text() == '[Desktop Entry]\nExec=/usr/bin/spectacle\n'
 print('OK')

@@ -63,7 +63,8 @@ assert mensajes.called(['+34600112233', 'BANCO'], {'600112233': 'Lucía'}) == 'L
 
 # ---- atajos: cada tecla, una vez, y cada nombre existe en atajos.js
 script = (LIVE / 'atajos.js').read_text()
-assert len({r[2] for r in atajos_kde.ROWS}) == len(atajos_kde.ROWS) and all(f"'{r[0]}'" in script for r in atajos_kde.ROWS if 'Barra' not in r[0]) and "'NimboBarra'+n" in script
+every = [k for r in atajos_kde.ROWS for k in atajos_kde.many(r[2])]
+assert len(set(every)) == len(every) and all(f"'{r[0]}'" in script for r in atajos_kde.ROWS if 'Barra' not in r[0]) and "'NimboBarra'+n" in script
 
 # ---- imprimir
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')

@@ -94,7 +94,7 @@ class Puertas(unittest.TestCase):
         self.assertEqual(self.ask('plasma-systemmonitor'), [str(CENTRO / 'monitor.py')])
 
     def test_lo_que_no_tenemos_sigue_abriendose(self):
-        self.assertEqual(self.ask('kcmshell6', 'kcm_screenlocker'), ['kcm_screenlocker'])
+        self.assertEqual(self.ask('kcmshell6', 'kcm_sddm'), ['kcm_sddm'])
 
     def test_cada_puerta_da_a_una_seccion_que_existe(self):
         self.assertLessEqual(set(propios.KCM.values()), {p[0] for p in partes.PARTS})
