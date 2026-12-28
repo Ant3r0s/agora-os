@@ -149,6 +149,11 @@ def off():
     sabio.stop()
 
 
+def talker(ask):
+    """Con quién se conversa: un saludo, la rápida; lo que hay que pensar, la grande si cabe."""
+    return reader('') if len(ask.split()) > 4 else sabio if sabio.on() else motor
+
+
 def reader(content):
     """Quién lee un documento: la grande acierta más (9 de 10 frente a 6) y tarda más. Los largos, la rápida: con la otra serían minutos."""
     if len(content) > PIECE or not sabio.ready():
@@ -192,8 +197,16 @@ SCHEMA = {'type': 'object', 'properties': {'accion': {'type': 'string', 'enum': 
 CHOOSER = 'Eliges qué acción pide la persona a su ordenador. Contesta solo con la acción y su dato.\n' + '\n'.join(f'- {k}: {v}' for k, v in ACTIONS.items())
 
 
-def choose(ask, stop=lambda: False):
-    """(acción, dato) para un mensaje. Lo que se reconoce por su forma no se deja a la interpretación del modelo."""
+def dated(ask):
+    import agenda_motor
+    try:
+        return bool(re.search(r'\ba las? \d|\d[:.]\d\d\b', pedidos.plain(ask)) and agenda_motor.understand(' '.join(ask.split())[:300]).get('seguro'))
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def choose(ask, stop=lambda: False, ready=lambda: None):
+    """(acción, dato) para un mensaje. ready: lo que hay que encender, solo si de verdad se le pregunta al modelo. Lo que se reconoce por su forma no se deja a la interpretación del modelo."""
     low, only = pedidos.plain(' '.join(ask.split())), None
     if len(low) < 220 or low.startswith(FIRM):
         import vida_ia
@@ -202,10 +215,13 @@ def choose(ask, stop=lambda: False):
         only = next((action for rule, action in RULES if re.search(rule, low)), None)
     if not only and (named := re.match(r'\W*(?:pon|ponme|arranca|inicia|ejecuta|entra en|ve a|quiero ver|quiero usar)\s+(?:el |la )?(.+?)[\s.!?]*$', low)) and known(named[1]):
         return 'abrir', named[1]
-    if only in ('grande', 'aviso', 'agenda', 'estado', 'hablar'):
+    if only == 'crear_nota' and dated(ask):              # «apunta cena con Ana el viernes a las 21» es una cita
+        return 'cita', ''
+    if only in SURE:
         return only, ''
     if only == 'mi_dia':
         return only, 'ayer' if 'ayer' in low else 'hoy'
+    ready()
     rows = [{'role': 'system', 'content': CHOOSER}]
     for said, action, data in SHOTS:
         rows += [{'role': 'user', 'content': said}, {'role': 'assistant', 'content': json.dumps({'accion': action, 'dato': data}, ensure_ascii=False)}]
@@ -222,9 +238,10 @@ def choose(ask, stop=lambda: False):
 
 DOC = r'\b(?:archivo|fichero|documento|pdf|contrato|factura|recibo|informe|acta|curriculum|apuntes|excel|presupuesto)s?\b'
 # Lo que hace algo en el PC solo se hace si la frase lo dice; si no, se contesta hablando.
-SAID = {'crear_nota': r'\b(?:guard|apunt|anot|nota\b|notas\b|archivo|documento|fichero)', 'recordar': r'\b(?:recuerda\b|recuerdalo|aprend|memoriz|guard|apunt|ten en cuenta|no olvides|acuerdate)', 'abrir': r'\b(?:abr|lanz|pon|entra|ve a|inici|arranc|ejecut|quiero ver)',
+SAID = {'grande': r'\b(?:borr|elimin|quita|muev|mover|orden[ae]|organi|renombr|cambi|instal|desinstal|compr[ae]|envi|mand|publi|sube|subir|baja|descarg|program|cre[ae]|crear|haz|hazme|hacer?me|disen|mont[ae]|arregl|corr[ie]g|escrib|respond|contest|actualiz|edit|modific|reserv|pag[au]|cancel|configur|pasa|copia|desarroll|quiero una?|necesito una?)',
+        'agenda': r'\b(?:agenda|calendario|citas?|reunion(?:es)?|evento|quedada|quede|quedado|tengo|proxim[oa]|cuando|a que hora|libre|ocupad[oa])\b', 'estado': r'\b(?:bateria|carga|disco|espacio|sitio|memoria|ram|temperatura|caliente?|lent[oa]|procesador|cpu|ordenador|pc|equipo|portatil|sistema)\b', 'crear_nota': r'\b(?:guard|apunt|anot|nota\b|notas\b|archivo|documento|fichero)', 'recordar': r'\b(?:recuerda\b|recuerdalo|aprend|memoriz|guard|apunt|ten en cuenta|no olvides|acuerdate)', 'abrir': r'\b(?:abr|lanz|pon|entra|ve a|inici|arranc|ejecut|quiero ver)',
         'buscar_web': r'\b(?:busc|internet|google|web|mira|online)', 'volumen': r'\b(?:volumen|sonido|silenc|mut|audio|altavo|alto|bajo|baja|sube|calla)', 'brillo': r'\b(?:brillo|pantalla|luz|oscur|claro)',
-        'musica': r'\b(?:music|cancion|tema|pausa|spotify|suena|reproduc|siguiente|anterior|sigue)', 'concentracion': r'\b(?:concentr|pomodoro|foco|sin distrac)', 'cable': r'\bcable', 'que_sabes': r'\b(?:sabes|recuerdas|memoria|guardad[oa]s?|te (?:dije|conte))\b', 'leer_archivo': DOC + r'|\b(?:lee|leer|leeme|resum|que (?:pone|dice)|de que va|cuanto|segun)\b'}
+        'musica': r'\b(?:music|cancion|tema|pausa|spotify|suena|reproduc|siguiente|anterior|sigue)', 'concentracion': r'\b(?:concentr|pomodoro|foco|sin distrac)', 'cable': r'\bcable', 'que_sabes': r'\b(?:sabes (?:de|sobre|algo|que|cual|quien|donde)|recuerdas|memoria|guardad[oa]s?|te (?:dije|conte))\b', 'leer_archivo': DOC + r'|\b(?:lee|leer|leeme|resum|que (?:pone|dice)|de que va|cuanto|segun)\b'}
 
 
 def known(name):
@@ -249,7 +266,18 @@ def warm():
 
 FIRM = ('borra', 'elimina')
 # Primero lo que cambia cosas: nunca lo decide un modelo pequeño.
-RULES = ((r'^\W*(?:edita|modifica|cambia|actualiza|corrige|amplia)\b(?!.*:).*' + DOC, 'grande'),
+SURE = ('grande', 'aviso', 'agenda', 'estado', 'hablar', 'ayuda', 'correos', 'clima', 'notas', 'organiza', 'novedades', 'marcha')      # sin dato: no hace falta el modelo
+RULES = ((r'^\W*(?:(?:hola|oye|y|vale|pero)\W+)*(?:(?:en )?que (?:mas )?(?:cosas )?(?:puedes|sabes|podrias) hacer(?:me)?\b.{0,25}$|que haces\W*$|para que (?:sirves|vales|estas)\b|(?:en que |como )?(?:me )?(?:puedes|podrias) ayudar(?:me)?(?: en (?:algo|que))?\W*$|(?:me )?ayudas?(?:me)?\W*$|(?:quien|que) eres\W*$)', 'ayuda'),
+         (r'^\W*(?:sabes|puedes|podrias) \w+(?:ar|er|ir)\W*$', 'hablar'),
+         (r'^\W*(?:organiza|planifica|ordena|prepara|planea)(?:me)?\b.{0,8}\b(?:dia|jornada|manana|tarde|agenda)\b', 'organiza'),
+         (r'\bcorreos?\b.{0,20}\b(?:sin leer|nuevos?|por leer|pendientes)\b|\b(?:tengo|hay|ha llegado|me han llegado) (?:algun |algo de |mas )?correos?\b|^\W*(?:lee|leeme|resume|resumeme)\b.{0,12}\bcorreos\b', 'correos'),
+         (r'\bque tiempo (?:hace|hara|va a hacer|hay)\b|\b(?:va a llover|llovera|llueve|esta lloviendo)\b|\bhace (?:mucho )?(?:frio|calor)\b|\bque temperatura (?:hace|hay)\b|\b(?:prevision|pronostico) del tiempo\b', 'clima'),
+         (r'^\W*(?:resume|resumeme|lee|leeme|repasa|revisa|que (?:pone|dice|hay)|de que van)\b.{0,14}\bnotas\b', 'notas'),
+         (r'\b(?:hay|tengo|quedan)\b.{0,14}\bactualizaciones\b|\b(?:hay|tengo) (?:algo|que) (?:que )?actualizar\b|\bsistema\b.{0,12}\b(?:al dia|actualizado)\b', 'novedades'),
+         (r'\ben que (?:estoy|estamos|estaba|andas|estas) trabajando\b|\b(?:quien|que) (?:esta|hay|tengo) (?:trabajando|en marcha)\b|\bcomo van? (?:los|mis|el) (?:encargos?|trabajos?|agentes?)\b', 'marcha'),
+         (r'^\W*(?:haz|hazme|crea|creame|prepara|preparame|escribe)\b.{0,8}\blista de (?:la compra|tareas|cosas)\b', 'crear_nota'),
+         (r'^\W*(?:escribele|dile|contestale|avisa|mandale|enviale|respondele)\b.{0,30}\b(?:que|diciendo\w*)\b', 'grande'),
+         (r'^\W*(?:edita|modifica|cambia|actualiza|corrige|amplia)\b(?!.*:).*' + DOC, 'grande'),
          (r'^\W*(?:anota|apunta|toma nota)\b', 'crear_nota'),
          (r'^\W*(?:localiza|encuentra|encuentrame|donde (?:guarde|deje|he guardado)|en que carpeta)\b', 'buscar_archivo'),
          (r'^\W*(?:por favor,? )?(?:puedes |quiero que |necesito que )?(?:borr|elimin|muev|mover|orden[ae]|organi[zc]|renombr|instal|desinstal|program[ae]|compr[ae]|envi[ae]|mand[ae]|publi[cq]|arregl|respond(?:e|er)? al? (?:correo|mensaje))', 'grande'),
@@ -461,6 +489,16 @@ def state():
     return '\n'.join(rows) + '\n\nLo que más memoria usa: ' + ', '.join(f'{n} ({v / 1e9:.1f} GB)' for n, v in top) + '.'
 
 
+HELP = """Soy la IA de este PC: funciono sin internet y no gasto cuota. Háblame normal, o pídeme:
+
+- **Tu día:** qué tienes hoy, organizarlo, apuntar una cita, el tiempo, los correos sin leer.
+- **Tus cosas:** buscar archivos, correos, notas, fotos y personas; leer y resumir un documento.
+- **Escribir:** notas, listas y un correo, que te dejo abierto sin enviar.
+- **El PC:** abrir programas y webs, volumen, brillo, música, avisos, alarmas y cómo está el equipo.
+
+Programar, mover o borrar archivos y enviar mensajes se lo paso a Claude o a ChatGPT cuando me digas."""
+
+
 class Hacer:
     """Una acción de la lista, hecha por Ágora. hands son las manos que presta el escritorio; allowed, las carpetas si hay llave."""
 
@@ -639,6 +677,59 @@ class Hacer:
         said = vida_ia.letter(', '.join(a for _n, a in who), about_, body)
         return self.say(said.split(' Está abierto')[0] + ' Lo tienes abierto en Correo, sin enviar: ' + ('repásalo' if body else 'escríbelo') + ' y pulsa Enviar.' + (f'\n\n**{about_}**\n\n{body}' if body else '')
                         + '\n\nPongo tus palabras tal cual. Si quieres que te lo redacten, pídeselo a Claude o a ChatGPT.' + (' Los adjuntos ponlos tú.' if re.search(r'(?i)\badjunt', ask) else ''))
+
+    def ayuda(self, _data):
+        self.say(HELP)
+
+    def correos(self, _data):
+        import hoy_motor
+        rows = hoy_motor.mails(8)
+        self.say('Sin leer, de los tres últimos días:\n\n' + '\n'.join(f"- **{r['titulo']}**: {r['detalle'][:140]}" for r in rows) + '\n\nPara abrir uno, di «abre el correo».' if rows else 'No tienes correos de personas sin leer en los tres últimos días.')
+
+    def clima(self, _data):
+        import datos
+        from paginas import SKY
+        low = pedidos.plain(self.turn.text)
+        try:
+            now, rows = datos.weather(), datos.hourly(48)
+        except Exception:
+            return self.say('No llega la previsión. Comprueba tu internet y vuelve a preguntarme.')
+        if re.search(r'\bmanana\b', low) and not re.search(r'\b(?:esta|por la|de la) manana\b', low):
+            tomorrow = [r for r in rows if datetime.date.fromtimestamp(r['t']) == datetime.date.today() + datetime.timedelta(days=1) and 7 <= time.localtime(r['t']).tm_hour <= 23]
+            if tomorrow:
+                wet, heat = next((r for r in tomorrow if (r.get('pop') or 0) >= 40), None), [r['temp'] for r in tomorrow]
+                return self.say(f"Mañana en {now['city']}, entre {min(heat):.0f} y {max(heat):.0f} grados. " + (f"Puede llover hacia las {time.strftime('%H:%M', time.localtime(wet['t']))}." if wet else 'No se espera lluvia de siete a doce de la noche.'))
+        rows = rows[:12]
+        wet = next((r for r in rows if (r.get('pop') or 0) >= 40), None)
+        sky = next((name for top, name in SKY if rows and rows[0]['code'] <= top), '')
+        end = time.strftime('%H:%M', time.localtime(rows[-1]['t'])) if rows else ''
+        return self.say(f"En {now['city']}, ahora {now['temp']:.0f} grados" + (f', {sky}' if sky else '') + '. ' + (f"Puede llover hacia las {time.strftime('%H:%M', time.localtime(wet['t']))}." if wet else f'No se espera lluvia hasta las {end}.')
+                        + (' Más allá de mañana no llego.' if re.search(r'semana|finde|sabado|domingo', low) else ''))
+
+    def notas(self, _data):
+        import notas_motor
+        week = 'semana' in pedidos.plain(self.turn.text)
+        rows = sorted((n for n in notas_motor.everything() if not week or time.time() - n['at'] < 7 * 86400), key=lambda n: -n['at'])[:6]
+        if not rows:
+            return self.say('No has tocado ninguna nota esta semana.' if week else 'Todavía no tienes notas.')
+        about(self.turn.text, 'tus notas', '\n\n'.join(f"# {n['titulo']}\n{n['texto'][:1200]}" for n in rows), self.say, self.step, self.stop)
+        return self.say('\n\n*He leído ' + ', '.join(f"«{n['titulo']}»" for n in rows) + '.*')
+
+    def organiza(self, _data):
+        import vida_ia
+        ahead = '\n'.join('- ' + r['dicho'] for r in vida_ia.dates(2)) or '- Nada apuntado.'
+        about('Propón un orden para mi día en cinco líneas como mucho: primero lo que tiene hora y después lo pendiente. No inventes tareas ni horas.', 'tu día',
+              f"Ahora son las {time.strftime('%H:%M')}.\n\nAgenda de hoy y mañana:\n{ahead}\n\n{vida_ia.today()}", self.say, self.step, self.stop)
+
+    def novedades(self, _data):
+        head, more = self.hands['sistema']()
+        if head == 'El sistema':                         # aún no ha mirado: lo hace al abrir Tu día
+            return self.say('Todavía no lo he mirado. Abre Tu día, espera un momento y vuelve a preguntarme.')
+        return self.say(f'{head}. {more}'.strip() + ' Se actualiza en Tu día, cuando tú lo pulses.')
+
+    def marcha(self, _data):
+        rows = self.hands['marcha']()
+        self.say('Ahora mismo:\n\n' + '\n'.join(f"- **{r['name']}**: {r['text'][:140]}" for r in rows) if rows else 'Ahora mismo no hay ningún trabajo en marcha.')
 
     def hoy(self, _data):
         import vida_ia

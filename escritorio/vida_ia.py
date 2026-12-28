@@ -278,9 +278,9 @@ RULES = ((ASKED + r'(?:envi|mand|escrib|redact|prepar)\w*\b(?!.*\b(?:papelera|sp
          (ASKED + r'(?:pon|busca)\w*\b.*\b(?:parecid[oa]s?|similar(?:es)?)\W*$', 'parecidas'),
          (r'^\W*(?:que|como se llama|cual es)\b.{0,14}\b(?:suena|esta sonando|cancion es esta|esta cancion)\b', 'que_suena'),
          (r'^\W*(?:busca(?:me)?|pon(?:me)?)\b.+\ben (?:la )?musica\W*$|^\W*pon(?:me)? a \w', 'pon_musica'),
-         (r'^\W*busca(?:me)?\b(?!.*\b(?:internet|google|web|online|mis (?:correos|notas)|est[ea]|aqui)\b).{0,30}\b(?:archivos?|ficheros?|documentos?|pdfs?|contratos?|facturas?|recibos?|informes?|excel|presupuestos?|curriculum)\b', 'busca_archivo'),
+         (r'^\W*busca(?:me)?\b(?!.*\b(?:internet|google|web|online|mis (?:correos|notas)|correos? (?:de|del|con|sobre)|notas? (?:de|del|con|sobre)|est[ea]|aqui)\b).{0,30}\b(?:archivos?|ficheros?|documentos?|pdfs?|contratos?|facturas?|recibos?|informes?|excel|presupuestos?|curriculum)\b', 'busca_archivo'),
          (r'^\W*(?:(?:por favor )?(?:pon(?:me)?|crea(?:me)?|anade(?:me)?|agenda(?:me)?|apunta(?:me)?|anota(?:me)?|mete(?:me)?)\b.{0,24}\b(?:cita|reunion|evento|quedada|(?:en|a) (?:la |mi )?(?:agenda|calendario))\b|agenda(?:me)?[ :])', 'cita'),
-         (r'^\W*(?:busca(?:me)?|encuentra(?:me)?|localiza)\b.*\b(?:en todo|en todas partes|(?:en )?mis (?:notas|correos|fotos|contactos|mensajes)|correos? (?:de|sobre|con)|notas? (?:de|sobre|con)|fotos? (?:de|del|con))\b', 'buscar_todo'),
+         (r'^\W*(?:busca(?:me)?|encuentra(?:me)?|localiza)\b.*\b(?:en todo|en todas partes|(?:en )?mis (?:notas|correos|fotos|contactos|mensajes)|correos? (?:de|del|sobre|con)|notas? (?:de|del|sobre|con)|fotos? (?:de|del|con))\b', 'buscar_todo'),
          (r'^\W*(?:pon(?:me)?|reproduce|quiero (?:escuchar|oir))\s+(?:(?:algo de |un poco de )?musica|(?:una |la )?cancion(?:es)?|algo de|el disco|un tema)\b', 'pon_musica'),
          (r'^\W*(?:que (?:me espera|hay) hoy|como (?:viene|tengo|se presenta) el dia|buenos dias\W*$|que tengo pendiente|que me queda (?:por hacer|pendiente))', 'hoy'))
 

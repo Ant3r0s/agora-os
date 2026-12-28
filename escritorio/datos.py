@@ -39,14 +39,14 @@ def weather():
  r=requests.get(url,params={'latitude':40.4168,'longitude':-3.7038,'current':'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m','daily':'temperature_2m_max,temperature_2m_min,sunrise,sunset','timezone':'Europe/Madrid','timeformat':'unixtime','forecast_days':1},timeout=10);r.raise_for_status();d=r.json();c=d['current']
  codes={0:'Despejado',1:'Casi despejado',2:'Nubes y claros',3:'Cubierto',45:'Niebla',48:'Niebla',51:'Llovizna',53:'Llovizna',55:'Llovizna',56:'Llovizna helada',57:'Llovizna helada',66:'Lluvia helada',67:'Lluvia helada',77:'Nieve',82:'Chubascos fuertes',85:'Nevada',86:'Nevada',96:'Tormenta con granizo',99:'Tormenta con granizo',61:'Lluvia',63:'Lluvia',65:'Lluvia intensa',71:'Nieve',73:'Nieve',75:'Nieve',80:'Chubascos',81:'Chubascos',95:'Tormenta'}
  return dict(city='Madrid',temp=c['temperature_2m'],feel=c['apparent_temperature'],humidity=c['relative_humidity_2m'],wind=c['wind_speed_10m'],label=codes.get(c['weather_code'],'Consultar previsión'),hi=d['daily']['temperature_2m_max'][0],lo=d['daily']['temperature_2m_min'][0],code=c['weather_code'],is_day=c['is_day'],sunrise=d['daily']['sunrise'][0],sunset=d['daily']['sunset'][0],at=time.time())
-def hourly():
+def hourly(most=12):
  url='https://api.open-meteo.com/v1/forecast'
  r=requests.get(url,params={'latitude':40.4168,'longitude':-3.7038,'hourly':'temperature_2m,precipitation_probability,weather_code','timezone':'Europe/Madrid','forecast_days':2,'timeformat':'unixtime'},timeout=10);r.raise_for_status();h=r.json()['hourly']
  now=time.time();out=[]
  for i,t in enumerate(h['time']):
   if t<now-1800:continue
   out.append({'t':t,'temp':h['temperature_2m'][i],'pop':h['precipitation_probability'][i],'code':h['weather_code'][i]})
-  if len(out)>=12:break
+  if len(out)>=most:break
  return out
 def services():
  names=['nimbo-centro','taller-agentes','taller-oido','nimbo-voz']

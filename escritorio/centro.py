@@ -1888,8 +1888,11 @@ class Hub:
    import nimbo_permisos;nimbo_permisos._atomic(R/'nimbo-ciudad.json',{**row,'at':time.time()})
  def hands(self,session):
   '''Lo que el escritorio hace por la IA local. Se llama desde el hilo de la conversación.'''
+  import actualizar_vista
+  from iconos import working
   events=list((self.state.get('connections') or {}).get('calendar') or []);asked=list(self.pedidos);do=self.note.do
-  return {'app':self.launch_app,'abrir':lambda what:do.emit(lambda:self.open_any(what)),'cable':self.pull_named,'agenda':lambda:events,'pedidos':lambda:asked,'pasar':lambda route,text:do.emit(lambda:session.send(text,route=route))}
+  busy=[r for r in working(self.state.get('conversaciones') or [],self.state.get('encargos') or [],self.state.get('preguntas') or [],outside=self.outsiders) if r.get('state') in ('trabajando','permiso')]
+  return {'app':self.launch_app,'abrir':lambda what:do.emit(lambda:self.open_any(what)),'cable':self.pull_named,'agenda':lambda:events,'pedidos':lambda:asked,'marcha':lambda:busy,'sistema':lambda:actualizar_vista.obra(self).words(),'pasar':lambda route,text:do.emit(lambda:session.send(text,route=route))}
  def local_warm(self):
   '''Encenderla mientras escribes. Si no hay memoria, ya lo dirá al contestar.'''
   import ia_local
