@@ -73,6 +73,7 @@ Vuelve el panel de KDE con sus teclas y sus programas. Tus ajustes y tu memoria 
 | El taller aparte de los agentes | `bubblewrap` |
 | Traducir sin internet | `nodejs` y `zstd`. El motor, 50 MB, se descarga en la lámina «Sin internet» |
 | Buscar por lo que recuerdas | `llama-server`, de llama.cpp. El motor, 121 MB, se descarga en la misma lámina |
+| Que Ágora hable | `python -m venv ~/.local/share/neon-jarvis/venv` y, con el `pip` de esa carpeta, `piper-tts`. La voz natural usa el mismo entorno; sus 138 MB se descargan en la lámina «Sin internet» |
 
 ### Los modelos de la IA local
 

@@ -51,7 +51,7 @@ PLACES = (
     ('Encargos en marcha', 'cola actividad trabajos pendientes progreso', 'pagina:cola', 'encargos', '#f5b21d'),
     ('Tus agentes de fuera', 'forasteros globos claude code codex chatgpt terminal aplicacion agentes sesiones subagentes fuera quien trabaja', 'lamina:forasteros', 'ciudad', '#ff8a63'),
     ('El taller aparte de los agentes', 'taller aparte escritorio invisible agente ia trabajando pantalla virtual mesa parar', 'lamina:obrador', 'ciudad', '#25c0c8'),
-    ('Sin internet: traducir y buscar', 'offline sin red local traductor idioma ingles modelos descargar indice significado', 'lamina:sinred', 'sistema', '#2fd3a0'),
+    ('Sin internet: traducir, buscar y hablar', 'offline sin red local traductor idioma ingles voz natural lola rafael timbre modelos descargar indice significado', 'lamina:sinred', 'sistema', '#2fd3a0'),
     ('Lo que ha soñado la ciudad', 'suenos sonar luna noche ordenar memoria repetido olvidar contradicciones', 'lamina:suenos', 'memoria', '#a78bfa'),
     ('Cambios por aprobar', 'aduana revisar aprobar permisos cambios archivos ia', 'lamina:aduana', 'encargos', '#f5b21d'),
     ('Permisos y rutinas', 'permisos rutinas trabajo presentacion ahorro automatico', 'pagina:routines', 'encargos', '#f5b21d'),

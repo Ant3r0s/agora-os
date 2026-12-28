@@ -71,7 +71,7 @@ def audio_busy():
             if time.time()-d.get('at',0)<.6:return True
             if time.time()*1000-d.get('time',0)<2600 and d.get('mode')=='listen':return True
         except (OSError,ValueError):pass
-    return subprocess.run(["pgrep", "-f", "venv/bin/piper"], stdout=subprocess.DEVNULL).returncode == 0
+    return subprocess.run(["pgrep", "-f", "venv/bin/piper|pw-play .*/(nimbo-radio|taller-piper)-"], stdout=subprocess.DEVNULL).returncode == 0
 
 
 _last_busy=0.0

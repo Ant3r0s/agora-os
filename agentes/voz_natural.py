@@ -16,7 +16,8 @@ HOME = Path(os.environ.get('AGORA_MODELOS') or Path.home() / '.local/share/nimbo
 PYTHON = Path.home() / '.local/share/neon-jarvis/venv/bin/python'
 VOICES = {'lola': 'Lola', 'rafael': 'Rafael'}
 NEEDS = ('bundle.json', 'bos_before_voice.npy', 'flow_lm_main_int8.onnx', 'flow_lm_flow_int8.onnx', 'mimi_decoder_int8.onnx', 'text_conditioner_int8.onnx', 'tokenizer.model')
-HEAT, IDLE = .6, 90
+HEAT, IDLE = .5, 90
+PAUSE = '... '                                           # estas voces arrancan sin aire y se comen la primera letra: así cogen aliento
 
 
 def ready(voice='lola'):
@@ -227,7 +228,7 @@ class Voz:
         import numpy as np
         rows, late = self.book['flow_lm_state_manifest'], self.book['mimi_state_manifest']
         text = text[0].upper() + text[1:] + ('.' if text[-1].isalnum() else '')
-        ids, state = self.pieces.cut(text), self.voice(name)
+        ids, state = self.pieces.cut(PAUSE + text), self.voice(name)
 
         def step(sequence, words):
             got = self.main.run(None, {'sequence': sequence, 'text_embeddings': words, **state})
@@ -239,6 +240,7 @@ class Voz:
         step(nothing, words if words.ndim == 3 else words[None])
         now, end, waiting, mouth = np.full((1, 1, 32), np.nan, np.float32), None, [], self.blank(late)
         zero, one = np.array([[0]], np.float32), np.array([[1]], np.float32)
+        soon = 3 + .055 * len(re.findall(r'\w', text)) * self.book['frame_rate']      # antes de esto no puede haber acabado de decirlo
         tail = (3 if len(text.split()) <= 4 else 1) + 2
 
         def speak():
@@ -249,7 +251,7 @@ class Voz:
             return got[0].reshape(-1)
         for k in range(int((len(ids) / 3 + 2) * self.book['frame_rate'])):
             heard, stop, *_ = step(now, mute)
-            if end is None and stop[0][0] > -4:
+            if end is None and k >= soon and stop[0][0] > -4:
                 end = k
             if end is not None and k >= end + tail:
                 break
@@ -261,6 +263,19 @@ class Voz:
                 yield speak()
         if waiting:
             yield speak()
+
+    def whole(self, text, name, rng):
+        """La frase, comprobando que ha dicho algo: con una o dos palabras a veces se queda muda. Nada si no hay manera."""
+        import numpy as np
+        least = max(.25, (.045 if name == 'lola' else .03) * len(re.findall(r'\w', text)))      # segundos con voz, por letras
+        for _ in range(3):
+            sound = np.concatenate(list(self.sentence(text, name, rng)))
+            n = self.rate // 50
+            loud = np.sqrt((sound[:len(sound) // n * n].reshape(-1, n) ** 2).mean(1)) if len(sound) >= n else np.zeros(1)
+            if loud.max() > .008 and (loud > max(.002, loud.max() * .06)).sum() / 50 >= least * .8:
+                ends = np.flatnonzero(loud > loud.max() * .03)      # fuera el silencio de los extremos
+                return sound[max(0, ends[0] - 3) * n:(ends[-1] + 6) * n]
+        return None
 
     def split(self, text):
         """Por frases, y lo largo por comas: con más de unas cincuenta piezas se atropella."""
@@ -283,7 +298,10 @@ class Voz:
     def write(self, text, path, name='lola', seed=7):
         import numpy as np
         rng, quiet = np.random.default_rng(seed), np.zeros(int(self.rate * .12), np.float32)
-        sound = [x for part in self.split(said(text)) for x in (*self.sentence(part, name, rng), quiet)]
+        parts = [self.whole(part, name, rng) for part in self.split(said(text))]
+        if not parts or any(p is None for p in parts):
+            raise ValueError('muda')                     # la dirá la voz de siempre, entera
+        sound = [x for p in parts for x in (p * min(6, .89 / max(.02, float(np.abs(p).max()))), quiet)]
         audio = np.concatenate(sound) if sound else quiet
         peak = float(np.abs(audio).max())
         audio = audio * min(4, .89 / peak) if peak > .02 else audio

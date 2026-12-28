@@ -71,7 +71,7 @@ class SinRed(Lamina):
 
     def paint(self):
         self.empty()
-        for name in ('traducir', 'buscar', *(['voz'] if modelos.ready('voz') else [])):      # la voz natural sale cuando está puesta entera
+        for name in modelos.SETS:
             row, live = modelos.SETS[name], Bajada.live.get(name)
             here, mega, left = modelos.ready(name), f"{modelos.size(name) / 1e6:.0f} MB", f"{modelos.missing(name) / 1e6:.0f} MB"
             v = self.card(row['titulo'], row['para'] + '.', WHERE[name], '' if here else f"{mega}{'' if left == mega else ', y faltan ' + left} · {row['de']}")
@@ -135,14 +135,14 @@ class SinRed(Lamina):
                 row.addWidget(b)
         row.addStretch()
         v.addLayout(row)
-        v.addWidget(label('Lola y Rafael son las naturales. Al tocar una, la oyes y se queda puesta.', 'muted'))
+        v.addWidget(label('Lola y Rafael son las naturales; a Rafael se le entiende mejor. Tardan un poco más en empezar, y las respuestas de una palabra puede decirlas la voz de siempre. Al tocar una, la oyes y se queda puesta.', 'muted'))
 
     def pick(self, key):
         store = QSettings('Taller', 'Voz')
         store.setValue('timbre', key)
         store.sync()
         proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name('gota_motor.py')), 'leer', 'local'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        proc.stdin.write('Hola. Así sueno yo. ¿Me quedo?'.encode())
+        proc.stdin.write('Buenas tardes. Así sueno yo cuando te leo algo en voz alta.'.encode())
         proc.stdin.close()
         self.update_quota(None)
 

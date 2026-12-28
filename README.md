@@ -83,8 +83,9 @@ Dile a un agente «hazlo en tu taller» y abre programas y webs en un escritorio
 
 - **Encuentra por lo que recuerdas.** «Aquel papel del seguro del coche» da con `scan_0043`, aunque no se llame así.
 - **Traduce** entre español e inglés en la gota, en la lupa de pantalla, en Correo y en los subtítulos en directo.
+- **Lee con voz natural**, Lola o Rafael.
 
-Los dos motores ocupan unos 170 MB, se descargan desde Ágora si los quieres y se quitan igual de fácil.
+Los tres motores ocupan unos 310 MB, se descargan desde Ágora si los quieres y se quitan igual de fácil.
 
 ## Lo que trae
 
@@ -134,7 +135,7 @@ El vidrio también se tiñe con la carátula de lo que suena. Está todo en la [
 
 ## Por dentro
 
-Más de 110.000 líneas de Python, con PyQt6 y GTK, y [539 pruebas](agentes/pruebas) que se pasan en un escritorio invisible. Todo el camino está en el historial, desde el primer día.
+Más de 110.000 líneas de Python, con PyQt6 y GTK, y [542 pruebas](agentes/pruebas) que se pasan en un escritorio invisible. Todo el camino está en el historial, desde el primer día.
 
 Si quieres echar una mano, empieza por [CONTRIBUTING.md](CONTRIBUTING.md). Para un fallo de seguridad, [SECURITY.md](SECURITY.md).
 

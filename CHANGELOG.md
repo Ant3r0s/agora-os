@@ -5,9 +5,10 @@
 - **El taller aparte.** Los agentes abren programas y webs en un escritorio invisible, sin mover tu ratón. Se ve en pequeño en la ciudad y en Tu día.
 - **Buscar por lo que recuerdas**, en la isla: encuentra un documento por lo que dice, aunque no lleve esas palabras.
 - **Traducir sin internet** entre español e inglés: en la gota, la lupa de pantalla, Correo y los subtítulos.
-- **La lámina «Sin internet»** descarga, quita y borra lo que usan esas dos cosas.
+- **La lámina «Sin internet»** descarga, quita y borra lo que usan estas tres cosas.
+- **Voz natural**, opcional: Lola y Rafael leen y contestan dentro del equipo. Si una frase les sale muda, la dice la voz de siempre.
 - **Descubre Ágora** cuenta todo esto.
-- **539 pruebas.**
+- **542 pruebas.**
 
 ## 0.9.0 · 28 de diciembre de 2026
 

@@ -22,6 +22,7 @@ CHAPTERS = (
         ('Los agentes tienen su propio taller', 'Pídele a uno «hazlo en tu taller»: abre programas y webs en un escritorio invisible, sin mover tu ratón. Lo ves en pequeño sobre su edificio y aquí, en Tu día. «Parar» lo corta al momento.', 'lamina:obrador'),
         ('Buscar por lo que recuerdas', 'Escribe en la lupa «aquel papel del seguro del coche» y lo encuentra aunque el archivo se llame scan_0043. Lee tus documentos poco a poco, cuando el equipo está tranquilo.', 'lupa:aquel papel del seguro'),
         ('Traducir sin internet', 'Entre español e inglés, al instante y sin gastar cuota: en la gota al elegir un texto, en la lupa sobre la pantalla y con «Traducir» en Correo.', 'lamina:sinred'),
+        ('Una voz más natural', 'Lola o Rafael leen en voz alta y te contestan, dentro de este PC. Se escuchan y se eligen en «Sin internet».', 'lamina:sinred'),
         ('Subtítulos en español', 'Meta + Mayús + U. Si lo que suena está en inglés, sale ya traducido. Se cambia con el botón derecho en la isla.', 'util:subtitulos'),
         ('Sin internet', 'Una lámina con todo lo que este PC sabe hacer solo: lo que ocupa, cómo quitarlo y cómo olvidar lo que ha leído.', 'lamina:sinred'),
         ('Tus agentes de fuera, en la ciudad', 'Abre Claude o ChatGPT en su aplicación o en una terminal y llega un globo de vidrio. Va al edificio donde trabaja, lleva atados a sus ayudantes y levanta la mano si te espera.', 'lamina:forasteros'),

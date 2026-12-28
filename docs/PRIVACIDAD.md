@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Pides algo a Claude o a ChatGPT | Anthropic u OpenAI, con tu cuenta | Lo que escribes, los archivos que adjuntas y, con «Contigo» encendido, la ventana que tienes delante |
 | Pides algo a la IA local | Nadie | Nada |
-| Traduces entre español e inglés, o buscas por lo que recuerdas | Nadie | Nada. Lo hacen motores que están en tu equipo |
+| Traduces entre español e inglés, buscas por lo que recuerdas o Ágora lee en voz alta | Nadie | Nada. Lo hacen motores que están en tu equipo |
 | Descargas esos motores | Mozilla y Hugging Face | Qué archivo pides |
 | Un agente usa su taller aparte | Las webs que abra | Lo normal de un navegador vacío, sin tus cuentas |
 | El estado de la red, en Sistema | Cloudflare (`1.1.1.1`) | Un `ping` para medir cuánto tarda |
