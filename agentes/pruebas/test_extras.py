@@ -148,7 +148,7 @@ class Recuerdos(unittest.TestCase):
             self.assertFalse(rec.allowed(app, title), (app, title))
         self.assertTrue(rec.allowed('google-chrome', 'Vuelos a Lisboa'))
         rec.configure(palabras=['Banco Olmo'])
-        self.assertFalse(rec.allowed('google-chrome', 'linea directa - plan'))
+        self.assertFalse(rec.allowed('google-chrome', 'banco olmo - plan'))
 
     def test_guardar_buscar_y_olvidar(self):
         rec.store('Vuelo Madrid Lisboa 43 euros, tarjeta 4111 1111 1111 1111', 'Vuelos', 'chrome')
