@@ -367,6 +367,17 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 ## Ajustes, Reloj, Calculadora y Llaves
 
 - **Ajustes.** Wifi, VPN, proxy, Bluetooth, ratón, panel táctil, teclado, sonido, pantallas, luz nocturna, letra, energía, bloqueo, programas, impresoras, accesibilidad, idioma, tu cuenta y el equipo, en una ventana con buscador. En **Pantallas** arrastras cada una a donde la tienes en la mesa; si no confirmas en 15 segundos, vuelve a como estaba. Siguen en la ventana del sistema el aspecto de la pantalla de bloqueo, el wifi de empresa, los permisos de cada aplicación y lo que casi nunca se toca.
+- **Alt + Tab.** Tus ventanas en miniatura, también las minimizadas, cada una con el color de su programa.
+- **Colocar ventanas con el teclado.** Windows + flechas la lleva a un lado, o a media pantalla si está sola; Windows + ↑ la agranda del todo. Windows + D lo baja todo y lo devuelve. Windows + T son las zonas, Windows + Ctrl + ← o → cambia de espacio y Windows + 1 a 9 abre ese programa de la barra.
+- **Volumen y brillo.** Al tocar sus teclas salen un momento en la isla.
+- **Copiado.** Lo último que copias sigue ahí aunque cierres el programa. Lo que tu gestor de contraseñas marca como secreto no se guarda. Windows + V abre el historial, si lo tienes encendido.
+- **Mensajes.** Los SMS de tu móvil por KDE Connect: se leen y se contestan desde aquí. No se guarda ninguno en el PC.
+- **¿Con qué lo abro?** La ventana de elegir programa, también para los demás programas.
+- **Tipografía.** Doble clic en una letra (.ttf, .otf): la ves escrita y la instalas o la quitas.
+- **Imprimir.** Ctrl + P en el Visor y Ctrl + Mayús + P en el Editor.
+- **Otras máquinas.** En Archivos, menú de los tres puntos, «Conectar con otra máquina…»: smb://, sftp:// o ftp://. La clave la pide y la guarda el sistema.
+- **Si un programa se cierra de golpe,** lo dice la isla, con volver a abrirlo o que lo mire Ágora. No se manda ningún informe.
+- **El escritorio de KDE ya no arranca detrás.** Si Ágora falta más de 40 segundos, o pides el rescate (Windows + Mayús + Esc), sale solo. Para volver a tenerlo siempre: `python ~/.local/share/nimbo-centro/concha.py --quitar`.
 - **Bloqueo.** Se elige en «Bloqueo y seguridad» a los cuántos minutos pide la contraseña.
 - **Reloj.** Las alarmas y temporizadores suenan con el Reloj cerrado; el equipo tiene que estar encendido. También se ponen desde la lupa o pidiéndoselo a una IA: «temporizador de 10 minutos para la pasta», «alarma a las 7:30 de lunes a viernes».
 - **Calculadora.** Cuentas, porcentajes y unidades. No consulta internet, así que no cambia monedas.

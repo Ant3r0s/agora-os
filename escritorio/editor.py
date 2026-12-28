@@ -744,7 +744,7 @@ class Ventana(casa.Ventana):
         self.watcher = QFileSystemWatcher(self)
         self.watcher.fileChanged.connect(lambda p: QTimer.singleShot(250, lambda: alive(self) and self.outside(p)))
         T = self.text
-        self.keys([('Ctrl+N', self.new), ('Ctrl+T', self.new), ('Ctrl+O', self.choose), ('Ctrl+S', self.save), ('Ctrl+Shift+S', self.save_as), ('Ctrl+W', lambda: self.close_tab(self.bar.currentIndex())), ('Ctrl+Shift+T', self.reopen),
+        self.keys([('Ctrl+N', self.new), ('Ctrl+T', self.new), ('Ctrl+O', self.choose), ('Ctrl+S', self.save), ('Ctrl+Shift+S', self.save_as), ('Ctrl+Shift+P', self.paper), ('Ctrl+W', lambda: self.close_tab(self.bar.currentIndex())), ('Ctrl+Shift+T', self.reopen),
                    ('Ctrl+F', self.seek.begin), (['Ctrl+H', 'Ctrl+R'], lambda: self.seek.begin(True)), ('F3', lambda: self.seek.step(1)), ('Shift+F3', lambda: self.seek.step(-1)), ('Ctrl+G', self.to_line), ('Ctrl+P', self.quick),
                    (['Ctrl+/', 'Ctrl+Shift+7'], lambda: T().comment()), ('Ctrl+D', lambda: T().double()), ('Alt+Up', lambda: T().carry(-1)), ('Alt+Down', lambda: T().carry(1)), ('F8', self.b_time.click), ('F5', self.run), ('Ctrl+E', self.b_see.click),
                    (['Ctrl++', 'Ctrl+='], lambda: self.zoom(1)), ('Ctrl+-', lambda: self.zoom(-1)), (['Ctrl+Tab', 'Ctrl+PgDown'], lambda: self.turn(1)), (['Ctrl+Shift+Tab', 'Ctrl+PgUp'], lambda: self.turn(-1))])
@@ -899,6 +899,19 @@ class Ventana(casa.Ventana):
     def save(self):
         t = self.tab()
         return t.save() if t and t.path else self.save_as()
+
+    def paper(self):
+        """Imprime lo que ves, esté guardado o no."""
+        import tempfile
+
+        import imprimir
+        t = self.tab()
+        if not t or not t.words().strip():
+            return self.say('No hay nada que imprimir.')
+        hand, path = tempfile.mkstemp('.txt', 'nimbo-', os.environ.get('XDG_RUNTIME_DIR') or None)
+        with os.fdopen(hand, 'w', encoding='utf-8') as f:
+            f.write(t.words())
+        return imprimir.show(self, path, t.name(), True, lambda: os.path.exists(path) and os.unlink(path))
 
     def save_as(self, tab=None):
         t = tab or self.tab()

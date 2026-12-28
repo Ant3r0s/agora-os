@@ -18,7 +18,7 @@ class Vistas(QObject):
     def __init__(self):
         super().__init__()
         self.serial, self.said, self.asking = 1, {'clase': 'nada'}, None
-        self.next, self.over = None, False
+        self.next, self.over, self.drawn = None, False, {}
         self.wait = QTimer(self, singleShot=True)
         self.wait.timeout.connect(self.go)
         self.beat = QTimer(self, singleShot=True, interval=18000)      # antes de que la pregunta caduque se contesta «nada nuevo»
@@ -64,6 +64,25 @@ class Vistas(QObject):
             self.said, self.serial = row, self.serial % 1000000 + 1
             if self.asking is not None:
                 self.reply(self.text())
+
+    def faces(self, hub):
+        """Para Alt+Tab (kwin_cambiar): el color y el icono de cada ventana."""
+        import base64
+
+        from PyQt6.QtCore import QBuffer, QIODevice
+
+        import vitral_iconos
+        rows = {}
+        for key, meta in hub.native.clients.items():
+            app = meta.get('app', '')
+            if app not in self.drawn:
+                raw = QBuffer()
+                raw.open(QIODevice.OpenModeFlag.WriteOnly)
+                vitral_iconos.app_icon(app).pixmap(48, 48).save(raw, 'PNG')
+                self.drawn[app] = 'data:image/png;base64,' + base64.b64encode(bytes(raw.data())).decode()
+            tone = vitral_iconos.main_color(app)
+            rows[key] = {'color': tone if isinstance(tone, str) else tone.name(), 'icono': self.drawn[app]}
+        return json.dumps({'noche': vitral.dark(), 'ventanas': rows})
 
     # ----- qué se enseña -----
     def plan(self, make, wait):

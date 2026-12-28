@@ -895,7 +895,7 @@ class Ventana(casa.Ventana):
         inner.addWidget(self.b_open, 0, Qt.AlignmentFlag.AlignCenter)
         inner.addStretch()
         self.pile.addWidget(self.blank)
-        self.keys([('Ctrl+O', self.choose), ('Ctrl+W', self.close), ('Ctrl+S', self.save), ('Ctrl+Z', self.undo), ('F11', self.whole), ('Ctrl+C', self.copy), ('Ctrl+F', self.seek), ('Delete', self.bin)])
+        self.keys([('Ctrl+O', self.choose), ('Ctrl+W', self.close), ('Ctrl+S', self.save), ('Ctrl+P', self.paper), ('Ctrl+Z', self.undo), ('F11', self.whole), ('Ctrl+C', self.copy), ('Ctrl+F', self.seek), ('Delete', self.bin)])
         self.empty()
 
     # ----- abrir -----
@@ -1020,10 +1020,31 @@ class Ventana(casa.Ventana):
     def menu(self):
         here = bool(self.path and os.path.exists(self.path))
         under(self.b_menu, [('Abrir otro…', self.choose), *([*self.view.extra(), None] if self.view else [None]),
+                            ('Imprimir…', self.paper if here and self.printable() else None),
                             ('Enseñar en su carpeta', (lambda: casa.show_in_folder(self.path)) if here else None),
                             ('Llevar a la conversación', (lambda: casa.hub_call('Adjuntar', __import__('json').dumps([self.path]), '') or self.say('Ágora no contesta ahora mismo.')) if here else None),
                             ('Abrir con otro programa', self.others() if here else None) if here else ('Abrir con otro programa', None),
                             ('Pantalla completa', self.whole), ('Mandar a la papelera', self.bin if here else None)])
+
+    def printable(self):
+        end = os.path.splitext(self.path)[1].lower()
+        return 'imagen' if end in ('.png', '.jpg', '.jpeg', '.gif', '.tif', '.tiff') else 'pdf' if end == '.pdf' else 'documento' if end in ('.docx', '.doc', '.odt', '.rtf', '.xlsx', '.ods', '.pptx', '.odp') else ''
+
+    def paper(self):
+        """Ctrl+P. Los documentos de oficina pasan antes por LibreOffice, que es quien sabe cómo quedan en papel."""
+        import imprimir
+        kind, path = self.printable() if self.path else '', self.path
+        if not kind:
+            return self.say('Esto no se puede imprimir desde aquí.') if self.path else None
+        name = os.path.basename(path)
+        if kind != 'documento':
+            return imprimir.show(self, path, name, kind == 'pdf')
+        self.say('Preparando las hojas…', seconds=60)
+
+        def got(value):
+            self.aviso.hide()
+            self.say('No se ha podido preparar para imprimir.') if isinstance(value, Exception) or not value else imprimir.show(self, value, name)
+        behind(self, lambda: motor.as_pdf(path), got)
 
     def others(self):
         from gi.repository import Gio

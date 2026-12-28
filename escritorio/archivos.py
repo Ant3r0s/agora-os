@@ -36,6 +36,15 @@ from vitral_piezas import column, ink, plate, soft  # noqa: E402
 
 HOME, APP = Path.home(), 'org.nimbo.Archivos'
 STRANGE = ('sftp', 'smb', 'mtp', 'ftp', 'fish', 'nfs', 'afc', 'dav', 'davs', 'webdav', 'gdrive', 'kdeconnect', 'bluetooth', 'recoll')
+
+
+def far(place):
+    """La carpeta de este PC por la que se ve ese sitio de fuera. La conexión y las claves las lleva el sistema (KIOFuse), no Ágora."""
+    done = subprocess.run(['busctl', '--user', '--timeout=90', '--json=short', 'call', 'org.kde.KIOFuse', '/org/kde/KIOFuse', 'org.kde.KIOFuse.VFS', 'mountUrl', 's', place], capture_output=True, text=True, timeout=100)
+    if done.returncode:
+        raise OSError(done.stderr.strip()[-200:])
+    got = json.loads(done.stdout)['data'][0]
+    return got if os.path.isdir(got) else os.path.dirname(got)
 SIDES = {'pequeno': 56, 'normal': 88, 'grande': 144}      # los tres tamaños con nombre; con Ctrl y la rueda hay más
 minis = origen = None
 
@@ -1380,8 +1389,8 @@ class Ventana(QWidget):
         if place.startswith('file://'):
             place = QUrl(place).toLocalFile()
         if ':' in place and place.split(':')[0] in STRANGE:
-            run(['dolphin', '--new-window', place])
-            return self.aviso.say('Eso se abre con el programa del sistema: Archivos solo trabaja con discos de este PC.')
+            self.aviso.say('Conectando. Si pide un usuario y una clave, son los de la otra máquina.', seconds=30)
+            return behind(self, lambda: far(place), lambda got: self.arrived(place, got), 'lejos', 2)
         if place in ('trash:/', 'trash:'):
             place = 'papelera:'
         kind = {'papelera:': 'trash', 'recientes:': 'recent'}.get(place, 'dir')
@@ -1780,6 +1789,21 @@ class Ventana(QWidget):
             return self.go(row.path)
         return self.launch(row.path)
 
+    def arrived(self, place, got):
+        if isinstance(got, Exception) or not got:
+            said = str(got or '')
+            return self.aviso.say('No se ha podido conectar con ' + place.split('@')[-1][:60] + ('. Falta su complemento.' if 'protocol' in said.lower() else '. Mira que esté encendido y en la misma red.'), seconds=12)
+        self.aviso.hide()
+        self.go(got)
+
+    def connect_far(self):
+        said, got = casa.ask(self, 'Conectar con otra máquina', 'Escribe su dirección. Por ejemplo: smb://servidor/carpeta, sftp://usuario@servidor o ftp://servidor', [('sitio', 'Dirección', '', False)], (('no', 'Cancelar', ''), ('si', 'Conectar', 'primary')))
+        place = got['sitio'].strip()
+        if said == 'si' and place:
+            if place.split(':')[0] not in STRANGE or '://' not in place:
+                return self.aviso.say('Esa dirección tiene que empezar por smb://, sftp:// o ftp://')
+            self.go(place)
+
     def launch(self, path):
         def work():
             return subprocess.run(['gio', 'open', path], capture_output=True, text=True, timeout=20, start_new_session=True, stdin=subprocess.DEVNULL).returncode == 0
@@ -1798,14 +1822,16 @@ class Ventana(QWidget):
         return kind, rows
 
     def open_with(self, path, missing=False):
-        from gi.repository import Gio
+        import conque
         kind, rows = self.apps_for(path)
-        menu = QMenu(self)
-        if missing:
-            menu.addAction('Ningún programa se encarga de esto. ¿Con cuál?').setEnabled(False)
-        for a in rows or sorted((a for a in Gio.AppInfo.get_all() if a.should_show() and a.supports_files()), key=lambda a: a.get_name().casefold())[:25]:
-            menu.addAction(a.get_name(), lambda a=a: self.start_app(a, [path]))
-        menu.exec(self.view.viewport().mapToGlobal(self.view.visualRect(self.view.currentIndex()).center()))
+
+        def done(ident, always):
+            app = conque.info(ident) if ident else None
+            if app:
+                if always:
+                    app.set_as_default_for_type(kind)
+                self.start_app(app, [path])
+        conque.pop(self, ('Nadie se encarga aún de ' if missing else '') + os.path.basename(path), [a.get_id().removesuffix('.desktop') for a in rows], done, always=True)
 
     def start_app(self, app, paths):
         file = app.get_filename()
@@ -1826,7 +1852,7 @@ class Ventana(QWidget):
     def terminal(self):
         place = self.folder() or str(HOME)
         if not hub_call('Terminal', place):
-            run(['konsole', '--workdir', place])
+            run(['/usr/bin/python', HERE / 'terminal.py', place])
 
     # ----- hacer -----
     def work(self, title, fn, done):
@@ -2227,7 +2253,7 @@ class Ventana(QWidget):
         menu.addAction('Terminal aquí', self.terminal)
         menu.addSeparator()
         menu.addAction('Memoria de carpetas…', self.tide_menu)
-        menu.addAction('Abrir esto con el programa del sistema', lambda: run(['dolphin', '--new-window', self.folder() or str(HOME)]))
+        menu.addAction('Conectar con otra máquina…', self.connect_far)
         menu.exec(at)
 
     def tide_menu(self):

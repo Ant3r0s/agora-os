@@ -19,6 +19,7 @@ VIEW, EDIT, MAIL, WATCH, SHOT = 'org.nimbo.Visor', 'org.nimbo.Editor', 'org.nimb
 DATES, NOTES, PEOPLE, MUSIC, PHOTOS, TODAY = ('org.nimbo.' + x for x in ('Agenda', 'Notas', 'Contactos', 'Musica', 'Fotos', 'Hoy'))
 TUNE, SUMS, CLOCK, KEYS, PICK, HELLO = ('org.nimbo.' + x for x in ('Ajustes', 'Calculadora', 'Reloj', 'Llaves', 'Elegir', 'Bienvenida'))
 DISKS, SKY, BOARD, FACES, NEAR = ('org.nimbo.' + x for x in ('Discos', 'Tiempo', 'Pizarra', 'Emojis', 'Cerca'))
+TYPE, TEXTS = 'org.nimbo.Tipografia', 'org.nimbo.Mensajes'
 PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM}
 # Lo que antes era una ventana de KDE y ahora tiene sitio en los Ajustes de Ágora
@@ -39,7 +40,7 @@ OPENS = {VIEW: ['image/' + x for x in 'png jpeg gif webp bmp svg+xml svg+xml-com
          EDIT: ['text/plain', 'text/x-python', 'text/x-python3', 'text/css', 'text/javascript', 'application/javascript', 'application/json', 'application/toml', 'application/yaml', 'application/x-yaml', 'application/xml', 'text/xml',
                 'application/x-shellscript', 'text/x-log', 'text/x-csrc', 'text/x-c++src', 'text/x-chdr', 'text/rust', 'text/x-lua', 'text/x-go', 'text/x-java', 'text/x-patch', 'application/sql'],
          MAIL: ['x-scheme-handler/mailto'], **({'com.google.Chrome': ['text/html', 'application/xhtml+xml']} if Path('/usr/share/applications/com.google.Chrome.desktop').is_file() else {}),
-         DATES: ['text/calendar'], PEOPLE: ['text/vcard', 'text/x-vcard']}
+         TYPE: ['font/ttf', 'font/otf', 'font/collection', 'application/x-font-ttf', 'application/x-font-otf'], DATES: ['text/calendar'], PEOPLE: ['text/vcard', 'text/x-vcard']}
 
 
 def on():
@@ -68,8 +69,6 @@ def ours(app):
         return {**app, 'id': TUNE + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'ajustes.py'), *([part] if part else [])]}
     if name == 'dolphin':
         places = [a for a in args[1:] if not a.startswith('--')]
-        if any(':' in p.split('/')[0] and not p.startswith('file:') for p in places):
-            return app                                   # red y móviles: eso sigue siendo cosa de Dolphin
         return {**app, 'id': FILES + '.desktop', 'argv': ['/usr/bin/python', str(HERE / 'archivos.py'), *places], 'any_new': True}
     if name == 'konsole':
         folder, order, k = str(HOME), [], 1
@@ -102,7 +101,8 @@ def preferred():
         lines = Path('/usr/share/xdg-desktop-portal/kde-portals.conf').read_text(encoding='utf-8').splitlines()
     except OSError:
         lines = ['[preferred]', 'default=kde']
-    return '\n'.join([x for x in lines if not x.startswith('org.freedesktop.impl.portal.FileChooser') and x.strip()] + ['org.freedesktop.impl.portal.FileChooser=nimbo;kde']) + '\n'
+    ours = [f'org.freedesktop.impl.portal.{n}' for n in ('FileChooser', 'AppChooser')]
+    return '\n'.join([x for x in lines if not x.startswith(tuple(ours)) and x.strip()] + [n + '=nimbo;kde' for n in ours]) + '\n'
 
 
 def pieces():
@@ -134,9 +134,11 @@ def pieces():
             (BOARD, 'Pizarra', 'Dibujar y pensar sin límites de papel', 'pizarra.py', 'Graphics;Qt;', 'Keywords=dibujar;paint;esquema;\n'),
             (NEAR, 'Compartir cerca', 'Pasa archivos a otro móvil u ordenador de tu red, sin nube', 'cerca.py %F', 'Network;Utility;Qt;', 'Keywords=localsend;airdrop;enviar;movil;wifi;pasar;\n'),
             (FACES, 'Emojis', 'Emojis y símbolos, buscándolos por su nombre', 'emojis.py', 'Utility;Qt;', 'Keywords=emoticonos;simbolos;caracteres;\n'),
+            (TEXTS, 'Mensajes', 'Los SMS de tu móvil, leídos y contestados desde aquí', 'mensajes.py', 'Network;InstantMessaging;Qt;', 'Keywords=sms;movil;telefono;texto;\n'),
+            (TYPE, 'Tipografía', 'Ver una letra nueva e instalarla', 'tipografia.py %F', 'Graphics;Qt;', 'NoDisplay=true\nMimeType=' + ';'.join(OPENS[TYPE]) + ';\n'),
             (PICK, 'Abrir y guardar', 'La ventana de elegir archivos', 'elegir.py', 'Qt;', 'NoDisplay=true\n'),
             (HELLO, 'Bienvenida', 'El paseo de cuando estrenas Ágora', 'bienvenida.py', 'Qt;', 'NoDisplay=true\n'))},
-        HOME / '.local/share/xdg-desktop-portal/portals/nimbo.portal': f'[portal]\nDBusName={PORTAL}\nInterfaces=org.freedesktop.impl.portal.FileChooser;\nUseIn=KDE\n',
+        HOME / '.local/share/xdg-desktop-portal/portals/nimbo.portal': f'[portal]\nDBusName={PORTAL}\nInterfaces=org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.AppChooser;\nUseIn=KDE\n',
         HOME / '.config/xdg-desktop-portal/kde-portals.conf': preferred(),
         HOME / f'.local/share/dbus-1/services/{PORTAL}.service': f'[D-BUS Service]\nName={PORTAL}\nExec={py}/elegir.py\n',
         UNITS / 'nimbo-reloj.service': unit.format('Ágora · suena una alarma', 'ConditionEnvironment=WAYLAND_DISPLAY', f'Type=oneshot\nExecStart={py}/reloj_motor.py suena\nMemoryMax=150M\nTimeoutStartSec=60'),
@@ -168,7 +170,7 @@ def icons():
     app = QApplication.instance() or QApplication(['propios'])
     import vitral_ciudad as ciudad
     for name, piece in ((FILES, 'archivos'), (TERM, 'terminal'), (WEB, 'navegador'), (VIEW, 'visor'), (EDIT, 'editor'), (MAIL, 'correo'), (WATCH, 'monitor'), (SHOT, 'capturas'),
-                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (NEAR, 'cerca'), (PICK, 'archivos'), (HELLO, 'agora')):
+                        (DATES, 'agenda'), (NOTES, 'notas'), (PEOPLE, 'contactos'), (MUSIC, 'musica'), (PHOTOS, 'fotos'), (TODAY, 'hoy'), (TUNE, 'ajustes'), (SUMS, 'calculadora'), (CLOCK, 'reloj'), (KEYS, 'llaves'), (DISKS, 'discos'), (SKY, 'tiempo'), (BOARD, 'pizarra'), (FACES, 'emojis'), (NEAR, 'cerca'), (PICK, 'archivos'), (TYPE, 'letras'), (TEXTS, 'mensajes'), (HELLO, 'agora')):
         for side in (48, 128, 256):
             place = HOME / f'.local/share/icons/hicolor/{side}x{side}/apps/{name}.png'
             place.parent.mkdir(parents=True, exist_ok=True)

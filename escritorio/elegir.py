@@ -28,7 +28,10 @@ FACE = '''<node><interface name="org.freedesktop.impl.portal.FileChooser">
 <method name="OpenFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
 <method name="SaveFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
 <method name="SaveFiles"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
-</interface><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface></node>'''
+</interface><interface name="org.freedesktop.impl.portal.Request"><method name="Close"/></interface><interface name="org.freedesktop.impl.portal.AppChooser">
+<method name="ChooseApplication"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
+<method name="UpdateChoices"><arg type="o" direction="in"/><arg type="as" direction="in"/></method>
+</interface></node>'''
 KEPT = casa.STATE / 'elegir.json'
 minis = None
 
@@ -510,6 +513,29 @@ class Programa(casa.Programa):
     def ready(self, bus, _name):
         self.bus = bus
         bus.register_object(PLACE, self.node.interfaces[0], self.asked, None, None)
+        bus.register_object(PLACE, self.node.interfaces[2], self.which, None, None)
+
+    def which(self, bus, _who, _path, _face, method, args, reply):
+        """«¿Con qué lo abro?»"""
+        if method == 'UpdateChoices':
+            handle, choices = args.unpack()
+            w = self.asks.get(handle)
+            if w and casa.alive(w):
+                w.renew(choices)
+            return reply.return_value(None)
+        import conque
+        handle, _app, parent, choices, options = args.unpack()
+        self.rest.stop()
+        ident = bus.register_object(handle, self.node.interfaces[1], lambda *a: (a[-1].return_value(None), w.close()), None, None)
+
+        def done(app, _always):
+            bus.unregister_object(ident)
+            self.asks.pop(handle, None)
+            self.rest.start()
+            reply.return_value(GLib.Variant('(ua{sv})', (0, {'choice': GLib.Variant('s', app)}) if app else (1, {})))
+        what = str(options.get('filename') or options.get('uri') or '')
+        w = self.asks[handle] = conque.Ventana(self, what, [c.removesuffix('.desktop') for c in choices], done, str(options.get('last_choice') or ''))
+        self.bring(w, tie(w, parent))
 
     def asked(self, bus, _who, _path, _face, method, args, reply):
         handle, _app, parent, title, options = args.unpack()
@@ -537,7 +563,9 @@ class Programa(casa.Programa):
             bus.unregister_object(ident)
             reply.return_value(GLib.Variant('(ua{sv})', (2, {})))
             return
-        tied = tie(w, parent)
+        self.bring(w, tie(w, parent))
+
+    def bring(self, w, tied):
         self.add(w)
         w.raise_()
         if not tied:                                     # quien no dice cuál es su ventana (programas antiguos): delante de todas

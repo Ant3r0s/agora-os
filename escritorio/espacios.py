@@ -444,6 +444,20 @@ return [];'''.replace('DATA',json.dumps(metadata))
   self.save()
   if view:view.update_tabs();self.fit(view)
   for w in self.hub.windows:w.fill_dock()
+ def bare(self):
+  """Windows + D: todas abajo; otra vez, las mismas arriba."""
+  up=[k for k in getattr(self,'bared',[]) if self.clients.get(k,{}).get('low')]
+  seen=[k for v in self.views.values() if v.screen in self.hub.windows for k in v.shown()]
+  if seen:
+   self.bared=seen
+   for k in seen:self.minimize(k)
+   for w in self.hub.windows:
+    view=self.views.get(w.output_name)                 # las tapadas por otras tampoco se quedan en medio
+    if view:
+     for k in view.awake():self.bared.append(k);self.minimize(k)
+   return
+  for k in reversed(up):self.hub.bridge.Select(k)
+  self.bared=[]
  def lift(self,key):
   """Ya no está minimizada."""
   if self.clients.get(key,{}).pop('low',None):

@@ -34,6 +34,7 @@ import cristales  # noqa: E402
 from avisos import ALARM, CAMERA, MIC, TONES, Book, Oido, camera_nodes, camera_users, hour, mic_users, plain, recorder, summary, tone_for  # noqa: E402
 from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
 import isla_musica  # noqa: E402
+import isla_niveles  # noqa: E402
 import isla_panel  # noqa: E402
 
 WIDE, TALL, GAP = 380, 470, 8
@@ -78,6 +79,7 @@ class Isla:
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.read_at, self.panel = time.monotonic(), None
         self.out, self.turned, self.peek, self.when = False, -9, 0, 'tarde'      # si ha crecido, desde cuándo, hasta cuándo sin motivo, y la hora del vidrio
+        self.level_now, self.concha = isla_niveles.Nivel(), None      # el volumen y el brillo de las teclas
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
         self.w.set_title('Avisos de Ágora')
@@ -112,6 +114,9 @@ class Isla:
             self.wires.signal_subscribe('org.freedesktop.UDisks2', 'org.freedesktop.DBus.ObjectManager', 'InterfacesAdded', '/org/freedesktop/UDisks2', None, 0, lambda *a: self.plugged(a[5].unpack()))
         except GLib.Error as error:
             print('Isla: sin avisos de memorias;', error.message[:120], flush=True)
+        import concha
+        if concha.on():                                  # sin el escritorio de KDE detrás: sus tareas, aquí
+            self.concha = concha.Concha(self)
         self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
         GLib.timeout_add_seconds(60, self.watch_hour)
@@ -468,7 +473,8 @@ class Isla:
             for x in self.book.visible():
                 x.setdefault('seen', now)
         self.presence()
-        moving = now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
+        level = self.level_now.alive(now)
+        moving = level or now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
         if not self.book.live and not self.out and not moving and now >= self.peek:
             self.beat = 0                                # quieta no gasta nada
             self.w.hide() if self.full else self.w.queue_draw()        # con algo a pantalla completa no estorba
@@ -493,6 +499,8 @@ class Isla:
     def act(self, row, key):
         if row['app'] == 'Ágora' and key == 'avisos':
             self.open_list()
+        elif key in row.get('do', {}):                    # lo que ofrece la propia isla
+            row['do'][key]()
         else:
             try:
                 token = Gdk.Display.get_default().get_app_launch_context().get_startup_notify_id(None, [])
@@ -626,10 +634,13 @@ class Isla:
         line, high = self.level()
         y = line
         rows = self.book.visible()
+        level = self.level_now.alive(now)
+        if level:
+            y = self.level_now.draw(self, c, mid, y, high, now)
         for r in rows:
             y += self.card(c, r, mid, y, now)
         said, colors = self.telltale()
-        if not self.panel.w.get_visible():
+        if not self.panel.w.get_visible() and not level:
             grown = self.presence()
             if grown:
                 self.light(c, said, colors, mid, y, now, self.music.on(), high, grown)

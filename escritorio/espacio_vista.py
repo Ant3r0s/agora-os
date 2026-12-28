@@ -910,6 +910,41 @@ class Workspace(QWidget):
             top, low = max(0, top - over * top // (top + low)), max(0, low - over * low // (top + low))
         return room.adjusted(left, top, -right, -low)
 
+    # ---------- con el teclado ----------
+    def put_side(self, side):
+        """Windows + flecha. Con otra ventana a la vista, se pone de ese lado; sola, ocupa esa mitad. Repetir hacia el otro lado la devuelve."""
+        key = self.current_id()
+        if not key or key not in self.frames():
+            return
+        if self.m.clients[key].get('maxed'):
+            if side != 'arriba':
+                self.m.maximize(key, False)
+            return
+        tree = self.layout_now()
+        rest = mosaico.without(tree, key) if isinstance(tree, dict) else None
+        if rest:
+            make = mosaico.h if side in ('izquierda', 'derecha') else mosaico.v
+            tree = make(.5, key, rest) if side in ('izquierda', 'arriba') else make(.5, rest, key)
+            self.set_tree(tree)
+            return self.show_only(key)
+        now, k = self.inset(), ('derecha', 'abajo', 'izquierda', 'arriba').index(side)      # se aparta del borde contrario
+        room = self.room()
+        half = [0, 0, 0, 0]
+        if side == 'arriba' and not any(now):
+            return self.m.maximize(key, True)
+        if not now[(k + 2) % 4]:                         # si estaba en la otra mitad, primero vuelve entera
+            where = {'derecha': 0, 'abajo': 1, 'izquierda': 2, 'arriba': 3}[side]
+            span = room.width() + now[0] + now[2] if where in (0, 2) else room.height() + now[1] + now[3]
+            across = (1, 3) if where in (0, 2) else (0, 2)
+            half[where] = 0 if now[where] and not any(now[n] for n in across) else span // 2 + 5
+            if half[where]:
+                for n in across:
+                    half[n] = now[n]
+        self.m.insets[self.together()] = half
+        self.m.save()
+        self.arranged()
+        self.m.fit(self)
+
     # ---------- el tamaño ----------
     def together(self):
         """Las que se ven, como una clave: el tamaño que les das es suyo."""
@@ -1082,6 +1117,10 @@ class Workspace(QWidget):
         self.update_tabs()
         self.m.focus_target, self.m.intent_until = self.current_id(), time.monotonic() + 1.2
         self.m.fit(self)
+
+    def step(self, way):
+        """Windows + Ctrl + flecha: al espacio de al lado."""
+        self.change((self.space + way) % len(self.buttons))
 
     def tapped(self, index):
         """Tocar la pestaña de una minimizada la devuelve, aunque ya fuera la elegida."""

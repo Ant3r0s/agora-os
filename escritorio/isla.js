@@ -18,7 +18,7 @@ function shown(w){
 }
 /* A pantalla completa y a la vista: si le has puesto otra ventana delante, ya no la estás viendo. */
 function films(gone){
- const all=workspace.stackingOrder.filter(w=>w&&w!==gone&&!w.deleted&&w.normalWindow&&!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher)&&shown(w));
+ const all=workspace.stackingOrder.filter(w=>w&&w!==gone&&!w.deleted&&w.normalWindow&&(String(w.desktopFileName)==='nimbo-centro'?!['nimbo-asoma','nimbo-bandeja'].includes(String(w.caption)):!(w.skipTaskbar&&w.skipPager&&w.skipSwitcher))&&shown(w));
  return all.filter((w,k)=>w.fullScreen&&!all.slice(k+1).some(o=>o.output===w.output));
 }
 function cinema(gone){

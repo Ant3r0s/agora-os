@@ -292,6 +292,17 @@ class Bridge(QObject):
    w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None)
    if w:w.open_zones()
   elif name=='subtitulos':self.util(name,None)
+  elif name=='despeja':self.hub.native.bare()
+  elif name.startswith('barra:') and name[6:] in list('123456789'):
+   w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None)
+   from vitral_escritorio import arranged,order;rows=[r for r in arranged(w.app_items() if w else [],order()) if isinstance(r,tuple) and callable(r[4])]
+   if int(name[6:])<=len(rows):rows[int(name[6:])-1][4]()
+  elif name.startswith(('lado:','espacio:')):
+   w=next((w for w in self.hub.windows if w.output_name==self.hub.interaction_screen),self.hub.windows[0] if self.hub.windows else None);view=w and w.pages.get('workspace')
+   what=name.partition(':')[2]
+   if view is None:return
+   if what in ('izquierda','derecha','arriba','abajo') and name.startswith('lado:'):view.put_side(what)
+   elif what in ('1','-1') and name.startswith('espacio:'):view.step(int(what))
   elif name=='captura':subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
@@ -393,6 +404,8 @@ class Bridge(QObject):
   v.update_tabs();self.hub.native.save();self.hub.native.fit(v)
  @pyqtSlot(int,QDBusMessage)
  def Vista(self,seen,message):self.hub.vistas.asked(seen,message)
+ @pyqtSlot(result=str)
+ def Cambiar(self):return self.hub.vistas.faces(self.hub)
  @pyqtSlot(bool)
  def VistaRaton(self,over):self.hub.vistas.mouse(over)
  @pyqtSlot(str)
@@ -2098,7 +2111,7 @@ class Hub:
   self.routines.sync_visuals()
   QTimer.singleShot(800,self.place);QTimer.singleShot(1200,lambda:self.tray().build());QTimer.singleShot(20000,self.projects)
   QTimer.singleShot(1600,self.native.refresh)
-  self.submit('wallpaper',self.wallpaper)
+  self.submit('wallpaper',self.wallpaper);self.submit('concha',__import__('concha').tidy,callback=lambda _:None)
  def place(self):
   if self.locked or self.sleeping:return
   from bridge import run
@@ -2107,7 +2120,7 @@ class Hub:
     let s=workspace.screens.find(s=>String(w.caption).includes(s.name));
     if(!s)s=w.output;
     if(s)w.frameGeometry=workspace.clientArea(KWin.MaximizeArea,s,workspace.currentDesktopForScreen(s));
-    w.opacity=1;w.skipTaskbar=true;w.skipPager=true;w.desktops=workspace.desktops;
+    w.opacity=1;w.skipTaskbar=true;w.skipPager=true;w.skipSwitcher=true;w.desktops=workspace.desktops;
     const hasApp=s&&APP_SCREENS.includes(s.name);w.keepAbove=FOREGROUND&&!hasApp;w.keepBelow=!FOREGROUND;
   }return [];'''.replace('FOREGROUND','true' if self.foreground else 'false').replace('APP_SCREENS',json.dumps([name for name,(key,rect) in self.native.geometry.items() if key]))
   self.place_dirty=True
@@ -2125,6 +2138,8 @@ class Hub:
    for name in (wall,scene):
     if not vitral_ciudad.picture(name,hour).is_file():vitral_ciudad.city(hour,name)
   js=(HERE/'wallpapers.js').read_text().replace('FONDOS',json.dumps([vitral_ciudad.picture(wall,hour).as_uri() for wall,_ in rows]))
+  import concha
+  if concha.on():return                                  # sin el escritorio de KDE no hay a quién pintárselo
   datos.command(['qdbus6','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell.evaluateScript',js],6)
  def toggle(self):
   if self.foreground:self.lower()

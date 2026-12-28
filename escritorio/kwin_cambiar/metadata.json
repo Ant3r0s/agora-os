@@ -1,0 +1,4 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": { "Id": "agora", "Name": "Ágora", "Description": "Las ventanas abiertas, en vidrio", "License": "MIT", "Version": "1" }
+}

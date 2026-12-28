@@ -21,6 +21,18 @@ registerShortcut('NimboSubtitulos','Ágora · Subtítulos de lo que suena','Meta
 registerShortcut('NimboDibujar','Ágora · Dibujar en la pantalla','Meta+Shift+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','dibujar'));
 registerShortcut('NimboColor','Ágora · Cuentagotas','Meta+Shift+C',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','color'));
 
+/* Colocar ventanas: antes eran de KWin, que no sabe del marco de vidrio. Las teclas las reparte atajos_kde.py (--deshacer las devuelve). */
+registerShortcut('NimboLadoIzquierda','Ágora · La ventana, a la izquierda','Meta+Left',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lado:izquierda'));
+registerShortcut('NimboLadoDerecha','Ágora · La ventana, a la derecha','Meta+Right',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lado:derecha'));
+registerShortcut('NimboLadoArriba','Ágora · La ventana, arriba o entera','Meta+Up',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lado:arriba'));
+registerShortcut('NimboLadoAbajo','Ágora · La ventana, abajo','Meta+Down',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','lado:abajo'));
+registerShortcut('NimboEscritorio','Ágora · Enseñar el escritorio, y vuelta','Meta+D',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','despeja'));
+registerShortcut('NimboReparto','Ágora · Zonas, desde donde estaba el mosaico','Meta+T',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','zonas'));
+registerShortcut('NimboEspacioAntes','Ágora · Al espacio anterior','Meta+Ctrl+Left',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','espacio:-1'));
+registerShortcut('NimboEspacioDespues','Ágora · Al espacio siguiente','Meta+Ctrl+Right',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','espacio:1'));
+registerShortcut('NimboCopiado','Ágora · Lo que has copiado','Meta+V',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Ir','pagina:taller/copiado'));
+for(let n=1;n<10;n++)registerShortcut('NimboBarra'+n,'Ágora · El programa '+n+' de la barra','Meta+'+n,()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','barra:'+n));
+
 registerShortcut('NimboGota','Ágora · La gota: qué hacer con el texto elegido','Meta+Shift+G',()=>callDBus('org.nimbo.Gota','/Gota','org.nimbo.Gota','Mostrar'));
 
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));
@@ -31,8 +43,9 @@ let nimboApartado=false;
 function unidad(orden,nombre){callDBus('org.freedesktop.systemd1','/org/freedesktop/systemd1','org.freedesktop.systemd1.Manager',orden,nombre,'replace');}
 registerShortcut('NimboRescate','Nimbo · Rescate: apartar Nimbo y recuperar las ventanas','Meta+Shift+Esc',()=>{
  nimboApartado=!nimboApartado;
- if(!nimboApartado){unidad('StartUnit','nimbo-centro.service');return;}
+ if(!nimboApartado){unidad('StartUnit','nimbo-isla.service');unidad('StartUnit','nimbo-centro.service');return;}
  unidad('StopUnit','nimbo-centro.service');unidad('StopUnit','nimbo-habitantes.service');
+ unidad('StartUnit','nimbo-plasma.service');      // el escritorio de KDE, si Ágora lo tenía retirado (concha.py)
  for(const w of workspace.windowList()){
   if(!(w.normalWindow||w.dialog)||(w.skipTaskbar&&w.skipPager&&w.skipSwitcher))continue;
   w.keepAbove=false;w.keepBelow=false;w.opacity=1;w.minimized=false;w.noBorder=false;
