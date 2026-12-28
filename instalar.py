@@ -30,10 +30,12 @@ MODULES = {'PyQt6': 'python-pyqt6', 'PyQt6.QtWebEngineCore': 'python-pyqt6-weben
            'psutil': 'python-psutil', 'requests': 'python-requests', 'dbus': 'python-dbus', 'dateutil': 'python-dateutil', 'bs4': 'python-beautifulsoup4', 'cryptography': 'python-cryptography',
            'pygments': 'python-pygments', 'wcwidth': 'python-wcwidth'}
 TOOLS = {'kwin_wayland': 'kwin', 'qdbus6': 'qt6-tools', 'kwriteconfig6': 'kconfig', 'xdg-mime': 'xdg-utils', 'git': 'git', 'wl-copy': 'wl-clipboard', 'wpctl': 'wireplumber', 'notify-send': 'libnotify'}
-TYPELIBS = {('Gtk', '3.0'): 'gtk3', ('GtkLayerShell', '0.1'): 'gtk-layer-shell', ('Vte', '2.91'): 'vte3'}
+TYPELIBS = {('Gtk', '3.0'): 'gtk3', ('GtkLayerShell', '0.1'): 'gtk-layer-shell', ('Vte', '2.91'): 'vte3', ('Secret', '1'): 'libsecret'}
+EXTRA_LIBS = {('Gst', '1.0'): ('gstreamer y gst-plugins-base', 'grabar la pantalla'), ('Poppler', '0.18'): ('poppler-glib', 'imprimir un PDF'),
+              ('AppStream', '1.0'): ('appstream', 'las fichas de la Tienda'), ('Flatpak', '1.0'): ('flatpak', 'los programas de Flathub en la Tienda')}
 EXTRA = {'claude': 'pensar con Claude (Claude Code, con tu cuenta)', 'codex': 'pensar con ChatGPT (Codex, con tu cuenta)', 'llama-server': 'la IA local, sin internet', 'mpv': 'Música', 'yt-dlp': 'Música desde la red',
          'ffmpeg': 'convertir y grabar', 'tesseract': 'leer el texto de una imagen', 'pdftotext': 'buscar dentro de los PDF', 'playerctl': 'mandos de otras aplicaciones de música', 'brightnessctl': 'brillo',
-         'kdeconnect-cli': 'el móvil', 'bwrap': 'probar Ágora en una ventana'}
+         'kdeconnect-cli': 'el móvil', 'qrencode': 'los códigos para el móvil y la wifi', 'bwrap': 'probar Ágora en una ventana'}
 
 
 def said(*args):
@@ -54,6 +56,15 @@ def ctl(*args, **more):
     return do('systemctl', '--user', *args, **more)
 
 
+def library(name, number):
+    try:
+        import gi
+        gi.require_version(name, number)
+        return True
+    except (ImportError, ValueError):
+        return False
+
+
 def lacks():
     """Lo que hace falta y no está: [(qué, paquete)]."""
     out = []
@@ -63,13 +74,7 @@ def lacks():
         except (ImportError, ValueError):
             found = None
         out += [] if found else [(name, package)]
-    if importlib.util.find_spec('gi'):
-        import gi
-        for (name, version), package in TYPELIBS.items():
-            try:
-                gi.require_version(name, version)
-            except ValueError:
-                out.append((f'{name} {version}', package))
+    out += [(f'{name} {number}', package) for (name, number), package in TYPELIBS.items() if not library(name, number)]
     return out + [(tool, package) for tool, package in TOOLS.items() if not shutil.which(tool)]
 
 
@@ -89,6 +94,9 @@ def check(session=True):
     for tool, what in EXTRA.items():
         if not shutil.which(tool):
             print(f'· Sin {tool} no tendrás: {what}')
+    for (name, number), (package, what) in EXTRA_LIBS.items():
+        if not library(name, number):
+            print(f'· Sin {package} no tendrás: {what}')
     if good:
         print('✓ Este equipo puede con Ágora.')
     return good

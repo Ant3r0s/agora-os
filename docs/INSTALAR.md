@@ -10,7 +10,7 @@
 `./instalar.py --revisar` lo comprueba y te dice qué paquetes faltan, sin cambiar nada. En Arch y derivadas, lo imprescindible es:
 
 ```bash
-sudo pacman -S --needed python-pyqt6 python-pyqt6-webengine qt6-svg qt6-tools python-gobject python-cairo python-pillow python-numpy python-psutil python-requests python-dbus python-dateutil python-beautifulsoup4 python-cryptography python-pygments python-wcwidth gtk3 gtk-layer-shell vte3 wl-clipboard libnotify
+sudo pacman -S --needed python-pyqt6 python-pyqt6-webengine qt6-svg qt6-tools python-gobject python-cairo python-pillow python-numpy python-psutil python-requests python-dbus python-dateutil python-beautifulsoup4 python-cryptography python-pygments python-wcwidth gtk3 gtk-layer-shell vte3 libsecret wl-clipboard libnotify
 ```
 
 En otras distribuciones los paquetes se llaman de otra forma. Ágora solo se ha probado en Arch y derivadas: la Tienda y las actualizaciones usan `pacman`, y fuera de ahí no funcionarán.
@@ -66,7 +66,8 @@ Vuelve el panel de KDE con sus teclas y sus programas. Tus ajustes y tu memoria 
 | IA sin internet | `llama.cpp`, que da `llama-server`, y los modelos de abajo |
 | Música | `mpv` y `yt-dlp` |
 | Leer el texto de una imagen | `tesseract`, con los datos de español |
-| Tu móvil | `kdeconnect` |
+| Tu móvil | `kdeconnect` y `qrencode` |
+| Grabar la pantalla | `gstreamer`, `gst-plugins-base` y `gst-plugin-pipewire` |
 | Gestos con la mano | `mediapipe` y OpenCV para Python |
 | La pantalla de entrada de vidrio | Un tema de SDDM ya instalado con el nombre `agoraia`, y `sudo bash escritorio/sddm/instalar.sh` |
 

@@ -2,7 +2,7 @@
 
 Ágora lee tu pantalla, tus archivos y tu correo si se lo permites, así que los fallos de seguridad van primero.
 
-**Para avisar de uno**, usa [un aviso privado](https://github.com/Ant3r0s/agora-os/security/advisories/new), no una incidencia pública. Cuenta cómo se repite y qué se puede llegar a hacer.
+**Para avisar de uno**, abre una incidencia que diga solo «tengo un aviso de seguridad», **sin contar el fallo**. Te diré por dónde mandarme cómo se repite y qué se puede llegar a hacer.
 
 Interesa sobre todo:
 

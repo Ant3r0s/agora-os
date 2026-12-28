@@ -13,9 +13,9 @@ jobs:
     steps:
       - name: Lo que necesita Ágora
         run: >
-          pacman -Syu --noconfirm --needed git bubblewrap kwin qt6-tools kconfig xdg-utils wl-clipboard wireplumber libnotify desktop-file-utils ffmpeg poppler tesseract tesseract-data-eng tesseract-data-spa
+          pacman -Syu --noconfirm --needed git bubblewrap kwin plasma-desktop qt6-tools kconfig xdg-utils wl-clipboard wireplumber libnotify desktop-file-utils ffmpeg poppler tesseract tesseract-data-eng tesseract-data-spa
           python python-pyqt6 python-pyqt6-webengine qt6-svg python-gobject python-cairo python-pillow python-numpy python-psutil python-requests python-dbus python-dateutil
-          python-beautifulsoup4 python-cryptography python-pygments python-wcwidth python-openpyxl python-docx python-qrcode python-pyte gtk3 gtk-layer-shell vte3 libsecret noto-fonts noto-fonts-emoji
+          python-beautifulsoup4 python-cryptography python-pygments python-wcwidth python-openpyxl python-docx python-qrcode python-pyte qrencode gstreamer gst-plugins-base gtk3 gtk-layer-shell vte3 libsecret noto-fonts noto-fonts-emoji
       - uses: actions/checkout@v4
       - name: Un usuario normal, porque Ágora no se deja instalar como administrador
         run: useradd -m ana && chown -R ana "$GITHUB_WORKSPACE"
