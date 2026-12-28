@@ -246,7 +246,7 @@ class Convertir(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('ffmpeg'), 'sin ffmpeg')
     def test_parar_y_contar(self):
-        sys.path.insert(0, str(Path.home() / '.local/share/nimbo-centro'))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'nimbo-centro'))
         import archivos_motor
         film, seen = TMP / 'largo.mp4', []
         subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1280x720:rate=30:duration=40', '-preset', 'ultrafast', str(film)], check=True)
