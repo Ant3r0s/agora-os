@@ -267,7 +267,7 @@ def shade(name, hide):
     whole = Path(f'/usr/share/applications/{name}.desktop')
     if not path.is_file() and not (hide and whole.is_file()):
         return
-    lines = [x for x in (path if path.is_file() else whole).read_text(encoding='utf-8').splitlines() if x.replace(' ', '') != 'NoDisplay=true']
+    lines = [x for x in (path if path.is_file() else whole).read_text(encoding='utf-8').splitlines() if x.replace(' ', '') not in ('NoDisplay=true', 'NoDisplay=false')]      # el de Discover trae un «false» más abajo, y gana el último
     if hide:
         lines.insert(lines.index('[Desktop Entry]') + 1, 'NoDisplay=true')
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
