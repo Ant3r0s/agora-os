@@ -23,7 +23,7 @@ AWAY, FIRST = 40, 150                                    # segundos sin Ágora a
 PIECES = {
     DROP: '[Unit]\nConditionPathExists=!%h/.config/nimbo/sin-plasma\n',
     SAVED: '[Unit]\nDescription=Ágora · el escritorio de KDE, por si Ágora no puede\nConflicts=nimbo-isla.service\nAfter=nimbo-isla.service\nPartOf=graphical-session.target\n'
-           '[Service]\nType=dbus\nBusName=org.kde.plasmashell\nExecStart=/usr/bin/plasmashell --no-respawn\nRestart=on-failure\n'}
+           '[Service]\nExecStart=/usr/bin/plasmashell --no-respawn\nRestart=on-failure\n'}
 
 
 def ctl(*args):
