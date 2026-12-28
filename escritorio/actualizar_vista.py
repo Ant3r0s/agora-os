@@ -71,9 +71,24 @@ class Obra(QObject):
         elif motor.finished() and not self.done:         # acabó sin nadie mirando
             self.over()
 
+    live = None
+
     def turn(self, state):
         self.state = state
         self.changed.emit()
+        self.show_live()
+
+    def show_live(self):
+        """En la isla, mientras dura."""
+        if self.busy:
+            if self.live is None:
+                from actividad import Actividad
+                self.live = Actividad('', 'Poniendo el sistema al día', parent=self, color='#25c0c8')
+            self.live.va(parte=(self.step[0] - 1) / max(1, self.step[1]) if self.step and self.state == 'marcha' else None,
+                         detalle='Te pregunta algo: míralo en Tu día' if self.want else f'Paso {self.step[0]} de {self.step[1]}' if self.step and self.state == 'marcha' else 'Comprobando que todo sigue bien' if self.state == 'revisa' else 'Preparándolo')
+        elif self.live:
+            self.live.acaba(False)                       # de cómo ha ido ya se encarga su tarjeta
+            self.live = None
 
     @property
     def busy(self):
@@ -150,6 +165,7 @@ class Obra(QObject):
         if (want, step) != (self.want, self.step):
             self.want, self.step = want, step
             self.changed.emit()
+            self.show_live()
 
     def tell(self, **what):
         if self.wire.state() == QLocalSocket.LocalSocketState.ConnectedState:

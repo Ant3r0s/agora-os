@@ -31,13 +31,13 @@ def desktop_state():
  return {'bluetooth':'encendido' if 'Powered: yes' in out(['bluetoothctl','show']) else 'apagado','volume':out(['wpctl','get-volume','@DEFAULT_AUDIO_SINK@'])}
 class Notices(QObject):
  '''Los avisos que recibe la isla (isla.py). Aquí solo queda la lista del día, en memoria.'''
- changed=pyqtSignal();incoming=pyqtSignal(str,str);FACE=('org.nimbo.Isla','/Isla','org.nimbo.Isla')
+ changed=pyqtSignal();incoming=pyqtSignal(str,str);jobs=pyqtSignal(dict);FACE=('org.nimbo.Isla','/Isla','org.nimbo.Isla')
  def __init__(self):
   super().__init__();self.history=[];self.alive=False;self.error=''
   from PyQt6.QtDBus import QDBusConnection,QDBusServiceWatcher
-  self.bus=QDBusConnection.sessionBus();self.bus.connect(*self.FACE,'Llega',self.added)
+  self.bus=QDBusConnection.sessionBus();self.bus.connect(*self.FACE,'Llega',self.added);self.bus.connect(*self.FACE,'Tareas',self.going)
   self.watcher=QDBusServiceWatcher(self.FACE[0],self.bus,QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange,self)
-  self.watcher.serviceRegistered.connect(lambda _:self.meet());self.watcher.serviceUnregistered.connect(lambda _:setattr(self,'alive',False));self.meet()
+  self.watcher.serviceRegistered.connect(lambda _:self.meet());self.watcher.serviceUnregistered.connect(lambda _:(setattr(self,'alive',False),self.jobs.emit({})));self.meet()
  def message(self,method,*args):
   from PyQt6.QtDBus import QDBusMessage
   m=QDBusMessage.createMethodCall(*self.FACE,method);m.setAutoStartService(False);m.setArguments(list(args));return m
@@ -49,6 +49,13 @@ class Notices(QObject):
   try:rows=json.loads(got[0]) if got else []
   except (ValueError,TypeError):rows=[]
   if rows:self.history=rows;self.changed.emit()
+  self.bus.callWithCallback(self.message('EnMarcha'),self.going,lambda *_:None,2000)
+ @pyqtSlot(str)
+ def going(self,data):
+  '''Lo que está en marcha: {programa: {parte, cuenta}}, para los iconos de la barra.'''
+  try:rows=json.loads(data)
+  except ValueError:return
+  self.jobs.emit({str(k):v for k,v in rows.items() if isinstance(v,dict)} if isinstance(rows,dict) else {})
  def send(self,method,*args):
   if self.alive:self.bus.send(self.message(method,*args))
   return self.alive

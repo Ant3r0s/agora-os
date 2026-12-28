@@ -2323,6 +2323,7 @@ class Programa(QObject):
         d.setDownloadFileName(path.name)
         d.accept()
         self.downs.append(d)
+        self.follow_down(d, path)
         page = d.page()
         if not self.secret or page is None or page.profile() is not self.secret:
             title, link = (page.title(), page.url().toString()) if page else ('', '')
@@ -2336,6 +2337,26 @@ class Programa(QObject):
             w.downs.fill()
             if page and isinstance(page, Pagina) and page.tab in w.tabs and not page.tab.url and len(w.tabs) > 1:
                 w.close_tab(page.tab)                    # la pestaña que solo venía a bajar algo
+
+    def follow_down(self, d, path):
+        """La descarga, también en la isla y en el icono de la barra. En una ventana privada no se dice qué es."""
+        from actividad import Actividad
+        States, began = QWebEngineDownloadRequest.DownloadState, time.monotonic()
+        page = d.page()
+        hidden = bool(self.secret and page is not None and page.profile() is self.secret)
+        live = Actividad('org.nimbo.Navegador', 'Bajando', para=lambda: sip.isdeleted(d) or d.cancel(), parent=self, detalle='' if hidden else path.name, sitio='' if hidden else str(path))
+
+        def step():
+            spent = time.monotonic() - began
+            live.va(total=max(0, d.totalBytes()), hecho=d.receivedBytes(), prisa=int(d.receivedBytes() / spent) if spent > 1 else 0)
+
+        def turn(state):
+            if state == States.DownloadCompleted:
+                live.acaba(True)
+            elif state in (States.DownloadCancelled, States.DownloadInterrupted):
+                live.acaba(False, 'Se ha cortado. Vuelve a intentarlo.' if state == States.DownloadInterrupted else None)
+        d.receivedBytesChanged.connect(step)
+        d.stateChanged.connect(turn)
 
 
 def main():

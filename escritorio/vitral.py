@@ -745,6 +745,43 @@ class Muelle(QWidget):
             self.hoppers, self.hop_at = mine, time.monotonic()
             self.hop.start()
 
+    jobs = {}
+
+    def busy(self, rows):
+        """Lo que está en marcha en cada programa (isla_tareas.py): un aro alrededor de su icono, y su número si lo pide."""
+        if rows != self.jobs:
+            self.jobs = rows
+            self.update()
+
+    def job(self, key):
+        if not self.jobs or ':' not in key:
+            return None
+        from vitral_escritorio import same_app
+        return next((v for app, v in self.jobs.items() if same_app(key.split(':', 1)[1], app)), None)
+
+    def paint_job(self, p, box, job, color):
+        part, count, side = job.get('parte'), job.get('cuenta'), box.width()
+        if 'parte' in job:
+            around, pen = box.adjusted(-1.5, -1.5, 1.5, 1.5), max(2.2, side * .07)
+            for k in range(12):                          # doce vidrios con su plomo
+                lit = 1 if part is None and k % 3 == 0 else 0 if part is None else min(1, max(0, part * 12 - k))
+                for wide, shade, share in ((pen + 1.6, QColor(6, 22, 34, 120), 1), (pen, QColor(255, 255, 255, 90), 1), (pen, QColor(color).lighter((112, 100, 126)[k % 3]), lit)):
+                    if share:
+                        p.setPen(QPen(shade, wide, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+                        p.setBrush(Qt.BrushStyle.NoBrush)
+                        p.drawArc(around, round((90 - k * 30 - 2.5) * 16), -round(25 * share * 16))
+        if count:
+            text = str(count) if count < 100 else '99+'
+            p.setFont(font(max(8, round(side * .26)), 750))
+            high = max(13, side * .4)
+            wide = max(high, p.fontMetrics().horizontalAdvance(text) + high * .55)
+            at = QRectF(box.right() - wide * .7, box.top() - high * .22, wide, high)
+            p.setPen(QPen(QColor(255, 255, 255, 235), 1.3))
+            p.setBrush(QColor('#e2436b'))
+            p.drawRoundedRect(at, high / 2, high / 2)
+            p.setPen(QColor('white'))
+            p.drawText(at, Qt.AlignmentFlag.AlignCenter, text)
+
     def remind(self):
         """De vez en cuando, un bote muy suave para acordarte de que sigue ahí. Con ahorro, el equipo bloqueado o la mano en la barra, nada."""
         hub = getattr(getattr(self.screen, 'owner', self.screen), 'hub', None)
@@ -1040,6 +1077,9 @@ class Muelle(QWidget):
             p.setOpacity(1 if held else .5 if k == self.pressed else 1)
             p.drawPixmap(box, pix, QRectF(pix.rect()))
             p.setOpacity(1)
+            job = self.job(key)
+            if job:
+                self.paint_job(p, box, job, color)
             if state:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(color))

@@ -36,6 +36,7 @@ from isla_formas import leaded, rgb, rounded, spring  # noqa: E402
 import isla_musica  # noqa: E402
 import isla_niveles  # noqa: E402
 import isla_panel  # noqa: E402
+import isla_tareas  # noqa: E402
 
 WIDE, TALL, GAP = 380, 470, 8
 DOT, DOT_AT = 5.6, 12                                    # el puntito: radio y altura
@@ -66,6 +67,10 @@ OURS = '''<node><interface name="org.nimbo.Isla">
 <method name="Raton"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
 <method name="ModoCine"><arg type="b" direction="out"/></method>
 <method name="Donde"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="b" direction="out"/></method>
+<method name="Actividad"><arg type="s" direction="in"/></method>
+<method name="EnMarcha"><arg type="s" direction="out"/></method>
+<signal name="Tareas"><arg type="s"/></signal>
+<signal name="Pulsa"><arg type="s"/><arg type="s"/></signal>
 <signal name="Pantalla"><arg type="i"/><arg type="i"/><arg type="b"/></signal>
 <signal name="Llega"><arg type="s"/></signal>
 <signal name="Cerrado"><arg type="u"/></signal></interface></node>'''
@@ -79,6 +84,7 @@ class Isla:
         self.place, self.monitor, self.moving, self.full = None, None, 0, False
         self.read_at, self.panel = time.monotonic(), None
         self.out, self.turned, self.peek, self.when = False, -9, 0, 'tarde'      # si ha crecido, desde cuándo, hasta cuándo sin motivo, y la hora del vidrio
+        self.jobs = None                                 # lo que está en marcha (isla_tareas.py)
         self.level_now, self.concha = isla_niveles.Nivel(), None      # el volumen y el brillo de las teclas
         self.w = Gtk.Window()
         self.w.set_app_paintable(True)
@@ -117,6 +123,7 @@ class Isla:
         import concha
         if concha.on():                                  # sin el escritorio de KDE detrás: sus tareas, aquí
             self.concha = concha.Concha(self)
+        self.jobs = isla_tareas.Tareas(self, bool(self.concha))
         self.music.start(self.bus)
         GLib.timeout_add(2000, self.watch_camera)
         GLib.timeout_add_seconds(60, self.watch_hour)
@@ -233,7 +240,7 @@ class Isla:
             self.book.holds.pop(a[0], None)
             reply.return_value(None)
 
-    def own(self, _bus, _sender, _path, _iface, method, params, reply):
+    def own(self, _bus, sender, _path, _iface, method, params, reply):
         a, out = params.unpack(), None
         if method == 'Decir':
             row, show = self.book.say(a[0], a[1])
@@ -246,6 +253,10 @@ class Isla:
             self.book.quiet_until = time.monotonic() + a[0] if a[0] else 0
         elif method == 'Cerrar':
             self.leave(a[0], 2)
+        elif method == 'Actividad':
+            self.jobs.mine(sender, a[0])
+        elif method == 'EnMarcha':
+            out = GLib.Variant('(s)', (self.jobs.said or '{}',))
         elif method == 'Foco':
             self.focus(*a)
         elif method == 'Llenas':
@@ -340,6 +351,8 @@ class Isla:
         name, _old, new = params.unpack()
         if not new:
             self.book.holds = {k: v for k, v in self.book.holds.items() if v != name}
+            if self.jobs:
+                self.jobs.gone(name)
 
     def lock(self, on):
         rows = self.book.lock(on)
@@ -474,8 +487,8 @@ class Isla:
                 x.setdefault('seen', now)
         self.presence()
         level = self.level_now.alive(now)
-        moving = level or now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
-        if not self.book.live and not self.out and not moving and now >= self.peek:
+        moving = level or self.jobs and self.jobs.moving(now) or now - self.turned < .4 or any(now - r.get('seen', now) < .5 or r['leaving'] for r in self.book.visible()) or now - self.spoke < .4 or 4 < now - self.spoke < 4.5
+        if not self.book.live and not self.out and not moving and now >= self.peek and not (self.jobs and self.jobs.ticking()):
             self.beat = 0                                # quieta no gasta nada
             self.w.hide() if self.full else self.w.queue_draw()        # con algo a pantalla completa no estorba
             return False
@@ -540,6 +553,9 @@ class Isla:
             self.peek = time.monotonic() + 5
             self.music.do('abre')
             self.pace(16)
+            return True
+        if ident == 't':                                 # lo que está en marcha
+            self.jobs.do(key) if key else None
             return True
         if ident == 'm':
             self.music.do(key, event.x)
@@ -642,9 +658,12 @@ class Isla:
         said, colors = self.telltale()
         if not self.panel.w.get_visible() and not level:
             grown = self.presence()
+            busy = self.jobs and self.jobs.shown()
             if grown:
-                self.light(c, said, colors, mid, y, now, self.music.on(), high, grown)
-            elif not self.full and not rows:
+                y = self.light(c, said, colors, mid, y, now, self.music.on(), high, grown) + (6 if busy else 0)
+            if busy and not self.full and self.music.grow() < .05:
+                self.jobs.draw(c, mid, y, high, now, colors, not grown and not rows)
+            elif not grown and not self.full and not rows:
                 self.dot(c, mid, colors)
         zone = cairo.Region([cairo.RectangleInt(int(h[0]), int(h[1]), math.ceil(h[2]), math.ceil(h[3])) for h in self.hits])
         self.w.input_shape_combine_region(zone)

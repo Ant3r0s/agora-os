@@ -1273,7 +1273,7 @@ class Hub:
   from ayudantes import Ayudantes
   self.ayudantes=Ayudantes(self)
   from sistema import Notices
-  self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:None)
+  self.notices=Notices();self.notices.changed.connect(lambda:[w.update_notices() for w in self.windows]);self.notices.incoming.connect(lambda t,b:None);self.notices.jobs.connect(lambda rows:[w.dock.busy(rows) for w in self.windows if getattr(w,'dock',None)])
   self.bus=QDBusConnection.sessionBus();self.bridge=Bridge(self)
   from rutinas import Routines
   self.routines=Routines(self)

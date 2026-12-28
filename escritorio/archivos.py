@@ -97,6 +97,14 @@ class Obra(QObject):
         super().__init__()
         self.title, self.paso, self.began = title, motor.Paso(self.going.emit), time.monotonic()
         self.fn = fn
+        from actividad import Actividad
+        self.live = Actividad(APP, title, para=lambda: setattr(self.paso, 'halt', True), parent=self)      # también en la isla, por si te vas a otra ventana
+        self.going.connect(self.tell)
+        self.ended.connect(lambda got: self.live.acaba(not isinstance(got, Exception)))
+
+    def tell(self, paso):
+        spent = time.monotonic() - self.began
+        self.live.va(total=paso.total, hecho=paso.done, prisa=int(paso.done / spent) if spent > 1 else 0, detalle=os.path.basename(str(paso.name or '')))
 
     def start(self):
         behind(self, lambda: self.fn(self.paso), self.ended.emit, 'obras', 2)
