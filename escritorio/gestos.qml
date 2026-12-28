@@ -87,6 +87,11 @@ QtObject {
         Workspace.windowRemoved.connect(left)
         Workspace.currentDesktopChanged.connect(back)
     }
+    Component.onDestruction: {                         // al cambiar de versión: si no, la vieja seguiría oyendo
+        Workspace.windowAdded.disconnect(hush)
+        Workspace.windowRemoved.disconnect(left)
+        Workspace.currentDesktopChanged.disconnect(back)
+    }
 
     readonly property QtObject call1: DBusCall {
         id: ask
