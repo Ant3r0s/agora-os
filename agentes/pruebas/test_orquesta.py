@@ -1,4 +1,5 @@
 """Cables, modo reserva, llaves y concierto. En una casa de mentira: no toca nada tuyo ni llama a ninguna IA."""
+import json
 import os, sys, tempfile, time, unittest
 from pathlib import Path
 REAL = Path(os.environ['HOME'])
@@ -69,6 +70,36 @@ class Local(unittest.TestCase):
         for ask in ('Borra los duplicados', 'mueve las fotos a Imágenes', 'hazme una web', 'instala blender', 'quiero que ordenes mi escritorio', 'publica esto en Instagram', 'elimina la carpeta Pruebas'):
             self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
         self.assertEqual(ia_local.choose('Avísame a las 6')[0], 'aviso')
+
+    def test_hablar_no_se_rechaza(self):
+        old = ia_local.motor.ask
+        ia_local.motor.ask = lambda *a, **k: iter([json.dumps({'accion': 'grande', 'dato': ''})])       # el modelo pequeño, en su peor día
+        try:
+            for ask in ('Gracias', '¿Funcionas sin internet?', 'Estoy cansado hoy', 'Vale, perfecto', '¿Sabes programar?', '¿Puedes hablar?', 'Háblame de Roma', '¿Qué opinas de los coches eléctricos?'):
+                self.assertEqual(ia_local.choose(ask)[0], 'hablar', ask)
+            for ask in ('Qué puedes hacer?', '¿Qué sabes hacer?', '¿Para qué sirves?', 'ayuda', '¿Quién eres?', '¿Me ayudas?', '¿En qué me puedes ayudar?', 'hola, ¿qué puedes hacer por mí?'):
+                self.assertEqual(ia_local.choose(ask)[0], 'ayuda', ask)
+            for ask in ('borra la carpeta de fotos viejas', 'hazme una web para mi peluquería', 'quiero una aplicación para apuntar gastos', '¿puedes borrar los duplicados?', 'sube el proyecto a github', 'escríbele a Marta que llego tarde'):
+                self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
+        finally:
+            ia_local.motor.ask = old
+
+    def test_tu_dia_llega_a_todo(self):
+        old = ia_local.motor.ask
+        ia_local.motor.ask = lambda *a, **k: self.fail('No debía preguntar')
+        try:
+            for ask, action in (('Organízame el día', 'organiza'), ('¿Tengo correos sin leer?', 'correos'), ('Léeme los correos nuevos', 'correos'), ('Búscame el correo de la factura', 'buscar_todo'), ('Apunta cena con Ana el viernes a las 21', 'cita'),
+                                ('¿Qué tiempo hace?', 'clima'), ('¿Va a llover mañana?', 'clima'), ('Resúmeme mis notas de esta semana', 'notas'), ('¿Hay actualizaciones?', 'novedades'), ('¿En qué estoy trabajando?', 'marcha'), ('¿Qué tengo pendiente?', 'hoy')):
+                self.assertEqual(ia_local.choose(ask)[0], action, ask)
+            for ask in ('Ordena mi carpeta de descargas', 'Organiza las fotos por fecha'):
+                self.assertEqual(ia_local.choose(ask)[0], 'grande', ask)
+        finally:
+            ia_local.motor.ask = old
+
+    def test_pasarselo_a_otro(self):
+        for ask, who in (('pásaselo a Claude', 'claude'), ('Claude', 'claude'), ('sí, a chatgpt', 'chatgpt'), ('¿Eres Claude?', None), ('Claude es mejor que tú', None)):
+            m = reserva.PASS.search(reserva.pedidos.plain(ask))
+            self.assertEqual(m and (m[1] or m[2]), who, ask)
 
     def test_quien_lee_un_documento(self):
         class Sabio:
