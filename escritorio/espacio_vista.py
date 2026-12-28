@@ -11,6 +11,7 @@ from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTim
 from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
+import acople
 import hueco
 import mosaico
 import ia_local
@@ -575,6 +576,28 @@ class Filo(QWidget):
         return p.fillRect(QRectF(0, h / 2 - 1, w, 2) if flat else QRectF(w / 2 - 1, 0, 2, h), line)
 
 
+class Chuleta(QWidget):
+    """Lo que hace cada gesto, en el sitio que deja libre la cámara al unirse a una ventana."""
+    ROWS = (('🤏', 'Llevar la ventana'), ('✋', 'Pausa o sigue'), ('✊', 'Silencio'), ('👍', 'Más volumen'), ('👎', 'Menos volumen'), ('👋', 'Otro escritorio'), ('☝', 'Otra canción'), ('✌', 'Ágora'), ('👌', 'Retrato'))
+    HIGH, WIDE = 27, 148
+
+    def __init__(self, port):
+        super().__init__(port)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        across = max(1, self.width() // self.WIDE)
+        font = self.font()
+        font.setPixelSize(12)
+        p.setFont(font)
+        for n, (sign, text) in enumerate(self.ROWS[:across * (self.height() // self.HIGH)]):
+            x, y = n % across * (self.width() // across), n // across * self.HIGH
+            p.setPen(QColor('#f6f4ee') if vitral.dark() else QColor('#10262d'))
+            p.drawText(QRect(x, y, 26, self.HIGH), Qt.AlignmentFlag.AlignCenter, sign)
+            p.drawText(QRect(x + 30, y, self.width() // across - 32, self.HIGH), Qt.AlignmentFlag.AlignVCenter, p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, self.width() // across - 32))
+
+
 class Workspace(QWidget):
     def __init__(self, screen, manager):
         super().__init__()
@@ -668,7 +691,59 @@ class Workspace(QWidget):
     def sizes(self, keys):
         """Lo mínimo que admite cada programa, con su marco."""
         head = 27 if self.compact else 32
-        return {k: (m[0] + 16, m[1] + head + 8) for k in keys if (m := self.m.clients[k].get('least') or (0, 0))}
+        rows = {k: (m[0] + 16, m[1] + head + 8) for k in keys if (m := self.m.clients[k].get('least') or (0, 0))}
+        key = self.eye_key(keys)
+        if key in rows:                                  # y el sitio de la cámara, si va unida a ella
+            more = acople.ROOM[acople.lateral(self.m.eye['lado'])]
+            rows[key] = rows[key][0] + more[0], rows[key][1] + more[1]
+        return rows
+
+    # ---------- la cámara de los gestos, unida a una ventana ----------
+    def eye_key(self, keys):
+        """La ventana que le hace sitio: la que elegiste o, si no está a la vista, la de delante."""
+        eye = self.m.eye
+        if not eye or not eye.get('on') or eye['pantalla'] != self.screen.output_name or not keys:
+            return None
+        key = eye['key'] if eye['key'] in keys else self.current_id()
+        meta = self.m.clients.get(key) or {}
+        return key if key in keys and not meta.get('maxed') and not meta.get('fullscreen') else None
+
+    def eye_carve(self, frames):
+        """El marco no cambia: dentro, la aplicación se aparta y la cámara ocupa el hueco."""
+        self.eye_box, self.eye_free, key = None, [], self.eye_key(list(frames))
+        if key is None:
+            return frames
+        eye, (frame, hole) = self.m.eye, frames[key]
+        got = acople.carve(hole.getRect(), eye['lado'], eye['a'], eye['talla'], self.m.clients[key].get('least') or (0, 0))
+        if got is None:
+            return frames
+        rest, self.eye_box, self.eye_free = got
+        return {**frames, key: (frame, QRect(*rest))}
+
+    eye_box, eye_free, eye_help = None, (), None
+
+    def eye_global(self):
+        """Dónde va la cámara, en coordenadas de todo el escritorio."""
+        self.frames()
+        if self.eye_box is None or self.screen.stack.currentWidget() is not self or self.screen.city_mode:
+            return None
+        at = self.port.mapToGlobal(QPoint(*self.eye_box[:2]))
+        return [at.x(), at.y(), *self.eye_box[2:]]
+
+    def place_eye(self):
+        free = max(self.eye_free, key=lambda r: r[2] * r[3], default=None) if self.eye_box else None
+        if not free or free[2] < 100 or free[3] < Chuleta.HIGH * 2:
+            if self.eye_help:
+                self.eye_help.hide()
+            return
+        if self.eye_help is None:
+            self.eye_help = Chuleta(self.port)
+        x, y, w, h = free
+        if h > w and y < self.eye_box[1]:                # por encima de la cámara, pegada a ella
+            most = min(h, Chuleta.HIGH * -(-len(Chuleta.ROWS) // max(1, w // Chuleta.WIDE)))
+            y, h = y + h - most, most
+        self.eye_help.setGeometry(x, y, w, h)
+        self.eye_help.show()
 
     def fitted(self):
         tree = self.layout_now()
@@ -803,6 +878,7 @@ class Workspace(QWidget):
         """El vidrio va al momento; las ventanas de verdad, en cuanto el gesto da un respiro."""
         self.place_heads()
         self.screen.glass_sync()
+        self.m.eye_sync(self)
         self._settle()
 
     def show_only(self, key):
@@ -842,6 +918,12 @@ class Workspace(QWidget):
         size = menu.addMenu('Tamaño')
         size.addAction('Aprovechar todo el hueco, con la barra pequeña', lambda: self.roomy(True))
         size.addAction('Como siempre', lambda: self.roomy(False))
+        if getattr(self.screen, 'gestures_on', False):
+            eye = menu.addMenu('Cámara de los gestos')
+            for side, text in (('derecha', 'Unir a la derecha'), ('izquierda', 'Unir a la izquierda'), ('arriba', 'Unir arriba'), ('abajo', 'Unir abajo')):
+                eye.addAction(text, lambda checked=False, s=side: self.m.eye_join(key, s))
+            if self.m.eye:
+                eye.addAction('Soltarla', self.m.eye_loose)
         menu.addSeparator()
         for side in ('izquierda', 'derecha', 'arriba', 'abajo'):
             menu.addAction('Llevar ' + ('a la ' if side in ('izquierda', 'derecha') else '') + side, lambda checked=False, s=side: self.push(key, s))
@@ -976,7 +1058,7 @@ class Workspace(QWidget):
         """{clave: (marco de vidrio, hueco de la ventana)} en coordenadas de port."""
         head = 27 if self.compact else 32
         boxes = mosaico.rects(self.fitted(), self.room().getRect(), SEAM)
-        return {key: (QRect(*box), QRect(*box).adjusted(8, head, -8, -8)) for key, box in boxes.items()}
+        return self.eye_carve({key: (QRect(*box), QRect(*box).adjusted(8, head, -8, -8)) for key, box in boxes.items()})
 
     def pairs(self):
         """Las uniones entre dos ventanas sueltas: ahí cuelga una gota."""
@@ -1003,6 +1085,7 @@ class Workspace(QWidget):
             head.setGeometry(frame.x(), frame.y() + 1, frame.width(), high - 2)
             head.show()
         self.place_seams()
+        self.place_eye()
         self.place_edges()
         self.port.update()
         self.port.nudge()

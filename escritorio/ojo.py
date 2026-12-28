@@ -221,6 +221,7 @@ class Ojo:
         self.drag, self.held, self.before, self.sharp, self.bars, self.sheet, self.under, self.told = False, None, None, None, [], (0, 0, 1, 1), False, 0.0
         self.usual = self.high or 270                       # a la que vuelve al tocarla
         self.full_screen, self.at, self.monitor, self.box = False, None, None, (0, 0, 149, 84)
+        self.dock, self.foot, self.asked_at = None, 0, 0.0           # el sitio que le hace una ventana, en coordenadas de todo el escritorio
         self.shards, self.burst, self.seen, self.born, self.last, self.trouble = [], None, 0.0, time.monotonic(), time.monotonic(), ''
         self.child, self.locked, self.hand, self.ready, self.lesson, self.count, self.closing, self.wait = None, False, False, None, None, None, False, 0.0
         self.beat = False
@@ -260,6 +261,7 @@ class Ojo:
             self.follow(*self.bus.call_sync('org.nimbo.Isla', '/Isla', 'org.nimbo.Isla', 'Donde', None, None, 0, 1500, None).unpack())
         except GLib.Error:
             self.settle()
+        self.union('hola', self.moor)
         self.open()
         GLib.timeout_add(5000, self.pulse)
 
@@ -288,13 +290,45 @@ class Ojo:
             new = max(low, self.high)
             self.spot = spot_of((g.x, g.y, g.width, g.height), x + w - round(new * 16 / 9), y + h - new, round(new * 16 / 9), new)
         self.settle()
+        if self.dock and (not self.drag or time.monotonic() - self.asked_at > .08):
+            self.union('talla', self.moor)
         if keep and not self.drag:
             self.keep_it()
 
+    # ----- unida a una ventana -----
+    def union(self, phase, then=None, **more):
+        """Le dice a Ágora dónde está o dónde la dejas; si una ventana le hace sitio, contesta con él."""
+        self.asked_at = time.monotonic()
+        g, (x, y, w, h) = self.monitor.get_geometry(), self.box
+        row = {'fase': phase, 'caja': [g.x + x, g.y + y, w, h], 'quiere': place((g.x, g.y, g.width, g.height), [], self.high)[2:], **more}
+
+        def told(bus, result):
+            try:
+                box = json.loads(bus.call_finish(result).unpack()[0])
+            except (GLib.Error, ValueError, TypeError, IndexError):      # sin Ágora delante, suelta como siempre
+                box = None
+            if then and not self.closing:
+                then(box)
+        self.bus.call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Camara', GLib.Variant('(s)', (json.dumps(row),)), None, Gio.DBusCallFlags.NO_AUTO_START, 1500, None, told)
+
+    def moor(self, box):
+        ok = isinstance(box, list) and len(box) == 4 and all(type(n) is int and abs(n) < 20000 for n in box) and min(box[2:]) > 40
+        self.dock = tuple(box) if ok else None
+        if self.dock:
+            self.spot = None
+        if not (self.drag and self.held and self.held[0] == 'cam'):
+            self.settle()
+
+    def landed(self, box):
+        self.moor(box)
+        self.keep_it()
+
     def press(self, _w, event):
+        self.hover(event.x, event.y)                        # recién soltada, sin mover el ratón, aún no sabe qué tiene debajo
         if event.button == 1 and self.over in ('esquina', 'cam'):
             x, y = self.sheet[0] + event.x, self.sheet[1] + event.y
             self.held = self.over, x, y, x - self.box[0], y - self.box[1]
+            self.foot = self.box[1] + self.box[3]
         return True
 
     def motion(self, _w, event):
@@ -307,16 +341,24 @@ class Ojo:
             x, y = self.sheet[0] + event.x, self.sheet[1] + event.y
             if abs(x - x0) + abs(y - y0) > 9:
                 self.drag = True
+                if what == 'cam' and self.dock:             # se despega: vuelve a su tamaño sin soltarse de la mano
+                    g, (bx, by, bw, bh) = self.monitor.get_geometry(), self.box
+                    area = g.x, g.y, g.width, g.height
+                    wide, high = place(area, [], self.high)[2:]
+                    self.held = what, x0, y0, dx * wide / bw, dy * high / bh
+                    self.dock, self.spot = None, spot_of(area, x - self.held[3], y - self.held[4], wide, high)
                 self.settle(True)
             return True
         g = self.monitor.get_geometry()
         if self.w.get_allocated_width() != g.width or self.w.get_allocated_height() != g.height:
             return True                                     # el lienzo aún no ha crecido: esas coordenadas no valen
         if what == 'esquina':
-            self.scale(self.box[1] + self.box[3] - event.y)
+            self.scale(self.foot - event.y)
         else:
             self.spot = spot_of((g.x, g.y, g.width, g.height), event.x - dx, event.y - dy, self.box[2], self.box[3])
             self.settle()
+            if time.monotonic() - self.asked_at > .08:      # las ventanas se van apartando mientras la llevas
+                self.union('lleva')
         return True
 
     def drop(self):
@@ -325,8 +367,12 @@ class Ojo:
         home = place((g.x, g.y, g.width, g.height), self.bars, self.high)
         if self.spot and self.held[0] == 'cam' and math.hypot(self.box[0] - home[0], self.box[1] - home[1]) < 45:
             self.spot = None
-        self.held, self.drag = None, False
+        what, self.held, self.drag = self.held[0], None, False
         self.settle(True)
+        if what == 'cam':
+            self.union('suelta', self.landed) if self.spot else self.union('fuera')
+        elif self.dock:
+            self.union('talla', self.moor)
         self.keep_it()
 
     def keep_it(self):
@@ -356,11 +402,18 @@ class Ojo:
             return False
         best = next((m for m in screens if (m.get_geometry().x, m.get_geometry().y) == self.at), screens[0])
         g = best.get_geometry()
+        docked = None
+        if self.dock and not (self.drag and self.held and self.held[0] == 'cam'):      # va con su ventana, no con el ratón
+            x, y = self.dock[0] + self.dock[2] // 2, self.dock[1] + self.dock[3] // 2
+            docked = next((m for m in screens if (r := m.get_geometry()).x <= x < r.x + r.width and r.y <= y < r.y + r.height), None)
+            best, g = (docked, docked.get_geometry()) if docked else (best, g)
         try:
             self.bars = json.loads(CITY.read_text()).get('repisas', [])
         except (OSError, ValueError, AttributeError):
             self.bars = []
         box = place((g.x, g.y, g.width, g.height), self.bars, self.high, self.spot)
+        if docked:
+            box = self.dock[0] - g.x, self.dock[1] - g.y, *self.dock[2:]
         if (box, best) == (self.box, self.monitor) and not again:
             return False
         old, self.box = self.box, box
@@ -372,7 +425,7 @@ class Ojo:
             wide = min(g.width, w + (180 if h > 150 else 230))
             left = max(0, min(g.width - wide, x + w // 2 - wide // 2))
             top = max(0, y - (90 if self.under else 262))
-            high = min(g.height, y + h + (200 if self.under else 8)) - top
+            high = min(g.height, y + h + (200 if self.under else 24)) - top
         self.cam, self.sheet = (x - left, y - top, w, h), (left, top, wide, high)      # el cristal dentro de la superficie, y ella en la pantalla
         moved = best is not self.monitor
         if moved:
@@ -746,8 +799,16 @@ class Ojo:
             self.scale(self.usual if what == 'grande' else 0)
         elif what.startswith('talla:') and what[6:].isdigit():
             self.scale(int(what[6:]))
+        elif what.startswith('sitio:'):                     # la ventana a la que va unida ha cambiado
+            try:
+                self.moor(json.loads(what[6:]))
+            except ValueError:
+                pass
+        elif what.startswith('une:'):
+            self.union('une', self.landed, lado=what[4:])
         elif what == 'casa':
-            self.spot = None
+            self.dock = self.spot = None
+            self.union('fuera')
             self.settle()
             self.keep_it()
         elif what == 'ensenar':
@@ -764,6 +825,7 @@ class Ojo:
         if self.closing:
             return
         self.closing = True
+        self.union('adios')
         self.town(False)
         self.w.hide()
 
@@ -790,7 +852,7 @@ class Ojo:
         if event.button == 3:
             menu = Gtk.Menu()
             menu.attach_to_widget(self.w)
-            rows = [*((name, f'talla:{high}') for name, high in SIZES), *([('Volver a su sitio', 'casa')] if self.spot else []), ('Enseñar los gestos uno a uno', 'ensenar'), ('Retrato de vidrio', 'foto'), ('Apagar la cámara', 'cerrar')]
+            rows = [*((name, f'talla:{high}') for name, high in SIZES), *((f'Unir a la ventana, {t}', f'une:{s}') for s, t in (('derecha', 'a la derecha'), ('izquierda', 'a la izquierda')) if not self.dock), *([('Volver a su sitio', 'casa')] if self.spot or self.dock else []), ('Enseñar los gestos uno a uno', 'ensenar'), ('Retrato de vidrio', 'foto'), ('Apagar la cámara', 'cerrar')]
             for text, order in rows:
                 item = Gtk.MenuItem(label=text)
                 item.connect('activate', lambda _i, o=order: self.do(o))
@@ -843,6 +905,9 @@ class Ojo:
                 s.draw(c)
             self.show_burst(c, now)
             self.show_lesson(c, now)
+            c.set_operator(cairo.OPERATOR_CLEAR)            # KWin pinta de negro la última fila de un lienzo si no está vacía
+            c.rectangle(0, self.w.get_allocated_height() - 1, self.w.get_allocated_width(), 1)
+            c.fill()
         return True
 
     def near(self, up):

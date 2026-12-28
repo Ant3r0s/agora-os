@@ -16,10 +16,10 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.insets={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.insets={};self.eye=None;self.eye_told=0;self.eye_held=False;self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
-   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{});self.insets=data.get('insets',{})
+   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{});self.insets=data.get('insets',{});self.eye=data.get('eye')
   except Exception:pass
   self.clients={k:m for k,m in self.clients.items() if m.get('klass') not in ('kwin_wayland','plasmashell') and m.get('app')!='nimbo-centro'}
   from ventanas_estado import Presence
@@ -43,7 +43,7 @@ class Native:
   for v in self.views.values():v.update_tabs()
  def save(self):
   self.insets={k:v for k,v in self.insets.items() if any(v) and set(k.split('+'))<=set(self.clients)}
-  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'trees':self.trees,'insets':self.insets}));pending.chmod(0o600);pending.replace(self.file)
+  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'trees':self.trees,'insets':self.insets,'eye':self.eye}));pending.chmod(0o600);pending.replace(self.file)
  def topology(self,names):
   if not names:return
   selected={key for key,rect in self.geometry.values() if key};previous_selection=dict(self.selection)
@@ -231,9 +231,10 @@ class Native:
   self.tiles[name]=tiles;self.geometry[name]=(key,tiles.get(key,[0,0,1,1]))
   if key:self.selection[view.slot()]=key;self.save()
   view.place_heads();view.screen.glass_sync();view.screen.cover_sync()
-  self.hub.place();self.apply()
+  self.eye_sync(view);self.hub.place();self.apply()
  def hide(self,screen):
   name=screen.output_name;self.tiles[name]={};screen.snug()
+  if self.eye and self.eye['pantalla']==name:self.eye_tell(None)
   self.geometry[name]=(None,[0,0,1,1]);screen.cover_sync();self.hub.place();self.apply()
  def apply(self):
   if self.paused() or not self.presence.ready():return
@@ -317,6 +318,69 @@ return [];'''.replace('DATA',json.dumps(metadata))
   if phase!='coge':view.carry(key,view.port.mapFromGlobal(QPoint(x,y)))
   if phase=='suelta':view.drop(key)
   return {'key':key,'title':m.get('title') or m.get('app',''),'app':m.get('app','')}
+ # La cámara de los gestos se une al borde de una ventana (acople.py): ella manda dónde la llevas y Ágora contesta con su sitio.
+ def eye_tell(self,box):
+  if box==self.eye_told or self.eye_held:return
+  self.eye_told=box
+  from PyQt6.QtDBus import QDBusConnection,QDBusMessage
+  m=QDBusMessage.createMethodCall('org.nimbo.Ojo','/Ojo','org.nimbo.Ojo','Orden');m.setAutoStartService(False);m.setArguments(['sitio:'+json.dumps(box)])
+  QDBusConnection.sessionBus().asyncCall(m,1500)
+ def eye_sync(self,view):
+  if self.eye and self.eye.get('on') and self.eye['pantalla']==view.screen.output_name:self.eye_tell(view.eye_global())
+ def eye_set(self,eye):
+  """Cambia de sitio y recoloca lo que toque. Moverla a lo largo del mismo borde no toca la aplicación."""
+  old,self.eye=self.eye,eye;what=lambda e:e and (e.get('on'),e['pantalla'],e['key'],e['lado'],e['talla'])
+  for name in {e['pantalla'] for e in (old,eye) if e}:
+   view=self.views.get(name)
+   if view is None or view.screen.output_name not in [w.output_name for w in self.hub.windows]:continue
+   if what(old)==what(eye):view.place_heads()
+   elif self.eye_held:view.arranged()
+   else:self.fit(view)
+  if not self.eye_held:self.save()
+ def eye_join(self,key,side):
+  m=self.clients.get(key)
+  if not m or side not in ('izquierda','derecha','arriba','abajo'):return
+  self.eye_held=False
+  if m.get('maxed'):self.maximize(key,False)
+  self.eye_set({'key':key,'pantalla':m['screen'],'lado':side,'a':.5,'talla':(self.eye or {}).get('talla') or [320,180],'on':True})
+ def eye_loose(self):self.eye_held=False;self.eye_tell(None);self.eye_set(None)
+ def eye_here(self):
+  """Dónde le toca ahora, para contestarle."""
+  view=self.views.get(self.eye['pantalla']) if self.eye and self.eye.get('on') else None
+  self.eye_told=view.eye_global() if view is not None else None
+  return self.eye_told
+ def eye_ask(self,row):
+  phase=row.get('fase')
+  if self.paused():return None
+  self.eye_held=phase=='lleva'
+  if phase=='adios':
+   if self.eye:self.eye_told=0;self.eye_set({**self.eye,'on':False})
+   return None
+  if phase=='fuera':self.eye_set(None);self.eye_told=None;return None
+  want=[max(60,min(1000,int(n))) for n in row['quiere']]
+  if phase in ('hola','talla'):
+   if self.eye:self.eye_set({**self.eye,'on':True,'talla':want})
+   return self.eye_here()
+  import acople
+  box=[int(n) for n in row['caja']]
+  if phase=='une':
+   view=next((v for v in self.views.values() if v.screen.geometry().contains(box[0]+box[2]//2,box[1]+box[3]//2)),None);key=view.current_id() if view else None
+   if key:self.eye_join(key,row.get('lado',''));self.eye_set({**self.eye,'talla':want}) if self.eye else None
+   return self.eye_here()
+  found=None
+  for view in self.views.values():
+   w=view.screen
+   if w not in self.hub.windows or w.stack.currentWidget() is not view or w.city_mode:continue
+   off=view.port.mapToGlobal(QPoint(0,0))
+   for key,(frame,_hole) in view.frames().items():
+    r=frame.translated(off).getRect();side=acople.side_of(r,box)
+    if side:found={'key':key,'pantalla':w.output_name,'lado':side,'a':round(acople.along(r,box,side),4),'talla':want,'on':True}
+  if found and phase=='suelta' and self.clients[found['key']].get('maxed'):self.maximize(found['key'],False)
+  self.eye_set(found)
+  return self.eye_here() if phase=='suelta' else None
+ def eye_watch(self,on):
+  """La cámara se apagó sin despedirse: su sitio se devuelve, y se recuerda para la próxima."""
+  if self.eye and self.eye.get('on') and not on:self.eye_held=False;self.eye_told=0;self.eye_set({**self.eye,'on':False})
  def missing(self):
   for w in self.hub.windows:
    if w.isVisible():w.toast('Espacios','No hay ninguna aplicación abierta en este espacio. Ábrela con «＋».');return

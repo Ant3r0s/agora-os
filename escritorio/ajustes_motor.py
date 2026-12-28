@@ -202,16 +202,6 @@ def screen_set(ident, **what):
     return {k: was[k] for k in what}
 
 
-def light():
-    """Brillo de la pantalla del portátil, de 0 a 100. None si no se puede."""
-    got = out('brightnessctl', '-m', '-c', 'backlight').split(',')
-    return int(got[3].strip('%')) if len(got) > 3 else None
-
-
-def light_set(value):
-    out('brightnessctl', '-q', '-c', 'backlight', 'set', f'{max(4, min(100, int(value)))}%', check=True)
-
-
 def night():
     return config('kwinrc', 'NightColor', 'Active') == 'true'
 

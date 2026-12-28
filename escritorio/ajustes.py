@@ -13,6 +13,7 @@ import ajustes_motor as motor
 import equipo_motor as equipo
 import casa
 import control_pc
+import luz
 import vitral
 import vitral_ciudad as ciudad
 from ajustes_partes import PARTS
@@ -431,8 +432,13 @@ class Ventana(casa.Ventana):
         self.body.addStretch()
 
     # ---------- pantallas ----------
+    @staticmethod
+    def shine(ident, value):
+        if not luz.put(ident, value):
+            raise ValueError('Esa pantalla no ha contestado. Prueba otra vez o usa sus botones.')
+
     def see_pantallas(self):
-        self.load(lambda: (motor.screens(), motor.light(), equipo.night(), equipo.places()), self.show_screens)
+        self.load(lambda: (motor.screens(), luz.screens(), equipo.night(), equipo.places()), self.show_screens)
 
     def show_screens(self, got):
         rows, light, night, places = got
@@ -456,8 +462,15 @@ class Ventana(casa.Ventana):
             row.addWidget(put)
             box.addLayout(row)
         box = self.card('Luz')
-        if light is not None:
-            box.addWidget(line('Brillo del portátil', '', slide(light, lambda v: self.act(motor.light_set, v))))
+        for s in light:
+            bar = slide(s['valor'], lambda v, i=s['id']: self.act(self.shine, i, v), wait=250)
+            bar.setAccessibleName('Brillo, ' + s['nombre'])
+            box.addWidget(line('Brillo ' + ('del portátil' if s['id'] == 'portatil' else 'de ' + s['nombre'][0].lower() + s['nombre'][1:]), '', bar))
+        if light:
+            dim = luz.settings()
+            box.addWidget(line('Bajar solas de noche', 'Con la hora del vidrio; por la mañana vuelven a como estaban', switch(dim['noche'], lambda on: self.act(lambda: luz.save(noche=on), then=lambda _: self.part == 'pantallas' and self.see_pantallas()))))
+            if dim['noche']:
+                box.addWidget(line('Hasta dónde', '', choice([(20, 'Muy bajas'), (40, 'Bajas'), (60, 'Un poco')], min((20, 40, 60), key=lambda v: abs(v - dim['nivel'])), lambda v: self.act(lambda: luz.save(nivel=v)))))
         box.addWidget(line('Luz nocturna', 'Colores más cálidos cuando cae el sol, para dormir mejor', switch(night['on'], lambda on: self.act(lambda: equipo.night_set(on=on), then=lambda _: self.part == 'pantallas' and self.see_pantallas()))))
         if night['on']:
             box.addWidget(line('Cuándo', '', choice([('sol', 'Al ponerse el sol'), ('horas', 'A las horas que yo diga'), ('siempre', 'Siempre')], night['cuando'], lambda v: self.act(lambda: equipo.night_set(cuando=v), then=lambda _: self.part == 'pantallas' and self.see_pantallas()))))

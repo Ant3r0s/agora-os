@@ -2065,6 +2065,32 @@ class Ventana(QWidget):
     def unpack(self, path):
         self.work(f'Extraer «{Path(path).name}»', lambda _p: motor.unpack(path), lambda r: self.made(r, 'Extraído'))
 
+    def convert(self, paths, job):
+        import nimbo_convertir as convertir
+        fresh = []
+
+        def go(paso):
+            try:
+                return convertir.convert(paths, job, paso, fresh)
+            finally:                                     # si falla el tercero, los dos primeros también se pueden deshacer
+                motor.write_down(f'Convertir {motor.tell(paths)}', [['crear', '', str(p)] for p in fresh])
+
+        def done(got):
+            self.want = [str(p) for p in fresh]
+            self.refresh()
+            bad = isinstance(got, Exception)
+            text = (str(got) if isinstance(got, RuntimeError) and not isinstance(got, motor.Parado) else motor.plain(got)) if bad else f'Hecho: «{fresh[0].name}»' + (f' y {len(fresh) - 1} más' if len(fresh) > 1 else '')
+            self.aviso.say(text[:1].upper() + text[1:] + '.' * (not text.endswith('.')), 'Deshacer' if fresh else '', self.undo, 12 if bad else 7)
+        self.work('Convertir ' + motor.tell(paths), go, done)
+
+    def convert_menu(self, menu, paths):
+        import nimbo_convertir as convertir
+        rows = convertir.offers(paths)
+        if rows:
+            into = menu.addMenu('Convertir a')
+            for job, text in rows:
+                into.addAction(text, lambda j=job: self.convert(paths, j))
+
     def made(self, path, word):
         if isinstance(path, Exception):
             return self.aviso.say(motor.plain(path))
@@ -2161,6 +2187,8 @@ class Ventana(QWidget):
         add('Duplicar', self.duplicate).setEnabled(bool(self.folder()))
         add('Cambiar el nombre' if one else 'Cambiar los nombres…', self.begin_rename)
         menu.addSeparator()
+        if not folders:
+            self.convert_menu(menu, paths)
         add('Comprimir', self.pack)
         if one and row.name.lower().endswith(motor.PACKED):
             add('Extraer aquí', lambda: self.unpack(row.path))

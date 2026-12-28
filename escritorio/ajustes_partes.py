@@ -4,7 +4,7 @@ PARTS = (
     ('red', 'Wifi y red', 'web', '#25c0c8', 'wifi internet conexion contraseña red cable vpn wireguard openvpn proxy compartir internet punto de acceso'),
     ('aparatos', 'Bluetooth, ratón y teclado', 'conexiones', '#5a8df0', 'bluetooth auriculares mando raton panel tactil touchpad teclado movil aparatos emparejar zurdo juegos'),
     ('sonido', 'Sonido', 'musica', '#ee4f9b', 'sonido volumen altavoz microfono audio hdmi silenciar avisos timbre'),
-    ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo girar hdmi luz nocturna noche colocar principal'),
+    ('pantallas', 'Pantallas', 'visor', '#ff8f6b', 'pantalla monitor resolucion escala brillo bajar noche girar hdmi luz nocturna noche colocar principal'),
     ('aspecto', 'Aspecto', 'agora', '#ffd38a', 'aspecto tema claro oscuro noche dia tarde fondo paisaje ciudad bahia salvapantallas habitantes colores cine pelicula video oscurecer despejar limpia esconder barra menus encoger pequeña hueco tamaño ventana letra fuente tipografia animaciones velocidad'),
     ('energia', 'Energía', 'sistema', '#7cc043', 'energia bateria ahorro rendimiento apagar pantalla suspender dormir tapa portatil'),
     ('bloqueo', 'Bloqueo y seguridad', 'fortaleza', '#4f7fd6', 'bloqueo contraseña seguridad cortafuegos cifrado huella pantalla de bloqueo'),

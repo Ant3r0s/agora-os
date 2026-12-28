@@ -522,6 +522,10 @@ class Bridge(QObject):
  def Rescan(self):self.hub.native.hurry();self.hub.native.refresh()
  @pyqtSlot(str,str)
  def NativeMoved(self,key,output):self.hub.native.moved(key,output)
+ @pyqtSlot(str,result=str)
+ def Camara(self,row):
+  try:return json.dumps(self.hub.native.eye_ask(json.loads(row)))
+  except (ValueError,KeyError,TypeError) as error:print('Ágora: cámara ·',type(error).__name__,str(error)[:120],flush=True);return 'null'
  @pyqtSlot(str,str,int,int,result=str)
  def Pinza(self,key,phase,x,y):return json.dumps(self.hub.native.pinch(key,phase,x,y))
  @pyqtSlot(str,str)
@@ -1369,6 +1373,7 @@ class Hub:
  def tick(self):
   self.counter+=1;self.poll();self.vigia.look()
   for w in self.windows:w.snug()
+  if self.counter%60==20 and 'luz' not in self.jobs and not getattr(self,'sleeping',False):self.submit('luz',lambda dark=vitral.dark():__import__('luz').follow(dark))
   if self.counter in (15,60) or self.counter%180==0:vitral.breathe()
   if self.counter%60==0 and self.windows and vitral.hour()!=self.windows[0].glass.hour:self.retone()
   if self.counter%2==0 and self.native.due():self.native.refresh()

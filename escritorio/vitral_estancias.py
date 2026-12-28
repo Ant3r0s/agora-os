@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 import datos
+import luz
 from vitral_piezas import Aro, Placa, button, column, label, tiles
 
 GOOD, WARN, OFF = '#2fd3a0', '#f5b21d', '#8aa3ad'
@@ -127,7 +128,9 @@ class Sistema(QWidget):
         state.box.addWidget(self.note)
         top.addWidget(state, 3)
         hands = Placa('Mandos', '#ff8f6b', 9)
-        self.volume, self.light = self.slider(hands, 'Sonido', self.set_volume), self.slider(hands, 'Brillo', self.set_light)
+        self.volume, self.light = self.slider(hands, 'Sonido', self.set_volume), self.slider(hands, 'Brillo', lambda v: self.set_light('portatil', v))
+        self.outside, self.out_id = self.slider(hands, 'El de fuera', lambda v: self.set_light(self.out_id, v)), None
+        self.show_outside(None)
         line = QHBoxLayout()
         for text, fn in (('Silenciar', lambda: self.run(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'])), ('Pausa / seguir', lambda: self.run(['playerctl', 'play-pause'])),
                          ('Bloquear', lambda: self.run(['loginctl', 'lock-session']))):
@@ -165,9 +168,10 @@ class Sistema(QWidget):
     def slider(self, card, title, fn):
         line, bar = QHBoxLayout(), QSlider(Qt.Orientation.Horizontal)
         name = label(title, '', False)
-        name.setMinimumWidth(56)
+        name.setMinimumWidth(70)
         line.addWidget(name)
         bar.setRange(0, 100)
+        bar.name = name
         bar.setAccessibleName(title)
         bar.sliderReleased.connect(lambda: fn(bar.value()))
         line.addWidget(bar, 1)
@@ -194,8 +198,16 @@ class Sistema(QWidget):
     def set_volume(self, value):
         self.run(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{value}%'])
 
-    def set_light(self, value):
-        self.run(['brightnessctl', 'set', f'{max(4, value)}%'])        # nunca a oscuras del todo
+    def set_light(self, ident, value):
+        if ident:
+            self.screen.hub.submit('brillo-' + ident, lambda: luz.put(ident, value), lambda ok: ok or self.screen.toast('Brillo', 'Esa pantalla no ha contestado. Prueba otra vez o usa sus botones.'))
+
+    def show_outside(self, row):
+        self.out_id = row['id'] if row else None
+        for w in (self.outside, self.outside.name):
+            w.setVisible(bool(row))
+        if row and not self.outside.isSliderDown():
+            self.outside.setValue(row['valor'])
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -203,9 +215,8 @@ class Sistema(QWidget):
         self.tell()
 
         def read():
-            sound, light = datos.sound(), datos.command(['brightnessctl', '-m'])
-            loud, bright = re.search(r'Volume: ([0-9.]+)', sound or ''), re.search(r'(\d+)%', light or '')
-            return round(float(loud[1]) * 100) if loud else None, int(bright[1]) if bright else None
+            loud, rows = re.search(r'Volume: ([0-9.]+)', datos.sound() or ''), luz.screens()
+            return round(float(loud[1]) * 100) if loud else None, next((r['valor'] for r in rows if r['id'] == 'portatil'), None), next((r for r in rows if r['id'] != 'portatil'), None)
 
         def show(found):
             from PyQt6 import sip
@@ -215,6 +226,7 @@ class Sistema(QWidget):
                 bar.setEnabled(value is not None)
                 if value is not None and not bar.isSliderDown():
                     bar.setValue(value)
+            self.show_outside(found[2])
         self.screen.hub.submit('mandos', read, show)
 
     def hideEvent(self, event):

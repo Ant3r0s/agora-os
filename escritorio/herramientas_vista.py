@@ -423,7 +423,7 @@ class Convert(Base):
         self.note = big('', 15)
         self.box.addWidget(self.note)
         self.jobs = {}
-        for part in (('jpg', 'png', 'webp', 'chica', 'pdf'), ('mp4', 'movil', 'gif', 'mp3', 'wav')):
+        for part in (('jpg', 'png', 'webp', 'chica', 'pdf'), ('mp4', 'movil', 'gif', 'mp3', 'wav'), ('papel', 'paginas', 'texto')):
             row = []
             for key in part:
                 self.jobs[key] = button(convertir.JOBS[key][0], lambda k=key: self.go(k))

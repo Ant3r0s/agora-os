@@ -1000,6 +1000,7 @@ class Escritorio(Despeja, Hueco):
         """El botón de la barra se enciende con la cámara."""
         import nimbo_extras
         on = nimbo_extras.CAMERA_ON.exists()
+        self.hub.native.eye_watch(on)
         if on != getattr(self, 'gestures_on', None):
             self.gestures_on = on
             self.sysgest.setText('Gestos ●' if on else 'Gestos')
@@ -1017,6 +1018,9 @@ class Escritorio(Despeja, Hueco):
             size = menu.addMenu('Tamaño de la cámara')
             for name, high in (('Pequeña', 0), ('Mediana', 170), ('Grande', 270), ('Enorme', 420)):
                 size.addAction(name, tell(f'talla:{high}'))
+            join = menu.addMenu('Unirla a la ventana')
+            for side, text in (('derecha', 'Por la derecha'), ('izquierda', 'Por la izquierda'), ('arriba', 'Por arriba'), ('abajo', 'Por abajo')):
+                join.addAction(text, tell('une:' + side))
             menu.addAction('Devolverla a su sitio', tell('casa'))
         menu.addSeparator()
         guide = menu.addMenu('Qué hace cada gesto')
