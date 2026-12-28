@@ -82,7 +82,8 @@ auto.write_text('[Desktop Entry]\nExec=yakuake\n')
 propios.twice(True)
 propios.twice(True)
 assert auto.read_text().count('Hidden=true') == 1 and (apps / 'org.kde.dolphin.desktop').read_text().count('NoDisplay=true') == 1
-assert not {'org.kde.kdenlive', 'org.kde.krita', 'org.kde.discover', 'org.kde.krfb'} & set(propios.TWICE), 'los programas de verdad no se esconden'
+assert not {'org.kde.kdenlive', 'org.kde.krita', 'org.kde.krfb.virtualmonitor'} & set(propios.TWICE), 'los programas de verdad, y la pieza de la tableta, no se esconden'
+assert {'org.kde.discover', 'org.kde.krfb'} <= set(propios.TWICE), 'la Tienda es de Ágora'
 propios.twice(False)
 assert auto.read_text() == '[Desktop Entry]\nExec=yakuake\n' and (apps / 'org.kde.dolphin.desktop').read_text() == '[Desktop Entry]\nName = Dolphin\nExec=dolphin\n'
 
