@@ -116,6 +116,23 @@ def kwin(code):
         _scripting('unloadScript', label)
 
 
+def _fresh(name, file, mark):
+    """Una copia de esta versión en su propia carpeta.
+
+    KWin guarda en memoria, hasta cerrar la sesión, cada .qml por su ruta y la lista de archivos de cada carpeta:
+    con el mismo nombre volvería a poner el viejo, y uno nuevo en una carpeta ya vista «no existe».
+    """
+    import shutil
+    room = Path(os.environ.get('XDG_RUNTIME_DIR') or Path.home() / '.cache') / 'nimbo-piezas' / name
+    copy = room / mark[:16] / 'pieza.qml'
+    copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    copy.write_bytes(Path(file).read_bytes())
+    for old in room.iterdir():
+        if old != copy.parent:
+            shutil.rmtree(old, ignore_errors=True)
+    return copy
+
+
 def register(name, file, wait=15, declarative=False):
     """Deja un guion fijo en KWin, una sola vez; si su archivo ha cambiado, lo cambia."""
     end = time.monotonic() + wait
@@ -134,7 +151,7 @@ def register(name, file, wait=15, declarative=False):
             loaded = False
         if not loaded:
             mark.unlink(missing_ok=True)
-            _start(str(file), name, 'loadDeclarativeScript' if declarative else 'loadScript')
+            _start(str(_fresh(name, file, now) if declarative else file), name, 'loadDeclarativeScript' if declarative else 'loadScript')
             mark.write_text(now)
 
 
