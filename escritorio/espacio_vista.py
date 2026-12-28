@@ -523,6 +523,8 @@ class Filo(QWidget):
     LOOK = {('arriba',): Qt.CursorShape.SizeVerCursor, ('abajo',): Qt.CursorShape.SizeVerCursor, ('izquierda',): Qt.CursorShape.SizeHorCursor, ('derecha',): Qt.CursorShape.SizeHorCursor,
             ('arriba', 'izquierda'): Qt.CursorShape.SizeFDiagCursor, ('abajo', 'derecha'): Qt.CursorShape.SizeFDiagCursor, ('arriba', 'derecha'): Qt.CursorShape.SizeBDiagCursor, ('abajo', 'izquierda'): Qt.CursorShape.SizeBDiagCursor}
 
+    lit = False                      # se está tocando a través del borde invisible de un programa
+
     def __init__(self, view, sides):
         super().__init__(view.port)
         self.view, self.sides, self.start, self.hot = view, sides, None, False
@@ -560,7 +562,7 @@ class Filo(QWidget):
 
     def paintEvent(self, _event):
         """Solo se ve al tocarlo: una raya de coral que se pierde en las puntas."""
-        if not self.hot and self.start is None:
+        if not (self.hot or self.lit) and self.start is None:
             return
         p, w, h = QPainter(self), self.width(), self.height()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -953,6 +955,80 @@ class Workspace(QWidget):
     def inset(self):
         """Lo que se han apartado de cada borde: izquierda, arriba, derecha, abajo."""
         return self.m.insets.get(self.together()) or [0, 0, 0, 0]
+
+    # ---------- tirar del borde del propio programa ----------
+    def grips(self, key, x, y):
+        """De qué vidrio se tira al coger ese programa por ahí: (borde de fuera o None, [juntas])."""
+        found = self.frames().get(key)
+        if not found:
+            return None, []
+        frame, hole = found
+        at, room, sides = self.port.mapFromGlobal(QPoint(x, y)), self.room(), []
+        l, t, r, b = at.x() - hole.left(), at.y() - hole.top(), hole.right() - at.x(), hole.bottom() - at.y()
+        if min(l, t, r, b) > 14:                         # cogida por dentro, con la tecla Windows: la esquina más cercana
+            sides = ['arriba' if t < b else 'abajo', 'izquierda' if l < r else 'derecha']
+        else:
+            sides = [s for s, d in (('abajo', b), ('izquierda', l), ('derecha', r)) if d <= 14]
+        out, seams = [], []
+        touch = {'arriba': frame.top() - room.top(), 'abajo': room.bottom() - frame.bottom(), 'izquierda': frame.left() - room.left(), 'derecha': room.right() - frame.right()}
+        for side in sides:
+            if touch[side] <= 2:
+                out.append(side)
+                continue
+            for path, way, line, _room, a, b in mosaico.seams(self.fitted(), room.getRect(), SEAM):
+                line = QRect(*line)
+                gap = {'derecha': line.left() - frame.right(), 'izquierda': frame.left() - line.right(), 'abajo': line.top() - frame.bottom(), 'arriba': frame.top() - line.bottom()}[side]
+                if way == ('h' if side in ('izquierda', 'derecha') else 'v') and key in (a if side in ('derecha', 'abajo') else b) and abs(gap) <= SEAM:
+                    seams.append(path + way)
+                    break
+        out = tuple(out)
+        if out not in self.edges:                        # con la terminal abajo, ese borde no se mueve
+            out = next(((s,) for s in out if (s,) in self.edges), None)
+        return out or None, [k for k in seams if k in self.seams]
+
+    def graze(self, key=None, x=0, y=0):
+        """El ratón está sobre el borde invisible de un programa: se enciende el de vidrio."""
+        out, seams = self.grips(key, x, y) if key else (None, [])
+        for own, piece in [(k == out, e) for k, e in self.edges.items()] + [(k in seams, e) for k, e in self.seams.items()]:
+            if piece.lit != own:
+                piece.lit = own
+                piece.update()
+
+    def pull_take(self, key, x, y):
+        out, seams = self.grips(key, x, y)
+        if not out and not seams:
+            return False
+        self.graze(key, x, y)
+        self.pulled = out, seams, (x, y), [x, y]
+        if out:
+            self.edge_take()
+        return True
+
+    def pull(self, x, y):
+        out, seams, start, last = self.pulled
+        if out:
+            self.edge_pull(out, x - start[0], y - start[1])
+        for key in seams:
+            n = 0 if key[-1] == 'h' else 1
+            if key in self.seam_at and (x, y)[n] != last[n]:
+                self.stretch(*self.seam_at[key], (x, y)[n] - last[n])
+        last[:] = x, y
+
+    def pull_drop(self):
+        if self.pulled[0]:
+            self.edge_drop()
+        else:
+            self.m.fit(self)
+        self.pulled = None
+        self.graze()
+
+    def place_of(self, key):
+        """Su hueco ahora mismo, aunque el gesto siga."""
+        found = self.frames().get(key)
+        if not found:
+            return None
+        at = self.port.mapToGlobal(found[1].topLeft())
+        return [at.x(), at.y(), max(50, found[1].width()), max(50, found[1].height())]
 
     def edge_take(self):
         self.edge_from = self.together(), list(self.inset()), hueco.of(self.screen.output_name), self.room(), mosaico.least(self.layout_now(), self.sizes(mosaico.leaves(self.layout_now())), SEAM)

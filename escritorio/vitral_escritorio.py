@@ -193,6 +193,7 @@ class Costura(QWidget):
     """La junta entre dos láminas. Se arrastra y los dos lados se reparten el sitio."""
     pulled = pyqtSignal(int)
     done = pyqtSignal()
+    lit = False                      # se está tocando a través del borde invisible de un programa
 
     def __init__(self, parent, way='h'):
         super().__init__(parent)
@@ -230,7 +231,7 @@ class Costura(QWidget):
     def paintEvent(self, _event):
         """Una raya pulida en el vidrio, que se pierde en las puntas. Al tocarla se enciende."""
         p = QPainter(self)
-        w, h, across, busy = self.width(), self.height(), self.way == 'h', self.hot or self.start is not None
+        w, h, across, busy = self.width(), self.height(), self.way == 'h', self.hot or self.lit or self.start is not None
         for at, color, alpha in ((0, '#ff8f6b' if busy else '#ffffff', 255 if busy else 120 if vitral.dark() else 210), (1, '#05202c', 70 if vitral.dark() else 46)):
             line, tone = QLinearGradient(0, 0, *((0, h) if across else (w, 0))), QColor(color)
             for spot, k in ((0, 0), (.06, 1), (.94, 1), (1, 0)):

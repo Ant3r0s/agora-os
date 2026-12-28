@@ -308,15 +308,26 @@ return [];'''.replace('DATA',json.dumps(metadata))
     if frame.contains(at):return key
   return ''
  def grab(self,key,phase,x,y):
-  """La has cogido por la cabecera del propio programa: vale lo mismo que la de vidrio. Devuelve su sitio, para que no se salga del marco."""
+  """La has cogido por lo suyo (su cabecera o su borde): vale lo mismo que lo de vidrio. Devuelve su sitio, para que no se salga del marco."""
+  if phase in ('roza','deja'):
+   if self.pulling:return None                          # mientras tiras, sigue encendido el que llevas
+   m=self.clients.get(key);view=self.views.get(m['screen']) if m and phase=='roza' else None
+   for v in self.views.values():
+    if v is not view:v.graze()
+   if view is not None and not self.paused() and not m.get('maxed'):view.graze(key,x,y)
+   return None
   m=self.clients.get(key);view=self.views.get(m['screen']) if m else None
   rect=self.tiles.get(m['screen'],{}).get(key) if m else None
   if view is None or self.paused() or m.get('maxed') or m.get('fullscreen'):return None
-  if phase=='coge':
+  if phase in ('coge','tira'):
    if rect is None:return None
-   self.grabbed=(key,x,y)
+   self.grabbed=(key,x,y);self.pulling=phase=='tira' and view.pull_take(key,x,y)       # por encima solo tiene la cabecera de vidrio: ahí, tirar es cogerla
   held=getattr(self,'grabbed',None)
   if not held or held[0]!=key:return rect
+  if self.pulling:
+   if phase=='lleva':view.pull(x,y)
+   if phase=='suelta':self.pulling=False;view.pull_drop();self.grabbed=None;self.last_applied=None;self.apply()
+   return view.place_of(key) or rect
   if view.held is None and phase=='lleva' and abs(x-held[1])+abs(y-held[2])>=24:view.lift(key)
   if view.held is not None:
    view.carry(key,view.port.mapFromGlobal(QPoint(x,y)))
@@ -416,6 +427,7 @@ return [];'''.replace('DATA',json.dumps(metadata))
   if self.eye and self.eye.get('on'):
    if not on:self.eye={**self.eye,'on':False};self.eye_told=None;self.save()
    elif self.eye_told and self.hub.counter%(3 if any(w.glass.glow>.01 for w in self.hub.windows) else 15)==0:self.eye_glass()
+ pulling=False
  loose=None                                               # si hay alguna fuera de Ágora; None: aún no se sabe
  def heads(self):
   """Los programas, sin sus botones de cerrar y compañía: ya los lleva la cabecera de vidrio (cabeceras.py). Con una ventana suelta vuelven, que ahí hacen falta."""
