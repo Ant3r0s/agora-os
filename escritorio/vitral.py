@@ -494,6 +494,18 @@ try:
 except ImportError:
     QOpenGLWidget = None
 
+# Las texturas en uso. Si Python recogiera una cuando su contexto gráfico ya no existe (una pantalla desenchufada), Ágora se caería:
+# aquí no puede. Se sueltan con release(), antes de tirar la ventana.
+HELD = set()
+
+
+def drop_glass(window):
+    """Antes de destruir una ventana: su vidrio suelta lo que tiene en la gráfica."""
+    if QOpenGLWidget:
+        for g in window.findChildren(GLGlass):
+            g.release()
+
+
 if QOpenGLWidget:
     class GLGlass(Core, QOpenGLWidget):
         failed = pyqtSignal(str)
@@ -511,6 +523,13 @@ if QOpenGLWidget:
             self.setUpdateBehavior(QOpenGLWidget.UpdateBehavior.PartialUpdate)      # lo que no cambia se queda como estaba
             self.program = self.texture = self.vao = self.gl = self.walk = self.figures = self.mask = self.calle = None
             self.broken, self.whole, self.shown = False, True, False
+
+        def hold(self, texture, old=None):
+            if old:
+                old.destroy()
+                HELD.discard(old)
+            HELD.add(texture)
+            return texture
 
         def initializeGL(self):
             context = self.context()
@@ -537,9 +556,7 @@ if QOpenGLWidget:
                 QTimer.singleShot(0, lambda text=str(error)[:300]: self.failed.emit(text))
 
         def load(self):
-            if self.texture:
-                self.texture.destroy()
-            self.texture = QOpenGLTexture(ciudad.city(self.hour, self.scene), QOpenGLTexture.MipMapGeneration.GenerateMipMaps)
+            self.texture = self.hold(QOpenGLTexture(ciudad.city(self.hour, self.scene), QOpenGLTexture.MipMapGeneration.GenerateMipMaps), self.texture)
             self.texture.setMinMagFilters(QOpenGLTexture.Filter.LinearMipMapLinear, QOpenGLTexture.Filter.Linear)
             self.texture.setWrapMode(QOpenGLTexture.WrapMode.MirroredRepeat)
 
@@ -557,6 +574,7 @@ if QOpenGLWidget:
                 for made in (self.texture, self.figures, self.mask, self.vao):
                     if made:
                         made.destroy()
+                        HELD.discard(made)
                 self.texture = self.figures = self.mask = self.vao = self.program = self.walk = None
                 self.doneCurrent()
 
@@ -588,12 +606,10 @@ if QOpenGLWidget:
             gl, u, p, c = self.gl, self.to, self.walk, self.calle
             tex = QOpenGLTexture.Filter
             if self.mask is None:
-                self.mask = QOpenGLTexture(vitral_calle.cover(), QOpenGLTexture.MipMapGeneration.DontGenerateMipMaps)
+                self.mask = self.hold(QOpenGLTexture(vitral_calle.cover(), QOpenGLTexture.MipMapGeneration.DontGenerateMipMaps))
                 self.mask.setMinMagFilters(tex.Nearest, tex.Nearest)
             if c.dirty:
-                if self.figures:
-                    self.figures.destroy()
-                self.figures = QOpenGLTexture(c.atlas.image, QOpenGLTexture.MipMapGeneration.GenerateMipMaps)
+                self.figures = self.hold(QOpenGLTexture(c.atlas.image, QOpenGLTexture.MipMapGeneration.GenerateMipMaps), self.figures)
                 self.figures.setMinMagFilters(tex.LinearMipMapLinear, tex.Linear)
                 c.dirty = False
             p.bind()

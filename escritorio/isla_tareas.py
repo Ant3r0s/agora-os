@@ -14,7 +14,10 @@ import time
 from pathlib import Path
 
 import cairo
-from gi.repository import Gio, GLib, PangoCairo
+import gi
+
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Gio, GLib, PangoCairo  # noqa: E402
 
 from isla_formas import leaded, rgb, rounded, spring
 

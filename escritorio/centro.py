@@ -2105,7 +2105,7 @@ class Hub:
   if hasattr(self,'chat_body'):self.chat_body.setParent(None);self.chat_body.hide()
   for w in self.windows:
    if w.asoma is not None:w.asoma.close()
-   w.setParent(None);w.hide();w.deleteLater()
+   vitral.drop_glass(w);w.setParent(None);w.hide();w.deleteLater()
   self.windows=[];self.native.views={}
   self.native.topology([s.name() for s in screens]);self.native.geometry={}
   for i,sc in enumerate(screens):

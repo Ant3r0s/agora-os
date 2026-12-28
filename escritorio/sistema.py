@@ -49,7 +49,9 @@ class Notices(QObject):
   try:rows=json.loads(got[0]) if got else []
   except (ValueError,TypeError):rows=[]
   if rows:self.history=rows;self.changed.emit()
-  self.bus.callWithCallback(self.message('EnMarcha'),self.going,lambda *_:None,2000)
+  self.bus.callWithCallback(self.message('EnMarcha'),self.going,self.mute,2000)
+ @pyqtSlot('QDBusError','QDBusMessage')
+ def mute(self,_error,_message):pass
  @pyqtSlot(str)
  def going(self,data):
   '''Lo que está en marcha: {programa: {parte, cuenta}}, para los iconos de la barra.'''

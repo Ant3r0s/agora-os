@@ -370,6 +370,12 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Alt + Tab.** Tus ventanas en miniatura, también las minimizadas, cada una con el color de su programa.
 - **Colocar ventanas con el teclado.** Windows + flechas la lleva a un lado, o a media pantalla si está sola; Windows + ↑ la agranda del todo. Windows + D lo baja todo y lo devuelve. Windows + T son las zonas, Windows + Ctrl + ← o → cambia de espacio y Windows + 1 a 9 abre ese programa de la barra.
 - **Volumen y brillo.** Al tocar sus teclas salen un momento en la isla.
+- **Lo que está en marcha.** Copias, descargas, actualizaciones y cuentas atrás salen en la isla con su porcentaje. Pon el ratón encima para ver cada una, pausarla o pararla; púlsala para ir a su sitio. El icono del programa lleva un aro en la barra. Lo que dura un suspiro no se enseña, y a pantalla completa tampoco.
+- **Gestos con tres dedos en el panel táctil.** Arriba, tus ventanas vuelan a una mesa; abajo, vuelven, o se ve el escritorio; a los lados, otro espacio; pellizcar, las zonas. Si te arrepientes a medias, suelta. Se apagan en Ajustes → Bluetooth, ratón y teclado.
+- **Micrófono limpio.** Ajustes → Sonido → «Quitar ruido y eco». Vale para cualquier programa y no sale nada del equipo.
+- **Dar la wifi sin decir la contraseña.** Ajustes → Wifi y red → «Compartir»: un código para la cámara del otro móvil.
+- **El móvil o la tableta como otra pantalla.** Ajustes → Pantallas. Necesita una pieza pequeña (te la ofrece), AVNC en el aparato y el cable, o el enlace sin cable de «Tu móvil». Si sueltas el cable, se quita sola y las ventanas vuelven.
+- **¿Dónde está el móvil?** Escribe «sonar el móvil» en la lupa. Tiene que estar en la misma wifi, con KDE Connect.
 - **Copiado.** Lo último que copias sigue ahí aunque cierres el programa. Lo que tu gestor de contraseñas marca como secreto no se guarda. Windows + V abre el historial, si lo tienes encendido.
 - **Mensajes.** Los SMS de tu móvil por KDE Connect: se leen y se contestan desde aquí. No se guarda ninguno en el PC.
 - **¿Con qué lo abro?** La ventana de elegir programa, también para los demás programas.
@@ -402,6 +408,7 @@ Seis programas propios que se conocen entre ellos. En **Tu día**, la tarjeta «
 - **Contactos.** Cada persona con sus correos, citas y notas. Admite `.vcf`.
 - **Correo.** «Luego» envía a otra hora y avisa si no contestan. En los tres puntos de un correo, «Recordármelo». Todo eso queda en «Para luego». Sale con el PC encendido; si estaba apagado, al encenderlo.
 - **Música.** YouTube, Audius, Openverse, Internet Archive, radios y tu carpeta, sin cuenta. Pulsa la carátula para ver los vidrios moverse con el sonido. En «YouTube» sale lo más escuchado; la primera canción tarda unos segundos y las siguientes se preparan solas. Si cierras la ventana sigue sonando: la tienes en la isla, junto a la lupa. Tócala para pausar, pasar de canción, volver a Música o pararla del todo con la ✕. Vale también para lo que suene en el navegador.
+- **Ecualizador de Música.** En el menú «más»: diez columnas de cristal que se mueven mientras suena.
 - **El color de la canción.** Mientras suena Música, la ciudad, los vidrios y tus programas toman los colores de la carátula: uno, o varios si los tiene. En pausa se quedan quietos y al parar vuelve todo a su color. Los habitantes dicen qué suena y bailan según el estilo. De lo que veas en un navegador no comentan nada. Se quita en el botón de la hora del vidrio, «Teñir con la música».
 - **Fotos.** Mira tus carpetas sin moverlas y busca por fecha, sitio, persona y texto que salga en la foto. Google ya no deja leer toda la biblioteca desde fuera: en «Traer» eliges tú fotos de Google Fotos (hace falta crear una vez tu propio permiso en Google) o abres el archivo de Google Takeout.
 - **Hoy.** La primera vez que te sientas cada día: citas, correos de gente conocida, lo que quedó a medias, fotos de otros años. Se quita con «Cada mañana».

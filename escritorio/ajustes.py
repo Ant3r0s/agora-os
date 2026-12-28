@@ -504,7 +504,39 @@ class Ventana(casa.Ventana):
             box.addWidget(line('Tamaño', '', choice([(i, f'{n}, {hz} Hz') for i, n, hz in s['modos']], s['modo'], lambda v, s=s: self.screen(s['id'], modo=v))))
             box.addWidget(line('Letra y botones', 'Más grandes se leen mejor, pero cabe menos', choice([(v, f'{round(v * 100)} %') for v in sorted({1, 1.25, 1.5, 1.75, 2, s['escala']})], s['escala'], lambda v, s=s: self.screen(s['id'], escala=v))))
             box.addWidget(line('Giro', '', choice(list(motor.TURNS.items()), s['giro'], lambda v, s=s: self.screen(s['id'], giro=v))))
+        import tercera
+        extra = self.card('El móvil o la tableta, como otra pantalla', '#1fbf83', seed=71)
         self.body.addStretch()
+        self.load(tercera.state, lambda s: casa.alive(extra) and self.show_third(extra, s))
+
+    def show_third(self, box, got):
+        import tercera
+        again = lambda _=None: self.part == 'pantallas' and self.go('pantallas')
+        if not got['puesto']:
+            box.addWidget(line('Extender Ágora a otro aparato', 'Falta la pieza que crea la pantalla: menos de 2 MB de los repositorios de tu sistema. Verás la orden y tu contraseña la pones tú', act('Instalar', lambda: self.install(tercera.GET), '', 'primary')))
+        elif got['on']:
+            box.addWidget(line('Está puesta', 'Llévate ventanas a ella como a cualquier otra. Al quitarla, vuelven', act('Quitarla', lambda: self.act(tercera.stop, then=again, said='Quitada'), '', 'primary')))
+        else:
+            for serial, name in got['aparatos']:
+                box.addWidget(line(name, 'Desbloquéalo antes', act('Usar de pantalla', lambda s=serial: self.third(s), '', 'primary')))
+            if not got['aparatos']:
+                box.addWidget(line('Conecta el aparato con su cable', f"Mira {got['dudan'][0]}: te está pidiendo permiso" if got['dudan'] else 'Con la depuración USB activada. También vale sin cable, si ya lo has enlazado en «Tu móvil»', act('Mirar otra vez', again)))
+
+    def third(self, serial):
+        import tercera
+        self.say('Creando la pantalla…', seconds=20)
+
+        def came(value):
+            if isinstance(value, tercera.SinVisor):
+                import codigo_qr
+                codigo_qr.show(self, 'Falta AVNC en tu aparato', 'Es la aplicación que enseña la pantalla: libre y gratis. Apunta con la cámara para instalarla, y vuelve a pulsar «Usar de pantalla».', tercera.APP)
+            elif isinstance(value, Exception):
+                self.say(str(value) if isinstance(value, ValueError) else 'No se ha podido crear.', seconds=10)
+            else:
+                self.say('Ya la tienes, a la derecha de las demás')
+            if self.part == 'pantallas':
+                self.go('pantallas')
+        behind(self, lambda: tercera.start(serial), came, 'ajustes-cambia', 1)
 
     def time(self, now, key):
         from PyQt6.QtCore import QTime

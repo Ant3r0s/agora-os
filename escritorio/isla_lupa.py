@@ -98,6 +98,7 @@ PLACES = (
     ('Wifi y red', 'wifi internet conexion red router contraseña conectar', 'ajustes:red', 'web', '#25c0c8'),
     ('Sonido: altavoz y micrófono', 'sonido volumen altavoz microfono audio salida entrada', 'ajustes:sonido', 'musica', '#ee4f9b'),
     ('Pantallas: tamaño, letra y brillo', 'pantalla monitor resolucion escala brillo hdmi girar luz nocturna', 'ajustes:pantallas', 'visor', '#ff8f6b'),
+    ('El móvil o la tableta como otra pantalla', 'tableta tablet ipad movil segunda tercera pantalla extender monitor', 'ajustes:pantallas', 'visor', '#1fbf83'),
     ('Energía y batería', 'energia bateria ahorro rendimiento apagar', 'ajustes:energia', 'sistema', '#7cc043'),
     ('Bloqueo y seguridad del equipo', 'bloqueo automatico contraseña seguridad cortafuegos', 'ajustes:bloqueo', 'fortaleza', '#4f7fd6'),
     ('Con qué programa se abre cada cosa', 'predeterminado abrir programa navegador correo arranque inicio', 'ajustes:programas', 'apps', '#9b6be0'),
