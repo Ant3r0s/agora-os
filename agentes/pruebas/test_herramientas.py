@@ -234,6 +234,48 @@ class Convertir(unittest.TestCase):
         (TMP / 'roto.mp4').write_text('no')
         with self.assertRaises(RuntimeError):
             convertir.convert([TMP / 'roto.mp4'], 'mp3')
+        self.assertEqual([p.name for p in TMP.iterdir() if p.name.startswith('.roto')], [])
+
+    def test_menu(self):
+        jobs = lambda *p: [k for k, _ in convertir.offers(p)]
+        self.assertNotIn('jpg', jobs('a.jpg'))                                     # ya lo es
+        self.assertIn('jpg', jobs('a.jpg', 'b.png'))
+        self.assertEqual(dict(convertir.offers(['a.png', 'b.png']))['pdf'], 'Un PDF con todas')
+        self.assertEqual(jobs('a.zip'), [])
+        self.assertEqual(jobs('a.docx', 'b.png'), [])
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'sin ffmpeg')
+    def test_parar_y_contar(self):
+        import archivos_motor
+        film, seen = TMP / 'largo.mp4', []
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1280x720:rate=30:duration=40', '-preset', 'ultrafast', str(film)], check=True)
+        paso = archivos_motor.Paso(lambda p: (seen.append(p.done), len(seen) > 4 and setattr(p, 'halt', True)))
+        with self.assertRaises(archivos_motor.Parado):
+            convertir.convert([film], 'movil', paso)
+        self.assertEqual([p.name for p in TMP.iterdir() if 'largo' in p.name], ['largo.mp4'])      # ni medio archivo
+        paso = archivos_motor.Paso()
+        convertir.convert([film], 'gif', paso)
+        self.assertEqual(paso.done, paso.total)
+
+    @unittest.skipUnless(shutil.which('soffice') and shutil.which('pdftotext'), 'sin LibreOffice')
+    def test_papeles(self):
+        note, made = TMP / 'Carta de ñu.txt', []
+        note.write_text('Hola desde Ágora')
+        convertir.convert([note], 'papel', None, made)
+        self.assertEqual(made[0].name, 'Carta de ñu.pdf')
+        self.assertIn('Hola desde Ágora', convertir.convert(made, 'texto')[0].read_text())
+        old, sheet = TMP / 'vieja.txt', TMP / 'gastos.csv'
+        old.write_bytes('Año nuevo'.encode('cp1252'))
+        sheet.write_text('Cosa;Precio\nCafé;1,50\n')
+        for path, words in ((old, 'Año nuevo'), (sheet, 'Café')):
+            text = convertir.convert(convertir.convert([path], 'papel'), 'texto')[0].read_text()
+            self.assertIn(words, text)
+            self.assertNotIn(';', text)
+        pages = convertir.convert([made[0]], 'paginas')[0]
+        self.assertTrue(pages.is_dir() and len(list(pages.glob('*.jpg'))) == 1)
+        (TMP / 'malo.pdf').write_text('no')
+        with self.assertRaises(RuntimeError):
+            convertir.convert([TMP / 'malo.pdf'], 'paginas')
 
 
 class Pesos(unittest.TestCase):
