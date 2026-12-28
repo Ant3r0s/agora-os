@@ -16,10 +16,10 @@ from espacio_vista import Workspace
 
 class Native:
  def __init__(self,hub):
-  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
+  self.hub=hub;self.clients={};self.pending=[];self.current={};self.views={};self.geometry={};self.busy=False;self.dirty=False;self.ignored=set();self.last_applied=None;self.selection={};self.trees={};self.insets={};self.tiles={};self.focus_target=None;self.intent_until=0;self.moving={};self.growing=set();self.lost=[];self.placed=0
   self.file=Path(os.environ['XDG_RUNTIME_DIR'])/'nimbo-espacios.json'
   try:
-   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{})
+   data=json.loads(self.file.read_text());self.clients=data.get('clients',{});self.current=data.get('current',{});self.ignored=set(data.get('ignored',[]));self.selection=data.get('selection',{});self.trees=data.get('trees',{});self.insets=data.get('insets',{})
   except Exception:pass
   self.clients={k:m for k,m in self.clients.items() if m.get('klass') not in ('kwin_wayland','plasmashell') and m.get('app')!='nimbo-centro'}
   from ventanas_estado import Presence
@@ -42,7 +42,8 @@ class Native:
   self.save()
   for v in self.views.values():v.update_tabs()
  def save(self):
-  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'trees':self.trees}));pending.chmod(0o600);pending.replace(self.file)
+  self.insets={k:v for k,v in self.insets.items() if any(v) and set(k.split('+'))<=set(self.clients)}
+  pending=self.file.with_suffix('.tmp');pending.write_text(json.dumps({'clients':self.clients,'current':self.current,'ignored':list(self.ignored),'selection':self.selection,'trees':self.trees,'insets':self.insets}));pending.chmod(0o600);pending.replace(self.file)
  def topology(self,names):
   if not names:return
   selected={key for key,rect in self.geometry.values() if key};previous_selection=dict(self.selection)
@@ -219,6 +220,7 @@ class Native:
   from PyQt6 import sip
   if sip.isdeleted(view) or sip.isdeleted(view.screen) or sip.isdeleted(view.screen.sc):return
   if view.screen.output_name not in [w.output_name for w in self.hub.windows]:return
+  view.screen.snug()
   active=view.screen.stack.currentWidget() is view and not view.screen.city_mode
   frames=view.frames() if active else {};key=view.current_id() if frames else None
   for other in frames:                              # si pides otra ventana de las de al lado, la maximizada le deja sitio
@@ -231,7 +233,7 @@ class Native:
   view.place_heads();view.screen.glass_sync();view.screen.cover_sync()
   self.hub.place();self.apply()
  def hide(self,screen):
-  name=screen.output_name;self.tiles[name]={}
+  name=screen.output_name;self.tiles[name]={};screen.snug()
   self.geometry[name]=(None,[0,0,1,1]);screen.cover_sync();self.hub.place();self.apply()
  def apply(self):
   if self.paused() or not self.presence.ready():return

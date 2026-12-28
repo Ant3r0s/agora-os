@@ -1502,8 +1502,8 @@ class Legacy(QWidget):
             rows.append((role.title, '● ACTIVO' if busy and 'ESPERA' not in busy else '◌ en espera', busy.replace('◌ EN ESPERA', '—')))
         from legacy_investigacion import core as research
         for job in [r for r in research.records() if r.get('kind')][:8]:
-            state = job.get('status', '')
-            label = '● ACTIVO' if state == 'ejecutando' else 'Ⅱ PAUSADO' if state == 'pausado' else state
+            phase = job.get('status', '')
+            label = '● ACTIVO' if phase == 'ejecutando' else 'Ⅱ PAUSADO' if phase == 'pausado' else phase
             rows.append(('Investigación / ' + job.get('title', ''), label, str(job.get('target', ''))[:180]))
         fill(self.act_table, rows)
         for i, (_, estado, _t) in enumerate(rows):

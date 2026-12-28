@@ -522,6 +522,11 @@ class Ventana(casa.Ventana):
         box = self.card('La pantalla que no usas', seed=52)
         box.addWidget(line('Despejarla', 'Con dos pantallas, la barra y las esquinas de la que no usas se van solas. Lleva allí el ratón y vuelven', switch(clear['activo'], lambda on: self.act(lambda: despejar.settings(activo=on)))))
         box.addWidget(line('Se despeja a los', '', choice([(n, f'{n} segundos') for n in despejar.WAITS], clear['segundos'], lambda v: despejar.settings(segundos=v))))
+        import hueco
+        box = self.card('La barra y los menús', seed=57)
+        now_gap = max((v for row in hueco._read().values() for v in row), default=0.0)
+        box.addWidget(line('Con una ventana abierta', 'Más pequeños dejan más sitio a la ventana. También arrastrando su borde: al acercarlo, encogen. Sin ventanas vuelven a su tamaño',
+                           choice(list(hueco.STEPS), min((v for v, _n in hueco.STEPS), key=lambda v: abs(v - now_gap)), lambda v: self.act(hueco.everywhere, v))))
         box = self.card('Compañía', seed=61)
         box.addWidget(line('Habitantes', 'Los vecinos que pasean por tus ventanas', switch(motor.unit('nimbo-habitantes'), lambda on: self.act(motor.unit_set, 'nimbo-habitantes', on))))
         import ayudantes_motor

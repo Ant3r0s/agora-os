@@ -19,6 +19,7 @@ from PyQt6.QtGui import QColor, QCursor, QFont, QIcon, QImage, QPainter, QPainte
 from PyQt6.QtWidgets import QScrollBar, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu, QPlainTextEdit, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTextBrowser, QVBoxLayout, QWidget
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QInputDialog, QMessageBox
 
+import hueco
 import vitral_calle
 import vitral_ciudad as ciudad
 from vitral_tono import backdrop, spots
@@ -708,7 +709,8 @@ class Muelle(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName('Barra de Ágora')
-        self.base, self.high, self.over = (36, 56, 20) if screen.compact else (44, 66, 26)
+        self.slim, self.swell = 0.0, .46                 # lo encogida que está, porque una ventana se acerca (hueco.py), y lo que crece un icono señalado
+        self.base, self.high, self.over, self.foot = hueco.bar(screen.compact, 0)
         self.beat = QTimer(self)
         self.beat.setInterval(16)
         self.beat.timeout.connect(self.step)
@@ -783,6 +785,16 @@ class Muelle(QWidget):
             self.call.start()
         self.place()
 
+    def shrink(self, t):
+        """Más pequeña cuanto más cerca está la ventana. Los iconos llegan a su tamaño nuevo poco a poco."""
+        self.slim, self.swell = t, .46 - .28 * t
+        self.base, self.high, self.over, self.foot = hueco.bar(self.screen.compact, t)
+        if self.screen.glass.saving or not self.isVisible():
+            self.sizes = [self.base if i else 0 for i in self.items]
+        elif not self.beat.isActive():
+            self.beat.start()
+        self.place()
+
     def gaps(self):
         count = max(1, sum(bool(i) for i in self.items))
         room = self.screen.width() - 60 - 16 * sum(not i for i in self.items)
@@ -803,14 +815,14 @@ class Muelle(QWidget):
 
     def place(self):
         rows, wide = self.spots()
-        self.setGeometry(0, self.screen.height() - self.high - self.over - 8 + self.sunk, self.screen.width(), self.high + self.over + 8)
+        self.setGeometry(0, self.screen.height() - self.high - self.over - self.foot + self.sunk, self.screen.width(), self.high + self.over + self.foot)
         self.left = (self.width() - wide) / 2
         if getattr(self.screen, 'cleared', False):       # la pantalla está despejada: ni barra ni su cristal
             self.screen.glass.drop('barra')
             return self.screen.glass.drop('bulto')
         glass, bar = self.screen.glass, QRect(round(self.left), self.y() + self.over, round(wide), self.high)
-        glass.pane('barra', bar, '#cfe3e6', 0, 24, 1, 40, stiff=900)
-        if self.index >= 0:
+        glass.pane('barra', bar, '#cfe3e6', 0, round(24 - 11 * self.slim), 1, 40, stiff=900)
+        if self.index >= 0 and self.slim < .5:           # encogida no hay sitio para el bulto
             _k, x, side = next((r for r in rows if r[0] == self.index), (0, 0, 0))
             if side:
                 top = QRect(round(self.left + x - side * .62), self.y() + self.over - 8, round(side * 1.24), 34)
@@ -834,7 +846,7 @@ class Muelle(QWidget):
         if self.x_mouse is None:
             return self.base
         d = abs(self.left + x - self.x_mouse)
-        return self.base * (1 + (.46 * math.cos(d / 170 * math.pi / 2) ** 2 if d < 170 else 0))
+        return self.base * (1 + (self.swell * math.cos(d / 170 * math.pi / 2) ** 2 if d < 170 else 0))
 
     def step(self):
         rows, moving = self.spots()[0], False
@@ -1020,9 +1032,9 @@ class Muelle(QWidget):
             key, title, icon, color, _fn, _menu, state = self.items[k]
             held = self.moving and k == self.pressed
             x = min(max(self.x_mouse - self.left, side / 2), self.spots()[1] - side / 2) if held and self.x_mouse is not None else x + self.drift.get(key, 0)
-            grown = max(0.0, (side / scale - self.base) / (self.base * .46)) if self.base else 0
-            lift = (14 if self.screen.compact else 17) * max(0, grown * 2 - 1)
-            foot = floor - (self.high - self.base * scale) / 2 - lift - self.hops.get(key, 0) + (2 if k == self.pressed else 0)
+            grown = max(0.0, (side / scale - self.base) / (self.base * self.swell)) if self.base else 0
+            lift = (14 if self.screen.compact else 17) * max(0, 1 - 2 * self.slim) * max(0, grown * 2 - 1)
+            foot = floor - (self.high - self.base * scale) / 2 - lift - self.hops.get(key, 0) * (1 - .6 * self.slim) + (2 if k == self.pressed else 0)
             box = QRectF(self.left + x - side / 2, foot - side, side, side)
             pix = icon.pixmap(QSize(96, 96)) if isinstance(icon, QIcon) else ciudad.pixmap(icon, 96)
             p.setOpacity(1 if held else .5 if k == self.pressed else 1)
@@ -1033,12 +1045,12 @@ class Muelle(QWidget):
                 p.setBrush(QColor(color))
                 long = 15 if state == 'aqui' else 6
                 if k != self.index:                      # con un filo oscuro: el borde del vidrio es claro y se lo comía
-                    mark = QRectF(self.left + x - long / 2, floor - 8.5, long, 5.5)
+                    mark, rim = QRectF(self.left + x - long / 2, floor - 8.5 + 4.7 * self.slim, long, 5.5 - 2.5 * self.slim), 1.6 - .8 * self.slim
                     p.setBrush(QColor(6, 22, 34, 165))
-                    p.drawRoundedRect(mark.adjusted(-1.6, -1.6, 1.6, 1.6), 4.3, 4.3)
+                    p.drawRoundedRect(mark.adjusted(-rim, -rim, rim, rim), 4.3, 4.3)
                     p.setBrush(QColor(color))
                     p.drawRoundedRect(mark, 2.75, 2.75)
-        if self.index >= 0 and self.items[self.index]:
+        if 0 <= self.index < len(self.items) and self.items[self.index] and self.slim < .2:      # encogida, el nombre sale encima (peek)
             x = next((x for k, x, _s in rows if k == self.index), None)
             if x is not None:
                 p.setFont(font(11 if self.screen.compact else 12, 700))

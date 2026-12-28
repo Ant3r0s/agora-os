@@ -108,6 +108,13 @@ class Vistas(QObject):
                     'filas': [{'id': k, 'titulo': t, 'baja': low} for k, t, low in found[:6]]}
         self.plan(make, NEXT if self.said['clase'] == 'vista' else WAIT)
 
+    def name(self, screen, x, y, text):
+        """Un nombre suelto, centrado en x y con su borde de abajo cerca de y."""
+        def make():
+            box = screen.sc.geometry()
+            return {'clase': 'rotulo', 'x': box.x() + x, 'y': box.y() + y - 30, 'caja': list(box.getRect()), 'texto': text}
+        self.plan(make, NEXT if self.said['clase'] == 'rotulo' else WAIT)
+
     def button(self, widget, screen):
         def make():
             from PyQt6 import sip

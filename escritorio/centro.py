@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBox
 from PyQt6.QtDBus import QDBusConnection,QDBusMessage
 import tema,datos,nucleo,nimbo_routing
 import habitat
-import vitral,vitral_ciudad
+import vitral,vitral_ciudad,hueco
 from vitral_recogida import Recogida
 from paginas import Paginas
 import inline_dialogs
@@ -112,7 +112,7 @@ class PlazaMark(QWidget):
  def __init__(self,red=False):
   super().__init__();self.red=red;self.setFixedSize(32,32);self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
  def paintEvent(self,e):
-  p=QPainter(self);habitat.atom(p,QPointF(16,16),12);p.end()
+  p=QPainter(self);habitat.atom(p,QPointF(self.width()/2,self.height()/2),self.height()*.375);p.end()
 
 class Readout(QFrame):
  def __init__(self,title):
@@ -579,8 +579,8 @@ class Screen(Paginas,Escritorio,QWidget):
   full=h>=ag.height()-4                                                 # la ventana cubre el area reservada por paneles
   top_in=max(0,ag.top()-g.top()) if full else 0
   bot_in=max(0,g.bottom()-ag.bottom()) if full else 0                   # solo si hay panel que reserva sitio (p. ej. en el portátil)
-  side,top=(10,7) if self.compact else (18,10)
-  self.root.setContentsMargins(side,top+top_in,side,self.dock.high+self.dock.over+10+bot_in)
+  side=10 if self.compact else 18;top,_high,air=hueco.corner(self.compact,self.slim[0]);self.root.setSpacing(air)
+  self.root.setContentsMargins(side,top+top_in,side,self.dock.high+self.dock.over+hueco.blend(10,4,self.slim[1])+bot_in)
   self.glass.setGeometry(self.rect());self.glass.lower();self.dock.place()
   usable=h-top_in-bot_in                                                # alto real para el contenido
   tight=usable<1100 and not self.compact                               # poco sitio: fuentes y margenes mas ajustados
@@ -1368,6 +1368,7 @@ class Hub:
      if key=='place':QTimer.singleShot(300,self.place)
  def tick(self):
   self.counter+=1;self.poll();self.vigia.look()
+  for w in self.windows:w.snug()
   if self.counter in (15,60) or self.counter%180==0:vitral.breathe()
   if self.counter%60==0 and self.windows and vitral.hour()!=self.windows[0].glass.hour:self.retone()
   if self.counter%2==0 and self.native.due():self.native.refresh()

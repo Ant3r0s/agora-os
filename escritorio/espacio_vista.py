@@ -8,9 +8,10 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QRegion
+from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QPainterPath, QPen, QRegion
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QVBoxLayout, QWidget
 
+import hueco
 import mosaico
 import ia_local
 import vitral
@@ -516,10 +517,69 @@ class Cabeza(QWidget):
         menu.exec(self.ask.mapToGlobal(QPoint(0, self.ask.height())))
 
 
+class Filo(QWidget):
+    """Un borde o una esquina de lo que se ve. Se arrastra para cambiar el tamaño; al acercarlo a la barra o a las esquinas, encogen."""
+    LOOK = {('arriba',): Qt.CursorShape.SizeVerCursor, ('abajo',): Qt.CursorShape.SizeVerCursor, ('izquierda',): Qt.CursorShape.SizeHorCursor, ('derecha',): Qt.CursorShape.SizeHorCursor,
+            ('arriba', 'izquierda'): Qt.CursorShape.SizeFDiagCursor, ('abajo', 'derecha'): Qt.CursorShape.SizeFDiagCursor, ('arriba', 'derecha'): Qt.CursorShape.SizeBDiagCursor, ('abajo', 'izquierda'): Qt.CursorShape.SizeBDiagCursor}
+
+    def __init__(self, view, sides):
+        super().__init__(view.port)
+        self.view, self.sides, self.start, self.hot = view, sides, None, False
+        self.setCursor(self.LOOK[sides])
+        self.setToolTip('Arrastra para cambiar el tamaño. Doble clic: aprovechar todo el hueco')
+        self.installEventFilter(Nombres(self, view.m.hub.vistas, view.screen))
+
+    def enterEvent(self, _event):
+        self.hot = True
+        self.update()
+
+    def leaveEvent(self, _event):
+        self.hot = False
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.start = event.globalPosition()
+            self.view.edge_take()
+
+    def mouseMoveEvent(self, event):
+        if self.start is not None:
+            gone = event.globalPosition() - self.start
+            self.view.edge_pull(self.sides, round(gone.x()), round(gone.y()))
+
+    def mouseReleaseEvent(self, _event):
+        if self.start is not None:
+            self.start = None
+            self.view.edge_drop()
+        self.update()
+
+    def mouseDoubleClickEvent(self, _event):
+        self.start = None
+        self.view.roomy()
+
+    def paintEvent(self, _event):
+        """Solo se ve al tocarlo: una raya de coral que se pierde en las puntas."""
+        if not self.hot and self.start is None:
+            return
+        p, w, h = QPainter(self), self.width(), self.height()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if len(self.sides) == 2:
+            p.setPen(QPen(QColor('#ff8f6b'), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            low, right = self.sides[0] == 'abajo', self.sides[1] == 'derecha'
+            box = QRectF(w - 2 * w + 2 if right else 2, h - 2 * h + 2 if low else 2, 2 * w - 4, 2 * h - 4)
+            return p.drawArc(box, {(True, True): 270, (True, False): 180, (False, False): 90, (False, True): 0}[low, right] * 16, 90 * 16)
+        flat = self.sides[0] in ('arriba', 'abajo')
+        line = QLinearGradient(0, 0, w if flat else 0, 0 if flat else h)
+        for at, alpha in ((0, 0), (.2, 255), (.8, 255), (1, 0)):
+            line.setColorAt(at, QColor(255, 143, 107, alpha))
+        return p.fillRect(QRectF(0, h / 2 - 1, w, 2) if flat else QRectF(w / 2 - 1, 0, 2, h), line)
+
+
 class Workspace(QWidget):
     def __init__(self, screen, manager):
         super().__init__()
         self.screen, self.m, self.compact = screen, manager, screen.compact
+        self.edges, self.edge_from, self.edge_next = {}, None, None
         self.space, self.heads, self.held, self.seams, self.seam_at = manager.current.get(screen.output_name, 0), {}, None, {}, {}
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -779,6 +839,9 @@ class Workspace(QWidget):
         menu.addAction('Minimizar', lambda: self.m.minimize(key))
         menu.addAction('Maximizar', lambda: self.m.maximize(key, True))
         menu.addAction('Pantalla completa / volver', lambda: self.m.fullscreen(key))
+        size = menu.addMenu('Tamaño')
+        size.addAction('Aprovechar todo el hueco, con la barra pequeña', lambda: self.roomy(True))
+        size.addAction('Como siempre', lambda: self.roomy(False))
         menu.addSeparator()
         for side in ('izquierda', 'derecha', 'arriba', 'abajo'):
             menu.addAction('Llevar ' + ('a la ' if side in ('izquierda', 'derecha') else '') + side, lambda checked=False, s=side: self.push(key, s))
@@ -813,7 +876,101 @@ class Workspace(QWidget):
         room, dock = self.port.rect(), getattr(self.screen, 'terminal_dock', None)
         if dock and dock.isVisible():
             room.setBottom(max(80, dock.mapTo(self.screen, QPoint(0, 0)).y() - self.port.mapTo(self.screen, QPoint(0, 0)).y() - SEAM))
-        return room
+        left, top, right, low = self.inset()
+        over = left + right + 360 - room.width()
+        if over > 0 and left + right:                    # en una pantalla más pequeña no cabe tanto aire
+            left, right = max(0, left - over * left // (left + right)), max(0, right - over * right // (left + right))
+        over = top + low + 240 - room.height()
+        if over > 0 and top + low:
+            top, low = max(0, top - over * top // (top + low)), max(0, low - over * low // (top + low))
+        return room.adjusted(left, top, -right, -low)
+
+    # ---------- el tamaño ----------
+    def together(self):
+        """Las que se ven, como una clave: el tamaño que les das es suyo."""
+        return '+'.join(sorted(mosaico.leaves(self.layout_now())))
+
+    def inset(self):
+        """Lo que se han apartado de cada borde: izquierda, arriba, derecha, abajo."""
+        return self.m.insets.get(self.together()) or [0, 0, 0, 0]
+
+    def edge_take(self):
+        self.edge_from = self.together(), list(self.inset()), hueco.of(self.screen.output_name), self.room(), mosaico.least(self.layout_now(), self.sizes(mosaico.leaves(self.layout_now())), SEAM)
+
+    def edge_pull(self, sides, dx, dy):
+        """Hacia fuera, primero vuelve a su sitio y luego la barra o las esquinas ceden; hacia dentro, se hace pequeña."""
+        if self.edge_from is None or self.edge_from[0] != self.together():
+            return
+        _key, was, near, room, least = self.edge_from
+        inset, near, spans = list(was), list(near), hueco.spans(self.compact)
+        wide, high = room.width() - max(360, least[0]), room.height() - max(240, least[1])      # lo que aún puede encoger
+        for side in sides:
+            k = ('izquierda', 'arriba', 'derecha', 'abajo').index(side)
+            if side in ('izquierda', 'derecha'):
+                gone = max(-wide, -dx if side == 'izquierda' else dx)
+                inset[k] = hueco.split(min(0, gone - was[k]), 1)[1]
+            else:
+                n = 0 if side == 'arriba' else 1
+                gone = max(-high, -dy if side == 'arriba' else dy)
+                near[n], inset[k] = hueco.split(near[n] * spans[n] - was[k] + gone, spans[n])
+        self.edge_next = inset, near
+        if not hasattr(self, 'edge_beat'):
+            self.edge_beat = QTimer(self)
+            self.edge_beat.setSingleShot(True)
+            self.edge_beat.setInterval(16)
+            self.edge_beat.timeout.connect(self.edge_step)
+        if not self.edge_beat.isActive():
+            self.edge_beat.start()
+
+    def edge_step(self):
+        if self.edge_next is None:
+            return
+        (inset, near), self.edge_next = self.edge_next, None
+        self.set_size(inset, near)
+        self.arranged()
+
+    def set_size(self, inset, near):
+        self.m.insets[self.together()] = inset
+        hueco.hold(self.screen.output_name, *near)
+        self.screen.snug()
+
+    def edge_drop(self):
+        self.edge_step()
+        self.edge_from = None
+        hueco.save()
+        self.m.fit(self)                                 # la última posición, y guardada
+        self.m.save()
+        self.m.hub.share_city()                          # los habitantes se posan en la barra: que sepan dónde está
+
+    def roomy(self, on=None):
+        """Todo el hueco para las ventanas, sin tapar la barra; otra vez, como siempre."""
+        full = not any(self.inset()) and hueco.of(self.screen.output_name) == (1.0, 1.0)
+        on = not full if on is None else on
+        self.set_size([0, 0, 0, 0], (1.0, 1.0) if on else (0.0, 0.0))
+        self.arranged()
+        self.edge_drop()
+
+    def place_edges(self):
+        """Los bordes que se pueden coger, por fuera de todo lo que se ve."""
+        frames = self.frames()
+        dock = getattr(self.screen, 'terminal_dock', None)
+        rows, fixed = {}, dock is not None and dock.isVisible()      # con la terminal abajo, ese borde es suyo
+        if frames:
+            r = self.room()
+            x, y, w, h = r.getRect()
+            a, b, c, d = (min(7, n) for n in (x, y, self.port.width() - x - w, self.port.height() - y - h))      # con aire alrededor, más fáciles de coger
+            rows = {('arriba',): (x + 14, y - b, w - 28, 5 + b), ('izquierda',): (x - a, y + 14, 7 + a, h - 28), ('derecha',): (x + w - 7, y + 14, 7 + c, h - 28), ('arriba', 'izquierda'): (x - a, y - b, 11 + a, 11 + b), ('arriba', 'derecha'): (x + w - 11, y - b, 11 + c, 11 + b)}
+            if not fixed:
+                rows |= {('abajo',): (x + 14, y + h - 7, w - 28, 7 + d), ('abajo', 'izquierda'): (x - a, y + h - 14, 14 + a, 14 + d), ('abajo', 'derecha'): (x + w - 14, y + h - 14, 14 + c, 14 + d)}
+        for sides in [s for s in self.edges if s not in rows]:
+            self.edges.pop(sides).deleteLater()
+        for sides, box in rows.items():
+            edge = self.edges.get(sides)
+            if edge is None:
+                edge = self.edges[sides] = Filo(self, sides)
+                edge.show()
+            edge.setGeometry(*box)
+            edge.raise_()
 
     def frames(self):
         """{clave: (marco de vidrio, hueco de la ventana)} en coordenadas de port."""
@@ -846,6 +1003,7 @@ class Workspace(QWidget):
             head.setGeometry(frame.x(), frame.y() + 1, frame.width(), high - 2)
             head.show()
         self.place_seams()
+        self.place_edges()
         self.port.update()
         self.port.nudge()
 

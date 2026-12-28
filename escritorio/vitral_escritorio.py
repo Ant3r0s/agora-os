@@ -15,6 +15,7 @@ import ia_local
 import vitral_ciudad as ciudad
 import vitral_vida as vida
 from despejar import Despeja
+from hueco import Hueco
 from vitral_iconos import app_icon, main_color
 
 PINS = ['org.kde.dolphin', 'google-chrome', 'org.kde.konsole']
@@ -381,7 +382,7 @@ class Trabajo(QFrame):
         box.addWidget(label)
 
 
-class Escritorio(Despeja):
+class Escritorio(Despeja, Hueco):
     """Se mezcla con centro.Screen."""
 
     # ---------- paisaje ----------
@@ -602,6 +603,9 @@ class Escritorio(Despeja):
             return self.hub.vistas.hide()
         item = bar.items[index] if 0 <= index < len(bar.items) else None
         if not item or not self.dock_windows.get(item[0]):
+            if item and bar.slim >= .2:                  # la barra encogida no tiene sitio para el nombre
+                spot = bar.spot_of(item[0])
+                return self.hub.vistas.name(self, spot.x(), bar.bar().y() - 4, item[1])
             return self.hub.vistas.leave()
         native = self.hub.native
 
