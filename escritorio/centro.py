@@ -904,13 +904,15 @@ class Screen(Paginas,Escritorio,QWidget):
   '''Cada fila lleva a donde está pasando.'''
   if row.get('ask'):return self.hub.open_ask(self)
   if row.get('mine'):return self.page('mine')
+  if row.get('fuera'):return self.open_compa('forasteros')
   if row.get('agent'):return self.enter_building(row['role'],{'conv':row['conv'],'id':row['agent']})
   if row.get('conv'):return self.enter_building(row['slot']) if row['slot'] in __import__('nimbo_equipo').TEAM else self.page('chat') if row['slot']=='centro' else self.page('agents')
   if row.get('job') or row.get('city') or row['role']=='hq':return self.page('agents')
   self.enter_building(row['role'])
  def update_work(self,data):
   from iconos import working
-  self.working.set_rows(working(data.get('conversaciones') or [],data.get('encargos') or [],data.get('preguntas') or []),data.get('proxima',''),data.get('favoritos') or ['research','forge','system','files','web'])
+  self.dream_line.put(len(self.hub.dreams))
+  self.working.set_rows(working(data.get('conversaciones') or [],data.get('encargos') or [],data.get('preguntas') or [],outside=self.hub.outsiders),data.get('proxima',''),data.get('favoritos') or ['research','forge','system','files','web'])
  def update_quotas(self,data):
   self.engines.show_data(data);self.login.setVisible((data.get('claude_limits') or {}).get('logged') is False and brain(self.hub)=='Claude')
  def claude_login(self):
@@ -1635,7 +1637,7 @@ class Hub:
   if nimbo_extras.on('movil'):
    try:self.remote().start()
    except RuntimeError as error:print('Ágora: móvil',str(error)[:120],flush=True)
- ties=[];bridges=[];bridges_mark=None;net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
+ outsiders=[];dreams=[];dream_day=None;waiting_told={};ties=[];bridges=[];bridges_mark=None;net_log=__import__('collections').deque(maxlen=90);dark=False;ideas=[];cable_rows=[];cables_mark=None;talking_now={};low_battery=False;events=0
  @property
  def note(self):
   '''Para que un hilo de trabajo pueda tocar la pantalla.'''
@@ -1755,6 +1757,31 @@ class Hub:
    if view is not None:
     for _id,de,para,_at in new:view.port.life.ping('plaza' if de=='jefe' else de,None,para)
   return bool(new)
+ def visitors(self):
+  '''Los agentes que has abierto fuera de Ágora. Se leen aparte y no gastan nada.'''
+  import forasteros
+  def ready(rows):
+   if not isinstance(rows,list):return
+   self.outsiders=rows if forasteros.conf()['ver'] else [];now,alive=time.time(),set()
+   for r in rows:
+    if r['estado'] not in ('pregunta','permiso'):continue
+    alive.add(r['id']);first=self.waiting_told.setdefault(r['id'],now)
+    if first is None or now-first<20:continue             # un momento de cortesía: a lo mejor ya le estás contestando
+    self.waiting_told[r['id']]=None
+    from visitas_vista import window_of
+    if not self.locked and forasteros.conf()['avisar'] and window_of(self,r) not in {*self.front()}-{None}:self.tell(forasteros.title(r),r['dice']+'.')
+   self.waiting_told={k:v for k,v in self.waiting_told.items() if k in alive}
+  self.submit('forasteros',lambda:forasteros.look() if any(forasteros.conf().values()) else [],ready)
+ def dreamt(self):
+  import suenos
+  self.dreams=suenos.pending()
+ def sleep_on_it(self):
+  '''Una vez cada noche, o en cuanto se pueda, la ciudad repasa lo que sabe. Son reglas: ni nube ni cuota.'''
+  import suenos
+  mark=(suenos.FILE.stat().st_mtime if suenos.FILE.exists() else 0,suenos.memoria.PATH.stat().st_mtime if suenos.memoria.PATH.exists() else 0)
+  if mark!=self.dream_day:self.dream_day=mark;self.dreamt()
+  away=self.locked or self.sleeping or (Path(os.environ.get('XDG_RUNTIME_DIR','/tmp'))/'nimbo-dia.pid').exists()
+  if suenos.due(away):self.submit('sueno',suenos.dream,lambda _:self.dreamt())
  def neighbourhood(self):
   '''El hilo de la red, la paloma en vuelo, el juzgado y el sindicato. Nada de esto gasta motor.'''
   import barrio,paloma
@@ -1780,6 +1807,8 @@ class Hub:
   import cables,reserva
   self.note
   self.neighbourhood()
+  if self.counter%3==0 or not self.outsiders and self.counter==2:self.visitors()
+  if self.counter%60==35 or self.counter==6:self.sleep_on_it()
   if self.counter%5==2:self.reserve_turn()
   if self.counter%2==0:self.share_city()
   if self.counter%30==11 and self.counter>60:self.ayudantes.beat()

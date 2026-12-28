@@ -18,6 +18,17 @@ KEYS = 'atajos'
 
 # clave, nombre, icono, color, de qué va, [(qué, cómo se hace, a dónde lleva)]
 CHAPTERS = (
+    ('nuevo', 'Lo último que ha llegado', 'ciudad', '#ffd38a', 'Lo que quizá aún no has probado.', (
+        ('Tus agentes de fuera, en la ciudad', 'Abre Claude o ChatGPT en su aplicación o en una terminal y llega un globo de vidrio. Va al edificio donde trabaja, lleva atados a sus ayudantes y levanta la mano si te espera.', 'lamina:forasteros'),
+        ('La ciudad sueña', 'De noche repasa lo que sabe de ti: lo repetido, lo que no cuadra y lo que ya pasó. Si hay algo que decidir, sale una luna sobre el Archivo y una línea aquí, en Tu día.', 'lamina:suenos'),
+        ('La Tienda', 'Unos 4.000 programas. Cada uno enseña cómo quedará en vidrio antes de instalarlo, y no deja quitar nada que Ágora necesite.', 'app:org.nimbo.Tienda'),
+        ('Grabar la pantalla', 'Meta + R graba una zona; Meta + Alt + R, la pantalla entera. La misma tecla lo para. Se guarda en Vídeos.', 'util:graba:zona'),
+        ('La terminal que baja', 'F12 la trae y la recoge, con lo que dejaste en marcha.', 'util:baja'),
+        ('Lo que está en marcha', 'Copias, descargas, grabaciones y cuentas atrás se ven en la isla de arriba y en su icono de la barra.', ''),
+        ('La tableta, otra pantalla', 'El móvil o la tableta también pueden ser una pantalla más. En Ajustes, Pantallas, te digo lo que hace falta.', 'ajustes:pantallas'),
+        ('Tres dedos en el panel táctil', 'Arriba, todas tus ventanas; abajo, el escritorio; a los lados, otro espacio; pellizcar, las zonas. Si te arrepientes a medias, suelta.', 'ajustes:aparatos'),
+        ('El menú de la ventana', 'Alt + F3: todo lo que se puede hacer con la que tienes delante. Se recorre con las flechas.', ''),
+        ('El permiso de ver la pantalla', 'Cuando un programa quiera ver o grabar tu pantalla, eliges cuál en un mapa de tus monitores, y si quieres que lo recuerde. Sale así desde la próxima vez que entres en tu sesión.', ''))),
     ('primeros', 'Primeros pasos', 'dia_tuyo', '#ff8f6b', 'Seis cosas y ya te mueves por todo Ágora.', (
         ('La ciudad', 'Se abre a pantalla completa con su icono de la barra: en el portátil, los edificios; en la otra pantalla, la bahía. Cada edificio es un especialista: tócalo y le pides algo al lado.', 'util:ciudad'),
         ('La barra de abajo', 'Tus programas y las estancias de Ágora. Arrastra un icono para cambiarlo de sitio. Con el botón derecho en Ciudad salen sus herramientas.', ''),
@@ -42,6 +53,9 @@ CHAPTERS = (
         ('Anclar un programa', 'Botón derecho sobre él y «Anclar a la barra».', 'pagina:apps'),
         ('Zonas: varias ventanas a la vez', 'Meta + Z. Elige cuáles, también las minimizadas, y cómo se reparten: cuatro en el portátil y hasta seis en una pantalla grande.', 'util:zonas'),
         ('Una ventana cerrada sin querer', 'Al cerrarla queda un pedazo de cristal doce segundos: tócalo y vuelve. O Meta + Mayús + Z.', 'util:recoger'),
+        ('Estirarlas por el borde', 'Tira de cualquier borde o esquina. Si la acercas a la barra o a las esquinas de arriba, encogen y le dejan sitio. Doble clic en el borde y vuelve a su tamaño.', ''),
+        ('Cambiar de una a otra', 'Alt + Tab, sin soltar Alt. Con tres dedos hacia arriba en el panel táctil las ves todas.', ''),
+        ('La pantalla que no usas', 'A los 30 segundos se despeja: la barra baja y las esquinas se van. Lleva allí el ratón y vuelve todo.', 'ajustes:aspecto'),
         ('Mesas', 'Guarda todo lo que tienes abierto con un nombre y móntalo otro día igual que estaba.', 'lamina:mesas'))),
     ('ia', 'Claude, ChatGPT y la IA de aquí', 'claude', '#ff8a63', 'Tres cabezas distintas y las usas igual.', (
         ('Hablar con una', 'Sus iconos están en la barra. Se abren al lado de lo que estés haciendo, y en la caja puedes adjuntar archivos.', 'lamina:claude'),
@@ -49,6 +63,7 @@ CHAPTERS = (
         ('Pedir a varias a la vez', '«Pedir», en la barra: Claude, ChatGPT o las dos. «Repartir entre la ciudad» pone a trabajar a varios especialistas. Gasta más cuota.', ''),
         ('Sin internet o sin cuota', 'La IA de este PC contesta sin que nada salga de él. Con el modo reserva entra sola cuando las otras no pueden.', 'lamina:reserva'),
         ('Tú decides', 'Antes de tocar algo delicado te pide permiso. Lo que puede hacer cada una se cambia en Permisos.', 'pagina:routines'),
+        ('Los que abres por tu cuenta', 'Claude y ChatGPT en su aplicación o en una terminal también salen en la ciudad, en globos. «Ir a su ventana» te lleva a ellos cuando están en su aplicación.', 'lamina:forasteros'),
         ('Trabajos largos', 'Déjalos en Encargos y sigue con lo tuyo. Te avisa al terminar, también por Telegram si lo tienes unido.', 'pagina:advanced/encargos'))),
     ('ciudad', 'La ciudad y sus habitantes', 'ciudad', '#7cc4f0', 'Es el mapa de lo que pasa en tu PC.', (
         ('Un especialista en cada edificio', 'Al tocarlo te propone ejemplos. Elegir uno lo deja escrito para que lo cambies: no se envía solo.', 'pagina:workspace'),
@@ -56,6 +71,8 @@ CHAPTERS = (
         ('Un edificio por proyecto', 'Añade una carpeta y levanta el suyo, con sus archivos, webs y conversaciones.', 'lamina:proyecto'),
         ('Los habitantes', 'Pasean por el escritorio. Al abrir un programa, uno se acerca y te ofrece lo último: tócalo para decir que sí. Arrástralos, o botón derecho para más.', 'pagina:extras'),
         ('Su edificio', 'Tócalo: hacerlo translúcido, moverlo, elegir hasta dónde crece, destruirlo o quitarlo. También se arrastra.', ''),
+        ('Los globos', 'Son tus agentes de fuera de Ágora: naranja, Claude; verde, ChatGPT. Los pequeños son sus ayudantes. Al acabar, suben y se van.', 'lamina:forasteros'),
+        ('La luna', 'La ciudad ha soñado algo. Tócala: tú eliges qué se junta, qué se olvida y qué se queda. Y se puede deshacer.', 'lamina:suenos'),
         ('Los puentes de luz', 'Unen edificios cuando unes cosas: una nota con una cita, un correo con una persona. Cuanto más los usas, más brillan.', 'lamina:lazos'))),
     ('diario', 'Ajustes, reloj, discos, pizarra…', 'ajustes', '#5a8df0', 'Lo pequeño que se usa todos los días.', (
         ('Ajustes', 'Wifi, sonido, pantallas, bloqueo, letra grande… todo en una sola ventana y con buscador.', 'app:org.nimbo.Ajustes'),
@@ -69,6 +86,8 @@ CHAPTERS = (
         ('Pizarra', 'Dibuja sin límites de papel. Deja quieto el lápiz al acabar un círculo y se hace redondo.', 'app:org.nimbo.Pizarra'),
         ('Emojis y símbolos', 'Escribe «risa», «flecha» o «España», tócalo y queda copiado.', 'app:org.nimbo.Emojis'),
         ('Abrir y guardar', 'Cuando un programa te pide un archivo, sale la ventana de Ágora, con miniaturas y lo último que has tocado.', ''),
+        ('Imprimir y escanear', 'En el menú de cada programa de Ágora, o desde Ajustes.', 'ajustes:imprimir'),
+        ('La wifi en un código', 'Para una visita: lo escanea con el móvil y entra, sin dictar la contraseña.', 'ajustes:red'),
         ('El paseo de bienvenida', 'Ver otra vez el paso a paso del primer día.', 'app:org.nimbo.Bienvenida'))),
     ('vida', 'Agenda, notas, gente y correo', 'agenda', '#ee4438', 'Cuatro programas que se conocen entre ellos.', (
         ('Agenda', 'Escribe «cena con Ana el viernes a las 21» y ya está puesta. Arrastra una cita para cambiarla de hora. Puede enseñar tu Google Calendar.', 'app:org.nimbo.Agenda'),
@@ -82,27 +101,33 @@ CHAPTERS = (
         ('Música de todas partes', 'YouTube, Audius, radios de todo el mundo, música libre y tus archivos. Al cerrarla sigue sonando y la mandas desde la isla, junto a la lupa.', 'app:org.nimbo.Musica'),
         ('Sigue sonando', 'Puedes cerrar la ventana. Se maneja con las teclas del teclado, con la mano o escribiendo «pausa» en la lupa.', ''),
         ('Letras y parecidas', 'La letra va al compás. «Parecidas» monta una lista a partir de la que suena.', 'app:org.nimbo.Musica'),
+        ('Ecualizador', 'Diez columnas de cristal que se mueven con lo que suena. En el menú «más» de Música.', 'app:org.nimbo.Musica'),
         ('Fotos', 'Por días, sitios, personas y álbumes. También busca por lo que pone dentro de la foto.', 'app:org.nimbo.Fotos'),
         ('Google Fotos', 'Dos caminos: elegir unas cuantas desde tu cuenta, o traer todo con el archivo que da Google (Takeout).', 'app:org.nimbo.Fotos'))),
     ('archivos', 'Archivos y documentos', 'archivos', '#4f9cf5', 'Guardar, ver, cambiar y volver atrás.', (
         ('Archivos', 'Tus carpetas. Espacio para echar un vistazo, y la línea de tiempo enseña cómo estaban otros días.', 'app:org.nimbo.Archivos'),
         ('Visor', 'Fotos, PDF, vídeos y documentos. Recorta, firma, subraya o une PDF.', ''),
         ('Editor', 'Para textos y código. Guarda solo y con F8 vuelves a cualquier versión.', 'app:org.nimbo.Editor'),
+        ('Convertir a…', 'Botón derecho sobre uno o varios: fotos, vídeos, música y documentos. El original no se toca.', 'app:org.nimbo.Archivos'),
+        ('Lo que has copiado', 'Meta + V enseña lo último que copiaste, para volver a usarlo.', 'pagina:taller/copiado'),
         ('La bandeja', 'Lleva cosas al borde izquierdo, ve a otro programa y sácalas ahí. También con Meta + Mayús + B.', 'util:bandeja'),
         ('Capturas', 'Impr Pant o Meta + Mayús + S. Con tapar, lo de debajo desaparece de verdad de la imagen.', 'util:captura'),
         ('Subtítulos de lo que suena', 'Meta + Mayús + U: un vídeo, una llamada o una radio, escritos abajo en directo. Lo hace este equipo y no sale nada fuera.', 'util:subtitulos'),
         ('Rodear algo de la pantalla', 'Meta + Mayús + L: una tabla se hace hoja de cálculo; un cartel, una cita; un ticket, un gasto. Y un texto en otro idioma se traduce ahí mismo, encima.', 'util:lupa'),
         ('Recuperar un archivo de ayer', 'La Máquina del tiempo guarda cómo estaban tus carpetas.', 'pagina:taller/tiempo'))),
     ('navegador', 'Navegador y terminal', 'navegador', '#f5b21d', 'Internet con menos ruido, y una consola que avisa.', (
+        ('Sitio para la página', 'Con ☰ las pestañas se encogen. Arrastra una sobre otra para hacer un grupo con su nombre y su color.', 'app:org.nimbo.Navegador'),
         ('Navegar', 'Pestañas por grupos, dos páginas juntas, modo lectura y ventanas privadas. El escudo corta anuncios y rastreadores.', 'app:org.nimbo.Navegador'),
         ('Lo que pide Chrome', 'Google no deja entrar en tu cuenta desde aquí, y algún vídeo protegido no va. En el menú está «Abrir esta página en Chrome».', ''),
-        ('Una web como programa', 'Desde el menú, y sale con su icono en la barra.', ''),
+        ('Una web como programa', 'Desde el menú, y sale con su icono en la barra. Si está minimizada y le llega algo, el icono bota.', ''),
         ('Terminal', 'Antes de borrar o mover algo guarda cómo estaba, y te ofrece devolverlo. «Explicar con IA» aclara un error.', 'app:org.nimbo.Terminal'))),
     ('manos', 'Con la mano y con el móvil', 'conexiones', '#1fbf83', 'Sin tocar el teclado.', (
         ('Encender los gestos', 'Toca la hora, arriba a la derecha, y pulsa «Gestos». Sale una cámara pequeña que puedes mover y agrandar. La imagen se mira aquí y se tira.', 'util:gestos'),
         ('Los gestos', '✋ pausa · ✊ silencio · 👍 👎 volumen · ☝ a un lado cambia de canción · mano abierta a un lado cambia de escritorio.', ''),
         ('Cambian con el programa', 'En Fotos pasan de foto, en Agenda de día y en Música de canción. Es según lo que tengas delante.', ''),
         ('Mover ventanas en el aire', 'Ratón encima, junta pulgar e índice, mueve la mano y suelta.', ''),
+        ('La cámara, unida a una ventana', 'Llévala al borde de una ventana y se funde con su marco, sin taparla.', 'util:gestos'),
+        ('Encontrar el móvil', 'Escribe «sonar el móvil» en la lupa. Tiene que estar en la misma wifi.', 'util:movil'),
         ('El móvil como mando', 'En Extras hay un código para escanear. Desde el móvil ves la ciudad y le mandas fotos y archivos.', 'pagina:extras'),
         ('Mandar algo al móvil', 'Con la Paloma, o viéndolo en una ventana aquí mismo.', 'lamina:paloma'))),
     ('cuidar', 'Si algo va mal', 'fortaleza', '#7cc043', 'Qué mirar, en orden.', (
@@ -110,12 +135,15 @@ CHAPTERS = (
         ('Un programa no responde', 'En Monitor cada programa es un edificio: cuanto más alto, más memoria. Tócalo y ciérralo.', 'app:org.nimbo.Monitor'),
         ('No veo mis ventanas', 'Meta + Mayús + Esc aparta Ágora y las devuelve todas. Otra vez, y Ágora vuelve. No cierra nada.', ''),
         ('Se llena el disco', 'Qué ocupa sitio, de mayor a menor.', 'pagina:taller/pesos'),
+        ('Se te oye mal en las llamadas', 'En Sonido, «Quitar ruido y eco». Vale para cualquier programa y no sale nada del equipo.', 'ajustes:sonido'),
         ('Seguridad', 'La Fortaleza vigila el PC y la red. La luz de arriba te dice si algo usa la cámara o el micrófono.', 'pagina:legacy/panel'),
         ('Poner todo al día', 'En Tu día: qué hay nuevo, su consola y reiniciar cuando quieras.', 'pagina:control'))),
     (KEYS, 'Teclas', 'terminal', '#9b6be0', 'Meta es la tecla con el logotipo de Windows.', (
         ('Meta', 'Aplicaciones', 'pagina:apps'), ('Meta + K', 'La lupa: buscar y hacer', 'lupa:'), ('Meta + Espacio', 'Volver a Ágora', ''), ('Meta + L', 'Bloquear', ''), ('Meta + RePág', 'Maximizar la ventana', ''),
         ('Meta + Mayús + ← →', 'Pasar la ventana a la otra pantalla', ''), ('Meta + Z', 'Zonas: varias ventanas a la vez', 'util:zonas'), ('Meta + Mayús + S', 'Capturar una zona', 'util:captura'), ('Meta + Mayús + T', 'Copiar texto de la pantalla', 'util:copiar'), ('Meta + Mayús + L', 'Rodear algo y saber qué es', 'util:lupa'),
         ('Meta + Mayús + V', 'Clavar un trozo de pantalla', 'util:clavar'), ('Meta + Mayús + D', 'Dibujar en la pantalla', 'util:dibujar'), ('Meta + Mayús + C', 'Coger un color', 'util:color'), ('Meta + Mayús + B', 'La bandeja', 'util:bandeja'), ('Meta + Mayús + U', 'Subtítulos de lo que suena', 'util:subtitulos'),
+        ('Alt + Tab', 'Cambiar de ventana', ''), ('Alt + F3', 'El menú de la ventana', ''), ('Meta + D', 'Ver el escritorio, y vuelta', ''), ('Meta + ← →', 'La ventana, a un lado', ''), ('Meta + V', 'Lo que has copiado', 'pagina:taller/copiado'), ('Meta + 1 … 9', 'Ese programa de la barra', ''),
+        ('Meta + R', 'Grabar una zona, y parar', 'util:graba:zona'), ('Meta + Alt + R', 'Grabar la pantalla, y parar', ''), ('F12', 'La terminal que baja', 'util:baja'), ('Meta + I', 'Ajustes', 'app:org.nimbo.Ajustes'), ('Meta + Esc', 'Monitor', 'app:org.nimbo.Monitor'), ('Meta + .', 'Emojis', 'app:org.nimbo.Emojis'),
         ('Meta + Mayús + G', 'Qué hacer con el texto elegido', ''), ('Meta + Mayús + I', '«Contigo»: la IA ve lo que tienes delante', 'util:contigo'), ('Meta + Mayús + Z', 'Recuperar la última ventana cerrada', 'util:recoger'),
         ('Meta + Mayús + Esc', 'Rescate: aparta Ágora y devuelve las ventanas', ''))),
 )

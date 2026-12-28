@@ -71,6 +71,7 @@ class Mesa(QFrame):
         self.life.set_ties([r[:3] for r in old.ties], old.open_ties)
         self.life.set_bridges([(*b['key'], b['n'], *b['pieces']) for b in old.bridges])
         self.life.rate = old.rate
+        self.life.sky.copy(old.sky)
         self.life.dark = old.dark
         self.light()
         self.life.set_asked(asked)
@@ -147,6 +148,29 @@ class Mesa(QFrame):
             self.life.set_ties(rows, strong)
             self.update()
 
+    # ---------- lo que flota: forasteros y sueños ----------
+    def set_sky(self, rows, moon):
+        sky = self.life.sky
+        if rows or sky.guests:
+            sky.set_guests(rows)
+        if moon != sky.moon:
+            sky.moon = moon
+            self.update()
+
+    def on_sky(self, pos):
+        """El globo o la luna que hay bajo el ratón."""
+        glass = self.screen.glass
+        if not self.town() or self.era is not None or glass.cam is None:
+            return None
+        return self.life.sky.hit((self.spot(pos) - glass.to_screen(QPointF(0, 0))) / glass.cam[2])
+
+    def sky_tip(self, what):
+        if what == 'luna':
+            return 'La ciudad ha soñado algo. Tócala y decide.'
+        import forasteros
+        row = self.life.sky.guests[what]['row']
+        return f"{forasteros.title(row)}\n{row['dice']}"
+
     # ---------- la antena del Faro: tu internet ----------
     def net_text(self):
         down, up = self.life.rate
@@ -201,7 +225,12 @@ class Mesa(QFrame):
         glass.light_to(at)
         if self.icons.pull(event.position().toPoint()):
             return None
-        agent = glass.agent_at(at) if self.free() else None
+        floats = self.on_sky(event.position().toPoint())
+        if floats != self.life.sky.focus:
+            self.life.sky.focus = floats
+            self.setToolTip('')
+            self.update()
+        agent = glass.agent_at(at) if self.free() and not floats else None
         if self.press not in (None, ciudad.PLAZA) and event.buttons() & Qt.MouseButton.LeftButton and self.era is None:
             if self.wire is None and (at - self.press_at).manhattanLength() > 26 and agent is not self.press:
                 self.setCursor(Qt.CursorShape.CrossCursor)
@@ -211,6 +240,12 @@ class Mesa(QFrame):
                 self.wire = at
                 glass.set_hover(agent if agent not in (None, ciudad.PLAZA, self.press) else None)
                 return self.update()
+        if floats:
+            glass.set_hover(None)
+            self.net_hover, self.life.focus = None, None
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setToolTip(self.sky_tip(floats))
+            return None
         net = self.on_net(event.position().toPoint())
         if agent is not glass.hover or net != getattr(self, 'net_hover', False):
             glass.set_hover(agent)
@@ -222,12 +257,13 @@ class Mesa(QFrame):
 
     def leaveEvent(self, _event):
         self.screen.glass.set_hover(None)
-        self.life.focus, self.net_hover = None, False
+        self.life.focus, self.net_hover, self.life.sky.focus = None, False, None
         self.update()
 
     def mousePressEvent(self, event):
         self.press_at = self.spot(event.position().toPoint())
-        self.press = self.screen.glass.agent_at(self.press_at) if self.free() else None
+        self.press_sky = self.on_sky(event.position().toPoint())
+        self.press = self.screen.glass.agent_at(self.press_at) if self.free() and not self.press_sky else None
         self.icons.press(event)
 
     def keyPressEvent(self, event):
@@ -258,6 +294,10 @@ class Mesa(QFrame):
         wire, self.wire = self.wire, None
         self.icons.release()
         if not self.free():
+            return
+        floats = self.on_sky(event.position().toPoint())
+        if floats and floats == getattr(self, 'press_sky', None) and event.button() == Qt.MouseButton.LeftButton:
+            self.screen.open_compa('suenos' if floats == 'luna' else 'forasteros')
             return
         here = self.screen.glass.agent_at(self.spot(event.position().toPoint()))
         if wire is not None:
@@ -323,6 +363,13 @@ class Mesa(QFrame):
         if glass.scene == 'bahia' and self.era is None:
             self.paint_clock(p, night)
         self.paint_names(p, glass, off, night)
+        if self.era is None:                              # los globos, por delante de los letreros
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.translate(glass.to_screen(QPointF(0, 0)) - off)
+            p.scale(glass.cam[2], glass.cam[2])
+            self.life.sky.paint(p, night)
+            p.restore()
 
     def paint_wire(self, p, glass):
         a, z = vida.place(glass.scene, self.press['id']), glass.cam[2]

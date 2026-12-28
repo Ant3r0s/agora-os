@@ -49,6 +49,8 @@ PLACES = (
     ('Quién habla con quién en la ciudad', 'lazos relaciones conexiones puentes agentes', 'lamina:lazos', 'ciudad', '#7cc4f0'),
     ('Encargar un trabajo largo', 'encargos tareas hermes cola pendientes trabajos', 'pagina:advanced/encargos', 'encargos', '#f5b21d'),
     ('Encargos en marcha', 'cola actividad trabajos pendientes progreso', 'pagina:cola', 'encargos', '#f5b21d'),
+    ('Tus agentes de fuera', 'forasteros globos claude code codex chatgpt terminal aplicacion agentes sesiones subagentes fuera quien trabaja', 'lamina:forasteros', 'ciudad', '#ff8a63'),
+    ('Lo que ha soñado la ciudad', 'suenos sonar luna noche ordenar memoria repetido olvidar contradicciones', 'lamina:suenos', 'memoria', '#a78bfa'),
     ('Cambios por aprobar', 'aduana revisar aprobar permisos cambios archivos ia', 'lamina:aduana', 'encargos', '#f5b21d'),
     ('Permisos y rutinas', 'permisos rutinas trabajo presentacion ahorro automatico', 'pagina:routines', 'encargos', '#f5b21d'),
     ('Telegram', 'telegram bot movil mensajes', 'pagina:advanced/telegram', 'telegram', '#29a3e0'),

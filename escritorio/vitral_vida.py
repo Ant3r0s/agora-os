@@ -11,6 +11,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 
 import vitral_ciudad as ciudad
+from vitral_cielo import Cielo
 from lazos import KINDS
 from vitral_ciudad import AG, BY_ID, CLAUDE, GPT, LOCAL, HH, HW, PI0, PJ0, SEA, WH, WW, iso, pixmap, site
 
@@ -134,7 +135,7 @@ class Life:
         self.cables, self.strong, self.pings, self.dark = [], False, [], False
         self.falls, self.net, self.wish, self.dove = [], [0.0, 0.0], [0.0, 0.0], None
         self.ties, self.focus, self.open_ties, self.rate = [], None, False, (0, 0)
-        self.bridges = []
+        self.bridges, self.sky = [], Cielo(scene)
         getattr(self, 'fill_' + scene)()
 
     # ---------- quién hay ----------
@@ -289,6 +290,7 @@ class Life:
     # ---------- el paso del tiempo ----------
     def step(self, dt):
         self.clock += dt
+        self.sky.step(dt)
         for p in self.pings:
             p[2] += dt / 1.5
         self.pings = [p for p in self.pings if p[2] < 1]
@@ -344,6 +346,7 @@ class Life:
             rows.append(QRectF(at.x() - 170, at.y() - 130, 340, 260))
         if self.strong:
             rows += [path.boundingRect().adjusted(-14, -14, 14, 14) for *_x, path in self.cables]
+        rows += self.sky.areas()
         rows += [path.boundingRect().adjusted(-18, -18, 18, 18) for a, b, _n, path in self.ties if self.lit(a, b)]
         return rows + [arc.boundingRect().adjusted(-24, -24, 24, 24) for arc in self.arcs.values()]
 

@@ -354,7 +354,7 @@ class Sky(QWidget):
 
 
 # ---------- trabajo en curso ----------
-def working(talks, jobs, asks, engine=''):
+def working(talks, jobs, asks, engine='', outside=()):
     """La misma lectura que hace la ciudad, en una lista: [{role, name, text, state, conv, agent, slot}]."""
     rows = []
     for ask in asks:
@@ -375,6 +375,9 @@ def working(talks, jobs, asks, engine=''):
         rows.append(dict(role='hq', name=f"Encargo {job.get('task') or ''}".strip(), text='Pide permiso para ' + ask['text'] if ask else str(job.get('last') or 'Trabajando…').split(' · ', 1)[-1],
                          state='permiso' if ask else 'trabajando', job=job['id']))
         rows += helpers(job)
+    for r in outside:
+        if r['estado'] != 'acabado':
+            rows.append(dict(role='hq', name={'claude': 'Claude', 'codex': 'ChatGPT'}[r['motor']] + ', fuera', text=f"{r['dice']} · {r['proyecto']}", state='trabajando' if r['estado'] == 'trabaja' else 'permiso', fuera=r['id']))
     return sorted(rows, key=lambda r: r['state'] != 'permiso')
 
 

@@ -213,6 +213,9 @@ class Dia(QWidget):
         stack.setSpacing(10 if compact else 14)
         stack.addWidget(now, 1)
         stack.addWidget(s.update_card)
+        from visitas_vista import Linea
+        s.dream_line = Linea(s)
+        stack.addWidget(s.dream_line)
         pair.addLayout(stack, 1)
 
         coming = Placa('Lo que viene', '#ff8f6b', 11)
