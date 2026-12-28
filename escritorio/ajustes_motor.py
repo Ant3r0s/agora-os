@@ -96,6 +96,21 @@ def wifi_join(name, password=''):
     if not password:
         out('nmcli', '--wait', '25', 'device', 'wifi', 'connect', name, timeout=30, check=True)
         return
+    from gi.repository import GLib
+    _wifi_new(name, {'802-11-wireless-security': {'key-mgmt': GLib.Variant('s', 'wpa-psk'), 'psk': GLib.Variant('s', password)}})
+
+
+def wifi_company(name, user, password, server='', way='peap'):
+    """La wifi de una empresa o un centro (802.1X): entra cada persona con lo suyo. server: a quién se le puede dar la contraseña."""
+    from gi.repository import GLib
+    s = lambda v: GLib.Variant('s', v)      # noqa: E731
+    who = {'eap': GLib.Variant('as', ['ttls' if way == 'ttls' else 'peap']), 'identity': s(user), 'password': s(password), 'phase2-auth': s('pap' if way == 'ttls' else 'mschapv2')}
+    if server:                                           # solo si el certificado es bueno y es de ese sitio
+        who.update({'system-ca-certs': GLib.Variant('b', True), 'domain-suffix-match': s(server)})
+    _wifi_new(name, {'802-11-wireless-security': {'key-mgmt': s('wpa-eap')}, '802-1x': who})
+
+
+def _wifi_new(name, lock):
     from gi.repository import Gio, GLib
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
 
@@ -109,8 +124,7 @@ def wifi_join(name, password=''):
     if not device:
         raise ValueError('Este equipo no tiene wifi.')
     s, y = (lambda v: GLib.Variant('s', v)), GLib.Variant('ay', name.encode())
-    made = {'connection': {'id': s(name), 'type': s('802-11-wireless')}, '802-11-wireless': {'ssid': y},
-            '802-11-wireless-security': {'key-mgmt': s('wpa-psk'), 'psk': s(password)}}
+    made = {'connection': {'id': s(name), 'type': s('802-11-wireless')}, '802-11-wireless': {'ssid': y}, **lock}
     new, active = call('/org/freedesktop/NetworkManager', NM, 'AddAndActivateConnection', GLib.Variant('(a{sa{sv}}oo)', (made, device, '/')))
     for _ in range(50):
         try:

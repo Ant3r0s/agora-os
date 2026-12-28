@@ -49,7 +49,7 @@ class Bluetooth(Lamina):
         from PyQt6 import sip
 
         def work():
-            phones = azul.phones()
+            phones = [*azul.phones(), *({**r, 'nuevo': True} for r in azul.new_phones())]
             try:
                 found = azul.state()
                 return found if found['path'] or not azul.fallen() else azul.FALLEN, phones
@@ -92,14 +92,26 @@ class Bluetooth(Lamina):
         if QMessageBox.question(self, 'Olvidar', f"¿Olvidar «{row['name']}»? Para volver a usarlo habrá que emparejarlo de nuevo.") == QMessageBox.StandardButton.Yes:
             self.do(row['path'], 'Olvidando…', azul.forget, self.state['path'], row['path'])
 
+    def forget_phone(self, row):
+        if QMessageBox.question(self, 'Olvidar', f"¿Olvidar «{row['name']}»? Dejarán de llegar sus avisos y habrá que enlazarlo de nuevo.") == QMessageBox.StandardButton.Yes:
+            self.do(row['path'], 'Olvidando…', azul.phone_forget, row['path'])
+
     def paint(self):
         self.empty()
         s = self.state
         for r in self.phones:
+            if r.get('nuevo'):
+                v = self.card(r['name'], f"Quiere enlazarse contigo. Acepta solo si en el móvil sale el mismo código: {r['codigo']}" if r['pide'] else f"Acéptalo en el móvil. Tiene que salir este código: {r['codigo']}" if r['espera'] else 'Un móvil de tu wifi, sin enlazar.',
+                              color='#f5b21d', alert=self.said.get(r['path'], ''))
+                self.foot(v, mini('Aceptar' if r['pide'] else 'Enlazar', lambda r=r: self.do(r['path'], 'Llamándolo…', azul.phone_join, r['path'], r['pide'])) if r['pide'] or not r['espera'] else None,
+                          mini('Dejarlo', lambda r=r: self.do(r['path'], '', azul.phone_stop, r['path'])) if r['espera'] else None)
+                continue
             v = self.card(r['name'], ('Tu móvil, conectado por la wifi con KDE Connect' + (f". Batería al {r['battery']} %" if r['battery'] is not None else '')) if r['on'] else 'Tu móvil, enlazado con KDE Connect. Ahora no está en la wifi.',
                           color='#1fbf83' if r['on'] else '#5a8df0', alert=self.said.get(r['path'], ''))
             if r['on'] and self.busy != r['path']:
-                self.foot(v, mini('Hacer que suene', lambda r=r: self.do(r['path'], 'Llamándolo…', azul.ring, r['path'])))
+                self.foot(v, mini('Hacer que suene', lambda r=r: self.do(r['path'], 'Llamándolo…', azul.ring, r['path'])), mini('Olvidar', lambda r=r: self.forget_phone(r)))
+        if not self.phones:
+            self.card('¿Y tu móvil?', 'Instala KDE Connect en él, ábrelo con la misma wifi, y aparecerá aquí para enlazarlo.', color='#9fb4bd')
         if s is None:
             self.box.addWidget(label('Mirando…'))
         elif isinstance(s, str) or not s['path']:

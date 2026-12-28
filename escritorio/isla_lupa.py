@@ -62,6 +62,8 @@ PLACES = (
     ('Aplicaciones', 'programas apps instaladas todas', 'pagina:apps', 'apps', '#4f7fd6'),
     ('Vista global de los escritorios', 'espacios escritorios ventanas vista abiertas', 'pagina:overview', 'apps', '#4f7fd6'),
     ('Recuperar la última ventana cerrada', 'recuperar cristales cerrada ventana deshacer abrir otra vez', 'util:recoger', 'apps', '#4f7fd6'),
+    ('Grabar la pantalla en vídeo', 'grabar video pantalla capturar grabacion tutorial parar', 'util:graba:zona', 'capturas', '#ff5d5d'),
+    ('La terminal que baja', 'terminal consola desplegable yakuake orden f12', 'util:baja', 'terminal', '#1fbf83'),
     ('Zonas: poner varias ventanas a la vez', 'zonas repartir ventanas cuatro tres restaurar minimizadas mosaico esquinas columnas dividir pantalla', 'util:zonas', 'apps', '#4f7fd6'),
     ('Seguir donde lo dejé la última vez', 'seguir ayer sesion restaurar abrir ventanas de antes donde lo deje continuar', 'util:seguir', 'apps', '#4f7fd6'),
     ('Ordenar las ventanas', 'juntar traer ventanas ordenar perdidas fuera', 'util:ordena', 'apps', '#4f7fd6'),
@@ -313,7 +315,10 @@ class Lupa:
         """Los ajustes de Plasma, con el nombre y las palabras que ellos mismos traen."""
         if self.kcm_ is None:
             rows = []
+            import propios
             for path in Path('/usr/share/applications').glob('kcm_*.desktop'):
+                if path.stem in propios.GONE:
+                    continue
                 p = configparser.ConfigParser(interpolation=None, strict=False)
                 with contextlib.suppress(OSError, configparser.Error, KeyError, UnicodeDecodeError):
                     p.read(path, encoding='utf-8')

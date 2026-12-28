@@ -105,6 +105,45 @@ def phones():
         return []
 
 
+def _phone(path, method, back=None):
+    try:
+        got = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(KDEC, path, KDEC + '.device', method, None, None, Gio.DBusCallFlags.NO_AUTO_START, 4000, None).unpack()
+        return got[0] if got else back
+    except GLib.Error as error:
+        raise Problema('El móvil no contesta. Mira que esté en la misma wifi y con KDE Connect abierto.') from error
+
+
+def new_phones():
+    """Móviles de la misma wifi con KDE Connect abierto y aún sin enlazar. 'pide': es él quien quiere enlazarse. 'codigo': el que tiene que salir igual en los dos."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+        def ask(path, face, method, args=None):
+            return bus.call_sync(KDEC, path, face, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, 2000, None).unpack()[0]
+        rows = []
+        for key in ask('/modules/kdeconnect', KDEC + '.daemon', 'devices', GLib.Variant('(bb)', (True, False))):
+            path = '/modules/kdeconnect/devices/' + key
+            d = ask(path, 'org.freedesktop.DBus.Properties', 'GetAll', GLib.Variant('(s)', (KDEC + '.device',)))
+            if not d.get('isPaired'):
+                waits = bool(d.get('isPairRequested') or d.get('isPairRequestedByPeer'))
+                rows.append({'path': path, 'name': str(d.get('name') or 'Móvil'), 'pide': bool(d.get('isPairRequestedByPeer')), 'espera': waits, 'codigo': str(d.get('verificationKey') or '') if waits else ''})
+        return rows
+    except GLib.Error:
+        return []
+
+
+def phone_join(path, asked=False):
+    _phone(path, 'acceptPairing' if asked else 'requestPairing')
+
+
+def phone_stop(path):
+    _phone(path, 'cancelPairing')
+
+
+def phone_forget(path):
+    _phone(path, 'unpair')
+
+
 def ring(path):
     try:
         Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(KDEC, path + '/findmyphone', KDEC + '.device.findmyphone', 'ring', None, None, Gio.DBusCallFlags.NO_AUTO_START, 4000, None)

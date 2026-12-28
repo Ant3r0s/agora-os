@@ -3,6 +3,7 @@
 
     terminal.py [carpeta]              abre una ventana ahí
     terminal.py [carpeta] -e orden…    abre una ventana con esa orden
+    terminal.py --baja                 la que baja desde arriba con F12, y se recoge
 
 El emulador es VTE, el de la terminal de GNOME: lo que funciona en una terminal normal funciona aquí.
 Encima lleva cristal, un vidrio por cada orden (verde si salió bien, coral si falló), división de la ventana y «dilo con tus palabras».
@@ -241,7 +242,7 @@ class Panel(Gtk.Box):
 
     def line(self, row):
         got = self.vte.get_text_range_format(Vte.Format.TEXT, row, 0, row, self.vte.get_column_count())
-        return (got[0] if isinstance(got, tuple) else got or '').rstrip()
+        return ((got[0] if isinstance(got, tuple) else got) or '').rstrip()
 
     def output(self, mark):
         """Lo que escribió esa orden."""
@@ -433,9 +434,13 @@ class Ventana(Gtk.ApplicationWindow):
         self.shelf.add(self.bar)
         root.pack_start(self.shelf, False, False, 0)
         self.new_tab(folder, argv)
+        self.place()
         self.show_all()
         self.panel.vte.grab_focus()
         self.clock = GLib.timeout_add_seconds(2, self.look)
+
+    def place(self):
+        """Antes de enseñarse. La que baja aquí se cuelga del borde de la pantalla."""
 
     # ----- cristal -----
     def back(self, _w, c):
@@ -905,7 +910,7 @@ class Ventana(Gtk.ApplicationWindow):
     def more(self):
         menu = Gtk.Menu()
         menu.attach_to_widget(self.more_button)
-        self.pop(menu, [*self.common(self.panel), None, ('Devolver lo borrado o cambiado', self.nets), None, ('Letra más grande', lambda: self.zoom(1)), ('Letra más pequeña', lambda: self.zoom(-1)), None, ('Abrir en Konsole', lambda: subprocess.Popen(['konsole', '--workdir', self.panel.cwd()], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))])
+        self.pop(menu, [*self.common(self.panel), None, ('Devolver lo borrado o cambiado', self.nets), None, ('Letra más grande', lambda: self.zoom(1)), ('Letra más pequeña', lambda: self.zoom(-1))])
         menu.popup_at_widget(self.more_button, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, None)
 
     def leaving(self, *_):
@@ -914,12 +919,90 @@ class Ventana(Gtk.ApplicationWindow):
             self.say(('Sigue en marcha ' if len(names) == 1 else 'Siguen en marcha ') + ', '.join(f'«{n}»' for n in names[:4]) + '.', ('Cerrar igualmente', lambda: (setattr(self, 'sure', True), self.close())))
             return True
         with contextlib.suppress(GLib.Error, TypeError):     # por si te arrepientes de cerrarla
-            Gio.bus_get_sync(Gio.BusType.SESSION).call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Rota', GLib.Variant('(ss)', (APP, json.dumps(self.state()))), None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None, None)
+            isinstance(self, Baja) or Gio.bus_get_sync(Gio.BusType.SESSION).call('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Rota', GLib.Variant('(ss)', (APP, json.dumps(self.state()))), None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None, None)
             Gio.bus_get_sync(Gio.BusType.SESSION).flush_sync()
         GLib.source_remove(self.clock)
         self.clear_bar()
         for p in self.panels():
             p.end()
+        return False
+
+
+class Baja(Ventana):
+    """La terminal que baja: siempre la misma, con lo que dejaste en marcha. F12 la trae y la recoge."""
+    TOP, FALL = 46, .14                                  # deja sitio a la isla; lo que tarda en bajar, en segundos
+
+    def place(self):
+        self.edge = None
+        self.set_title('Terminal que baja')
+        self.set_visual(self.get_screen().get_rgba_visual() or self.get_visual())
+        try:
+            gi.require_version('GtkLayerShell', '0.1')
+            from gi.repository import GtkLayerShell as edge
+        except (ValueError, ImportError):
+            return
+        if not edge.is_supported():
+            return
+        self.edge = edge
+        edge.init_for_window(self)
+        edge.set_namespace(self, 'nimbo-terminal')
+        edge.set_layer(self, edge.Layer.TOP)
+        edge.set_anchor(self, edge.Edge.TOP, True)
+        self.fit()
+
+    def fit(self):
+        """En la pantalla donde trabajas, ancha y a media altura."""
+        from lienzo import App as Lienzo
+        monitor = Lienzo.monitor_here()
+        g = monitor.get_geometry()
+        self.edge.set_monitor(self, monitor)
+        self.edge.set_margin(self, self.edge.Edge.TOP, self.TOP)
+        self.edge.set_keyboard_mode(self, self.edge.KeyboardMode.EXCLUSIVE)      # al bajar se escribe sin tocar nada
+        self.set_size_request(round(min(1500, g.width * .9)), round(g.height * .5))
+        GLib.timeout_add(350, self.share)
+        if self.get_settings().get_property('gtk-enable-animations'):
+            begun = time.monotonic()
+
+            def fall(*_):
+                part = min(1, (time.monotonic() - begun) / self.FALL)
+                self.edge.set_margin(self, self.edge.Edge.TOP, round(self.TOP - 60 * (1 - part) ** 3))
+                Gtk.Widget.set_opacity(self, .2 + .8 * part)
+                return part < 1
+            Gtk.Widget.set_opacity(self, .2)
+            self.add_tick_callback(fall)
+
+    def share(self):
+        """Ya tiene el teclado: desde aquí, quien toques se lo queda y ella sigue a la vista."""
+        self.edge.set_keyboard_mode(self, self.edge.KeyboardMode.ON_DEMAND)
+        return False
+
+    def toggle(self):
+        if self.get_visible():
+            return self.hide()
+        if self.edge:
+            self.fit()
+        self.show()
+        self.present()
+        return self.panel.vte.grab_focus()
+
+    def back(self, w, c):
+        c.save()
+        c.set_operator(cairo.OPERATOR_SOURCE)
+        c.set_source_rgba(0, 0, 0, 0)
+        c.paint()
+        c.set_operator(cairo.OPERATOR_OVER)
+        W, H = self.get_allocated_width(), self.get_allocated_height()
+        rounded(c, 1, 1, W - 2, H - 2, 18)
+        c.clip()
+        c.push_group()
+        super().back(w, c)
+        c.pop_group_to_source()
+        c.paint_with_alpha(.95)
+        c.restore()
+        rounded(c, 1, 1, W - 2, H - 2, 18)
+        c.set_source_rgba(*rgb(BAD if getattr(self, 'risky', False) else '#1fbf83'), .8)
+        c.set_line_width(1.6)
+        c.stroke()
         return False
 
 
@@ -934,14 +1017,17 @@ class Programa(Gtk.Application):
         self.dress(hour() != 'dia')
         with contextlib.suppress(GLib.Error, TypeError):     # sin bus la terminal sirve igual
             one = '<arg type="s" direction="out"/>'
-            node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{APP}"><method name="Estado">{one}</method><method name="Mirar"><arg type="s" direction="in"/>{one}</method>'
+            node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{APP}"><method name="Baja"/><method name="Estado">{one}</method><method name="Mirar"><arg type="s" direction="in"/>{one}</method>'
                                                 f'<method name="Hacer"><arg type="s" direction="in"/>{one}</method></interface></node>')
             self.get_dbus_connection().register_object('/Terminal', node.interfaces[0], self.called, None, None)
 
     def called(self, _link, _who, _path, _face, method, args, back):
         """Lo que piden Ágora y la IA que tengas al lado."""
+        if method == 'Baja':
+            self.drop()
+            return back.return_value(None)
         try:
-            rows = [w for w in self.get_windows() if isinstance(w, Ventana)]          # GTK pone delante la última que se tocó
+            rows = [w for w in self.get_windows() if isinstance(w, Ventana) and (not isinstance(w, Baja) or method != 'Estado' and w.get_visible())]          # GTK pone delante la última que se tocó
             if method == 'Estado':
                 said = json.dumps([w.state() for w in rows])
             else:
@@ -952,7 +1038,11 @@ class Programa(Gtk.Application):
         except (ValueError, TypeError, AttributeError, KeyError, IndexError) as error:
             print('terminal:', method, type(error).__name__, error, file=sys.stderr, flush=True)
             said = '{}' if method == 'Mirar' else '!No he entendido eso.'
-        back.return_value(GLib.Variant('(s)', (said,)))
+        return back.return_value(GLib.Variant('(s)', (said,)))
+
+    def drop(self):
+        w = next((w for w in self.get_windows() if isinstance(w, Baja)), None)
+        return w.toggle() if w else Baja(self, str(HOME))
 
     def dress(self, dark):
         ink, soft, plate, line, solid = ('#eef6f4', 'rgba(238,246,244,.72)', 'rgba(255,255,255,.09)', 'rgba(255,255,255,.18)', '#143645') if dark else ('#10262d', 'rgba(16,38,45,.72)', 'rgba(255,255,255,.62)', 'rgba(16,60,70,.18)', '#ffffff')
@@ -978,6 +1068,9 @@ class Programa(Gtk.Application):
             with contextlib.suppress(ValueError, TypeError, AttributeError):
                 for row in json.loads(args[1])[:8]:
                     self.open_window(str(HOME)).mount(row)
+            return 0
+        if args[:1] == ['--baja']:
+            self.drop()
             return 0
         if '-e' in args:
             k = args.index('-e')

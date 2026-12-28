@@ -46,9 +46,9 @@ COLORS={'Internet y dispositivos':'#25c0c8','Pantalla y sonido':'#ff8f6b','Tecla
  'Aspecto y ventanas':'#ee4f9b','Mantenimiento y copias':'#2fd3a0','Información técnica':'#8fb4bd'}
 
 def rest():
- """Lo que todavía no tiene sitio en los Ajustes de Ágora: se abre en su ventana de siempre."""
+ """Lo que se queda en su ventana de siempre: la pantalla de entrada, que es del sistema y no de Ágora."""
  import propios
- return [r for r in catalog() if r['id'] not in propios.KCM]
+ return [r for r in catalog() if r['id'] not in propios.KCM and r['id'] not in propios.GONE]
 
 def launch(screen,entry):
  # Solo se abre un módulo de los instalados, sin pasar por ninguna consola.
@@ -64,7 +64,7 @@ def find(screen,text,limit=12):
  return done+[(r['name'],'Ajuste del sistema: '+r['description'] if r['description'] else 'Ajuste del sistema',SIGNS[r['group']],lambda e=r:launch(screen,e)) for r in rest() if matches(r,text)][:limit]
 
 class ControlPC(QWidget):
- """Todos los ajustes: arriba los de Ágora; debajo, los raros, que aún usan la ventana del sistema."""
+ """Todos los ajustes: los de Ágora, y debajo lo poco que es del sistema."""
  def __init__(self,screen):
   super().__init__();self.screen=screen
   from vitral_piezas import column,label
@@ -86,8 +86,8 @@ class ControlPC(QWidget):
    else:self.box.addWidget(label(f'No hay ningún ajuste para «{text}». Prueba con otra palabra.','muted'))
    self.box.addStretch();return
   self.box.addLayout(tiles([(p[1],'',p[3],lambda k=p[0]:tune(self.screen,k),p[2]) for p in PARTS],across,True)[0])
-  self.box.addWidget(label('Los que casi nunca se tocan','laminaTitulo'));self.box.addWidget(label('Estos se abren todavía en la ventana del sistema.','muted'))
   extra=rest()
+  if extra:self.box.addWidget(label('Lo que es del sistema','laminaTitulo'));self.box.addWidget(label('Se abre en su propia ventana.','muted'))
   for group in [*GROUPS,'Información técnica']:
    rows=[(r['name'],'',COLORS[group],lambda e=r:launch(self.screen,e),SIGNS[group]) for r in extra if r['group']==group]
    if rows:self.box.addWidget(label(group,'eyebrow'));self.box.addLayout(tiles(rows,across,True)[0])

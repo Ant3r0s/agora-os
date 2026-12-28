@@ -38,6 +38,18 @@ registerShortcut('NimboEspacioDespues','Ágora · Al espacio siguiente','Meta+Ct
 registerShortcut('NimboCopiado','Ágora · Lo que has copiado','Meta+V',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Ir','pagina:taller/copiado'));
 for(let n=1;n<10;n++)registerShortcut('NimboBarra'+n,'Ágora · El programa '+n+' de la barra','Meta+'+n,()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','barra:'+n));
 
+/* Lo que abría KDE con estas teclas lo abre Ágora. Las segundas teclas de cada una las pone atajos_kde.py. */
+registerShortcut('NimboTerminal','Ágora · Terminal','Ctrl+Alt+T',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:terminal'));
+registerShortcut('NimboBaja','Ágora · La terminal que baja','F12',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','baja'));
+registerShortcut('NimboMonitor','Ágora · Monitor','Meta+Esc',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:monitor'));
+registerShortcut('NimboAjustes','Ágora · Ajustes','Meta+I',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:ajustes'));
+registerShortcut('NimboPantallas','Ágora · Pantallas','Meta+P',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:pantallas'));
+registerShortcut('NimboEmojis','Ágora · Emojis','Meta+.',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','abre:emojis'));
+registerShortcut('NimboGrabar','Ágora · Grabar una zona, y parar','Meta+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:zona'));
+registerShortcut('NimboGrabarPantalla','Ágora · Grabar la pantalla, y parar','Meta+Alt+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:pantalla'));
+registerShortcut('NimboGrabarVentana','Ágora · Grabar la ventana de delante, y parar','Meta+Ctrl+R',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Utensilio','graba:ventana'));
+registerShortcut('NimboPregunta','Ágora · Buscar y hacer, desde donde estaba KRunner','Alt+Space',()=>callDBus('org.nimbo.Centro','/Centro','org.nimbo.Centro','Palette'));
+
 registerShortcut('NimboGota','Ágora · La gota: qué hacer con el texto elegido','Meta+Shift+G',()=>callDBus('org.nimbo.Gota','/Gota','org.nimbo.Gota','Mostrar'));
 
 registerShortcut('NimboBuscar','Nimbo · Buscar y hacer','Meta+K',()=>open('palette'));

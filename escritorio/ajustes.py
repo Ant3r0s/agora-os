@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ajustes: el equipo entero en una ventana. Se busca o se toca, y cada cambio vale al momento.
 
-    ajustes.py [apartado]       red, aparatos, sonido, pantallas, aspecto, energia, bloqueo, programas, imprimir, facil, persona, equipo
+    ajustes.py [apartado]       red, aparatos, teclas, sonido, pantallas, aspecto, energia, bloqueo, programas, imprimir, facil, persona, equipo
 """
 import os
 import sys
@@ -16,6 +16,7 @@ import control_pc
 import luz
 import vitral
 import vitral_ciudad as ciudad
+from ajustes_mas import Mas, resto
 from ajustes_partes import PARTS
 from ajustes_piezas import Carga, Plano
 from archivos_piezas import behind
@@ -108,7 +109,7 @@ class Lado(QWidget):
             b.setChecked(k == key)
 
 
-class Ventana(casa.Ventana):
+class Ventana(Mas, casa.Ventana):
     least = (420, 400)
 
     def __init__(self, shell):
@@ -216,21 +217,6 @@ class Ventana(casa.Ventana):
         c = Placa(title, color or BY[self.part][3], seed or sum(map(ord, title or self.part)) % 97, .7)
         self.body.addWidget(c)
         return c.box
-
-    def more(self, *rows):
-        """Lo poco que aún no tiene sitio aquí se abre en la ventana del sistema."""
-        w = QWidget()
-        river = Rio(w)
-        self.body.addWidget(w)
-        self.body.addStretch()
-
-        def came(have):
-            have = {r['id'] for r in have}
-            for name, module in rows:
-                if module in have:
-                    river.addWidget(button(name, lambda m=module: self.kde(m), 'Se abre en la ventana del sistema'))
-            w.setMinimumHeight(river.heightForWidth(max(200, self.area.width() - 20)))
-        self.load(control_pc.catalog, came)              # la primera vez tarda, y la ventana no espera
 
     def kde(self, module):
         import propios
@@ -348,8 +334,7 @@ class Ventana(casa.Ventana):
 
     def join(self, r):
         if r['empresa'] and not r['guardada']:
-            self.say('Esta red pide usuario y contraseña de empresa.', 'Abrir en el sistema', lambda: self.kde('kcm_networkmanagement'))
-            return
+            return self.join_company(r)
         key = ''
         if r['clave'] and not r['guardada']:
             said, got = casa.ask(self, r['nombre'], 'Escribe la contraseña de esta red. Se guarda en el equipo.', [('clave', 'Contraseña', '', True)], (('no', 'Cancelar', ''), ('si', 'Conectar', 'primary')))
@@ -391,7 +376,7 @@ class Ventana(casa.Ventana):
     # ---------- bluetooth ----------
     def see_aparatos(self):
         box = self.card()
-        box.addWidget(line('Tus aparatos', 'Auriculares, mandos, teclados y el móvil. Se buscan, se emparejan y se ve su batería en el panel del escritorio.', act('Abrir aparatos', lambda: casa.hub_call('Control', 'bluetooth') or self.kde('kcm_bluetooth'), '', 'primary')))
+        box.addWidget(line('Tus aparatos', 'Auriculares, mandos, teclados y el móvil. Se buscan, se emparejan y se ve su batería en el panel del escritorio.', act('Abrir aparatos', lambda: casa.hub_call('Control', 'bluetooth'), '', 'primary')))
         self.load(lambda: (equipo.pointers(), equipo.keyboard(), equipo.pads()), self.show_hands)
 
     def show_hands(self, got):
@@ -420,7 +405,7 @@ class Ventana(casa.Ventana):
             box.addWidget(line(name, 'Conectado y listo'))
         if not pads:
             box.addWidget(label('Conecta uno por cable o por Bluetooth y aparecerá aquí.', 'muted', True))
-        self.body.addStretch()
+        self.load(lambda: (resto.pens(), resto.bolts(), [s.name() for s in casa.QApplication.screens()]), lambda got: (self.show_pens(got), self.body.addStretch()))
 
     # ---------- sonido ----------
     def see_sonido(self):
@@ -678,7 +663,10 @@ class Ventana(casa.Ventana):
             box.addWidget(line('Encender el cortafuegos', 'Se abre la terminal con la orden y tu contraseña la pones tú', act('Encender', lambda: self.install('sudo ufw enable'))))
         box = self.card('Tus contraseñas')
         box.addWidget(line('Llaves', 'Guárdalas cifradas y cópialas con un toque', act('Abrir Llaves', lambda: casa.run(['/usr/bin/python', casa.HERE / 'llaves.py']))))
-        self.more(('Aspecto de la pantalla de bloqueo', 'kcm_screenlocker'))
+        if resto.remote():
+            box = self.card('Escritorio remoto', seed=77)
+            box.addWidget(line('Se puede entrar en este equipo desde otro', 'Con usuario y contraseña, por la red', act('Apagarlo', lambda: self.act(resto.remote_off, then=self.again, said='Apagado'))))
+        self.body.addStretch()
 
     # ---------- programas ----------
     def see_programas(self):
@@ -705,7 +693,7 @@ class Ventana(casa.Ventana):
             box.addWidget(label('Nada, aparte de Ágora.', 'muted'))
         box = self.card('Al día', seed=55)
         box.addWidget(line('Actualizar el sistema', 'Qué cambia, un punto de vuelta y comprobar que todo arranca', act('Ver novedades', lambda: casa.hub_call('Ir', 'pagina:control'))))
-        self.more(('Permisos de las aplicaciones', 'kcm_app-permissions'))
+        self.load(lambda: (resto.permits(), resto.folders(), resto.recents(), resto.entry()), self.show_grants)
 
     def show_kind(self, r):
         if r['puede']:
@@ -740,8 +728,15 @@ class Ventana(casa.Ventana):
         def came(rows):
             for r in rows:
                 self.near.addWidget(line(r['nombre'], 'Encontrada', act('Añadir', lambda r=r: self.act(equipo.printer_add, r['id'], r['nombre'], then=self.again, said='Impresora añadida'), '', 'primary')))
-            self.say(f'{len(rows)} encontradas' if rows else 'No aparece ninguna. Enciéndela y ponla en la misma wifi.', *(() if rows else ('Añadir a mano', lambda: self.kde('kcm_printer_manager'))))
+            self.say(f'{len(rows)} encontradas' if rows else 'No aparece ninguna. Enciéndela y ponla en la misma wifi.', *(() if rows else ('Añadir a mano', self.printer_by_hand)))
         self.load(equipo.printers_near, came)
+
+    def printer_by_hand(self):
+        said, got = casa.ask(self, 'Añadir a mano', 'La dirección de la impresora en tu red. Suele venir en su pantalla o en la página de configuración que imprime.', [('ip', 'Dirección, por ejemplo 192.168.1.40', '', False), ('nombre', 'Nombre', 'Impresora', False)])
+        place = got['ip'].strip()
+        if said == 'si' and place:
+            self.say('Hablando con ella…', seconds=30)
+            self.act(equipo.printer_add, place if '://' in place else f'ipp://{place}/ipp/print', got['nombre'].strip() or 'Impresora', then=self.again, said='Impresora añadida')
 
     def drop_printer(self, r):
         if casa.ask(self, f"¿Quitar {r['nombre']}?", 'Podrás volver a añadirla cuando quieras.', buttons=(('no', 'Cancelar', ''), ('si', 'Quitar', 'primary'))) == 'si':
@@ -841,6 +836,9 @@ class Ventana(casa.Ventana):
         self.body.addWidget(Losa('Qué gasta cada programa', 'Abre el Monitor', '#7cc043', lambda: casa.run(['/usr/bin/python', casa.HERE / 'monitor.py']), 'monitor', True))
         self.body.addWidget(Losa('Qué ocupa sitio', 'Lo que más pesa en el disco', '#f5b21d', lambda: casa.hub_call('Ir', 'pagina:taller/pesos'), 'archivos', True))
         self.body.addWidget(Losa('Discos', 'Salud, espacio y memorias que conectes', '#2fd3a0', lambda: casa.run(['/usr/bin/python', casa.HERE / 'discos.py']), 'discos', True))
+        self.when = self.card('Fecha y hora', seed=39)
+        self.load(resto.clock, self.show_clock)
+        self.facts_card()
         self.body.addStretch()
 
 

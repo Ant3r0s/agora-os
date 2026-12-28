@@ -51,6 +51,16 @@ def web(url):
  app=QApplication.instance()
  if app and hasattr(app,'nimbo_hub'):app.nimbo_hub.bridge.OpenWeb(url);return
  bus=QDBusConnection.sessionBus();msg=__import__('PyQt6.QtDBus',fromlist=['QDBusMessage']).QDBusMessage.createMethodCall('org.nimbo.Centro','/Centro','org.nimbo.Centro','OpenWeb');msg.setArguments([url]);bus.call(msg)
+# Los programas propios que tienen tecla: guion, identidad y con qué se abren
+OWN_KEYS={'terminal':('terminal.py','org.nimbo.Terminal'),'monitor':('monitor.py','org.nimbo.Monitor'),'ajustes':('ajustes.py','org.nimbo.Ajustes'),'pantallas':('ajustes.py','org.nimbo.Ajustes','pantallas'),'emojis':('emojis.py','org.nimbo.Emojis')}
+def own_key(name):
+ """La terminal que baja y la grabación: si ya están en marcha se les avisa por el bus, que es instantáneo; si no, arrancan por su cuenta y sobreviven a un reinicio de Ágora."""
+ app,place,method,script,args=('org.nimbo.Terminal','/Terminal','Baja','terminal.py',['--baja']) if name=='baja' else ('org.nimbo.Grabar','/Grabar','Para','grabar.py',[name.partition(':')[2]])
+ bus=QDBusConnection.sessionBus()
+ if bus.interface().isServiceRegistered(app).value():bus.send(QDBusMessage.createMethodCall(app,place,app,method));return
+ # con este nombre de unidad el portal sabe que el permiso de ver la pantalla es de Capturas, y no lo comparte con nadie
+ unit=[f'--unit=app-nimbo-org.nimbo.Capturas-{time.time_ns()}.scope'] if name!='baja' else []
+ subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect',*unit,'/usr/bin/python',str(HERE/script),*args],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 class Plot(QWidget):
  def __init__(self,color=tema.CYAN):
   super().__init__();self.points=collections.deque(maxlen=50);self.color=color;self.setMinimumHeight(24)
@@ -304,6 +314,9 @@ class Bridge(QObject):
    if what in ('izquierda','derecha','arriba','abajo') and name.startswith('lado:'):view.put_side(what)
    elif what in ('1','-1') and name.startswith('espacio:'):view.step(int(what))
   elif name in ('captura','captura:pantalla','captura:ventana'):subprocess.Popen(['systemd-run','--user','--scope','--quiet','--collect','/usr/bin/python',str(Path(__file__).with_name('capturas.py')),name.partition(':')[2] or 'zona'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+  elif name.startswith('abre:') and name[5:] in OWN_KEYS:
+   script,app,*more=OWN_KEYS[name[5:]];self.hub.working_screen().command_app(['/usr/bin/python',str(HERE/script),*more],app)
+  elif name=='baja' or name.startswith('graba:'):own_key(name)
   elif name=='bandeja':self.hub.tray().toggle(self.hub.interaction_screen or '')
  @pyqtSlot()
  def Palette(self):
@@ -356,6 +369,7 @@ class Bridge(QObject):
   return '[]' if self.hub.locked else json.dumps([{'clave':k,'titulo':m.get('title',''),'app':m.get('app','')} for k,m in self.hub.native.clients.items()])
  def util(self,name,screen):
   if name=='gestos':screen.gestures()
+  elif name=='baja' or name.startswith('graba:'):own_key(name)
   elif name=='ciudad':self.hub.foreground=True;self.hub.place();screen.set_city(not screen.city_mode)
   elif name=='copiar':self.hub.copy_text()
   elif name=='ordena':self.hub.recover_windows('recuperación manual')

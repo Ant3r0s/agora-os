@@ -40,7 +40,7 @@ class Arrastra(QFrame):
         self.setObjectName('card')
         box = QHBoxLayout(self)
         box.setContentsMargins(12, 5, 12, 5)
-        box.addWidget(label('Arrástrala desde aquí'))
+        box.addWidget(label('Arrástrala'))
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip('Suéltala en un correo, un chat o una carpeta')
         self.at = QPoint()
@@ -73,8 +73,10 @@ class Ventana(casa.Ventana):
         top = QHBoxLayout()
         self.b_zone = button('Elegir una zona', lambda: self.shoot('zona'), 'Impr Pant, o Mayús+Windows+S, desde cualquier sitio', 'primary')
         top.addWidget(self.b_zone)
-        top.addWidget(button('Toda la pantalla', lambda: self.shoot('pantalla')))
-        top.addWidget(button('En 5 segundos', lambda: self.shoot('pantalla', 5), 'Para pillar un menú abierto'))
+        self.b_whole = button('Pantalla', lambda: casa.under(self.b_whole, [('Ahora', lambda: self.shoot('pantalla')), ('En 5 segundos, para pillar un menú abierto', lambda: self.shoot('pantalla', 5))]), 'La pantalla entera')
+        top.addWidget(self.b_whole)
+        self.b_film = button('Grabar vídeo', self.film, 'Meta+R graba una zona, y Meta+R la acaba')
+        top.addWidget(self.b_film)
         top.addStretch()
         self.drag = Arrastra(self)
         self.b_text, self.b_pin, self.b_city = button('Copiar el texto', self.read), button('Clavarla', self.pin, 'La deja encima de todo'), button('A la conversación', self.to_city)
@@ -148,6 +150,24 @@ class Ventana(casa.Ventana):
         self.shooting = True
         self.hide()                                      # que no salga ella
         QTimer.singleShot(350 + wait * 1000, lambda: self.take(way))
+
+    def film(self):
+        """Grabar, y qué se oye. Lo que está en marcha se para en la isla o con la misma tecla."""
+        import grabar_ajustes
+        now = grabar_ajustes.choices()
+
+        def go(way):
+            self.hide()
+            QTimer.singleShot(350, lambda: (casa.hub_call('Utensilio', 'graba:' + way) or casa.run(['/usr/bin/python', casa.HERE / 'grabar.py', way]), self.close()))
+        casa.under(self.b_film, [('Una zona', lambda: go('zona')), ('La pantalla entera', lambda: go('pantalla')), None,
+                                                  ('Con lo que suena', lambda: grabar_ajustes.choices(sonido=not now['sonido']), now['sonido']), ('Con mi voz', lambda: grabar_ajustes.choices(micro=not now['micro']), now['micro']), None,
+                                                  ('Ver las grabaciones', lambda: casa.run(['/usr/bin/python', casa.HERE / 'archivos.py', self.films()]))])
+
+    @staticmethod
+    def films():
+        place = casa.special('Vídeos') / 'Grabaciones'
+        place.mkdir(parents=True, exist_ok=True)
+        return place
 
     def take(self, way):
         fd, name = tempfile.mkstemp(suffix='.png', prefix='nimbo-captura-', dir=os.environ.get('XDG_RUNTIME_DIR'))

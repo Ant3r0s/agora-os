@@ -2,6 +2,7 @@
 """Elegir un trozo de pantalla, en vidrio. Congela lo que se ve y deja la imagen en un archivo.
 
     recorte.py salida.png        0 si has elegido, 1 si lo has dejado
+    recorte.py --sitio           no guarda nada: escribe dónde cae, «x y ancho alto», para grabarlo
 
 Arrastrar: esa zona. Un toque: la ventana de debajo. Intro: la pantalla entera. Esc o botón derecho: nada.
 La foto la hace el motor del sistema, sin ventana: solo él tiene permiso para mirar la pantalla.
@@ -132,7 +133,7 @@ class Hoja(Sheet):
         if self.at:
             self.glass(c, W, H)
         if not self.start and (self.app.last in (None, self)):
-            self.pill(c, HELP, W / 2, 34 if not self.at or self.at[1] > 90 else H - 34, 620)
+            self.pill(c, HELP if self.app.out else 'Grabar   ·   ' + HELP, W / 2, 34 if not self.at or self.at[1] > 90 else H - 34, 620 if self.app.out else 700)
 
     @staticmethod
     def pill(c, text, x, y, wide):
@@ -175,7 +176,7 @@ class Hoja(Sheet):
 
 class Recorte:
     def __init__(self, out):
-        self.out, self.rows, self.last, self.sheets, self.code = Path(out), [], None, [], 1
+        self.out, self.rows, self.last, self.sheets, self.code = Path(out) if out else None, [], None, [], 1
 
     def start(self):
         fd, name = tempfile.mkstemp(suffix='.png', prefix='nimbo-recorte-', dir=os.environ.get('XDG_RUNTIME_DIR'))
@@ -219,7 +220,10 @@ class Recorte:
                 old.w.queue_draw()
 
     def end(self, sheet, box=None):
-        if sheet and box:
+        if sheet and box and self.out is None:
+            print(*(round(v) for v in (box[0] + sheet.g.x, box[1] + sheet.g.y, *box[2:])), flush=True)
+            self.code = 0
+        elif sheet and box:
             sheet.crop(box).savev(str(self.out), 'png', [], [])
             self.code = 0
         for s in self.sheets:
@@ -229,7 +233,7 @@ class Recorte:
 
 
 if __name__ == '__main__':
-    one = Recorte(sys.argv[1])
+    one = Recorte('' if sys.argv[1] == '--sitio' else sys.argv[1])
     if not one.start():
         sys.exit(2)
     Gtk.main()

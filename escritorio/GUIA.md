@@ -358,6 +358,11 @@ Son programas propios. Los de antes siguen instalados y `python3 ~/.local/share/
 - **Ordenar la barra.** Arrastra cualquier icono a otro sitio, también al otro lado de una línea. El orden vale para todas las pantallas. Con clic derecho: mover a un lado u «Ordenar la barra como al principio».
 - **Monitor.** Cada programa es un edificio, más alto cuanta más memoria gasta. Tócalo para cerrarlo.
 - **Capturas.** `Impr Pant` o `Meta + Mayús + S`: arrastra una zona, toca una ventana o pulsa Intro para la pantalla entera. `Mayús + Impr Pant` hace la pantalla sin preguntar y `Meta + Impr Pant`, la ventana de delante. Tapar cubre de verdad: lo de debajo no va en la imagen.
+- **Grabar la pantalla.** `Meta + R` graba una zona, `Meta + Alt + R` la pantalla y `Meta + Ctrl + R` el sitio de la ventana de delante. La misma tecla, o «parar» en la isla, lo acaba. La primera vez el sistema pregunta qué pantallas puede ver: marca las dos y no vuelve a preguntar. Se guarda en Vídeos/Grabaciones. En Capturas, «Grabar vídeo» elige si se oye lo que suena y tu voz; el micrófono viene apagado.
+- **La terminal que baja.** `F12` la trae y la recoge, con lo que dejaste en marcha. Sustituye a Yakuake.
+- **Atajos de teclado.** En Ajustes se ven todos y se cambian pulsando la combinación nueva. Para devolver las teclas a KDE: `python3 ~/.local/share/nimbo-centro/atajos_kde.py --deshacer`.
+- **Enlazar un móvil.** En el panel de Bluetooth, con KDE Connect abierto en el móvil y la misma wifi. Acepta solo si el código coincide.
+- **Lo que sigue siendo de KDE.** El motor de ventanas, la contraseña de administrador, el bloqueo, la entrada, el permiso para ver la pantalla y los servicios de debajo. Sus programas repetidos siguen instalados, fuera del menú; `propios.py --quitar` los devuelve.
 - **La bandeja.** `Meta + Mayús + B` o el borde izquierdo de la pantalla. Suelta archivos, textos y fotos y sácalos juntos en otro sitio.
 - **El hilo.** En la ficha de un archivo, en Archivos: de qué web, correo o conversación salió. Solo sabe lo que pase a partir de ahora por los programas de Ágora.
 - **Un edificio por proyecto.** Clic derecho en Ciudad, Proyectos. Cada carpeta que añadas levanta el suyo, con sus archivos, webs y conversaciones.

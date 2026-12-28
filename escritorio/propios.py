@@ -4,6 +4,7 @@
     propios.py --poner      Archivos abre las carpetas, el Visor fotos, PDF, vídeos y comprimidos, el Editor los textos; la terminal es la de Ágora,
                             y arrancan la gota, la memoria de carpetas, el correo y la vigilancia de webs
     propios.py --quitar     todo como estaba antes, sin borrar nada tuyo
+    propios.py --repetidos  solo quita del menú los de KDE que ya tienen uno de Ágora
     propios.py --estado
 """
 import json
@@ -24,10 +25,13 @@ PORTAL = 'org.freedesktop.impl.portal.desktop.nimbo'
 OLD = {'org.kde.dolphin': FILES, 'org.kde.konsole': TERM, 'org.kde.spectacle': SHOT}
 # Lo que antes era una ventana de KDE y ahora tiene sitio en los Ajustes de Ágora
 KCM = {'kcm_' + name: part for part, names in {
-    'red': 'networkmanagement proxy mobile_hotspot', 'aparatos': 'bluetooth mouse touchpad keyboard gamecontroller', 'sonido': 'pulseaudio soundtheme',
-    'pantallas': 'kscreen nightlight nighttime', 'aspecto': 'fonts animations', 'energia': 'powerdevilprofilesconfig energyinfo mobile_power', 'bloqueo': 'firewall',
-    'programas': 'componentchooser filetypes autostart updates', 'imprimir': 'printer_manager', 'facil': 'access cursortheme virtualkeyboard plasmakeyboard regionandlang',
-    'persona': 'users', 'equipo': 'about-distro disks'}.items() for name in names.split()}
+    'red': 'networkmanagement proxy mobile_hotspot mobile_wired mobile_wifi cellular_network', 'aparatos': 'bluetooth mouse touchpad keyboard gamecontroller touchscreen tablet bolt', 'teclas': 'keys', 'sonido': 'pulseaudio soundtheme audio_information',
+    'pantallas': 'kscreen nightlight nighttime', 'aspecto': 'fonts animations colors icons style lookandfeel wallpaper fontinst', 'energia': 'powerdevilprofilesconfig energyinfo mobile_power', 'bloqueo': 'firewall screenlocker krdpserver',
+    'programas': 'componentchooser filetypes autostart updates app-permissions desktoppaths recentFiles smserver', 'imprimir': 'printer_manager', 'facil': 'access cursortheme virtualkeyboard plasmakeyboard regionandlang',
+    'persona': 'users', 'equipo': 'about-distro disks clock solid_actions device_automounter firmware_security block_devices usb cpu vulkan egl glx wayland xserver kwinsupportinfo network interrupts vaapi opencl memory pci sensors edid'}.items() for name in names.split()}
+# Ajustes de piezas que Ágora no usa: Plasma, sus paneles y KRunner, o lo que ya decide el escritorio de vidrio. Ni se ofrecen ni se tocan.
+GONE = {'kcm_' + name for name in ('activities workspace kwinscreenedges kwintouchscreen kwindecoration kwin_virtualdesktops desktoptheme splashscreen kwintabbox landingpage plasmasearch qtquicksettings kwin_scripts kwinrules kwin_effects '
+                                   'kwinoptions kwinxwayland kup kded notifications feedback webshortcuts spellchecking kaccounts baloofile samba plasmalogin').split()}
 UNITS = HOME / '.config/systemd/user'
 ENABLED = ('nimbo-gota.service', 'nimbo-marea.timer', 'nimbo-dia.service', 'nimbo-penumbra.service', 'nimbo-correo.timer', 'nimbo-vigila.timer', 'nimbo-agenda.timer', 'nimbo-hoy.timer', 'nimbo-novedades.timer')
 LATER = ('nimbo-bienvenida.service',)                     # se activa, pero sale al entrar la próxima vez, no ahora en medio de lo que hagas
@@ -234,10 +238,26 @@ def take_over(before):
             yield app + '.desktop', new
 
 
-def spectacle(hide):
-    """Fuera de los menús, pero en su sitio: KWin mira ese archivo para dejarle hacer la foto que luego usa Ágora."""
-    path = HOME / '.local/share/applications/org.kde.spectacle.desktop'
-    whole = Path('/usr/share/applications/org.kde.spectacle.desktop')
+# Programas de KDE que ya tienen uno de Ágora: siguen instalados y a mano desde la terminal, pero no salen dos veces en el menú.
+TWICE = ('org.kde.spectacle', 'org.kde.dolphin', 'org.kde.konsole', 'org.kde.yakuake', 'systemsettings', 'kdesystemsettings', 'org.kde.kinfocenter', 'org.kde.plasma-systemmonitor', 'org.kde.plasma.emojier', 'org.kde.plasma-welcome',
+         'org.kde.kmenuedit', 'org.kde.kdeconnect.app', 'org.kde.kdeconnect.nonplasma', 'org.kde.kdeconnect.sms', 'org.kde.drkonqi.coredump.gui')
+
+
+def twice(hide):
+    for name in TWICE:
+        shade(name, hide)
+    yaku = HOME / '.config/autostart/yakuake.desktop'    # la terminal que baja es ya la de Ágora
+    if yaku.is_file():
+        lines = [x for x in yaku.read_text(encoding='utf-8').splitlines() if x.replace(' ', '') != 'Hidden=true']
+        if hide:
+            lines.insert(lines.index('[Desktop Entry]') + 1, 'Hidden=true')
+        yaku.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def shade(name, hide):
+    """Fuera de los menús, pero en su sitio: KWin mira el de Spectacle para dejarle hacer la foto que luego usa Ágora."""
+    path = HOME / f'.local/share/applications/{name}.desktop'
+    whole = Path(f'/usr/share/applications/{name}.desktop')
     if not path.is_file() and not (hide and whole.is_file()):
         return
     lines = [x for x in (path if path.is_file() else whole).read_text(encoding='utf-8').splitlines() if x.replace(' ', '') != 'NoDisplay=true']
@@ -258,7 +278,7 @@ def put():
     for path, text in pieces().items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    spectacle(True)
+    twice(True)
     icons()
     turns = list(take_over(before))                      # antes de tocar nada queda escrito cómo estaba
     _atomic(STATE, {'puestos': True, 'antes': before})
@@ -296,7 +316,7 @@ def take():
     for path in pieces():
         if str(path) in before['nuevos']:
             path.unlink(missing_ok=True)
-    spectacle(False)
+    twice(False)
     if before['carpetas']:
         do('xdg-mime', 'default', before['carpetas'], 'inode/directory')
     for key, value in before['conf'].items():
@@ -318,6 +338,9 @@ def main():
         put()
     elif what == '--quitar':
         take()
+    elif what == '--repetidos':
+        twice(True)
+        do('kbuildsycoca6')
     elif what != '--estado':
         return print(__doc__)
     print('Puestos' if on() else 'Quitados', '· las carpetas las abre', said('xdg-mime', 'query', 'default', 'inode/directory'))
