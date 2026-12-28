@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -u
+
+state_dir=/home/david/.local/state/neon-ops
+mkdir -p "$state_dir"
+issues=()
+
+maintenance=false
+failed=$(systemctl --failed --plain --no-legend --no-pager | awk 'NF {print $1}' | sort | paste -sd, -)
+if [[ "$failed" == cachyos-rate-mirrors.service ]]; then
+  maintenance=true
+  issues+=("Servidores CachyOS")
+elif [[ -n "$failed" ]]; then
+  issues+=("Servicios fallidos: $failed")
+fi
+
+disk_pct=$(df -P / | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
+(( disk_pct >= 85 )) && issues+=("El disco raíz está al ${disk_pct}%")
+
+unhealthy=$(docker ps --filter health=unhealthy --format '{{.Names}}' 2>/dev/null | paste -sd, -)
+[[ -n "$unhealthy" ]] && issues+=("Docker unhealthy: $unhealthy")
+
+if [[ -r /var/lib/neon-ops/last-smart-health ]] && grep -Eqi 'FAILED|critical_warning[^0]*[1-9]|SMART overall-health.*(BAD|FAIL)' /var/lib/neon-ops/last-smart-health; then
+  issues+=("El SSD ha reportado una alerta SMART")
+fi
+
+if (( ${#issues[@]} == 0 )); then
+  printf '' > "$state_dir/last-alert-hash"
+  exit 0
+fi
+if (( ${#issues[@]} > 1 )); then maintenance=false; fi
+message=$(printf '%s\n' "${issues[@]}")
+hash=$(printf '%s' "$message" | sha256sum | cut -d' ' -f1)
+last_hash=$(cat "$state_dir/last-alert-hash" 2>/dev/null || true)
+last_time=$(cat "$state_dir/last-alert-time" 2>/dev/null || echo 0)
+now=$(date +%s)
+if [[ "$hash" != "$last_hash" || ( $maintenance == false && $((now-last_time)) -ge 21600 ) ]]; then
+  if $maintenance; then
+    "$HOME/.local/share/taller/aviso" "$message"
+  else
+  canberra-gtk-play -f "/usr/share/sounds/ocean/stereo/dialog-warning.oga" >/dev/null 2>&1 &
+  notify-send -a Nimbo -u critical -i dialog-warning 'Vigía del sistema' "$message"
+  fi
+  printf '%s' "$hash" > "$state_dir/last-alert-hash"
+  printf '%s' "$now" > "$state_dir/last-alert-time"
+fi

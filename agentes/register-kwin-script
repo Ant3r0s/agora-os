@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+"""register-kwin-script NOMBRE FICHERO · register-kwin-script --quitar NOMBRE"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from workspace import register, unregister  # noqa: E402
+
+try:
+    if sys.argv[1] == '--quitar':
+        unregister(sys.argv[2])
+    else:
+        register(sys.argv[1], sys.argv[2])
+except Exception as error:
+    sys.exit('KWin: ' + str(error)[:200])

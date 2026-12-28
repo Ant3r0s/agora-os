@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+state_dir="$HOME/.local/state/neon-ops"
+mkdir -p "$state_dir"
+exec 2>>"$state_dir/docker-console.log"
+
+menu_pick() {
+  local title="$1" prompt="$2"
+  shift 2
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "$title" --icon taller-contenedores --menu "$prompt" "$@"
+  else
+    zenity --list --title="$title" --text="$prompt" --icon="$HOME/.local/share/icons/hicolor/scalable/apps/taller-contenedores.svg" \
+      --column=ID --column=Acción --hide-column=1 --width=580 --height=520 "$@"
+  fi
+}
+
+confirm_action() {
+  if command -v kdialog >/dev/null 2>&1; then kdialog --warningcontinuecancel "$1" --continue-label "$2"; else zenity --question --text="$1" --ok-label="$2" --cancel-label=Cancelar; fi
+}
+
+show_error() {
+  if command -v kdialog >/dev/null 2>&1; then kdialog --error "$1"; else zenity --error --text="$1"; fi
+}
+
+pick_container() {
+  local -a args=()
+  local name
+  while IFS= read -r name; do [[ -n "$name" ]] && args+=("$name" "$name"); done < <(docker ps -a --format '{{.Names}}' | sort)
+  ((${#args[@]})) || { show_error 'No hay contenedores Docker.'; return 1; }
+  menu_pick 'Nimbo · Docker' 'Selecciona un contenedor' "${args[@]}"
+}
+
+while action=$(menu_pick 'Nimbo · Docker' 'Control de contenedores' \
+  stats 'Recursos en tiempo real' \
+  summary 'Resumen de contenedores' \
+  logs 'Ver logs de un contenedor' \
+  restart 'Reiniciar un contenedor' \
+  stop 'Detener un contenedor' \
+  start 'Arrancar un contenedor'); do
+  case "$action" in
+    stats) alacritty --title 'Nimbo · DOCKER STATS' -e docker stats >/dev/null 2>&1 & ;;
+    summary) alacritty --title 'Nimbo · DOCKER' -e bash -lc "docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'; echo; docker system df; echo; read -r -p 'Pulsa Intro...'" >/dev/null 2>&1 & ;;
+    logs) name=$(pick_container) || continue; alacritty --title "LOG // $name" -e docker logs --tail 250 -f "$name" >/dev/null 2>&1 & ;;
+    restart) name=$(pick_container) || continue; confirm_action "¿Reiniciar $name?" Reiniciar || continue; docker restart "$name" >/dev/null && notify-send 'Contenedores' "$name reiniciado" ;;
+    stop) name=$(pick_container) || continue; confirm_action "¿Detener $name?" Detener || continue; docker stop "$name" >/dev/null && notify-send 'Contenedores' "$name detenido" ;;
+    start) name=$(pick_container) || continue; docker start "$name" >/dev/null && notify-send 'Contenedores' "$name arrancado" ;;
+  esac
+done

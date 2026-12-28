@@ -1,0 +1,9 @@
+[Unit]
+Description=Taller · Observar el estado del Wi-Fi
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python %h/.local/share/taller/health.py --observar
+TimeoutStartSec=12s
+UMask=0077

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/taller-consola"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/taller-consola"
+bin="$HOME/.local/bin"
+
+briefing() {
+    date '+CONSOLA DEL TALLER · %F %T %Z'
+    uptime
+    free -h
+    df -h /
+    zramctl --output NAME,ALGORITHM,DATA,COMPR
+    printf '\nServicios de usuario fallidos\n'
+    systemctl --user --failed --no-pager --plain
+    printf '\nPresión de CPU, RAM e I/O (avg10 / avg60 / avg300)\n'
+    for metric in cpu memory io; do
+        if [[ -r "/proc/pressure/$metric" ]]; then
+            printf '\n[%s]\n' "$metric"
+            head -n 2 "/proc/pressure/$metric"
+        fi
+    done
+}
+
+record_briefing() {
+    umask 077
+    mkdir -p "$state"
+    local temporary
+    temporary=$(mktemp "$state/.briefing.XXXXXXXX")
+    if briefing >"$temporary"; then
+        mv -f -- "$temporary" "$state/session.txt"
+    else
+        rm -f -- "$temporary"
+        return 1
+    fi
+}
+
+watch_repo() {
+    local repo
+    repo=$(git -C "${1:-.}" rev-parse --show-toplevel 2>/dev/null) || {
+        printf 'Indica una carpeta dentro de un repositorio Git.\n' >&2
+        return 2
+    }
+    if [[ "$repo" == / || "$repo" == "$HOME" ]]; then
+        printf 'Elige un repositorio de proyecto más acotado.\n' >&2
+        return 2
+    fi
+    cd -- "$repo"
+    printf 'Observando cambios en %s · Ctrl+C para terminar\n' "$repo"
+    "$bin/watchexec" --shell=none --clear --watch . --debounce 500ms -- \
+        git -c core.fsmonitor=false status --short --untracked-files=no
+}
+
+menu() {
+    local choice repo
+    while choice=$(printf '%s\n' \
+        'Pulso del sistema' 'Btop · monitor en directo' 'Dossier de inicio de sesión' \
+        'GDU · analizar una carpeta' 'Watchexec · observar un repositorio' \
+        'Systemd · avisos recientes de usuario' 'Agentes de Nimbo' \
+        'Controles · módulos del sistema' 'Salir' |
+        fzf --height=90% --layout=reverse --border=rounded --prompt='TALLER › ' \
+            --header='CONSOLA DEL TALLER / TERMINAL DE OPERACIONES · Escribe para filtrar' \
+            --color='border:#a5ab83,header:#a5ab83,prompt:#e0b281,pointer:#e0b281,hl:#a5ab83,hl+:#e0b281' \
+            --no-multi); do
+        case "$choice" in
+            'Pulso del sistema')
+                { fastfetch --pipe false --config "$config/pulse.jsonc"; briefing; } | less -R ;;
+            'Btop · monitor en directo')
+                btop --config "$config/btop.conf" --themes-dir "$config" ;;
+            'Dossier de inicio de sesión')
+                [[ -s "$state/session.txt" ]] || record_briefing
+                less -- "$state/session.txt" ;;
+            'GDU · analizar una carpeta')
+                repo=$(zenity --file-selection --directory --filename="$HOME/" --title='CONSOLA DEL TALLER · Elige carpeta') || continue
+                "$bin/gdu" --no-delete --no-cross "$repo" ;;
+            'Watchexec · observar un repositorio')
+                repo=$(zenity --file-selection --directory --filename="$HOME/Documents/Codex/" --title='CONSOLA DEL TALLER · Elige repositorio') || continue
+                watch_repo "$repo" || read -r -p 'Pulsa Intro para volver. ' ;;
+            'Systemd · avisos recientes de usuario')
+                journalctl --user --boot --priority=warning -n 60 --no-hostname | less -R ;;
+            'Agentes de Nimbo') "$bin/taller-agentes" ;;
+            'Controles · módulos del sistema')
+                "$bin/taller-controles" </dev/null >/dev/null 2>&1 & ;;
+            'Salir') break ;;
+        esac
+    done
+}
+
+case "${1:-menu}" in
+    menu) menu ;;
+    status) briefing ;;
+    session) record_briefing ;;
+    disk) "$bin/gdu" --no-delete --no-cross "${2:-$HOME}" ;;
+    watch) watch_repo "${2:-.}" ;;
+    *) printf 'Uso: taller-consola [status|session|disk [ruta]|watch [repo]]\n' >&2; exit 2 ;;
+esac

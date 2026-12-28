@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+image=solo
+if [[ "$1" == "HDMI + portátil" ]]; then image=portatil; fi
+for key in Image PreviewImage; do
+ kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key "$key" "file://$HOME/.local/share/wallpapers/Nimbo/$image.jpg" --notify
+done

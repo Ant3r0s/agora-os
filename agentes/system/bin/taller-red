@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+out_dir="$HOME/.local/share/neon-ops"
+state_dir="$HOME/.local/state/neon-ops"
+out="$out_dir/network-map.html"
+mkdir -p "$out_dir" "$state_dir"
+
+iface=$(ip -4 route show default 2>/dev/null | awk 'NR==1 {print $5}')
+gateway=$(ip -4 route show default 2>/dev/null | awk 'NR==1 {print $3}')
+cidr=$(ip -4 route show dev "$iface" scope link 2>/dev/null | awk 'NR==1 {print $1}')
+own_ip=$(ip -4 -o addr show dev "$iface" 2>/dev/null | awk 'NR==1 {split($4,a,"/"); print a[1]}')
+[[ -z "$cidr" ]] && cidr='192.168.0.0/24'
+
+notify-send -i network-workgroup 'Mapa de red' "Descubriendo equipos en $cidr…"
+nmap -sn "$cidr" -oG "$state_dir/network-scan.gnmap" >/dev/null 2>&1 || true
+
+escape_html() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g'; }
+vendor_for() {
+  local mac prefix
+  mac="${1//:/}"
+  prefix="${mac:0:6}"
+  awk -v p="$prefix" 'toupper($1)==toupper(p) {$1=""; sub(/^ +/,""); print; exit}' /usr/share/nmap/nmap-mac-prefixes 2>/dev/null
+}
+
+rows=''
+nodes=''
+count=0
+while read -r ip status host; do
+  [[ -z "$ip" ]] && continue
+  mac=$(ip neigh show "$ip" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="lladdr") print $(i+1)}' | head -1)
+  vendor=$(vendor_for "$mac")
+  [[ -z "$vendor" ]] && vendor='Fabricante desconocido'
+  label="$host"
+  [[ -z "$label" || "$label" == "$ip" ]] && label="Dispositivo $((count+1))"
+  role='NODE'
+  color='#aeba8b'
+  [[ "$ip" == "$gateway" ]] && { role='GATEWAY'; color='#e2a083'; label='Router / Gateway'; }
+  [[ "$ip" == "$own_ip" ]] && { role='ESTE PC'; color='#c0cc92'; label='Este equipo'; }
+  clean_label=$(printf '%s' "$label" | escape_html)
+  clean_vendor=$(printf '%s' "$vendor" | escape_html)
+  clean_mac=$(printf '%s' "${mac:-sin MAC}" | escape_html)
+  rows+="<tr><td><span class=dot style=\"background:$color\"></span>$clean_label</td><td>$ip</td><td>$clean_mac</td><td>$clean_vendor</td><td>$role</td></tr>"
+  nodes+="<button class=node style=\"--c:$color\" data-search=\"$clean_label $ip $clean_vendor $role\"><b>$role</b><strong>$clean_label</strong><span>$ip</span><small>$clean_vendor</small></button>"
+  count=$((count+1))
+done < <(awk '/Status: Up/ {ip=$2; host=$3; gsub(/[()]/,"",host); print ip,"UP",host}' "$state_dir/network-scan.gnmap" 2>/dev/null)
+
+timestamp=$(date '+%d/%m/%Y %H:%M:%S')
+cat >"$out" <<EOF
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa de red</title>
+<style>
+:root{color-scheme:dark;--bg:#26251f;--panel:#342f28;--cyan:#bfb68a;--blue:#aeba8b;--pink:#e2a083;--lime:#c0cc92}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#102a38 0,#26251f 52%);color:#d9f9f4;font:15px system-ui,sans-serif;min-height:100vh}header{padding:28px 5vw 18px;border-bottom:1px solid #1a5060;display:flex;gap:24px;align-items:end;justify-content:space-between}h1{margin:0;color:var(--cyan);font:800 28px monospace;letter-spacing:3px;text-shadow:0 0 14px #bfb68a77}header p{margin:6px 0 0;color:#85aeb5}.badge{border:1px solid var(--lime);color:var(--lime);padding:7px 12px;border-radius:999px;box-shadow:0 0 12px #c0cc9244}main{padding:24px 5vw 60px}.toolbar{display:flex;gap:14px;align-items:center;margin-bottom:20px}input{flex:1;max-width:560px;background:#061017;border:1px solid #1d6673;color:white;padding:12px 16px;border-radius:9px;outline:none}input:focus{border-color:var(--cyan);box-shadow:0 0 12px #bfb68a44}.topology{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px;padding:26px;border:1px solid #174653;background:linear-gradient(135deg,#061017dd,#081922dd);border-radius:18px;box-shadow:0 0 35px #aeba8b18}.node{text-align:left;min-height:150px;padding:18px;border-radius:13px;border:1px solid var(--c);background:#061017;color:#d9f9f4;box-shadow:0 0 17px color-mix(in srgb,var(--c) 28%,transparent);cursor:default}.node b{display:block;color:var(--c);font:700 11px monospace;letter-spacing:2px}.node strong{display:block;margin:15px 0 6px;font-size:17px}.node span,.node small{display:block;color:#8fb1b7;font-family:monospace}.node small{margin-top:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.node.hide{display:none}section{margin-top:28px}h2{font:700 17px monospace;color:var(--blue);letter-spacing:2px}table{width:100%;border-collapse:collapse;background:#061017aa}th,td{text-align:left;padding:12px;border-bottom:1px solid #123842}th{color:var(--cyan);font-family:monospace}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;box-shadow:0 0 8px currentColor}.empty{padding:35px;text-align:center;color:#ff8bcf;border:1px dashed #e2a08377;border-radius:12px}@media(max-width:720px){header{align-items:start;flex-direction:column}table{font-size:12px}.topology{padding:14px}}
+</style></head><body><header><div><h1>Nimbo · NETWORK MAP</h1><p>$cidr · interfaz $iface · escaneo local, sin nube</p></div><div class=badge>$count NODOS ACTIVOS</div></header><main><div class=toolbar><input id=q placeholder="Filtrar por nombre, IP, fabricante o rol…"><span>Actualizado $timestamp</span></div><div class=topology>${nodes:-<div class=empty>No se detectaron nodos. Comprueba la conexión y vuelve a abrir el mapa.</div>}</div><section><h2>INVENTARIO DE RED</h2><table><thead><tr><th>Equipo</th><th>IP</th><th>MAC</th><th>Fabricante</th><th>Rol</th></tr></thead><tbody>$rows</tbody></table></section></main>
+<script>const q=document.querySelector('#q');q.addEventListener('input',()=>{const s=q.value.toLowerCase();document.querySelectorAll('.node').forEach(n=>n.classList.toggle('hide',!n.dataset.search.toLowerCase().includes(s)))})</script></body></html>
+EOF
+
+xdg-open "$out" >/dev/null 2>&1 &
+notify-send -i network-workgroup 'Mapa de red' "$count equipos activos · mapa actualizado"

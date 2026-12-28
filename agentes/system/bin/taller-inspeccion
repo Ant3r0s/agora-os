@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -u
+
+c='\033[1;36m'; g='\033[1;32m'; y='\033[1;33m'; r='\033[1;31m'; d='\033[2m'; z='\033[0m'
+line() { printf "${d}%72s${z}\n" | tr ' ' '-'; }
+ok() { printf "${g}[OK]${z} %s\n" "$*"; }
+warn() { printf "${y}[!!]${z} %s\n" "$*"; }
+
+clear
+printf '%s\n' 'SALUD DEL EQUIPO'
+line
+printf 'HOST      %s\n' "$(hostname)"
+printf 'KERNEL    %s\n' "$(uname -r)"
+printf 'UPTIME    %s\n' "$(uptime -p)"
+printf 'LOAD      %s\n' "$(cut -d' ' -f1-3 /proc/loadavg)"
+printf 'MEMORY    %s\n' "$(free -h | awk '/Mem:/ {print $3 " / " $2 "  available " $7}')"
+printf 'SWAP      %s\n' "$(free -h | awk '/Swap:/ {print $3 " / " $2}')"
+printf 'ROOT      %s\n' "$(df -h / | awk 'NR==2 {print $3 " / " $2 "  used " $5}')"
+governor="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || true)"
+[[ -n "$governor" ]] && printf 'CPU MODE  %s\n' "$governor"
+temperature="$(awk 'BEGIN{max=0} {if ($1>max) max=$1} END{if(max>0) printf "%.1f C", max/1000}' /sys/class/hwmon/hwmon*/temp*_input 2>/dev/null || true)"
+[[ -n "$temperature" ]] && printf 'MAX TEMP  %s\n' "$temperature"
+battery="$(find /sys/class/power_supply -maxdepth 1 -name 'BAT*' -print -quit 2>/dev/null)"
+if [[ -n "$battery" ]]; then
+  capacity="$(cat "$battery/capacity" 2>/dev/null || printf '?')"
+  full="$(cat "$battery/charge_full" 2>/dev/null || cat "$battery/energy_full" 2>/dev/null || true)"
+  design="$(cat "$battery/charge_full_design" 2>/dev/null || cat "$battery/energy_full_design" 2>/dev/null || true)"
+  health='?'
+  if [[ -n "$full" && -n "$design" && "$design" -gt 0 ]]; then health="$((100 * full / design))"; fi
+  printf 'BATTERY   %s%% charge  %s%% health\n' "$capacity" "$health"
+fi
+line
+
+if systemctl is-active --quiet ufw; then ok 'UFW firewall service active'; else warn 'UFW is not active'; fi
+failed="$(systemctl --failed --no-legend 2>/dev/null | wc -l)"
+if [[ "$failed" -eq 0 ]]; then ok 'No failed system services'; else warn "$failed failed system service(s)"; fi
+if systemctl is-active --quiet systemd-timesyncd; then ok 'Clock synchronization active'; else warn 'Clock sync inactive'; fi
+if systemctl is-active --quiet docker; then ok 'Docker active'; else printf "${d}[--] Docker inactive${z}\n"; fi
+if systemctl is-active --quiet sddm; then ok 'SDDM login manager active'; else warn 'SDDM is not active'; fi
+dns_server="$(resolvectl status 2>/dev/null | awk -F': ' '/Current DNS Server:/ {print $2; exit}')"
+dns_protocols="$(resolvectl status 2>/dev/null | awk -F': ' '/Protocols:/ {print $2; exit}')"
+[[ -n "$dns_server" ]] && ok "DNS $dns_server  ($dns_protocols)"
+next_maintenance="$(systemctl list-timers neon-maintenance.timer --no-legend 2>/dev/null | awk 'NF {print $1" "$2" "$3" "$4; exit}')"
+[[ -n "$next_maintenance" ]] && ok "Next maintenance: $next_maintenance"
+known_neighbours="$(wc -l < "$HOME/.local/state/neon-ops/known-neighbours" 2>/dev/null || echo 0)"
+ok "LAN guard active; $known_neighbours known device(s)"
+
+printf '\n%bTOP MEMORY%b\n' "$c" "$z"
+ps -eo comm=,rss= | awk '{sum[$1]+=$2} END{for (p in sum) print sum[p],p}' | sort -nr | head -6 |
+  awk '{printf "%-18s %7.0f MiB\n", $2, $1/1024}'
+
+if systemctl is-active --quiet docker; then
+  printf '\n%bDOCKER LIMITS%b\n' "$c" "$z"
+  docker inspect $(docker ps -q) --format '{{.Name}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' 2>/dev/null |
+    awk '{name=$1; sub("^/","",name); printf "%-24s %5.0f MiB  %3.1f CPU\n", name, $2/1048576, $3/1000000000}'
+fi
+
+printf '\n%bNETWORK%b\n' "$c" "$z"
+nmcli -t -f GENERAL.CONNECTION,GENERAL.STATE,IP4.ADDRESS,IP4.GATEWAY device show wlan0 2>/dev/null | sed 's/:/  /'
+printf '\n%bLISTENERS (non-loopback)%b\n' "$c" "$z"
+ss -lnt 2>/dev/null | awk 'NR==1 || ($4 !~ /127.0.0.1|127.0.0.53|127.0.0.54|\[::1\]/)'
+
+printf '\n%bLAN DISCOVERY%b\n' "$c" "$z"
+"$HOME/.local/bin/cyber-net-scan" --compact
+line
+printf "${d}Dashboard local; no data has been uploaded.${z}\n"
