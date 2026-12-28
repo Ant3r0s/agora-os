@@ -35,7 +35,7 @@ class Propios(unittest.TestCase):
         self.assertEqual(got['id'], 'org.nimbo.Archivos.desktop')
         self.assertEqual(got['argv'][1:], [str(propios.HERE / 'archivos.py'), '/tmp/a b'])
         red = {'id': 'org.kde.dolphin.desktop', 'argv': ['dolphin', 'smb://casa/disco']}
-        self.assertIs(propios.ours(red), red)
+        self.assertEqual(propios.ours(red)['argv'][-1], 'smb://casa/disco')      # los sitios de red también, montados por el sistema
 
     def test_ordenes_de_terminal(self):
         self.set(True)
