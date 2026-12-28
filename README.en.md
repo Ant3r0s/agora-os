@@ -1,3 +1,4 @@
+<p align="center"><img src="docs/imagenes/logo.svg" width="112" alt="Ágora OS glass Á logo"></p>
 <h1 align="center">Ágora OS</h1>
 <p align="center"><b>A stained-glass desktop for Linux, with a city of agents inside.</b><br><a href="README.md">Español</a></p>
 

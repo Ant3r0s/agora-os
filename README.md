@@ -1,4 +1,4 @@
-<p align="center"><img src="escritorio/assets/agoraia-256.png" width="112" alt=""></p>
+<p align="center"><img src="docs/imagenes/logo.svg" width="112" alt="Á de vidrio de Ágora OS"></p>
 <h1 align="center">Ágora OS</h1>
 <p align="center"><b>Un escritorio de vidrio para Linux, con una ciudad de agentes dentro.</b></p>
 <p align="center">
