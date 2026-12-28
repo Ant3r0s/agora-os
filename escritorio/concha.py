@@ -89,7 +89,7 @@ class Concha:
         info = self.isla.app_info(app)
         said = info.get_display_name() if info else name
         keys = [('reabrir', 'Volver a abrirlo')] * bool(info) + [('mirar', 'Que lo mire Ágora')]
-        row, show = self.isla.book.add('Ágora', said + ' se ha cerrado de golpe', 'Lo que no guardaste puede haberse perdido.', keys, asked=12000)
+        row, show = self.isla.book.add('Ágora', said, 'Se ha cerrado de golpe. Mira si falta algo.', keys, asked=12000)
         row['color'], row['image'] = '#ff8f45', None
         row['do'] = {'reabrir': lambda: subprocess.Popen(['gtk-launch', info.get_id()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True),
                      'mirar': lambda: self.send('org.nimbo.Centro', '/Centro', 'org.nimbo.Centro', 'Ir', self.GLib.Variant('(s)', (f'pregunta:El programa «{said}» ({name}) se acaba de cerrar de golpe. Mira por qué con sus registros (coredumpctl y journalctl) y dime qué hacer, en pocas palabras. No cambies nada todavía.',)))}

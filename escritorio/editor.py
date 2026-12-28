@@ -1065,7 +1065,7 @@ class Ventana(casa.Ventana):
 
     def more(self):
         t, c = self.tab(), conf()
-        under(self.b_more, [('Abrir…', self.choose), ('Abrir del proyecto…', self.quick), ('Guardar como…', self.save_as), None, ('Buscar y cambiar…', lambda: self.seek.begin(True)), ('Ir a la línea…', self.to_line), None,
+        under(self.b_more, [('Abrir…', self.choose), ('Abrir del proyecto…', self.quick), ('Guardar como…', self.save_as), ('Imprimir…', self.paper if t else None), None, ('Buscar y cambiar…', lambda: self.seek.begin(True)), ('Ir a la línea…', self.to_line), None,
                             ('Guardar solo', lambda: conf(solo=not c['solo']), c['solo']), ('Partir las líneas largas', self.wrap, c['ajuste']), None, *self.ask_rows()[1:], None,
                             ('Enseñar en su carpeta', (lambda: casa.show_in_folder(t.path)) if t and t.path else None), ('Olvidar las versiones de este archivo…', self.forget if t and t.path else None)])
 
