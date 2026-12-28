@@ -243,8 +243,8 @@ QtObject {
             x: root.side > 0 ? 120 - 92 * p : 92 * p - 76
             opacity: .35 + .65 * p; scale: .6 + .4 * p
             gradient: Gradient {
-                GradientStop { position: 0; color: p > .98 ? '#5ab8f0' : (root.night ? '#f21c4256' : '#f2f6faf7') }
-                GradientStop { position: 1; color: p > .98 ? '#9b6be0' : (root.night ? '#f20c2230' : '#f2d6e8ee') }
+                GradientStop { position: 0; color: root.pushed > .98 ? '#5ab8f0' : (root.night ? '#f21c4256' : '#f2f6faf7') }
+                GradientStop { position: 1; color: root.pushed > .98 ? '#9b6be0' : (root.night ? '#f20c2230' : '#f2d6e8ee') }
             }
             border { width: 1.5; color: root.night ? '#99bfe9ff' : '#ccffffff' }
             Text { anchors.centerIn: parent; text: root.side > 0 ? '›' : '‹'; color: parent.p > .98 ? 'white' : root.ink; font { pixelSize: 44; weight: Font.DemiBold } }
