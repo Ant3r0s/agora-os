@@ -8,6 +8,9 @@
   <a href="docs/ARQUITECTURA.md">Cómo está hecha</a> ·
   <a href="README.en.md">English</a>
 </p>
+<p align="center">
+  <a href="https://github.com/Ant3r0s/agora-os/actions/workflows/pruebas.yml"><img src="https://github.com/Ant3r0s/agora-os/actions/workflows/pruebas.yml/badge.svg" alt="Estado de las pruebas"></a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/imagenes/portada-noche.webp">
@@ -30,6 +33,12 @@ cd agora-os
 ```
 
 ¿Te la quedas? `./instalar.py` la pone en tu carpeta personal, sin contraseña de administrador, y `./instalar.py --quitar` lo deja todo como estaba. [Los detalles](docs/INSTALAR.md).
+
+## Demo
+
+<a href="docs/RECORRIDO.md"><img src="docs/imagenes/recorrido.webp" width="100%" alt="Recorrido por nueve escenas de Ágora"></a>
+
+Hay más en [el recorrido](docs/RECORRIDO.md): la isla, la música, el monitor y los gestos.
 
 ## La ciudad
 
@@ -76,6 +85,13 @@ Acercas dos ventanas y sus bordes se unen. En la costura sale una gota: entre do
 | **Sin manos** | Gestos con la cámara, voz, y el móvil como mando |
 
 El vidrio también se tiñe con la carátula de lo que suena. Está todo en la [guía](escritorio/GUIA.md).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/imagenes/fotos-musica.webp" alt="Fotos por meses y Música"><br><b>Fotos y Música.</b> Las tuyas, con búsqueda por fecha, lugar o el texto que sale en ellas.</td>
+    <td width="50%"><img src="docs/imagenes/monitor.webp" alt="El Monitor, con un edificio por programa"><br><b>Monitor.</b> Cada programa es un edificio: cuanta más memoria usa, más alto.</td>
+  </tr>
+</table>
 
 ## Unas teclas
 

@@ -30,3 +30,22 @@ for hour in ('dia', 'noche'):
         save(screen(f'{name}-{hour}', 1400), f'{name}-{hour}')
 for name in ('suenos-noche', 'zonas-noche', 'tienda-noche', 'tudia-dia'):
     save(screen(name, 1100), name.rsplit('-', 1)[0])
+
+
+def walk(scenes, name, wide=960, stay=1700, steps=7):
+    """El recorrido animado: cada escena se queda un momento y se funde con la siguiente."""
+    flat = [Image.open(SHOTS / f'{s}.png').convert('RGB') for s in scenes]
+    flat = [im.resize((wide, round(im.height * wide / im.width)), Image.LANCZOS).resize((wide, 540), Image.LANCZOS) for im in flat]
+    frames, times = [], []
+    for now, then in zip(flat, flat[1:] + flat[:1]):
+        frames.append(now)
+        times.append(stay)
+        for k in range(1, steps):
+            frames.append(Image.blend(now, then, k / steps))
+            times.append(55)
+    path = OUT / f'{name}.webp'
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=times, loop=0, quality=72, method=4)
+    print(name, len(frames), 'fotogramas', path.stat().st_size // 1024, 'KB')
+
+
+walk(('portada-0-dia', 'portada-0-noche', 'ciudad-noche', 'suenos-noche', 'juntas-noche', 'zonas-panel-noche', 'zonas-noche', 'tienda-noche', 'tudia-dia'), 'recorrido')
