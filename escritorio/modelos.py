@@ -13,6 +13,10 @@ from pathlib import Path
 HOME = Path(os.environ.get('AGORA_MODELOS') or Path.home() / '.local/share/nimbo/modelos')
 # (archivo, dirección con la versión fija, bytes, sha256)
 SETS = {
+    'pensar': {'titulo': 'IA local', 'de': 'NVIDIA, Nemotron 3.5 Bolt E2B (OpenMDW 1.1)', 'para': 'Conversar, leer documentos y manejar el PC sin internet ni cuota', 'files': (
+        ('Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf', 'https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB/resolve/2d9e14bfc11f514814d65fd3c1f7126ded6cc524/Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf',
+         4094252352, 'ca72b685d193c997f7a118aa00d95bf82b6ca69de7b91e540b4b602ac570c014'),
+    )},
     'voz': {'titulo': 'Voz natural', 'de': 'Kyutai, Pocket TTS en español (CC-BY 4.0)', 'para': 'Leer en voz alta con una voz más humana', 'files': (
         ('bundle.json', 'https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/58a6d00cf13d239b6748cb0769f35c580a8f606c/onnx/spanish/bundle.json',
          24365, 'c9f18b5fc326c2a99f645588b79ef27ef3c9c6c3066f8df73bccb7f7c1f855b3'),

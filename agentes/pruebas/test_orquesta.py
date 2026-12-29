@@ -1,5 +1,5 @@
 """Cables, modo reserva, llaves y concierto. En una casa de mentira: no toca nada tuyo ni llama a ninguna IA."""
-import json
+from unittest import mock
 import os, sys, tempfile, time, unittest
 from pathlib import Path
 REAL = Path(os.environ['HOME'])
@@ -73,7 +73,7 @@ class Local(unittest.TestCase):
 
     def test_hablar_no_se_rechaza(self):
         old = ia_local.motor.ask
-        ia_local.motor.ask = lambda *a, **k: iter([json.dumps({'accion': 'grande', 'dato': ''})])       # el modelo pequeño, en su peor día
+        ia_local.motor.ask = lambda *a, **k: iter(['grande'])       # el modelo pequeño, en su peor día
         try:
             for ask in ('Gracias', '¿Funcionas sin internet?', 'Estoy cansado hoy', 'Vale, perfecto', '¿Sabes programar?', '¿Puedes hablar?', 'Háblame de Roma', '¿Qué opinas de los coches eléctricos?'):
                 self.assertEqual(ia_local.choose(ask)[0], 'hablar', ask)
@@ -101,7 +101,40 @@ class Local(unittest.TestCase):
             m = reserva.PASS.search(reserva.pedidos.plain(ask))
             self.assertEqual(m and (m[1] or m[2]), who, ask)
 
+    def test_lo_que_elige_el_modelo(self):
+        old = ia_local.motor.ask
+        try:
+            for ask, said, want in (('sáltate esta canción', 'musica: siguiente', ('musica', 'siguiente')), ('necesito el navegador', 'abrir: navegador', ('abrir', 'navegador')), ('para que lo sepas: soy zurdo', 'recordar: es zurdo', ('recordar', 'es zurdo')),
+                                    ('mi hermano abrió un bar el mes pasado', 'mi_dia: el mes pasado', ('hablar', '')), ('mi primo vive en una nave', 'abrir: nave', ('hablar', '')), ('cualquier cosa', 'mus', ('hablar', ''))):
+                ia_local.motor.ask = lambda *a, said=said, **k: iter([said])
+                self.assertEqual(ia_local.choose(ask), want, ask)
+        finally:
+            ia_local.motor.ask = old
+        self.assertIn('"musica"', ia_local.only_these(ia_local.ACTIONS))
+        self.assertTrue(all(action in ia_local.ACTIONS for _s, action, _d in ia_local.SHOTS))
+
+    def test_las_cuentas_van_paso_a_paso(self):
+        for ask in ('¿Cuántos me quedan?', '¿Cuánto es el 15 % de 240?', 'Calcula la propina', '¿A qué hora llego?'):
+            self.assertTrue(ia_local.careful(ask), ask)
+        for ask in ('Cuéntame un chiste', '¿Quién falta?', '¿A qué huele?'):
+            self.assertFalse(ia_local.careful(ask), ask)
+
+    def test_con_el_nuevo_lo_lleva_todo_uno(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            here = Path(d) / 'nuevo.gguf'
+            with mock.patch.object(ia_local, 'BOLT', here):
+                self.assertEqual((ia_local.motor.file(), ia_local.motor.need()), (ia_local.FILE, ia_local.NEED))
+                here.touch()
+                self.assertEqual((ia_local.motor.file(), ia_local.motor.need()), (here, ia_local.NEED_BOLT))
+                self.assertIs(ia_local.reader('corto'), ia_local.motor)
+                self.assertIs(ia_local.talker('una pregunta bastante larga de verdad'), ia_local.motor)
+
     def test_quien_lee_un_documento(self):
+        fuera = mock.patch.object(ia_local, 'BOLT', ia_local.FILE.with_name('no-esta'))
+        fuera.start()
+        self.addCleanup(fuera.stop)
         class Sabio:
             here, room = True, True
             ready = lambda self: self.here
@@ -118,8 +151,7 @@ class Local(unittest.TestCase):
             ia_local.sabio = old
 
     def test_no_guarda_si_no_se_lo_piden(self):
-        import json
-        old, ia_local.motor.ask = ia_local.motor.ask, lambda *a, **k: iter([json.dumps({'accion': 'crear_nota', 'dato': 'cena'})])
+        old, ia_local.motor.ask = ia_local.motor.ask, lambda *a, **k: iter(['crear_', 'nota: cena'])
         try:
             self.assertEqual(ia_local.choose('Dame tres ideas para una cena')[0], 'hablar')
             self.assertEqual(ia_local.choose('Dame tres ideas para una cena y guárdalas')[0], 'crear_nota')

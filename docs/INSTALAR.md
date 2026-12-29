@@ -5,7 +5,7 @@
 - **KDE Plasma 6 en Wayland.** Se ha hecho y se usa a diario sobre Plasma 6.8.
 - **Python 3.12** o más nuevo.
 - Una gráfica con OpenGL. Sin ella funciona con `AGORA_SIN_GL=1`, con un vidrio más sencillo.
-- Unos 2 GB de memoria libre. La IA local grande pide 3,3 GB más mientras contesta.
+- Unos 2 GB de memoria libre. La IA local pide 2,2 GB libres mientras contesta.
 
 `./instalar.py --revisar` lo comprueba y te dice qué paquetes faltan, sin cambiar nada. En Arch y derivadas, lo imprescindible es:
 
@@ -77,10 +77,12 @@ Vuelve el panel de KDE con sus teclas y sus programas. Tus ajustes y tu memoria 
 
 ### Los modelos de la IA local
 
-Van en `~/.local/share/nimbo/modelos`, con estos nombres exactos:
+En la lámina «Sin internet» se descarga el que recomendamos: [Nemotron 3.5 Bolt E2B](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB), de NVIDIA (4,1 GB en disco). Pide 2,2 GB de memoria libre: más de la mitad del archivo se consulta a trozos y puede quedarse en el disco.
 
-- **El rápido** (1,1 GB): `qwen2.5-1.5b-instruct-q4_k_m.gguf`, de [Qwen/Qwen2.5-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF). Charla, avisos y acciones sencillas.
-- **El que acierta más** (2,7 GB), opcional: `Qwen3.5-4B-Q4_K_M.gguf`, de [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). Lee documentos cortos. En un portátil sin gráfica dedicada tarda más de medio minuto.
+Si no está, Ágora usa estos, si los pones en `~/.local/share/nimbo/modelos` con estos nombres exactos:
+
+- **Con poca memoria** (1,1 GB): `qwen2.5-1.5b-instruct-q4_k_m.gguf`, de [Qwen/Qwen2.5-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF). Entiende bastante peor.
+- **Para los sueños de la ciudad** (2,7 GB), opcional: `Qwen3.5-4B-Q4_K_M.gguf`, de [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). De noche busca recuerdos que no cuadran.
 
 ## Si algo va mal
 

@@ -18,14 +18,16 @@ import time
 import urllib.request
 from pathlib import Path
 
+import modelos
 import pedidos
 
 NAME, COLOR = 'IA local', '#a99bff'
 FILE = pedidos.HOME / '.local/share/nimbo/modelos/qwen2.5-1.5b-instruct-q4_k_m.gguf'
+BOLT = modelos.path('pensar', modelos.SETS['pensar']['files'][0][0])     # si está, lo lleva todo él: acierta como el grande y contesta como el pequeño
 BIG = FILE.with_name('Qwen3.5-4B-Q4_K_M.gguf')         # el lento que acierta más: para lo que no corre prisa
 LOG = pedidos.HOME / '.cache/nimbo/ia-local.log'
 ALARMS = pedidos.HOME / '.local/state/nimbo/avisos-pedidos.json'
-IDLE, IDLE_BIG, NEED, NEED_BIG = 240, 90, 1.5e9, 3.3e9                                # segundos sin uso hasta apagarse · memoria libre que pide
+IDLE, IDLE_BIG, NEED, NEED_BOLT, NEED_BIG = 240, 90, 1.5e9, 2.2e9, 3.3e9             # segundos sin uso hasta apagarse · memoria libre que pide
 PIECE, PIECES = 7500, 5                                # letras por trozo y trozos que lee de un documento
 
 
@@ -39,12 +41,15 @@ class Motor:
         return self.file().is_file() and shutil.which('llama-server') is not None
 
     def file(self):
-        return BIG if self.big else FILE
+        return BIG if self.big else BOLT if BOLT.is_file() else FILE
+
+    def need(self):
+        return NEED_BIG if self.big else NEED_BOLT if self.file() == BOLT else NEED
 
     def fits(self):
         """¿Está y cabe ahora mismo sin apretar al resto?"""
         import psutil
-        return self.ready() and (self.on() or psutil.virtual_memory().available > (NEED_BIG if self.big else NEED))
+        return self.ready() and (self.on() or psutil.virtual_memory().available > self.need())
 
     def on(self):
         return self.proc is not None and self.proc.poll() is None
@@ -57,7 +62,7 @@ class Motor:
             if not self.ready():
                 raise ValueError('Falta el modelo local en este PC.')
             import psutil
-            free, need = psutil.virtual_memory().available, NEED_BIG if self.big else NEED
+            free, need = psutil.virtual_memory().available, self.need()
             if free < need:
                 raise ValueError(f'La IA local necesita {need / 1e9:.1f} GB de memoria libre y quedan {free / 1e9:.1f}. Cierra algo y vuelve a probar.')
             with socket.socket() as s:
@@ -68,7 +73,7 @@ class Motor:
             # Solo procesador: la gráfica la necesita el escritorio. Y si falta memoria, que caiga esto y no Ágora.
             with open(LOG.with_name('ia-local-grande.log') if self.big else LOG, 'w') as log:
                 self.proc = subprocess.Popen(['choom', '-n', '900', '--', 'nice', '-n', '5', 'llama-server', '-m', str(self.file()), '--host', '127.0.0.1', '--port', str(self.port), '--device', 'none', '-ngl', '0',
-                                              '-t', '4', '-c', '4096' if self.big else '8192', '-np', '1' if self.big else '2', '--no-ui', '--offline', '--jinja', '--cache-ram', '0', '--slot-save-path', str(LOG.parent) + '/'], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={**os.environ, 'LLAMA_API_KEY': self.key})
+                                              '-t', '4', '-c', '4096' if self.big else '8192', '-np', '1' if self.big else '2', '--no-ui', '--offline', '--jinja', '--cache-ram', '0', '--slot-save-path', str(LOG.parent) + '/', *(['--swa-full'] if self.file() == BOLT else [])], stdin=subprocess.DEVNULL, stdout=log, stderr=log, env={**os.environ, 'LLAMA_API_KEY': self.key})
             until = time.monotonic() + 60
             while time.monotonic() < until and self.on():
                 try:
@@ -108,15 +113,17 @@ class Motor:
         except OSError:
             return False
 
-    def ask(self, messages, stop=lambda: False, most=700, schema=None, slot=1, heat=.3, dry=0):
+    def ask(self, messages, stop=lambda: False, most=700, shape=None, slot=1, heat=.3, dry=0):
         """Trozos de respuesta. slot 0: la elección de acción, que así conserva su texto fijo ya leído."""
         self.start()
         self.busy += 1
         body = {'messages': messages, 'max_tokens': most, 'temperature': heat, 'stream': True, 'cache_prompt': True, 'id_slot': slot, 'repeat_penalty': 1.05, 'chat_template_kwargs': {'enable_thinking': False}}
         if dry:                                          # que una lista no dé vueltas sobre lo mismo
             body.update(dry_multiplier=dry, dry_allowed_length=3, repeat_penalty=1.1)
-        if schema:
-            body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'accion', 'schema': schema, 'strict': True}}
+        if isinstance(shape, dict):                      # con qué forma contesta: un esquema o una gramática
+            body['response_format'] = {'type': 'json_schema', 'json_schema': {'name': 'accion', 'schema': shape, 'strict': True}}
+        elif shape:
+            body['grammar'] = shape
         request = urllib.request.Request(f'http://127.0.0.1:{self.port}/v1/chat/completions', data=json.dumps(body).encode(), headers={'Authorization': 'Bearer ' + self.key, 'Content-Type': 'application/json'})
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
@@ -156,11 +163,20 @@ def talker(ask):
 
 def reader(content):
     """Quién lee un documento: la grande acierta más (9 de 10 frente a 6) y tarda más. Los largos, la rápida: con la otra serían minutos."""
-    if len(content) > PIECE or not sabio.ready():
+    if motor.file() == BOLT or len(content) > PIECE or not sabio.ready():
         return motor
     if not sabio.fits() and motor.on() and not motor.busy:
         motor.stop()                                     # las dos a la vez no caben; esta vuelve en dos segundos
     return sabio if sabio.fits() else motor
+
+
+SUMS = re.compile(r'\bcuant[oa]s?\b|\bcalcul|\bsuma\w*\b|\btotal\b|%|\bpor ciento\b|\bporcentaje\b|\ba que hora (?:llego|llegare|acabo|termino|salgo)\b')
+STEPS = ' Si hay que calcular algo, escribe primero cada operación en una línea corta y al final el resultado en negrita. Usa texto normal, sin LaTeX.'
+
+
+def careful(ask):
+    """Lo que se añade al encargo si hay cuentas. Con la operación a la vista acierta 9 de 9; de golpe, 5, y tarda lo mismo."""
+    return STEPS if SUMS.search(pedidos.plain(ask)) else ''
 
 
 def text(ask, system='Responde en español, claro y breve.', stop=lambda: False, most=500):
@@ -192,9 +208,20 @@ SHOTS = (('hola, ¿qué tal?', 'hablar', ''), ('abre spotify', 'abrir', 'spotify
          ('traduce al inglés: nos vemos mañana', 'hablar', ''), ('hazme una lista de la compra para paella y guárdala', 'crear_nota', 'lista de la compra para paella'), ('avísame en 20 minutos de sacar la pizza', 'aviso', 'sacar la pizza'),
          ('ordena mi carpeta de descargas', 'grande', ''), ('recuerda que soy alérgico al marisco', 'recordar', 'es alérgico al marisco'), ('pon el volumen al 30', 'volumen', '30'), ('¿qué tengo mañana?', 'agenda', ''),
          ('mándale un whatsapp a Ana', 'grande', ''), ('explícame qué es una hipoteca', 'hablar', ''), ('busca en internet el horario del Prado', 'buscar_web', 'horario del Museo del Prado'), ('hazme una web para mi tienda', 'grande', ''),
-         ('¿qué pone en la factura de la luz?', 'leer_archivo', 'factura luz'), ('¿qué hice ayer?', 'mi_dia', 'ayer'), ('escribe un poema sobre el mar', 'hablar', ''), ('para la música', 'musica', 'pausa'))
-SCHEMA = {'type': 'object', 'properties': {'accion': {'type': 'string', 'enum': list(ACTIONS)}, 'dato': {'type': 'string', 'maxLength': 120}}, 'required': ['accion', 'dato'], 'additionalProperties': False}
-CHOOSER = 'Eliges qué acción pide la persona a su ordenador. Contesta solo con la acción y su dato.\n' + '\n'.join(f'- {k}: {v}' for k, v in ACTIONS.items())
+         ('¿qué pone en la factura de la luz?', 'leer_archivo', 'factura luz'), ('¿qué hice ayer?', 'mi_dia', 'ayer'), ('escribe un poema sobre el mar', 'hablar', ''), ('para la música', 'musica', 'pausa'),
+         ('me gusta mucho el jazz', 'hablar', ''), ('ayer llovió un montón', 'hablar', ''), ('¿cuánto pesa la Luna?', 'hablar', ''), ('mi vecina ha cambiado la puerta', 'hablar', ''), ('¿la guitarra es difícil de tocar?', 'hablar', ''))
+
+
+def line(action, data=''):
+    """Así contesta el modelo: «abrir: spotify». En JSON decía lo mismo y tardaba el triple."""
+    return f'{action}: {data}' if data else action
+
+
+def only_these(actions):
+    return 'root ::= (' + ' | '.join(f'"{a}"' for a in actions) + ') (": " [^\\n]{1,120})?'
+
+
+CHOOSER = 'Eliges qué acción pide la persona a su ordenador. Contesta solo con la acción y su dato, así: «acción: dato». Si solo cuenta algo, da su opinión o pregunta una curiosidad, es hablar.\n' + '\n'.join(f'- {k}: {v}' for k, v in ACTIONS.items())
 
 
 def dated(ask):
@@ -224,30 +251,32 @@ def choose(ask, stop=lambda: False, ready=lambda: None):
     ready()
     rows = [{'role': 'system', 'content': CHOOSER}]
     for said, action, data in SHOTS:
-        rows += [{'role': 'user', 'content': said}, {'role': 'assistant', 'content': json.dumps({'accion': action, 'dato': data}, ensure_ascii=False)}]
-    schema = {**SCHEMA, 'properties': {**SCHEMA['properties'], 'accion': {'type': 'string', 'enum': [only]}}} if only else SCHEMA
-    try:
-        got = json.loads(''.join(motor.ask(rows + [{'role': 'user', 'content': ask[:600]}], stop, 90, schema, 0, 0)))
-        action = got.get('accion')
-        if action not in ACTIONS or action in SAID and not re.search(SAID[action], low):
-            return 'hablar', ''
-        return action, got['dato'].strip()
-    except (json.JSONDecodeError, KeyError, TypeError):
+        rows += [{'role': 'user', 'content': said}, {'role': 'assistant', 'content': line(action, data)}]
+    action, _, data = ''.join(motor.ask(rows + [{'role': 'user', 'content': ask[:600]}], stop, 60, only_these([only] if only else ACTIONS), 0, 0)).partition(':')
+    if action not in ACTIONS:                            # cortado a medias
         return only or 'hablar', ''
+    data = data.strip()
+    if action in SAID and not re.search(SAID[action], low) and not (action == 'abrir' and LIKES.search(low) and known(pedidos.plain(data))):
+        return 'hablar', ''
+    return action, data
 
 
 DOC = r'\b(?:archivo|fichero|documento|pdf|contrato|factura|recibo|informe|acta|curriculum|apuntes|excel|presupuesto)s?\b'
 # Lo que hace algo en el PC solo se hace si la frase lo dice; si no, se contesta hablando.
 SAID = {'grande': r'\b(?:borr|elimin|quita|muev|mover|orden[ae]|organi|renombr|cambi|instal|desinstal|compr[ae]|envi|mand|publi|sube|subir|baja|descarg|program|cre[ae]|crear|haz|hazme|hacer?me|disen|mont[ae]|arregl|corr[ie]g|escrib|respond|contest|actualiz|edit|modific|reserv|pag[au]|cancel|configur|pasa|copia|desarroll|quiero una?|necesito una?)',
-        'agenda': r'\b(?:agenda|calendario|citas?|reunion(?:es)?|evento|quedada|quede|quedado|tengo|proxim[oa]|cuando|a que hora|libre|ocupad[oa])\b', 'estado': r'\b(?:bateria|carga|disco|espacio|sitio|memoria|ram|temperatura|caliente?|lent[oa]|procesador|cpu|ordenador|pc|equipo|portatil|sistema)\b', 'crear_nota': r'\b(?:guard|apunt|anot|nota\b|notas\b|archivo|documento|fichero)', 'recordar': r'\b(?:recuerda\b|recuerdalo|aprend|memoriz|guard|apunt|ten en cuenta|no olvides|acuerdate)', 'abrir': r'\b(?:abr|lanz|pon|entra|ve a|inici|arranc|ejecut|quiero ver)',
+        'mi_dia': r'\b(?:que|cuanto|resum\w*|repas\w*)\b',
+        'agenda': r'\b(?:agenda|calendario|citas?|reunion(?:es)?|evento|quedada|quede|quedado|tengo|proxim[oa]|cuando|a que hora|libre|ocupad[oa])\b', 'estado': r'\b(?:bateria|carga|disco|espacio|sitio|memoria|ram|temperatura|caliente?|lent[oa]|procesador|cpu|ordenador|pc|equipo|portatil|sistema)\b', 'crear_nota': r'\b(?:guard|apunt|anot|nota\b|notas\b|archivo|documento|fichero)', 'recordar': r'\b(?:recuerda\b|recuerdalo|aprend|memoriz|guard|apunt|ten en cuenta|no (?:te )?olvides|acuerdate|(?:lo|que) sepas)', 'abrir': r'\b(?:abr|lanz|pon|entra|ve a|inici|arranc|ejecut|quiero ver)',
         'buscar_web': r'\b(?:busc|internet|google|web|mira|online)', 'volumen': r'\b(?:volumen|sonido|silenc|mut|audio|altavo|alto|bajo|baja|sube|calla)', 'brillo': r'\b(?:brillo|pantalla|luz|oscur|claro)',
-        'musica': r'\b(?:music|cancion|tema|pausa|spotify|suena|reproduc|siguiente|anterior|sigue)', 'concentracion': r'\b(?:concentr|pomodoro|foco|sin distrac)', 'cable': r'\bcable', 'que_sabes': r'\b(?:sabes (?:de|sobre|algo|que|cual|quien|donde)|recuerdas|memoria|guardad[oa]s?|te (?:dije|conte))\b', 'leer_archivo': DOC + r'|\b(?:lee|leer|leeme|resum|que (?:pone|dice)|de que va|cuanto|segun)\b'}
+        'musica': r'\b(?:music|cancion|tema|pausa|spotify|suena|sonando|reproduc|siguiente|anterior|sigue)', 'concentracion': r'\b(?:concentr|pomodoro|foco|sin distrac)', 'cable': r'\bcable', 'que_sabes': r'\b(?:sabes (?:de|sobre|algo|que|cual|quien|donde)|recuerdas|te acuerdas|memoria|guardad[oa]s?|te (?:dije|conte))\b', 'leer_archivo': DOC + r'|\b(?:lee|leer|leeme|resum|que (?:pone|dice)|de que va|cuanto|segun)\b'}
+
+
+LIKES = re.compile(r'\b(?:quiero|necesito|apetece|vamos a|voy a|dejame|me hace falta)\b')
 
 
 def known(name):
     """¿Es una web conocida o una aplicación instalada, dicha por su nombre?"""
     import reserva
-    return name in SITES or name in reserva.apps() or len(name) > 3 and any(name in k.split() for k in reserva.apps())
+    return name in SITES or name in ('navegador', 'internet') or name in reserva.apps() or len(name) > 3 and any(name in k.split() for k in reserva.apps())
 
 
 def warm():
@@ -255,7 +284,7 @@ def warm():
     if motor.on():
         return
     motor.start()
-    name = f"ia-local-{hashlib.sha256((CHOOSER + repr(SHOTS) + str(FILE.stat().st_mtime)).encode()).hexdigest()[:12]}.bin"
+    name = f"ia-local-{hashlib.sha256((CHOOSER + repr(SHOTS) + str(motor.file()) + str(motor.file().stat().st_mtime)).encode()).hexdigest()[:12]}.bin"
     if (LOG.parent / name).exists() and motor.slot('restore', name):
         return
     choose('hola')
@@ -341,7 +370,7 @@ def about(ask, name, content, say, step, stop=lambda: False):
             step(f'Lee {name}: parte {k} de {len(parts)}')
             notes.append(''.join(motor.ask([{'role': 'system', 'content': ABOUT}, {'role': 'user', 'content': f'<documento parte="{k}">\n{part}\n</documento>\n\nApunta en cinco frases lo que sirva para esto: {ask}'}], stop, 260)))
         content = '\n\n'.join(notes)
-    for piece in who.ask([{'role': 'system', 'content': ABOUT}, {'role': 'user', 'content': f'<documento nombre="{name}">\n{content}\n</documento>\n\n{ask}'}], stop, 700):
+    for piece in who.ask([{'role': 'system', 'content': ABOUT + careful(ask)}, {'role': 'user', 'content': f'<documento nombre="{name}">\n{content}\n</documento>\n\n{ask}'}], stop, 700):
         say(piece)
     if cut:
         say(f'\n\n*He leído el principio: unas {PIECE * PIECES // 3000} páginas.*')

@@ -1,4 +1,4 @@
-"""Lámina «Sin internet»: lo que este PC sabe hacer solo (traducir, buscar por lo que recuerdas y hablar con voz natural), y descargarlo o quitarlo."""
+"""Lámina «Sin internet»: lo que este PC sabe hacer solo (pensar, traducir, buscar por lo que recuerdas y hablar con voz natural), y descargarlo o quitarlo."""
 import subprocess
 import sys
 import threading
@@ -7,6 +7,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QSettings, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton
 
+import ia_local
 import modelos
 import sentido
 import subtitulos_motor
@@ -16,7 +17,11 @@ from orquesta_vista import mini
 from pedidos_vista import label
 
 COLOR = '#2fd3a0'
-WHERE = {'traducir': 'En la gota (elige un texto), en la lupa, en Correo y en los subtítulos.', 'buscar': 'En la lupa: escribe «aquel papel del seguro del coche», aunque el archivo se llame scan_0043.', 'voz': 'Al leer en voz alta y cuando hablas con Ágora.'}
+WHERE = {'pensar': 'En Tu día, en Pedir, en la barra y cuando se acaba la cuota.', 'traducir': 'En la gota (elige un texto), en la lupa, en Correo y en los subtítulos.', 'buscar': 'En la lupa: escribe «aquel papel del seguro del coche», aunque el archivo se llame scan_0043.', 'voz': 'Al leer en voz alta y cuando hablas con Ágora.'}
+
+
+def big(n):
+    return f'{n / 1e9:.1f} GB'.replace('.', ',') if n >= 1e9 else f'{n / 1e6:.0f} MB'
 
 
 class Bajada(QObject):
@@ -51,6 +56,8 @@ class Bajada(QObject):
 
     def end(self, why):
         self.show.acaba(not why, fallo=why or None)
+        if self.name == 'pensar' and not why and not ia_local.motor.busy:
+            threading.Thread(target=ia_local.motor.stop, daemon=True).start()        # la próxima vez arranca con el nuevo
         Bajada.live.pop(self.name, None)
         Bajada.said = why
         self.deleteLater()
@@ -73,7 +80,7 @@ class SinRed(Lamina):
         self.empty()
         for name in modelos.SETS:
             row, live = modelos.SETS[name], Bajada.live.get(name)
-            here, mega, left = modelos.ready(name), f"{modelos.size(name) / 1e6:.0f} MB", f"{modelos.missing(name) / 1e6:.0f} MB"
+            here, mega, left = modelos.ready(name), big(modelos.size(name)), big(modelos.missing(name))
             v = self.card(row['titulo'], row['para'] + '.', WHERE[name], '' if here else f"{mega}{'' if left == mega else ', y faltan ' + left} · {row['de']}")
             if live:
                 v.addWidget(label(f'Descargando: {live.part:.0%}', 'pedidoTexto'))
@@ -95,6 +102,8 @@ class SinRed(Lamina):
         self.update_quota(None)
 
     def drop(self, name):
+        if name == 'pensar':
+            ia_local.motor.stop()
         modelos.remove(name)
         if name == 'buscar':
             sentido.forget_all()
@@ -110,6 +119,9 @@ class SinRed(Lamina):
         box.addWidget(w)
 
     # ---------- lo de cada uno ----------
+    def pensar(self, v):
+        v.addWidget(label('Se enciende sola al hablarle y se apaga a los cuatro minutos. Pide 2,2 GB de memoria libre. Claude y ChatGPT aciertan más: comprueba lo importante.', 'muted'))
+
     def traducir(self, v):
         self.tick(v, 'Subtítulos: pasar el inglés al español', subtitulos_motor.translating(), subtitulos_motor.translating)
 
